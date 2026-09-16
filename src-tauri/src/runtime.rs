@@ -780,12 +780,12 @@ async fn emit_store(host: &RuntimeHost, account_id: &str, changed: &[(String, St
         .filter(|(a, _)| a == account_id)
         .map(|(_, t)| t.clone())
         .collect();
-    if !thread_ids.is_empty() {
-        (host.emit)(
-            "store:threads",
-            serde_json::json!({"account_id": account_id, "thread_ids": thread_ids}),
-        );
-    }
+    // Empty ids still reload the open list: history can be quiet while SQLite
+    // already has the row (manual Sync, leftover silent write).
+    (host.emit)(
+        "store:threads",
+        serde_json::json!({"account_id": account_id, "thread_ids": thread_ids}),
+    );
     (host.emit)(
         "store:labels",
         serde_json::json!({ "account_id": account_id }),

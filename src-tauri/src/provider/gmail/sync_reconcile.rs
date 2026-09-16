@@ -3,11 +3,7 @@ use crate::db::messages::MsgUpsert;
 use crate::provider::{NewMail, SyncSink};
 use anyhow::Result;
 
-/// What a reconcile changed, so callers can refresh the UI and notify exactly
-/// like a normal partial tick. Previously the reconcile wrote rows and
-/// returned only the fresh history id: the follow-up history was empty, so no
-/// `store:threads` event fired, no notification was raised and freshly arrived
-/// mail stayed invisible until some later change happened to refresh the list.
+/// Threads this reconcile wrote, so the caller can refresh and notify like a partial tick.
 pub struct Reconciled {
     pub history_id: String,
     pub changed_threads: Vec<(String, String)>,
@@ -44,6 +40,8 @@ pub async fn run_reconcile(
     let local: Vec<(String, String)> = sink.list_local_messages(account_id).await?;
     let local_set: std::collections::HashSet<String> =
         local.iter().map(|(i, _)| i.clone()).collect();
+    // Empty local is first ingest: refresh the list, do not notify (same as rules).
+    let notify_new = !local.is_empty();
     let mut changed: Vec<(String, String)> = vec![];
     let mut new_inbox: Vec<NewMail> = vec![];
     // delete L - S
@@ -119,7 +117,10 @@ pub async fn run_reconcile(
                 let up_id = up.id.clone();
                 let _ = sink.upsert_message(up).await;
                 changed.push((account_id.to_string(), tid.clone()));
-                if labels.contains(&"INBOX".into()) && labels.contains(&"UNREAD".into()) {
+                if notify_new
+                    && labels.contains(&"INBOX".into())
+                    && labels.contains(&"UNREAD".into())
+                {
                     new_inbox.push(NewMail {
                         account_id: account_id.to_string(),
                         thread_id: tid,

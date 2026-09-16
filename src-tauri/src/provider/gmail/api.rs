@@ -217,7 +217,18 @@ impl Provider for GmailApiProvider {
                     new_inbox: pending_new,
                 })
             }
-            PartialOutcome::NeedsFull => Ok(PartialOutcome::NeedsFull),
+            PartialOutcome::NeedsFull => {
+                // Reconcile already committed; do not drop those writes if
+                // follow-up history is still unusable.
+                if pending_changed.is_empty() && pending_new.is_empty() {
+                    Ok(PartialOutcome::NeedsFull)
+                } else {
+                    Ok(PartialOutcome::Synced {
+                        changed_threads: pending_changed,
+                        new_inbox: pending_new,
+                    })
+                }
+            }
         }
     }
 
