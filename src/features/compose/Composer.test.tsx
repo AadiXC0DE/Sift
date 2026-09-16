@@ -851,31 +851,40 @@ describe('P5.4 reply, reply-all and forward', () => {
 afterEach(cleanup);
 
 /**
- * P6.2 (SEND-04): queueing is not sending. The composer says "Queued · Undo"
- * until the provider accepts, and Undo reopens the draft the backend returned.
+ * Gmail-like send: queueing closes the box at once and Undo lives in the
+ * toast. The outbox owns delivery from there; the composer never lingers.
  */
-describe('P6.2 honest queued send and atomic undo', () => {
+describe('P6.2 queued send closes the composer with Undo in the toast', () => {
   async function sendOnce() {
-    renderComposer();
+    const onClose = renderComposer();
     const input = screen.getByLabelText('To recipients');
     fireEvent.change(input, { target: { value: 'ben@y.org' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Queued mail' } });
     fireEvent.click(screen.getByText('Send ⌘↵'));
     await waitFor(() => expect(mocks.api.drafts_send).toHaveBeenCalled());
+    return onClose;
   }
 
-  it('says Queued · Undo, never Sent, while the operation is pending', async () => {
-    await sendOnce();
+  /** The Undo action of the last `toast('Sent', …)` call, if any. */
+  function lastToastUndo(): (() => void) | null {
+    const calls = mocks.toast.mock.calls;
+    for (let i = calls.length - 1; i >= 0; i -= 1) {
+      const opts = calls[i][1] as { action?: { label?: string; onClick?: () => void } } | undefined;
+      if (opts?.action?.label === 'Undo' && opts.action.onClick) return opts.action.onClick;
+    }
+    return null;
+  }
 
-    const banner = await screen.findByTestId('compose-queued');
-    expect(banner).toHaveTextContent('Queued · Undo');
-    expect(banner).not.toHaveTextContent(/\bSent\b/);
-    expect(screen.queryByText('✓')).toBeNull();
+  it('closes the composer on send and offers Undo in the toast, never a kept-open banner', async () => {
+    const onClose = await sendOnce();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(mocks.toast).toHaveBeenCalledWith('Sent', expect.objectContaining({ action: expect.anything() }));
+    expect(screen.queryByTestId('compose-queued')).toBeNull();
   });
 
-  it('Undo cancels the operation and refills the composer from the returned draft', async () => {
-    await sendOnce();
+  it('Undo in the toast cancels the send and keeps the draft', async () => {
     mocks.api.send_cancel.mockResolvedValue({
       localId: 'draft-1',
       accountId: 'a1',
@@ -885,88 +894,57 @@ describe('P6.2 honest queued send and atomic undo', () => {
       bccJson: [],
       subject: 'Queued mail',
       bodyHtml: '<p>restored body</p>',
-      attachmentsJson: [ATT],
+      attachmentsJson: [],
       revision: 3,
       state: 'editing',
     });
+    await sendOnce();
 
-    fireEvent.click(await screen.findByText('Undo'));
+    const undo = await waitFor(() => {
+      const fn = lastToastUndo();
+      expect(fn).not.toBeNull();
+      return fn as () => void;
+    });
+    undo();
 
     await waitFor(() => expect(mocks.api.send_cancel).toHaveBeenCalledWith({ opId: 1 }));
-    expect(await screen.findByLabelText('Remove ben@y.org')).toBeTruthy();
-    expect(screen.getByLabelText('Remove Report.pdf')).toBeTruthy();
-    expect(screen.getByLabelText('Subject')).toHaveValue('Queued mail');
-    expect(document.querySelector('.tiptap')?.innerHTML).toContain('restored body');
-    // Back to editing: the queued banner and the frozen state are gone.
-    expect(screen.queryByTestId('compose-queued')).toBeNull();
-    expect(screen.getByText('Send ⌘↵')).toBeTruthy();
-
-    // The restored revision is the one storage acknowledged: the next edit is a
-    // new revision, not a write against a stale one.
-    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Queued mail (edited)' } });
-    await waitFor(() => expect(lastSaveCall().expectedRevision).toBe(3));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('Send cancelled — draft kept'));
   });
 
-  it('shows the honest state when the undo window has closed', async () => {
-    await sendOnce();
+  it('a toast Undo past the undo window reports the honest failure', async () => {
     mocks.api.send_cancel.mockRejectedValue({
       code: 'send_undo_expired',
       message: 'This message was already sent',
       retryable: false,
       detail: { state: 'done', opId: 1, notBefore: 0 },
     });
+    await sendOnce();
 
-    fireEvent.click(await screen.findByText('Undo'));
+    const undo = await waitFor(() => {
+      const fn = lastToastUndo();
+      expect(fn).not.toBeNull();
+      return fn as () => void;
+    });
+    undo();
 
-    // The state comes from the typed error, not from the undo attempt: the
-    // composer reports what the provider actually did.
-    const banner = await screen.findByTestId('compose-queued');
-    await waitFor(() => expect(banner).toHaveTextContent('Sent'));
-    expect(mocks.toast.error).toHaveBeenCalledWith('This message was already sent');
-    // The draft was never refilled with a body it does not have.
-    expect(document.querySelector('.tiptap')?.textContent ?? '').not.toContain('restored body');
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith('This message was already sent'));
   });
 
-  it('a failed send says Not sent, keeps the composer open and offers Retry', async () => {
-    mocks.api.outbox_get.mockResolvedValue({
-      opId: 1,
-      accountId: 'a1',
-      kind: 'send',
-      state: 'failed',
-      action: 'Send',
-      recipientSummary: 'ben@y.org',
-      subject: 'Queued mail',
-      scheduledAt: null,
-      retryAt: null,
-      createdAt: 1,
-      errorCode: 'smtp_rejected',
-      errorMessage: 'The provider rejected this message',
-      draftId: null,
-      revision: 1,
-      requiresDuplicateAck: false,
-    });
+  it('a failed queue keeps the composer open with the draft intact', async () => {
+    mocks.api.drafts_send.mockRejectedValueOnce(new Error('offline'));
     const onClose = renderComposer();
     const input = screen.getByLabelText('To recipients');
     fireEvent.change(input, { target: { value: 'ben@y.org' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     fireEvent.click(screen.getByText('Send ⌘↵'));
 
-    const banner = await screen.findByTestId('compose-queued');
-    await waitFor(() => expect(banner).toHaveTextContent('Not sent'));
-    expect(banner).not.toHaveTextContent('Queued · Undo');
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith('Send failed. Draft kept'));
     expect(onClose).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByText('Retry'));
-    await waitFor(() =>
-      expect(mocks.api.outbox_retry).toHaveBeenCalledWith({
-        opId: 1,
-        acknowledgeDuplicateRisk: false,
-      }),
-    );
+    expect(screen.getByLabelText('To recipients')).toBeTruthy();
   });
 
   it('send and archive queues the archive with the send instead of archiving now', async () => {
-    renderComposer();
+    const onClose = renderComposer();
     const input = screen.getByLabelText('To recipients');
     fireEvent.change(input, { target: { value: 'ben@y.org' } });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -975,5 +953,6 @@ describe('P6.2 honest queued send and atomic undo', () => {
     await waitFor(() =>
       expect(mocks.api.drafts_send).toHaveBeenCalledWith(expect.objectContaining({ archiveAfterSend: true })),
     );
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 });

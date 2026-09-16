@@ -102,6 +102,12 @@ async fn manual_refresh(
                         let _ = db
                             .accounts_set_history(&aid2, &c.render(), crate::db::now_ms())
                             .await;
+                        // A rebuild rewrites the mailbox wholesale: the list
+                        // must reload even though no single thread "changed".
+                        let _ = app.emit(
+                            "store:threads",
+                            serde_json::json!({ "account_id": aid2, "thread_ids": [] }),
+                        );
                         Ok(PartialOutcome::Synced {
                             changed_threads: vec![],
                             new_inbox: vec![],
@@ -128,21 +134,17 @@ async fn manual_refresh(
     }
     match outcome {
         Ok(PartialOutcome::Synced {
-            changed_threads, ..
+            changed_threads,
+            new_inbox,
         }) => {
             let _ = db.accounts_set_state(&aid2, "partial").await;
-            let tids: Vec<String> = changed_threads
-                .iter()
-                .filter(|(a, _)| a == &aid2)
-                .map(|(_, t)| t.clone())
-                .collect();
-            if !tids.is_empty() {
-                let _ = app.emit(
-                    "store:threads",
-                    serde_json::json!({ "account_id": aid2, "thread_ids": tids }),
-                );
-            }
-            let _ = app.emit("store:labels", serde_json::json!({ "account_id": aid2 }));
+            // Same post-tick as the poll loop (list refresh, notification,
+            // badge, snooze wake): a manual Sync must surface new mail exactly
+            // like an automatic one.
+            let state = app.state::<AppState>();
+            let host = crate::runtime::RuntimeHost::for_app(&app);
+            crate::runtime::on_partial_synced(&state, &host, &aid2, &changed_threads, &new_inbox)
+                .await;
             let _ = app.emit(
                 "sync:state",
                 serde_json::json!({ "account_id": aid2, "phase": "done", "done": 0, "total": 0, "total_known": false, "last_error": null }),

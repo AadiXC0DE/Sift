@@ -565,30 +565,7 @@ async fn partial_tick(
             changed_threads,
             new_inbox,
         }) => {
-            state.record_provider_ok(account_id);
-            emit_store(host, account_id, &changed_threads).await;
-            notify_new(&state.db, host, &new_inbox).await;
-            // The same query the sidebar uses (P8.4): the OS badge and the UI
-            // count are computed from one definition, so they cannot disagree.
-            refresh_badge(state, host).await;
-            // A snoozed thread that received an incoming message is live
-            // again: wake it by the same policy as a due timer (P6.5).
-            let touched: Vec<String> = changed_threads
-                .iter()
-                .filter(|(a, _)| a == account_id)
-                .map(|(_, t)| t.clone())
-                .collect();
-            if let Ok(woken) =
-                crate::snooze::wake_threads_with_new_mail(&state.db, account_id, &touched).await
-            {
-                for thread in woken {
-                    state.kick_outbox(account_id).await;
-                    (host.emit)(
-                        "snooze:woke",
-                        serde_json::json!({"account_id": account_id, "thread_ids": [thread]}),
-                    );
-                }
-            }
+            on_partial_synced(state, host, account_id, &changed_threads, &new_inbox).await;
         }
         Ok(PartialOutcome::NeedsFull) => {
             state.record_provider_ok(account_id);
@@ -599,6 +576,44 @@ async fn partial_tick(
             (host.emit)(
                 "sync:state",
                 serde_json::json!({"account_id": account_id, "phase": "error", "done": 0, "total": 0, "total_known": false, "last_error": e.to_string()}),
+            );
+        }
+    }
+}
+
+/// Everything one successful partial tick (poll, IDLE, manual refresh or
+/// recovery) owes the UI: list refresh, new-mail notification, dock badge and
+/// snooze wake. Shared so a manual Sync and a recovery tick behave exactly
+/// like the poll loop instead of each reimplementing — and silently dropping —
+/// half of it.
+pub(crate) async fn on_partial_synced(
+    state: &AppState,
+    host: &RuntimeHost,
+    account_id: &str,
+    changed_threads: &[(String, String)],
+    new_inbox: &[crate::provider::NewMail],
+) {
+    state.record_provider_ok(account_id);
+    emit_store(host, account_id, changed_threads).await;
+    notify_new(&state.db, host, new_inbox).await;
+    // The same query the sidebar uses (P8.4): the OS badge and the UI
+    // count are computed from one definition, so they cannot disagree.
+    refresh_badge(state, host).await;
+    // A snoozed thread that received an incoming message is live
+    // again: wake it by the same policy as a due timer (P6.5).
+    let touched: Vec<String> = changed_threads
+        .iter()
+        .filter(|(a, _)| a == account_id)
+        .map(|(_, t)| t.clone())
+        .collect();
+    if let Ok(woken) =
+        crate::snooze::wake_threads_with_new_mail(&state.db, account_id, &touched).await
+    {
+        for thread in woken {
+            state.kick_outbox(account_id).await;
+            (host.emit)(
+                "snooze:woke",
+                serde_json::json!({"account_id": account_id, "thread_ids": [thread]}),
             );
         }
     }
@@ -686,6 +701,8 @@ async fn recover_full(
         ProviderKind::GmailApi => {
             // History lost mid-tick (rare: provider already reconciles once
             // internally). Reconcile again defensively; the next tick continues.
+            // The reconcile reports what it wrote, so the list refreshes and
+            // new mail notifies instead of landing silently.
             let cursor = Cursor::Gmail {
                 history_id: String::new(),
             };
@@ -696,11 +713,21 @@ async fn recover_full(
             if !state.is_current(account_id, generation).await {
                 return;
             }
-            if reconciled.is_ok() {
-                (host.emit)(
-                    "store:labels",
-                    serde_json::json!({ "account_id": account_id }),
-                );
+            match reconciled {
+                Ok(crate::provider::PartialOutcome::Synced {
+                    changed_threads,
+                    new_inbox,
+                }) => {
+                    on_partial_synced(state, host, account_id, &changed_threads, &new_inbox).await;
+                }
+                Ok(crate::provider::PartialOutcome::NeedsFull) => {}
+                Err(e) => {
+                    state.record_provider_error(account_id, &e);
+                    (host.emit)(
+                        "sync:state",
+                        serde_json::json!({"account_id": account_id, "phase": "error", "done": 0, "total": 0, "total_known": false, "last_error": e.to_string()}),
+                    );
+                }
             }
         }
         ProviderKind::GmailImap => {
@@ -720,6 +747,12 @@ async fn recover_full(
                         .db
                         .accounts_set_history(account_id, &cursor.render(), crate::db::now_ms())
                         .await;
+                    // A rebuild rewrites the mailbox wholesale: the list must
+                    // reload even though no single thread "changed".
+                    (host.emit)(
+                        "store:threads",
+                        serde_json::json!({ "account_id": account_id, "thread_ids": [] }),
+                    );
                     (host.emit)(
                         "store:labels",
                         serde_json::json!({ "account_id": account_id }),

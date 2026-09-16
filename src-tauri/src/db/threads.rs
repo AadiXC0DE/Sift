@@ -137,8 +137,13 @@ impl Db {
       View::Inbox => ("t.in_inbox=1 AND t.in_trash=0 AND t.in_spam=0 AND t.snoozed_until IS NULL", vec![]),
       View::Starred => ("t.is_starred=1 AND t.in_trash=0 AND t.in_spam=0", vec![]),
       View::Snoozed => ("t.snoozed_until IS NOT NULL", vec![]),
-      View::Sent => ("EXISTS (SELECT 1 FROM messages m JOIN message_labels ml ON ml.account_id=m.account_id AND ml.message_id=m.id WHERE m.thread_id=t.id AND m.account_id=t.account_id AND ml.label_id='SENT')", vec![]),
-      View::Drafts => ("EXISTS (SELECT 1 FROM messages m JOIN message_labels ml ON ml.account_id=m.account_id AND ml.message_id=m.id WHERE m.thread_id=t.id AND m.account_id=t.account_id AND ml.label_id='DRAFT')", vec![]),
+      // Sent/Drafts read the thread's label union (kept by `recompute_thread`)
+      // instead of joining messages per row: the same membership ("at least
+      // one message carries SENT/DRAFT") without a correlated EXISTS over two
+      // tables for every scanned thread, which is what made Sent crawl on
+      // large mailboxes.
+      View::Sent => ("EXISTS (SELECT 1 FROM json_each(t.label_ids) WHERE value='SENT')", vec![]),
+      View::Drafts => ("EXISTS (SELECT 1 FROM json_each(t.label_ids) WHERE value='DRAFT')", vec![]),
       View::Archive => ("t.in_inbox=0 AND t.in_trash=0 AND t.in_spam=0 AND t.is_draft_only=0", vec![]),
       // P3.6: All Mail is message-level membership - a thread appears when at
       // least one of its messages carries neither TRASH nor SPAM. It is NOT
@@ -322,5 +327,56 @@ mod tests {
       move |c| Ok(c.query_row("SELECT in_inbox, unread_count, message_count FROM threads WHERE account_id=? AND id='t1'", params![aid], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?)
     }).await.unwrap();
         assert_eq!((in_inbox, unread, mc), (1, 1, 2));
+    }
+
+    /// Sent/Drafts read the thread label union: a thread with a SENT message
+    /// shows in Sent, one without does not, same for DRAFT — with no per-row
+    /// message join.
+    #[tokio::test]
+    async fn sent_and_drafts_views_read_thread_label_union() {
+        use crate::db::messages::MsgUpsert;
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path()).unwrap();
+        let a = db.new_account("a@x.com", None, None).await.unwrap();
+        let up = |id: &str, thread: &str, date: i64, labels: &[&str]| MsgUpsert {
+            id: id.into(),
+            account_id: a.id.clone(),
+            thread_id: thread.into(),
+            internal_date: date,
+            subject: format!("s-{id}"),
+            label_ids: labels.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        };
+        db.messages_upsert(up("m1", "t1", 1, &["INBOX", "UNREAD"]))
+            .await
+            .unwrap();
+        db.messages_upsert(up("m2", "t1", 2, &["SENT"]))
+            .await
+            .unwrap();
+        db.messages_upsert(up("m3", "t2", 3, &["INBOX", "UNREAD"]))
+            .await
+            .unwrap();
+        let q = |view: View| crate::dto::ThreadsQuery {
+            account_ids: vec![a.id.clone()],
+            view,
+            cursor: None,
+            limit: 50,
+            unread_only: false,
+            has_attachment: false,
+        };
+        let sent = db.threads_query(q(View::Sent)).await.unwrap();
+        assert_eq!(sent.rows.len(), 1);
+        assert_eq!(sent.rows[0].id, "t1");
+        let drafts = db.threads_query(q(View::Drafts)).await.unwrap();
+        assert!(drafts.rows.is_empty());
+        db.messages_upsert(up("m4", "t2", 4, &["DRAFT"]))
+            .await
+            .unwrap();
+        let drafts = db.threads_query(q(View::Drafts)).await.unwrap();
+        assert_eq!(drafts.rows.len(), 1);
+        assert_eq!(drafts.rows[0].id, "t2");
+        // Sent membership survives the draft arriving in the other thread.
+        let sent = db.threads_query(q(View::Sent)).await.unwrap();
+        assert_eq!(sent.rows.len(), 1);
     }
 }

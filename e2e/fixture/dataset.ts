@@ -155,7 +155,8 @@ export interface FixtureNotificationState {
   filter: 'off' | 'inbox' | 'vip';
   hideSubject: boolean;
   sound: 'none' | 'native';
-  accountIds: string[];
+  /** Accounts the user turned notifications off for (matches the Rust backend). */
+  mutedAccounts: string[];
 }
 
 const addr = (e: string, n?: string): Address => (n ? { e, n } : { e });
@@ -724,7 +725,7 @@ export function seedDatabase(scenario: Scenario = 'default'): FixtureDb {
       filter: 'inbox',
       hideSubject: false,
       sound: 'native',
-      accountIds: [ACCOUNT_A, ACCOUNT_B],
+      mutedAccounts: [],
     },
     nextRuleId: 1,
   };

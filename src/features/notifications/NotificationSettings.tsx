@@ -22,8 +22,28 @@ type UpdatePatch = {
   filter?: NotificationsState['filter'];
   hideSubject?: boolean;
   sound?: NotificationsState['sound'];
-  accountIds?: string[];
+  mutedAccounts?: string[];
 };
+
+/**
+ * Accounts the user muted, read defensively so a backend that answers with a
+ * different shape can never throw during render (which unmounted the whole
+ * Settings dialog and read as a hang). Prefers the real `mutedAccounts` list;
+ * a legacy enabled-list under `accountIds` is converted (muted = all-enabled)
+ * instead of being trusted at face value.
+ */
+function mutedOf(state: NotificationsState, allIds: string[]): string[] {
+  const direct = (state as { mutedAccounts?: unknown }).mutedAccounts;
+  if (Array.isArray(direct)) return direct.filter((x): x is string => typeof x === 'string');
+  const snake = (state as { muted_accounts?: unknown }).muted_accounts;
+  if (Array.isArray(snake)) return snake.filter((x): x is string => typeof x === 'string');
+  const legacy = (state as { accountIds?: unknown }).accountIds;
+  if (Array.isArray(legacy)) {
+    const enabled = new Set(legacy.filter((x): x is string => typeof x === 'string'));
+    return allIds.filter((id) => !enabled.has(id));
+  }
+  return [];
+}
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -137,7 +157,9 @@ export function NotificationSettings({
 
   // VIPs are edited for the accounts that can actually notify; when none are
   // included the full account list is offered so the setting is not a dead end.
-  const vipAccountIds = state.accountIds.length > 0 ? state.accountIds : accountIds;
+  const muted = mutedOf(state, accountIds);
+  const enabledIds = accountIds.filter((id) => !muted.includes(id));
+  const vipAccountIds = enabledIds.length > 0 ? enabledIds : accountIds;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -235,11 +257,11 @@ export function NotificationSettings({
           <Inert key={id} inert={othersInert}>
             <Row label={accountNames?.[id] ?? id}>
               <Switch
-                checked={state.accountIds.includes(id)}
+                checked={!muted.includes(id)}
                 ariaLabel={`Notify for ${accountNames?.[id] ?? id}`}
                 onChange={(v) => {
-                  const next = v ? [...state.accountIds, id] : state.accountIds.filter((a) => a !== id);
-                  void save({ accountIds: next });
+                  const next = v ? muted.filter((a) => a !== id) : [...muted.filter((a) => a !== id), id];
+                  void save({ mutedAccounts: next });
                 }}
               />
             </Row>

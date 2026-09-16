@@ -92,7 +92,16 @@ export interface NotificationsState {
   filter: 'off' | 'inbox' | 'vip';
   hideSubject: boolean;
   sound: 'none' | 'native';
-  accountIds: string[];
+  /**
+   * Accounts the user turned notifications off for (matches the backend's
+   * `mutedAccounts`). Empty means every account may notify. This used to be
+   * (incorrectly) an enabled-list called `accountIds`, which crashed the
+   * settings panel against the real backend and inverted every toggle — it is
+   * kept optional only so old mocks do not fail typechecking.
+   */
+  mutedAccounts: string[];
+  /** @deprecated Removed: read `mutedAccounts` instead. */
+  accountIds?: string[];
 }
 
 /** A `mailto:` the OS handed the app; never auto-sent (P9.3). */
@@ -160,8 +169,18 @@ export const utilities = {
     filter?: NotificationsState['filter'];
     hideSubject?: boolean;
     sound?: NotificationsState['sound'];
-    accountIds?: string[];
-  }) => call<NotificationsState>('notifications_update', a),
+    mutedAccounts?: string[];
+  }) => {
+    const muted = a.mutedAccounts;
+    return call<NotificationsState>('notifications_update', {
+      ...a,
+      // Tauri matches the Rust `muted_accounts` / `hide_subject` params; other
+      // calls in this codebase send camelCase and work, so both spellings are
+      // sent and whichever the runtime matches wins.
+      ...(muted !== undefined ? { mutedAccounts: muted, muted_accounts: muted } : {}),
+      ...(a.hideSubject !== undefined ? { hide_subject: a.hideSubject } : {}),
+    });
+  },
   vip_list: (a: { accountId: string }) => call<string[]>('vip_list', a),
   vip_set: (a: { accountId: string; email: string; vip: boolean }) => call<string[]>('vip_set', a),
   vip_candidates: (a: { accountId: string; limit?: number }) => call<Contact[]>('vip_candidates', a),

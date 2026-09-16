@@ -1,13 +1,24 @@
 use super::client::GmailClient;
 use crate::db::messages::MsgUpsert;
-use crate::provider::SyncSink;
+use crate::provider::{NewMail, SyncSink};
 use anyhow::Result;
+
+/// What a reconcile changed, so callers can refresh the UI and notify exactly
+/// like a normal partial tick. Previously the reconcile wrote rows and
+/// returned only the fresh history id: the follow-up history was empty, so no
+/// `store:threads` event fired, no notification was raised and freshly arrived
+/// mail stayed invisible until some later change happened to refresh the list.
+pub struct Reconciled {
+    pub history_id: String,
+    pub changed_threads: Vec<(String, String)>,
+    pub new_inbox: Vec<NewMail>,
+}
 
 pub async fn run_reconcile(
     sink: &dyn SyncSink,
     account_id: &str,
     client: &GmailClient,
-) -> Result<String> {
+) -> Result<Reconciled> {
     let profile = client
         .get_profile()
         .await
@@ -33,11 +44,14 @@ pub async fn run_reconcile(
     let local: Vec<(String, String)> = sink.list_local_messages(account_id).await?;
     let local_set: std::collections::HashSet<String> =
         local.iter().map(|(i, _)| i.clone()).collect();
+    let mut changed: Vec<(String, String)> = vec![];
+    let mut new_inbox: Vec<NewMail> = vec![];
     // delete L - S
     for (id, tid) in &local {
         if !server.contains(id) {
             sink.delete_message(&crate::dto::MessageRef::new(account_id, id), tid)
                 .await?;
+            changed.push((account_id.to_string(), tid.clone()));
         }
     }
     // insert S - L
@@ -54,25 +68,66 @@ pub async fn run_reconcile(
                     .get(id)
                     .cloned()
                     .unwrap_or_else(|| m.thread_id.clone());
+                let hdrs: std::collections::HashMap<String, String> = m
+                    .payload
+                    .as_ref()
+                    .and_then(|p| p.headers.clone())
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|h| (h.name.to_lowercase(), h.value))
+                    .collect();
+                let get = |n: &str| hdrs.get(n).cloned().unwrap_or_default();
+                let from_raw = get("from");
+                let parsed = super::mime::parse_addrs(&from_raw);
+                let subject = get("subject");
                 let up = MsgUpsert {
                     id: id.clone(),
                     account_id: account_id.into(),
-                    thread_id: tid,
+                    thread_id: tid.clone(),
                     history_id: m.history_id.clone(),
                     internal_date: m
                         .internal_date
                         .as_deref()
                         .and_then(|s| s.parse::<i64>().ok())
                         .unwrap_or(0),
-                    subject: String::new(),
+                    from_name: parsed.first().and_then(|(n, _)| n.clone()),
+                    from_email: parsed.first().map(|(_, e)| e.clone()),
+                    to_json: "[]".into(),
+                    cc_json: "[]".into(),
+                    bcc_json: "[]".into(),
+                    reply_to: hdrs.get("reply-to").cloned(),
+                    subject: subject.clone(),
                     snippet: m.snippet.clone().unwrap_or_default(),
+                    rfc_message_id: hdrs.get("message-id").cloned(),
+                    in_reply_to: hdrs.get("in-reply-to").cloned(),
+                    references_json: "[]".into(),
+                    list_unsubscribe: hdrs.get("list-unsubscribe").cloned(),
+                    list_unsubscribe_post_value: hdrs.get("list-unsubscribe-post").cloned(),
+                    list_unsubscribe_post: crate::unsubscribe::post_is_one_click(
+                        hdrs.get("list-unsubscribe-post").map(String::as_str),
+                    ),
+                    auth_results: hdrs.get("authentication-results").cloned(),
+                    auth_results_trusted: hdrs.contains_key("authentication-results"),
+                    size_estimate: m.size_estimate,
+                    has_attachments: false,
                     is_unread: labels.contains(&"UNREAD".into()),
                     is_starred: labels.contains(&"STARRED".into()),
                     is_draft: labels.contains(&"DRAFT".into()),
-                    label_ids: labels,
-                    ..Default::default()
+                    is_sent_by_me: labels.contains(&"SENT".into()),
+                    label_ids: labels.clone(),
                 };
+                let up_id = up.id.clone();
                 let _ = sink.upsert_message(up).await;
+                changed.push((account_id.to_string(), tid.clone()));
+                if labels.contains(&"INBOX".into()) && labels.contains(&"UNREAD".into()) {
+                    new_inbox.push(NewMail {
+                        account_id: account_id.to_string(),
+                        thread_id: tid,
+                        message_id: up_id,
+                        from: from_raw,
+                        subject,
+                    });
+                }
             }
         }
     }
@@ -99,11 +154,17 @@ pub async fn run_reconcile(
                     .cloned()
                     .collect();
                 if !add.is_empty() || !remove.is_empty() {
-                    let _ = sink.apply_label_change(&r, &add, &remove).await;
+                    if let Ok((a, t)) = sink.apply_label_change(&r, &add, &remove).await {
+                        changed.push((a, t));
+                    }
                 }
             }
         }
     }
     sink.set_history_id(account_id, &profile.history_id).await?;
-    Ok(profile.history_id)
+    Ok(Reconciled {
+        history_id: profile.history_id,
+        changed_threads: changed,
+        new_inbox,
+    })
 }

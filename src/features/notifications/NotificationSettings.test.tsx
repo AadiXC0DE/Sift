@@ -32,7 +32,8 @@ function makeBackend(overrides: Partial<NotificationsState> = {}): Backend {
       filter: 'inbox',
       hideSubject: false,
       sound: 'native',
-      accountIds: ['a1'],
+      // a1 notifies, a2 is muted — mirrors the old enabled-list `['a1']`.
+      mutedAccounts: ['a2'],
       ...overrides,
     },
     vips: { a1: [BOSS.email], a2: [] },
@@ -60,9 +61,21 @@ async function handle(cmd: string, args?: Record<string, unknown>): Promise<unkn
       return backend.state;
     case 'notifications_update': {
       // Mock transport: the caller's own field subset, as the real command
-      // would receive it.
-      const patch = args as Partial<NotificationsState>;
-      backend.state = { ...backend.state, ...patch };
+      // would receive it. Accepts the current `mutedAccounts` shape (both
+      // casings) and the legacy enabled-list `accountIds` for old callers.
+      const patch = args as Partial<NotificationsState> & {
+        muted_accounts?: string[];
+        accountIds?: string[];
+      };
+      const { muted_accounts, accountIds, ...rest } = patch;
+      backend.state = { ...backend.state, ...rest };
+      if (muted_accounts !== undefined) backend.state.mutedAccounts = [...muted_accounts];
+      else if (patch.mutedAccounts !== undefined) backend.state.mutedAccounts = [...patch.mutedAccounts];
+      else if (accountIds !== undefined) {
+        // Legacy enabled-list: muted = everything known minus enabled.
+        const known = ['a1', 'a2', 'a3'];
+        backend.state.mutedAccounts = known.filter((id) => !accountIds.includes(id));
+      }
       return backend.state;
     }
     case 'vip_list':
@@ -100,7 +113,10 @@ describe('NotificationSettings (P8.4)', () => {
     await screen.findByRole('switch', { name: 'Enable notifications' });
 
     await user.click(screen.getByRole('switch', { name: 'Hide subject' }));
-    expect(ipc.call).toHaveBeenCalledWith('notifications_update', { hideSubject: true });
+    expect(ipc.call).toHaveBeenCalledWith(
+      'notifications_update',
+      expect.objectContaining({ hideSubject: true }),
+    );
     expect(screen.getByRole('switch', { name: 'Hide subject' })).toBeChecked();
 
     await user.click(screen.getByRole('button', { name: 'VIP' }));
@@ -112,9 +128,15 @@ describe('NotificationSettings (P8.4)', () => {
     expect(ipc.call).toHaveBeenCalledWith('notifications_update', { sound: 'none' });
 
     await user.click(screen.getByRole('switch', { name: 'Notify for Personal' }));
-    expect(ipc.call).toHaveBeenCalledWith('notifications_update', { accountIds: ['a1', 'a2'] });
+    expect(ipc.call).toHaveBeenCalledWith(
+      'notifications_update',
+      expect.objectContaining({ mutedAccounts: [] }),
+    );
     await user.click(screen.getByRole('switch', { name: 'Notify for Work' }));
-    expect(ipc.call).toHaveBeenCalledWith('notifications_update', { accountIds: ['a2'] });
+    expect(ipc.call).toHaveBeenCalledWith(
+      'notifications_update',
+      expect.objectContaining({ mutedAccounts: ['a1'] }),
+    );
 
     // Nothing here may ask the system for permission.
     expect(ipc.call).not.toHaveBeenCalledWith('notifications_enable', expect.anything());
@@ -122,6 +144,7 @@ describe('NotificationSettings (P8.4)', () => {
 
   it('keeps a second account toggle made while the first write is in flight', async () => {
     const user = userEvent.setup();
+    backend = makeBackend({ mutedAccounts: ['a2', 'a3'] });
     ipc.call.mockImplementation(async (cmd, args) => {
       if (cmd === 'notifications_update') await delay(60);
       return handle(cmd, args);
@@ -132,7 +155,10 @@ describe('NotificationSettings (P8.4)', () => {
     await user.click(screen.getByRole('switch', { name: 'Notify for a2' }));
     await user.click(screen.getByRole('switch', { name: 'Notify for a3' }));
 
-    expect(ipc.call).toHaveBeenCalledWith('notifications_update', { accountIds: ['a1', 'a2', 'a3'] });
+    expect(ipc.call).toHaveBeenCalledWith(
+      'notifications_update',
+      expect.objectContaining({ mutedAccounts: [] }),
+    );
     // Both overdue responses land in order; the panel ends on the last one.
     await waitFor(() => {
       expect(screen.getByRole('switch', { name: 'Notify for a2' })).toBeChecked();
@@ -181,6 +207,17 @@ describe('NotificationSettings (P8.4)', () => {
       await screen.findByText('Notification settings are not available in this build.'),
     ).toBeInTheDocument();
     expect(ipc.call).not.toHaveBeenCalledWith('notifications_enable', expect.anything());
+  });
+
+  it('renders the real backend shape (mutedAccounts) without crashing', async () => {
+    // Regression: the panel used to read an enabled-list `accountIds` that the
+    // backend never sends, throwing during render and taking Settings with it.
+    backend = makeBackend({ mutedAccounts: ['a2'] });
+    render(<NotificationSettings accountIds={['a1', 'a2']} accountNames={{ a1: 'Work', a2: 'Personal' }} />);
+
+    expect(await screen.findByRole('switch', { name: 'Enable notifications' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Notify for Work' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Notify for Personal' })).not.toBeChecked();
   });
 });
 

@@ -22,6 +22,7 @@ export function SearchInput({
 }) {
   const q = useSearch((s) => s.query);
   const scope = useView((s) => s.accountScope);
+  const viewKind = useView((s) => s.view.kind);
   const inputRef = useRef<HTMLInputElement>(null);
   const restoreRef = useRef(restoreOrigin);
   restoreRef.current = restoreOrigin;
@@ -60,7 +61,26 @@ export function SearchInput({
     cancelSearchTimer();
     const origin = useSearch.getState().leave();
     if (origin) restoreRef.current(origin);
+    else if (useView.getState().view.kind === 'search') {
+      // No mailbox to return to (deep link, discarded origin): fall back to
+      // the inbox rather than stranding the list on an empty search.
+      useView.getState().setView({ kind: 'inbox' });
+    }
   };
+
+  // Leaving search through mailbox navigation (sidebar, palette, shortcuts)
+  // discards the query and its origin: the new mailbox is where the user is,
+  // so a later Escape must not yank them back to the pre-search view.
+  const lastKind = useRef(viewKind);
+  useEffect(() => {
+    const prev = lastKind.current;
+    lastKind.current = viewKind;
+    if (prev === 'search' && viewKind !== 'search') {
+      cancelSearchTimer();
+      useSearch.getState().setQuery('');
+      useSearch.getState().leave();
+    }
+  }, [viewKind]);
 
   return (
     <input

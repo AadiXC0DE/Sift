@@ -32,8 +32,9 @@ impl GmailApiProvider {
     }
 
     /// Full reconcile after a lost history cursor (existing 7.5 behavior).
-    /// Returns the fresh history id the account now continues from.
-    pub async fn reconcile_full(&self, sink: &dyn SyncSink) -> Result<String> {
+    /// Returns the fresh history id plus everything the reconcile wrote, so
+    /// the caller refreshes the list and notifies exactly like a normal tick.
+    pub async fn reconcile_full(&self, sink: &dyn SyncSink) -> Result<sync_reconcile::Reconciled> {
         sync_reconcile::run_reconcile(sink, &self.account_id, &self.client).await
     }
 }
@@ -174,22 +175,49 @@ impl Provider for GmailApiProvider {
     ) -> Result<PartialOutcome, SiftError> {
         // Empty or foreign cursor: reconcile first (existing behavior for
         // fresh accounts and lost history), then continue from the fresh id.
+        // The reconcile's own writes are carried forward: without them the
+        // follow-up history is empty and the UI would never refresh.
+        let (mut pending_changed, mut pending_new): (
+            Vec<(String, String)>,
+            Vec<crate::provider::NewMail>,
+        ) = (vec![], vec![]);
         let start = match cursor {
             Cursor::Gmail { history_id } if !history_id.is_empty() => history_id.clone(),
-            _ => self.reconcile_full(sink).await.map_err(gmail_err)?,
+            _ => {
+                let r = self.reconcile_full(sink).await.map_err(gmail_err)?;
+                pending_changed = r.changed_threads;
+                pending_new = r.new_inbox;
+                r.history_id
+            }
         };
-        match sync_partial::run_partial_sync(sink, &self.account_id, &self.client, &start)
+        let outcome = sync_partial::run_partial_sync(sink, &self.account_id, &self.client, &start)
             .await
-            .map_err(gmail_err)?
-        {
+            .map_err(gmail_err)?;
+        let outcome = match outcome {
             PartialOutcome::NeedsFull => {
                 // historyId went stale mid-tick: reconcile once and continue.
-                let fresh = self.reconcile_full(sink).await.map_err(gmail_err)?;
-                sync_partial::run_partial_sync(sink, &self.account_id, &self.client, &fresh)
+                let r = self.reconcile_full(sink).await.map_err(gmail_err)?;
+                pending_changed.extend(r.changed_threads);
+                pending_new.extend(r.new_inbox);
+                sync_partial::run_partial_sync(sink, &self.account_id, &self.client, &r.history_id)
                     .await
-                    .map_err(gmail_err)
+                    .map_err(gmail_err)?
             }
-            ok => Ok(ok),
+            ok => ok,
+        };
+        match outcome {
+            PartialOutcome::Synced {
+                mut changed_threads,
+                mut new_inbox,
+            } => {
+                pending_changed.append(&mut changed_threads);
+                pending_new.append(&mut new_inbox);
+                Ok(PartialOutcome::Synced {
+                    changed_threads: pending_changed,
+                    new_inbox: pending_new,
+                })
+            }
+            PartialOutcome::NeedsFull => Ok(PartialOutcome::NeedsFull),
         }
     }
 

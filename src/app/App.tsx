@@ -335,6 +335,26 @@ export function App() {
     };
   }, [accounts, included]);
 
+  // Gmail-like freshness: a poll interval alone leaves up to a full period
+  // of staleness on screen every time the user comes back. Refetch when the
+  // window regains focus instead, debounced so background chatter never
+  // stampedes the provider.
+  useEffect(() => {
+    let lastFocusSync = 0;
+    const onFocusSync = () => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastFocusSync < 15_000) return;
+      lastFocusSync = now;
+      void api.sync_now().catch(() => {});
+    };
+    window.addEventListener('focus', onFocusSync);
+    document.addEventListener('visibilitychange', onFocusSync);
+    return () => {
+      window.removeEventListener('focus', onFocusSync);
+      document.removeEventListener('visibilitychange', onFocusSync);
+    };
+  }, []);
   // Sync progress, outbox depth, and connectivity feed the first-run UI and
   // the sidebar status. Without this the mailbox looked empty during the
   // initial download with no feedback.

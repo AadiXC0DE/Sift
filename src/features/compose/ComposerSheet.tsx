@@ -751,6 +751,20 @@ export function ComposerSheet({ mode, thread, draftId, onClose }: ComposeRequest
     }
   }, [applyReturnedDraft]);
 
+  /**
+   * Undo a send after the composer has closed (Gmail-like). The draft the
+   * backend returns is already back in storage, so this only reports the
+   * outcome — there is no open composer to refill.
+   */
+  const cancelAfterClose = useCallback(async (opId: number) => {
+    try {
+      await api.send_cancel({ opId });
+      toast('Send cancelled — draft kept');
+    } catch (e) {
+      toast.error(readSiftError(e).message);
+    }
+  }, []);
+
   const send = async (archive = false, schedule?: ScheduleChoice | null) => {
     if (sending || queuedRef.current) return;
     if (pending.length) {
@@ -794,22 +808,30 @@ export function ComposerSheet({ mode, thread, draftId, onClose }: ComposeRequest
         archiveAfterSend: schedule ? schedule.archiveAfterSend : archive,
       });
       const { opId } = handle;
-      setQueued({
-        opId,
-        notBefore: handle.notBefore || notBefore,
-        state: 'pending',
-        message: null,
-        schedule: schedule
-          ? {
-              localTime: handle.scheduledLocalTime || schedule.localTime,
-              timezone: handle.scheduledTimezone || schedule.timezone,
-            }
-          : null,
-      });
       setSending(false);
       setScheduleOpen(false);
-      // The composer stays open on "Queued · Undo": the draft row is still
-      // there, and Undo can still reopen it (P6.2).
+      // Gmail-like: the box closes as soon as the send is queued. The outbox
+      // owns delivery from here and Undo lives in the toast, so a sent mail
+      // never leaves a stale composer behind.
+      if (!closedRef.current) {
+        closedRef.current = true;
+        queueRef.current?.dispose();
+        onClose();
+      }
+      if (schedule) {
+        toast(
+          `Scheduled for ${formatInZone(handle.notBefore || notBefore, handle.scheduledTimezone || schedule.timezone)}`,
+        );
+      } else {
+        toast('Sent', {
+          action: {
+            label: 'Undo',
+            onClick: () => void cancelAfterClose(opId),
+          },
+          // The Undo toast lives as long as the undo window does.
+          duration: Math.max(4000, settings.undoSendDelay * 1000),
+        });
+      }
     } catch (e) {
       const err = readSiftError(e);
       toast.error(err.code === 'draft_queued' ? err.message : 'Send failed. Draft kept');

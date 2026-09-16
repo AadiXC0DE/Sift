@@ -843,7 +843,7 @@ function emitBadge(): void {
 function notificationAllowed(accountId: string, t: FixtureThread): boolean {
   const cfg = database().notifications;
   if (!cfg.enabled || cfg.filter === 'off') return false;
-  if (!cfg.accountIds.includes(accountId)) return false;
+  if (cfg.mutedAccounts.includes(accountId)) return false;
   if (cfg.filter === 'vip') {
     const vips = database().vips[accountId] ?? [];
     return t.participants.some((p) => vips.includes(p.e.toLowerCase()));
@@ -1652,8 +1652,17 @@ const handlers: Record<string, (args: Args) => unknown> = {
     const next = database().notifications;
     if (args.filter !== undefined) next.filter = args.filter as FixtureNotificationState['filter'];
     if (args.hideSubject !== undefined) next.hideSubject = Boolean(args.hideSubject);
+    if (args.hide_subject !== undefined) next.hideSubject = Boolean(args.hide_subject);
     if (args.sound !== undefined) next.sound = args.sound as FixtureNotificationState['sound'];
-    if (args.accountIds !== undefined) next.accountIds = args.accountIds as string[];
+    const muted =
+      (args.mutedAccounts as string[] | undefined) ?? (args.muted_accounts as string[] | undefined);
+    if (muted !== undefined) next.mutedAccounts = muted;
+    else if (args.accountIds !== undefined) {
+      // Legacy enabled-list callers: muted = everything known minus enabled.
+      const enabled = new Set(args.accountIds as string[]);
+      const known = [database().accounts.map((a) => a.id)].flat();
+      next.mutedAccounts = known.filter((id) => !enabled.has(id));
+    }
     persist();
     return next;
   },
