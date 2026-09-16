@@ -15,8 +15,8 @@ async function queueSend(page: Page, subject: string): Promise<number> {
   await page.keyboard.press('Enter');
   await page.getByLabel('Subject').fill(subject);
   await page.keyboard.press('Meta+Enter');
-  await expect(page.getByTestId('compose-queued')).toContainText('Queued · Undo');
-  await page.getByRole('button', { name: 'Close composer' }).click();
+  await expect(page.getByLabel('To recipients')).toHaveCount(0);
+  await expect.poll(async () => (await outbox(page)).length).toBe(1);
   return page.evaluate(() => window.__siftFixture!.control.outbox()[0].op_id);
 }
 

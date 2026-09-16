@@ -100,26 +100,26 @@ test('compose: send queues an undoable operation and Undo returns the draft to e
   await typeBody(page, 'hello');
   await page.keyboard.press('Meta+Enter');
 
-  // Queueing is not sending (P6.2): the composer keeps saying Queued · Undo
-  // until the provider accepts the message.
-  const banner = page.getByTestId('compose-queued');
-  await expect(banner).toContainText('Queued · Undo');
+  // Queueing closes the box at once; Undo lives in the toast, not a kept-open banner.
+  await expect(page.getByLabel('To recipients')).toHaveCount(0);
+  const sentToast = page.locator('[data-sonner-toast]', { hasText: 'Sent' }).first();
+  await expect(sentToast).toBeVisible();
 
   const queued = await outbox(page);
   expect(queued).toHaveLength(1);
   expect(queued[0].state).toBe('pending');
   expect(queued[0].subject).toBe('Queued mail');
 
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await sentToast.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(async () => (await outbox(page))[0].state).toBe('cancelled');
   const restored = (await drafts(page)).find((d) => d.subject === 'Queued mail');
   expect(restored?.state).toBe('editing');
 });
 
 /**
- * P6.2 (SEND-04/SEND-05): the composer never upgrades a queued operation to
- * "Sent", a failure stays visible and retryable, and Send & archive never
- * archives the source thread on its own.
+ * P6.2 (SEND-04/SEND-05): queueing closes the composer, a later delivery
+ * failure is retryable from the Outbox, and Send & archive never archives the
+ * source thread on its own.
  */
 test('P6.2 a failed send says Not sent, keeps the thread in the Inbox and retries', async ({ page, app }) => {
   await app.gotoApp();
@@ -131,8 +131,7 @@ test('P6.2 a failed send says Not sent, keeps the thread in the Inbox and retrie
   await typeBody(page, 'about the report');
   await page.keyboard.press('Meta+Shift+Enter');
 
-  const banner = page.getByTestId('compose-queued');
-  await expect(banner).toContainText('Queued · Undo');
+  await expect(page.getByLabel('To recipients')).toHaveCount(0);
   // Send & archive is a dependent operation, so nothing is archived yet. The
   // reader's own mark-read gesture is a different action and is allowed.
   expect(await archiveCalls(page)).toHaveLength(0);
@@ -141,13 +140,14 @@ test('P6.2 a failed send says Not sent, keeps the thread in the Inbox and retrie
   const op = (await outbox(page))[0];
   await page.evaluate((opId) => window.__siftFixture!.control.setOpState(opId, 'failed'), op.op_id);
 
-  await expect(banner).toContainText('Not sent');
-  await expect(banner).not.toContainText('Queued · Undo');
+  await page.getByTestId('outbox-indicator').click();
+  const row = page.getByTestId(`outbox-row-${op.op_id}`);
+  await expect(row).toHaveAttribute('data-state', 'failed');
   // A failed send never archives the conversation it came from.
   expect((await persistedThread(page, 'blue-00')).labelIds).toContain('INBOX');
   expect(await archiveCalls(page)).toHaveLength(0);
 
-  await banner.getByRole('button', { name: 'Retry' }).click();
+  await page.getByTestId(`outbox-retry-${op.op_id}`).click();
   await expect.poll(async () => (await outbox(page))[0].state).toBe('pending');
 });
 
@@ -160,9 +160,8 @@ test('P6.2 double Send creates exactly one operation for the revision', async ({
   await page.getByLabel('Subject').fill('Only once');
 
   // The keyboard path is the one a fast double tap hits; the second attempt
-  // happens while the first operation is still queued.
+  // happens while the first send is still in flight.
   await page.keyboard.press('Meta+Enter');
-  await expect(page.getByTestId('compose-queued')).toContainText('Queued · Undo');
   await page.keyboard.press('Meta+Enter');
 
   await expect.poll(async () => (await outbox(page)).length).toBe(1);

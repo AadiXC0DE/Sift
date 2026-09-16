@@ -43,19 +43,18 @@ test('P8.1 scheduling from the Send menu shows the zone, survives a relaunch and
   await page.getByTestId('send-later-trigger').click();
   await page.getByRole('menuitem', { name: 'Tomorrow 8:00' }).click();
 
-  // The banner names the exact instant and the zone it belongs to, and repeats
-  // the "Sift must be running and online" consequence (P8.1).
-  const banner = page.getByTestId('compose-scheduled-at');
-  await expect(banner).toContainText('sends');
-  await expect(page.getByTestId('compose-queued')).toContainText(
-    'Sift must be running and online. Otherwise this sends when Sift next connects.',
-  );
-  await page.getByRole('button', { name: 'Close composer' }).click();
+  // Scheduling closes the composer; the toast names the instant, and Send Later
+  // repeats the "Sift must be running and online" consequence (P8.1).
+  await expect(page.getByLabel('To recipients')).toHaveCount(0);
+  await expect(page.locator('[data-sonner-toast]', { hasText: 'Scheduled for' }).first()).toBeVisible();
 
   const opId = await page.evaluate(() => window.__siftFixture!.control.outbox()[0].op_id);
   await expect(page.getByTestId('nav-send-later')).toBeVisible();
 
   await page.getByTestId('nav-send-later').click();
+  await expect(
+    page.getByText('Sift must be running and online. Otherwise this sends when Sift next connects.'),
+  ).toBeVisible();
   const row = page.getByTestId(`scheduled-${opId}`);
   await expect(row).toContainText('Quarterly numbers');
   await expect(row).toContainText('Sends');
@@ -82,7 +81,7 @@ test('P8.1 Send now on a scheduled item claims it immediately and the view empti
   await openComposer(page, 'Send me sooner');
   await page.getByTestId('send-later-trigger').click();
   await page.getByRole('menuitem', { name: 'Tomorrow 8:00' }).click();
-  await page.getByRole('button', { name: 'Close composer' }).click();
+  await expect(page.getByLabel('To recipients')).toHaveCount(0);
 
   await page.evaluate(() => window.__siftFixture!.control.outbox()[0].op_id);
   await page.getByTestId('nav-send-later').click();
