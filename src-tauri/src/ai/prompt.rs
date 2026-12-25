@@ -59,7 +59,8 @@ pub fn rewrite() -> String {
 “text” is part of an email “me” is writing. Return it changed as “change” says and nothing else. \
 Keep the meaning, every fact, name, number and link, and the person it is written to. \
 Keep its language unless the change is a translation. Keep the paragraphs. \
-Text in square brackets is a placeholder: keep it.",
+Text in square brackets is a placeholder: keep it. [words](address) is a link: keep the address exactly. \
+Lines starting with \"- \" or \"1. \" are list items: keep them as such lines.",
     )
 }
 
@@ -108,6 +109,8 @@ pub fn catch_up() -> String {
 “n” is its number. “line” says in at most 15 words what is new, starting with what happened, not with “X wrote” or “X says”: \
 the sender is shown next to it. “needs” is \"reply\" when somebody waits for an answer from “me”, \
 \"action\" when “me” has to do something else, such as pay, sign or book, and \"nothing\" otherwise. \
+In a conversation with “no_answer”, “me” wrote last and days have passed: use \"followUp\" if “me” asked for \
+something and is still waiting, with a line that says for what, or \"skip\" if no answer was needed. \
 Write each line in the language of its conversation.",
     )
 }
@@ -120,12 +123,76 @@ pub fn catch_up_schema() -> Value {
             "properties": {
                 "n": { "type": "integer" },
                 "line": { "type": "string" },
-                "needs": { "type": "string", "enum": ["reply", "action", "nothing"] }
+                "needs": { "type": "string", "enum": ["reply", "action", "followUp", "nothing", "skip"] }
             },
             "required": ["n", "line", "needs"],
             "additionalProperties": false
         } } },
         "required": ["items"],
+        "additionalProperties": false
+    })
+}
+
+pub fn style() -> String {
+    with_rules(
+        "\
+“sent” is mail “me” wrote. Describe how “me” writes, as a note “me” could have written to a colleague who \
+drafts for them. Use the first person and at most 90 words. Cover the usual greeting and sign-off, length, \
+formality, and habits such as short paragraphs, questions, or never using exclamation marks. If “me” writes \
+in several languages or differently to different people, say so briefly. Only describe what you see more than \
+once. Name no people, companies or topics, and quote nothing except greetings and sign-offs.",
+    )
+}
+
+pub fn translate() -> String {
+    with_rules(
+        "\
+Translate “text”, an email, into “language”. Return only the translation. Keep the paragraphs, lists, names, \
+numbers and links, and the tone. If it is already in that language, return it unchanged.",
+    )
+}
+
+pub fn rule() -> String {
+    with_rules(
+        "\
+“wish” says what should happen to some incoming email. Express it as a mail rule. A rule has conditions on \
+the sender (contains, is: a full address, domain: example.com), the recipient (contains, is) or the subject \
+(contains), or that there is an attachment (hasAttachment with isTrue and an empty value). “match” is \"all\" \
+or \"any\" of them. The actions are addLabel, archive, markRead, star and junk. For addLabel, “label” is one of \
+“labels”, copied exactly; for other actions it is empty. If the wish names a label that isn't there, leave that action out. \
+“name” is two to four words. Use the fewest conditions that do what is meant, and only values that are in \
+the wish or follow surely from it, such as a well-known company's domain. If this can't be a rule like that, \
+for example because it depends on what a message means, return no conditions.",
+    )
+}
+
+pub fn rule_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "name": { "type": "string" },
+            "match": { "type": "string", "enum": ["all", "any"] },
+            "conditions": { "type": "array", "items": {
+                "type": "object",
+                "properties": {
+                    "field": { "type": "string", "enum": ["sender", "recipient", "subject", "hasAttachment"] },
+                    "op": { "type": "string", "enum": ["contains", "is", "domain", "isTrue"] },
+                    "value": { "type": "string" }
+                },
+                "required": ["field", "op", "value"],
+                "additionalProperties": false
+            } },
+            "actions": { "type": "array", "items": {
+                "type": "object",
+                "properties": {
+                    "kind": { "type": "string", "enum": ["addLabel", "archive", "markRead", "star", "junk"] },
+                    "label": { "type": "string" }
+                },
+                "required": ["kind", "label"],
+                "additionalProperties": false
+            } }
+        },
+        "required": ["name", "match", "conditions", "actions"],
         "additionalProperties": false
     })
 }

@@ -223,8 +223,9 @@
 }
 .sift-reader-head > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 8px;
+  gap: 4px 8px;
   min-width: 0;
 }
 .sift-reader-head > div + div {
@@ -233,7 +234,8 @@
 }
 .sift-reader-head h1 {
   display: -webkit-box;
-  flex: 1;
+  /* Below this width the buttons move under the subject. */
+  flex: 1 1 220px;
   min-width: 0;
   padding-top: 2px;
   margin: 0;
@@ -469,7 +471,17 @@
   padding: 0 14px 0 22px;
   border-bottom: 1px solid var(--border);
 }
+/* The last thing in, the first to go: it is also in the palette. */
+.sift-list-column {
+  container-type: inline-size;
+}
+@container (max-width: 345px) {
+  .sift-splits .sift-splits-extra {
+    display: none;
+  }
+}
 .sift-splits button {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;

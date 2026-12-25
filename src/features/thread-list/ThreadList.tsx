@@ -555,23 +555,12 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
           style={{
             fontWeight: 600,
             fontSize: 14,
-            flex: 1,
-            minWidth: 0,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
+            flex: '1 0 auto',
           }}
         >
-          {title}
+          {/* The count takes the title's place: there is no room for both. */}
+          {selectedIds.size > 0 ? <span aria-live="polite">{selectedIds.size} selected</span> : title}
         </span>
-        {selectedIds.size > 0 && (
-          <span
-            aria-live="polite"
-            style={{ fontSize: 12, color: 'var(--fg-2)', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}
-          >
-            {selectedIds.size} selected
-          </span>
-        )}
         <span aria-live="polite" className="sr-only">
           {announce ?? ''}
         </span>

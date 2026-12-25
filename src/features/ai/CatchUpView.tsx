@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { X } from 'lucide-react';
 import { formatMessageDate } from '../../lib/dates';
@@ -20,6 +20,7 @@ const useCatchUp = create<{ key: string; items: CatchUpItem[] | null }>(() => ({
 const GROUPS: { needs: CatchUpItem['needs']; title: string }[] = [
   { needs: 'reply', title: 'Waiting for your reply' },
   { needs: 'action', title: 'To do' },
+  { needs: 'followUp', title: 'No answer yet' },
   { needs: 'nothing', title: 'Good to know' },
 ];
 
@@ -37,10 +38,13 @@ export function CatchUpView({ accountIds, onClose }: { accountIds: string[]; onC
     const output = await run.start({ kind: 'catchUp', accountIds });
     if (output) useCatchUp.setState({ key, items: output.items ?? [] });
   };
+  // Opening the view asks for a catch-up. Connecting an AI behind it does not:
+  // there may still be an account to exclude first.
+  const [asked, setAsked] = useState(connected);
   useEffect(() => {
-    if (connected && !items) void refresh();
+    if (asked && connected && !items) void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected, key]);
+  }, [asked, connected, key]);
 
   const markRead = (done: CatchUpItem[]) => {
     for (const accountId of new Set(done.map((i) => i.accountId))) {
@@ -64,6 +68,14 @@ export function CatchUpView({ accountIds, onClose }: { accountIds: string[]; onC
         </IconButton>
       </header>
       {!connected && <ConnectFirst to="get a short list of what needs you" />}
+      {connected && !asked && (
+        <div className="sift-ai-connect">
+          <p>Ready when you are. Your unread mail from people will be read once, now.</p>
+          <Button variant="primary" onClick={() => setAsked(true)}>
+            Catch up
+          </Button>
+        </div>
+      )}
       {run.state === 'running' && (
         <p className="sift-ai-wait" role="status">
           <Spinner size={12} /> Reading your unread mail…

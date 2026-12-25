@@ -22,7 +22,8 @@ let status: AiStatus = {
   style: '',
   excludedAccounts: [],
   hasClaudeCode: true,
-  chatgptAccount: params.has('ai') ? 'ada@example.com' : '',
+  chatgptAccounts: [],
+  onThisComputer: false,
 };
 let failure: { code: string; message: string; retryable: boolean } | null = null;
 const cancelled = new Set<string>();
@@ -73,6 +74,11 @@ const DEMO_CATCH_UP: (Line & { id: string })[] = [
     needs: 'action',
     line: 'Signed phase two contract sent, start moved to 2 March; countersign this week.',
   },
+  {
+    id: 'w-shelves',
+    needs: 'followUp',
+    line: 'Still waiting for Elin’s quote and start date for the oak shelves.',
+  },
 ];
 
 /** Claude's own words about the demo mailbox, from `judge_prompts` in ai/tasks.rs. */
@@ -106,6 +112,7 @@ export function aiCommands(threads: () => ThreadRow[]) {
         model: connection.provider === 'claude_code' ? 'opus' : 'gpt-main',
         account: connection.apiKey ? '' : 'ada@example.com',
         baseUrl: connection.baseUrl ?? '',
+        onThisComputer: !!connection.baseUrl,
       };
       return status;
     },
@@ -146,6 +153,37 @@ export function aiCommands(threads: () => ThreadRow[]) {
           return {
             text: await write(id, 'Hi,\n\nFriday works for me. I can be there at [time].\n\nThanks', onEvent),
           };
+        case 'style':
+          return {
+            text: await write(
+              id,
+              'I open with “Hi” and a first name, keep it to a few short sentences, and sign off with just my name.',
+              onEvent,
+            ),
+          };
+        case 'translate':
+          return { text: await write(id, 'Hello Ada,\n\nthe translated message.', onEvent) };
+        case 'rule':
+          if (/important/.test(task.wish)) {
+            throw {
+              code: 'ai_failed',
+              message:
+                'Rules can look at the sender, the recipient, the subject and attachments. Try naming one of those.',
+              retryable: false,
+            };
+          }
+          return {
+            text: '',
+            rule: {
+              name: 'File receipts',
+              match: 'all',
+              conditions: [{ field: 'subject', op: 'contains', value: 'receipt' }],
+              actions: [
+                { kind: 'addLabel', label: task.labels[0] ?? '' },
+                { kind: 'archive', label: '' },
+              ],
+            },
+          };
         case 'rewrite':
           return { text: await write(id, 'Friday works.', onEvent) };
         case 'ask': {
@@ -185,7 +223,9 @@ export function aiCommands(threads: () => ThreadRow[]) {
             items: rows.map(({ thread: t, line, needs }) => ({
               accountId: t.accountId,
               threadId: t.id,
-              from: (demo ? t.participants[0] : t.participants.at(-1))?.n ?? 'Someone',
+              from:
+                (t.id === 'w-shelves' ? { n: 'Elin Berg' } : demo ? t.participants[0] : t.participants.at(-1))
+                  ?.n ?? 'Someone',
               subject: t.subject,
               at: t.lastMessageAt,
               line,

@@ -20,7 +20,7 @@ pub fn models() -> Vec<Model> {
 
 /// Whether the key works, without spending anything.
 pub async fn verify(key: &str) -> Result<(), SiftError> {
-    let response = client()?
+    let response = client(BASE)?
         .get(format!("{BASE}/models"))
         .header("x-api-key", key)
         .header("anthropic-version", VERSION)
@@ -37,7 +37,7 @@ pub async fn run(
     request: &Request,
     on_text: OnText<'_>,
 ) -> Result<String, SiftError> {
-    let mut call = client()?
+    let mut call = client(BASE)?
         .post(format!("{base}/messages"))
         .header("x-api-key", key)
         .header("anthropic-version", VERSION);

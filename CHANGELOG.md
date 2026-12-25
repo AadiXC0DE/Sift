@@ -7,7 +7,7 @@ Sift now runs on Windows and Linux as well as macOS, and every switch in Setting
 ### New
 
 - Windows 10 and 11, and Linux (AppImage, deb, rpm). Shortcuts, wording, credentials, the unread badge and saved files follow each system.
-- AI, if you want it: summarize a conversation, draft and rewrite in your own style, ask questions about your mail, and catch up on what's unread. It uses the ChatGPT or Claude plan, API key or local model you already have. Nothing is sent until you ask, and the model can't send or change mail.
+- AI, if you want it: summarize a conversation, draft and rewrite in your own style, ask questions about your mail, catch up on what's unread or never answered, translate a message, and describe a rule in a sentence. It uses the ChatGPT or Claude plan, API key or local model you already have. Nothing is sent until you ask, and the model can't send or change mail.
 - Split inbox: People, Notifications and Newsletters, each with its own unread count.
 - Snippets: save text you use often and insert it with `;`.
 - Reminders can end by themselves when somebody replies.

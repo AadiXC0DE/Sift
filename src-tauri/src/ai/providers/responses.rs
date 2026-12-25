@@ -14,7 +14,7 @@ pub async fn run(
     request: &Request,
     on_text: OnText<'_>,
 ) -> Result<String, SiftError> {
-    let response = client()?
+    let response = client(base)?
         .post(format!("{base}/responses"))
         .bearer_auth(token)
         .json(&body(model, request))
@@ -56,6 +56,15 @@ pub async fn run(
     Ok(text)
 }
 
+/// Models before GPT-5, and the plain chat ones, reject a reasoning setting.
+fn reasons(model: &str) -> bool {
+    let generation = model
+        .strip_prefix("gpt-")
+        .and_then(|rest| rest.split(['.', '-']).next())
+        .and_then(|n| n.parse::<u32>().ok());
+    generation.is_some_and(|n| n >= 5) && !model.contains("chat")
+}
+
 /// `store: false` and `stream: true` are required for plan usage, and the only
 /// optional fields sent are ones that route accepts.
 fn body(model: &str, request: &Request) -> Value {
@@ -63,10 +72,12 @@ fn body(model: &str, request: &Request) -> Value {
         "model": model,
         "instructions": request.instructions,
         "input": [{ "role": "user", "content": request.input() }],
-        "reasoning": { "effort": if request.quick { "low" } else { "medium" } },
         "store": false,
         "stream": true,
     });
+    if reasons(model) {
+        body["reasoning"] = json!({ "effort": if request.quick { "low" } else { "medium" } });
+    }
     if let Some(schema) = &request.schema {
         body["text"] = json!({
             "format": { "type": "json_schema", "name": "answer", "strict": true, "schema": schema }
@@ -77,7 +88,7 @@ fn body(model: &str, request: &Request) -> Value {
 
 /// Plan tokens get a catalog with display names; API keys get bare ids.
 pub async fn models(token: &str) -> Result<Vec<Model>, SiftError> {
-    let list = list_models(&format!("{BASE}/models"), token).await?;
+    let list = list_models(BASE, token).await?;
     Ok(parse_models(&list))
 }
 
@@ -134,6 +145,19 @@ mod tests {
         assert_eq!(body["text"]["format"]["strict"], true);
         assert!(body.get("tools").is_none());
         assert!(!body["instructions"].as_str().unwrap().contains("hi"));
+    }
+
+    #[test]
+    fn only_reasoning_models_are_told_how_hard_to_think() {
+        for (model, expected) in [
+            ("gpt-6.2-sol", true),
+            ("gpt-5-mini", true),
+            ("gpt-5-chat-latest", false),
+            ("gpt-4o", false),
+            ("gpt-4.1", false),
+        ] {
+            assert_eq!(reasons(model), expected, "{model}");
+        }
     }
 
     #[test]

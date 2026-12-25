@@ -31,6 +31,7 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'global', action: 'undo', title: 'Undo', section: 'Conversations' },
 
   { scope: 'thread', action: 'reply', title: 'Reply', section: 'Reading' },
+  { scope: 'thread', action: 'draftReply', title: 'Draft a reply with AI', section: 'Reading' },
   { scope: 'thread', action: 'replyAll', title: 'Reply all', section: 'Reading' },
   { scope: 'thread', action: 'forward', title: 'Forward', section: 'Reading' },
   { scope: 'thread', action: 'nextMsg', title: 'Next message', section: 'Reading' },

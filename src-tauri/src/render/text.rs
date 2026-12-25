@@ -146,6 +146,9 @@ pub fn html_to_text(html: &str) -> String {
     decoded.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Deepest quotation that still means something to a reader.
+const MAX_QUOTE: usize = 12;
+
 /// HTML as readable plain text: one line per block, list items marked with
 /// `-` and quoted blocks with `>`, the way people write plain-text mail.
 pub fn html_to_lines(html: &str) -> String {
@@ -236,10 +239,12 @@ pub fn html_to_lines(html: &str) -> String {
                 if !line.trim().is_empty() {
                     end_line(&mut out, &mut line, quote);
                 }
+                // Each level is written before every line, so without a limit a
+                // small message could ask for gigabytes.
                 quote = if closing {
                     quote.saturating_sub(1)
                 } else {
-                    quote + 1
+                    (quote + 1).min(MAX_QUOTE)
                 };
             }
             "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol" | "table" | "hr"
@@ -297,10 +302,9 @@ fn decode_entities(text: &str) -> String {
     while let Some(at) = rest.find('&') {
         out.push_str(&rest[..at]);
         rest = &rest[at..];
-        let entity = rest
-            .find(';')
-            .filter(|end| *end <= 10)
-            .map(|end| &rest[1..end]);
+        // Names are short, and looking further would make a run of "&" slow.
+        let near = rest.as_bytes().iter().take(11).position(|b| *b == b';');
+        let entity = near.map(|end| &rest[1..end]);
         let decoded = entity.and_then(|name| match name {
             "amp" => Some('&'),
             "lt" => Some('<'),
@@ -350,6 +354,16 @@ mod tests {
             html_to_lines(html),
             "Hi Ana,\n\nTwo things:\n\n- the plan\n- 5 < 6 & €20\n\nThanks\n\n> On Monday you wrote:\n> old text"
         );
+    }
+
+    #[test]
+    fn hostile_nesting_stays_small() {
+        let nested = "<blockquote>x".repeat(20_000);
+        assert!(html_to_lines(&nested).len() < nested.len() * 3);
+        let entities = "&".repeat(400_000);
+        let started = std::time::Instant::now();
+        assert_eq!(html_to_lines(&entities).len(), entities.len());
+        assert!(started.elapsed().as_secs() < 5);
     }
 
     #[test]

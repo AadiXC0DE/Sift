@@ -1,5 +1,6 @@
 import { Channel } from '@tauri-apps/api/core';
 import { call } from '../../app/ipc/commands';
+import type { RuleActionKind, RuleCondition } from '../mail-utilities/ipc';
 
 /** Mirrors `src-tauri/src/ai` and `commands/ai.rs`; the design is in docs/ai.md. */
 export type AiProvider = 'chatgpt' | 'claude_code' | 'anthropic' | 'openai' | 'gemini' | 'local';
@@ -15,8 +16,10 @@ export interface AiStatus {
   /** Mail accounts whose messages are never sent to a model. */
   excludedAccounts: string[];
   hasClaudeCode: boolean;
-  /** The ChatGPT account used last, offered again after signing out. */
-  chatgptAccount: string;
+  /** ChatGPT accounts used before, the last one first. */
+  chatgptAccounts: string[];
+  /** Whether the local model's address really is on this computer. */
+  onThisComputer: boolean;
 }
 
 export interface AiModel {
@@ -28,7 +31,8 @@ export interface AiConnection {
   provider: AiProvider;
   apiKey?: string;
   baseUrl?: string;
-  anotherAccount?: boolean;
+  /** ChatGPT: the last account unless told otherwise. */
+  account?: 'last' | 'new' | { known: string };
 }
 
 export interface Exchange {
@@ -41,6 +45,7 @@ export type AiTask =
   | {
       kind: 'draft';
       accountId: string;
+      threadAccountId?: string;
       threadId?: string;
       to: string[];
       subject: string;
@@ -49,7 +54,10 @@ export type AiTask =
     }
   | { kind: 'rewrite'; accountId: string; text: string; change: string }
   | { kind: 'ask'; accountIds: string[]; question: string; earlier: Exchange[] }
-  | { kind: 'catchUp'; accountIds: string[] };
+  | { kind: 'catchUp'; accountIds: string[] }
+  | { kind: 'style'; accountIds: string[] }
+  | { kind: 'translate'; accountId: string; messageId: string; language: string }
+  | { kind: 'rule'; wish: string; labels: string[] };
 
 /** A message an answer points to as `[n]`. */
 export interface AiSource {
@@ -69,7 +77,15 @@ export interface CatchUpItem {
   subject: string;
   at: number;
   line: string;
-  needs: 'reply' | 'action' | 'nothing';
+  needs: 'reply' | 'action' | 'followUp' | 'nothing';
+}
+
+/** A mail rule to look at and save; `label` is a name, not an id. */
+export interface RuleIdea {
+  name: string;
+  match: 'all' | 'any';
+  conditions: RuleCondition[];
+  actions: { kind: RuleActionKind; label: string }[];
 }
 
 export type AiEvent =
@@ -81,6 +97,7 @@ export interface AiOutput {
   text: string;
   sources?: AiSource[];
   items?: CatchUpItem[];
+  rule?: RuleIdea;
 }
 
 export const ai = {

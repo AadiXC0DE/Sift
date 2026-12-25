@@ -26,7 +26,7 @@ test('without a connection AI stays out of the way and explains itself when aske
   await page.getByLabel('API key', { exact: true }).press('Enter');
   await expect(page.getByRole('alert')).toContainText('didn’t accept');
   await page.getByRole('button', { name: 'Connect', exact: true }).first().click();
-  await expect(page.getByText('Using your Claude plan through Claude Code')).toBeVisible();
+  await expect(page.getByText('Using Claude Code')).toBeVisible();
   expect(await tasks(page)).toHaveLength(0);
 });
 
@@ -130,4 +130,117 @@ test('an error says what to do about it', async ({ page }) => {
   expect(await page.evaluate(() => window.__siftFixture!.control.openedUrls())).toContain(
     'https://chatgpt.com/settings/usage',
   );
+});
+
+const openReply = async (page: Page, key: string) => {
+  await page.locator('[role=option]').nth(1).click();
+  await page.keyboard.press(key);
+  const message = page.locator('.sift-editor .ProseMirror');
+  await expect(message).toHaveAttribute('contenteditable', 'true');
+  return message;
+};
+const savedBodies = (page: Page) =>
+  page.evaluate(() =>
+    window
+      .__siftFixture!.control.calls()
+      .filter((c) => c.cmd === 'drafts_upsert')
+      .map((c) => (c.args as { draft: { bodyHtml: string } }).draft.bodyHtml),
+  );
+
+test('a half-written draft is never saved or sent', async ({ page }) => {
+  await openConnected(page);
+  const message = await openReply(page, 'r');
+  await message.click();
+  await page.keyboard.type('My own words');
+  await page.keyboard.press('Meta+j');
+  await page.getByLabel('What to say').fill('yes');
+  await page.keyboard.press('Enter');
+  await expect(message).toContainText('Friday');
+  // Editing another field saves the draft in the middle of the writing.
+  await page.getByLabel('Subject').fill('New subject');
+  await page.keyboard.press('Meta+Enter');
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.__siftFixture!.control.callCount('drafts_send'))).toBe(0);
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(message).toContainText('My own words');
+  await page.keyboard.press('Meta+Enter');
+  await expect
+    .poll(() => page.evaluate(() => window.__siftFixture!.control.callCount('drafts_send')))
+    .toBe(1);
+  for (const body of await savedBodies(page)) expect(body).not.toContain('Friday');
+  expect((await savedBodies(page)).at(-1)).toContain('My own words');
+});
+
+test('drafting on a forward leaves the forwarded message alone', async ({ page }) => {
+  await openConnected(page);
+  const message = await openReply(page, 'f');
+  await expect(message).toContainText('Forwarded message');
+  await page.keyboard.press('Meta+j');
+  await page.getByLabel('What to say').fill('for your records');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+  await expect(message).toContainText(/Thanks[\s\S]+Forwarded message[\s\S]+body for blue-01/);
+  const [task] = await tasks(page);
+  expect(JSON.stringify(task)).not.toContain('body for blue-01');
+});
+
+test('one key drafts a reply', async ({ page }) => {
+  await openConnected(page);
+  const message = await openReply(page, 'Shift+R');
+  await expect(message).toContainText('Friday works for me');
+  expect((await tasks(page))[0]).toMatchObject({ kind: 'draft', wish: '' });
+});
+
+test('a message can be read in another language and asked about', async ({ page }) => {
+  await openConnected(page);
+  await page.locator('[role=option]').nth(1).click();
+  await page.locator('[data-testid^="message-actions-"]').first().click();
+  await page.getByRole('menuitem', { name: /Translate to/ }).click();
+  const translation = page.getByRole('region', { name: 'Translation' });
+  await expect(translation).toContainText('the translated message');
+  await translation.getByRole('button', { name: 'Show original' }).click();
+  await expect(translation).toHaveCount(0);
+  await page.locator('[data-testid^="message-actions-"]').first().click();
+  await page.getByRole('menuitem', { name: /What’s open with/ }).click();
+  await expect(page.locator('.sift-ai-view h3').first()).toContainText('still open between me and');
+});
+
+test('Settings: a described style can be undone, and a rule comes from a sentence', async ({ page }) => {
+  await openConnected(page);
+  await page.keyboard.press('Meta+,');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.getByRole('button', { name: 'AI', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Describe it from my sent mail' }).click();
+  const style = dialog.getByRole('textbox');
+  await expect(style).toHaveValue(/sign off with just my name\.$/);
+  await dialog.getByRole('button', { name: 'Undo' }).click();
+  await expect(style).toHaveValue('');
+
+  await dialog.getByRole('button', { name: 'Rules', exact: true }).click();
+  const wish = dialog.getByLabel('Describe a rule').first();
+  await wish.fill('hide what is not important');
+  await wish.press('Enter');
+  await expect(dialog.getByRole('alert')).toContainText('Rules can look at');
+  await wish.fill('file receipts and skip the inbox');
+  await wish.press('Enter');
+  await expect(dialog.getByLabel('Rule name')).toHaveValue('File receipts');
+  await expect(dialog.getByLabel('Condition value')).toHaveValue('receipt');
+  await expect(dialog.getByLabel('Label')).not.toHaveValue('');
+  await dialog.getByRole('button', { name: 'Save', exact: false }).first().click();
+  await expect(dialog.getByText('File receipts')).toBeVisible();
+});
+
+test('connecting an AI does not start a catch-up by itself', async ({ page }) => {
+  await page.goto('/e2e/fixture/index.e2e.html');
+  await page.locator('[role=option]').first().waitFor();
+  await page.keyboard.press('g');
+  await page.keyboard.press('c');
+  await page.getByRole('button', { name: 'Choose an AI' }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).first().click();
+  await expect(page.getByText('Using Claude Code')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  expect(await tasks(page)).toHaveLength(0);
+  await page.locator('.sift-ai-view').getByRole('button', { name: 'Catch up' }).click();
+  await expect(page.getByRole('heading', { name: 'Waiting for your reply' })).toBeVisible();
 });

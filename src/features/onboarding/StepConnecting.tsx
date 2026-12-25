@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import { api } from '../../app/ipc/commands';
 import { IMAP_ERROR_COPY, useSetup } from '../../stores/setupStore';
+import { Check, X } from 'lucide-react';
+import { Spinner } from '../../ui/Spinner';
 import { Button } from '../../ui/Button';
 
 const ROWS = [
@@ -141,43 +143,39 @@ export function StepConnecting({ onDone }: { onDone: () => void }) {
   const copy = errorCode ? (IMAP_ERROR_COPY[errorCode] ?? IMAP_ERROR_COPY.imap_transient) : null;
 
   return (
-    <div style={{ width: 440, display: 'flex', flexDirection: 'column', gap: 12, color: 'var(--fg)' }}>
-      <div style={{ fontSize: 20, fontWeight: 650, color: 'var(--fg)' }}>Connecting</div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} role="status">
+    <>
+      <h1>Connecting</h1>
+      <ul role="status">
         {ROWS.map((r) => {
           const st = errorCode ? (r.key === 'connecting' ? 'todo' : 'todo') : rowState(progStr, r.key);
           const failed =
             !!errorCode &&
             (r.key === 'authenticating' || (errorCode === 'imap_all_mail_hidden' && r.key === 'listing'));
           return (
-            <div key={r.key} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <li key={r.key} data-state={failed ? 'failed' : st}>
               <span aria-label={`${r.label}: ${failed ? 'failed' : st}`}>
                 {failed ? (
-                  <span style={{ color: 'var(--danger)' }}>✕</span>
+                  <X size={16} />
                 ) : st === 'done' ? (
-                  <span style={{ color: 'var(--accent-text)' }}>✓</span>
+                  <Check size={16} />
                 ) : st === 'busy' ? (
-                  <span className="spin" aria-hidden>
-                    ◌
-                  </span>
-                ) : (
-                  <span style={{ color: 'var(--fg-3)' }}>○</span>
-                )}
+                  <Spinner />
+                ) : null}
               </span>
-              <span style={{ fontSize: 14 }}>{r.label}</span>
-            </div>
+              {r.label}
+            </li>
           );
         })}
-      </div>
+      </ul>
       {copy && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ fontSize: 13, color: 'var(--danger)' }}>{copy.text}</div>
+        <>
+          <p role="alert">{copy.text}</p>
           {copy.button === 'Back to app password' ? (
             <Button onClick={() => set({ step: 'app-password', appPassword: '', progress: null })}>
               Back to app password
             </Button>
           ) : (
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div>
               {errorCode === 'imap_web_login_required' && (
                 <Button onClick={() => void api.app_open_url('https://mail.google.com')}>Open Gmail</Button>
               )}
@@ -193,8 +191,8 @@ export function StepConnecting({ onDone }: { onDone: () => void }) {
               </Button>
             </div>
           )}
-        </div>
+        </>
       )}
-    </div>
+    </>
   );
 }

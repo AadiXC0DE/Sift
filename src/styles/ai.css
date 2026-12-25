@@ -371,3 +371,34 @@
 [data-theme='dark'] .sift-chatgpt-btn:hover {
   background: #e5e5e5;
 }
+.sift-ai-describe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-top: -8px;
+}
+
+/* A translated message stands where the message would. */
+.sift-translation {
+  margin-bottom: 12px;
+}
+.sift-translation footer {
+  display: flex;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-rule-wish {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sift-rule-wish > div {
+  display: flex;
+  gap: 8px;
+}
+.sift-rule-wish .sift-btn {
+  flex-shrink: 0;
+}

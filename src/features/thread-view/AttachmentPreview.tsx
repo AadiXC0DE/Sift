@@ -117,9 +117,10 @@ export function previewKind(mime: string): 'image' | 'pdf' | null {
 
 /** The one account-qualified address for an attachment's bytes (P4.2). */
 export function attachmentUrl(accountId: string, messageId: string, attachmentId: string): string {
-  // WebView2 cannot load custom schemes; Tauri serves them there as
-  // http://<scheme>.<rest> and maps the request back to <scheme>://<rest>.
-  const base = import.meta.env.TAURI_ENV_PLATFORM === 'windows' ? 'http://sift-att.' : 'sift-att://';
+  // WebView2 cannot load custom schemes, so Tauri serves them there as
+  // http://<scheme>.<host>. One fixed host lets the content policy allow it.
+  const base =
+    import.meta.env.TAURI_ENV_PLATFORM === 'windows' ? 'http://sift-att.localhost/' : 'sift-att://';
   return `${base}${accountId}/${messageId}/${attachmentId}`;
 }
 

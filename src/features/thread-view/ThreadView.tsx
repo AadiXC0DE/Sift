@@ -33,6 +33,8 @@ import { Button } from '../../ui/Button';
 import { hasBlockingSurface } from '../../ui/overlayStack';
 import { unsubscribe } from './unsubscribe';
 import { SUMMARIZE, useAiFor } from '../ai/aiStore';
+import { useAsk } from '../ai/AskView';
+import { Translation, ownLanguage } from '../ai/Translation';
 import { Summary, hasSummary, summaryKey } from '../ai/Summary';
 import { AttachmentStrip } from './AttachmentStrip';
 import { readSiftError } from '../../lib/siftError';
@@ -96,7 +98,7 @@ export function ThreadView({
   onReply,
   obscured = false,
 }: {
-  onReply: (mode: string, context: ComposeContext) => void;
+  onReply: (mode: string, context: ComposeContext, write?: boolean) => void;
   /** A modal overlay (compose, palette, settings) covers the reader. */
   obscured?: boolean;
 }) {
@@ -132,6 +134,7 @@ export function ThreadView({
   const labelNames = useLabels((s) => s.names);
 
   const aiName = useAiFor(openThread?.accountId);
+  const [translated, setTranslated] = useState<Record<string, boolean>>({});
   // Which version of the conversation the user asked to have summarized.
   const [summaryFor, setSummaryFor] = useState<string | null>(null);
 
@@ -405,6 +408,7 @@ export function ThreadView({
   useEffect(() => {
     setSummaryFor(null);
     setStepping(false);
+    setTranslated({});
   }, [openThread?.accountId, openThread?.threadId]);
   useEffect(() => {
     const h = () => toggleSummaryRef.current();
@@ -460,6 +464,9 @@ export function ThreadView({
           reply: () => {
             if (!replyContext) return;
             onReply('reply', replyContext);
+          },
+          draftReply: () => {
+            if (replyContext && aiName) onReply('reply', replyContext, true);
           },
           replyAll: () => {
             if (!replyContext) return;
@@ -547,6 +554,23 @@ export function ThreadView({
     return [
       { label: 'Reply', action: () => onReply('reply', context) },
       { label: 'Forward', action: () => onReply('forward', context) },
+      ...(aiName
+        ? [
+            {
+              label: translated[m.id] ? 'Show original' : `Translate to ${ownLanguage()}`,
+              action: () => setTranslated((t) => ({ ...t, [m.id]: !t[m.id] })),
+            },
+            ...(m.isSentByMe
+              ? []
+              : [
+                  {
+                    label: `What’s open with ${(m.from.n ?? m.from.e).split(' ')[0]}?`,
+                    action: () =>
+                      useAsk.getState().ask(`What is still open between me and ${addrText(m.from)}?`),
+                  },
+                ]),
+          ]
+        : []),
       {
         label: reminder ? `Reminder: ${formatInZone(reminder.remindAt, timezoneName())}` : 'Remind me…',
         action: () => setUtility({ kind: 'reminder', messageId: m.id }),
@@ -707,7 +731,14 @@ export function ThreadView({
                       onAllow={(remember) => allowRemote(m.id, remember)}
                     />
                   )}
-                  {body?.state === 'ready' ? (
+                  {translated[m.id] && (
+                    <Translation
+                      accountId={detail.accountId}
+                      messageId={m.id}
+                      onClose={() => setTranslated((t) => ({ ...t, [m.id]: false }))}
+                    />
+                  )}
+                  {translated[m.id] ? null : body?.state === 'ready' ? (
                     body.html ? (
                       <MailFrame
                         messageId={m.id}
@@ -741,6 +772,15 @@ export function ThreadView({
           <Button onClick={() => replyContext && onReply('reply', replyContext)}>Reply</Button>
           <Button onClick={() => replyContext && onReply('reply_all', replyContext)}>Reply all</Button>
           <Button onClick={() => replyContext && onReply('forward', replyContext)}>Forward</Button>
+          {aiName && (
+            <Button
+              variant="ghost"
+              title={withShortcut('Draft a reply', '⇧r')}
+              onClick={() => replyContext && onReply('reply', replyContext, true)}
+            >
+              Draft a reply
+            </Button>
+          )}
         </div>
       </div>
       <FindBar open={findOpen} onClose={() => setFindOpen(false)} />

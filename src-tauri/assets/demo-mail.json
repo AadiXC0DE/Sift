@@ -152,12 +152,20 @@
       "html": "<p>Somebody signed in to your account from Stockholm. If this was you, there is nothing to do.</p>"
     },
     {
-      "id": "w-reply-1", "thread": "w-reply", "account": "work", "hoursAgo": 73,
+      "id": "w-reply-1", "thread": "w-reply", "account": "work", "hoursAgo": 54,
       "from": ["Nora Lindqvist", "nora@harborstudio.example"],
       "to": [["Jonas Weber", "jonas@brightline.example"]],
       "subject": "Plan for the second phase",
       "labels": ["SENT", "L-brightline"],
       "html": "<p>Hi Jonas,</p><p>Good talking to you today. As agreed: six weeks, starting in March, with a review every second Thursday.</p><p>Send me the contract whenever it suits you.</p><p>Nora</p>"
+    },
+    {
+      "id": "w-shelves-1", "thread": "w-shelves", "account": "work", "hoursAgo": 122,
+      "from": ["Nora Lindqvist", "nora@harborstudio.example"],
+      "to": [["Elin Berg", "elin@bergjoinery.example"]],
+      "subject": "Quote for the shelves",
+      "labels": ["SENT"],
+      "html": "<p>Hi Elin,</p><p>The measurements for the studio shelves are 240 by 210 cm, in oak. Could you send me a quote, and say when you could start?</p><p>Nora</p>"
     },
     {
       "id": "w-draft-1", "thread": "w-draft", "account": "work", "hoursAgo": 80,

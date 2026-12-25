@@ -1,6 +1,9 @@
 import React from 'react';
 import { api } from '../../app/ipc/commands';
 import type { Label } from '../../app/ipc/types';
+import { RuleFromWords } from '../ai/RuleFromWords';
+import { useAiConnected } from '../ai/aiStore';
+import type { RuleIdea } from '../ai/ipc';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
 import { Segmented } from '../../ui/Segmented';
@@ -179,6 +182,7 @@ export function RulesPanel({
   const [confirming, setConfirming] = React.useState<string | null>(null);
   const [editing, setEditing] = React.useState<EditorState | null>(null);
   const [preview, setPreview] = React.useState<PreviewState | null>(null);
+  const aiConnected = useAiConnected();
   const alive = React.useRef(true);
   React.useEffect(() => {
     // The app mounts under StrictMode, which runs cleanups and re-mounts the
@@ -240,6 +244,26 @@ export function RulesPanel({
       saving: false,
       error: null,
     });
+  };
+
+  /** Fill in the editor from a sentence. The user still reads and saves it. */
+  const startFrom = (accountId: string, idea: RuleIdea) => {
+    const known = labels[accountId] ?? [];
+    startCreate(accountId);
+    setEditing((cur) =>
+      cur
+        ? {
+            ...cur,
+            name: idea.name,
+            match: idea.match,
+            conditions: idea.conditions,
+            actions: idea.actions.map((a) => ({
+              kind: a.kind,
+              labelId: a.kind === 'addLabel' ? (known.find((l) => l.name === a.label)?.id ?? null) : null,
+            })),
+          }
+        : cur,
+    );
   };
 
   const startEdit = (rule: MailRule) => {
@@ -523,6 +547,13 @@ export function RulesPanel({
                   );
                 })}
               </ul>
+            )}
+
+            {aiConnected && editing?.accountId !== accountId && (
+              <RuleFromWords
+                labels={(labels[accountId] ?? []).filter((l) => l.kind === 'user').map((l) => l.name)}
+                onIdea={(idea) => startFrom(accountId, idea)}
+              />
             )}
 
             {editing && editing.accountId === accountId && (

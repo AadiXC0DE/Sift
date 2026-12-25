@@ -195,5 +195,5 @@ export function forwardHtml(parent: ForwardSource, body: { html?: string; text?:
     parent.to.length ? `To: ${parent.to.map((a) => (a.n ? `${a.n} <${a.e}>` : a.e)).join(', ')}` : '',
   ].filter(Boolean);
   const header = lines.map((l) => escapeHtml(l)).join('<br>');
-  return `<p>---------- Forwarded message ----------</p><p>${header}</p><blockquote>${content}</blockquote>`;
+  return `<div data-sift-forward="1"><p>---------- Forwarded message ----------</p><p>${header}</p><blockquote>${content}</blockquote></div>`;
 }

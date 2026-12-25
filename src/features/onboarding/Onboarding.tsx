@@ -20,6 +20,7 @@ export function Onboarding({ force = false, onClose }: { force?: boolean; onClos
   if (accounts.length > 0 && !force) return null;
   return (
     <Wizard
+      onCancel={accounts.length > 0 ? onClose : undefined}
       onDone={() => {
         void refresh();
         onClose?.();

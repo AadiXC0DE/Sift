@@ -11,7 +11,7 @@ import { Spinner } from '../../ui/Spinner';
 import { AiError } from './AiError';
 import { describeSearches } from './answer';
 import { AnswerText } from './AnswerText';
-import { useAiConnected } from './aiStore';
+import { useAi, useAiConnected } from './aiStore';
 import { ConnectFirst } from './ConnectFirst';
 import type { AiSource } from './ipc';
 import { useAiRun } from './useAiRun';
@@ -21,6 +21,9 @@ interface Answered {
   answer: string;
   searches: string[];
   sources: AiSource[];
+  /** Who answered, and whose mail the answer was made from. */
+  provider: string;
+  accountIds: string[];
 }
 
 interface AskState {
@@ -61,9 +64,15 @@ export function AskView({ accountIds, onClose }: { accountIds: string[]; onClose
     if (!asked) return;
     setQuestion(asked);
     setDraft('');
+    const status = useAi.getState().status;
+    const provider = `${status?.provider} ${status?.baseUrl}`;
+    const allowed = accountIds.filter((id) => !status?.excludedAccounts.includes(id));
+    // An answer repeats mail. It is only shown to the same AI again, and not
+    // once one of its accounts is off limits.
     const earlier = useAsk
       .getState()
-      .answered.slice(0, 3)
+      .answered.filter((a) => a.provider === provider && a.accountIds.every((id) => allowed.includes(id)))
+      .slice(0, 3)
       .reverse()
       .map((a) => ({ question: a.question, answer: a.answer }));
     const output = await run.start({ kind: 'ask', accountIds, question: asked, earlier });
@@ -75,6 +84,8 @@ export function AskView({ accountIds, onClose }: { accountIds: string[]; onClose
           answer: output.text,
           searches: output.searches,
           sources: output.sources ?? [],
+          provider,
+          accountIds: allowed,
         },
         ...s.answered,
       ],

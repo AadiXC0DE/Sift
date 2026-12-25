@@ -12,7 +12,7 @@ const tasks = [
   { id: 'summary', name: 'Summarize', text: 'What a long conversation decided, and what it still wants from you.' },
   { id: 'draft', name: 'Draft', text: 'Say it in a few words. Sift writes it the way you usually write to that person.' },
   { id: 'ask', name: 'Ask', text: 'Get an answer from your own mail, with the message it came from.' },
-  { id: 'catch-up', name: 'Catch up', text: 'One line for each unread conversation, the ones waiting for you first.' },
+  { id: 'catch-up', name: 'Catch up', text: 'One line for each unread conversation, the ones waiting for you first. And who still owes you an answer.' },
 ];
 ---
 
@@ -81,6 +81,10 @@ const tasks = [
       }
     </div>
     <p class="shot-note">Claude wrote these answers about the made-up mailbox.</p>
+    <p>
+      It also translates a message in place, turns a sentence into a mail rule, and learns how you write from mail
+      you sent. You can read and change what it learned.
+    </p>
   </section>
 
   <section class="try" aria-labelledby="try-title">

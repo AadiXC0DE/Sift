@@ -15,12 +15,15 @@ export const SUMMARIZE = 'sift:summarize';
 
 interface AiState {
   status: AiStatus | null;
+  /** One sentence about the last change, such as an unconfirmed sign-out. */
+  notice: string | null;
   load: () => Promise<void>;
-  apply: (status: AiStatus) => void;
+  apply: (status: AiStatus, notice?: string | null) => void;
 }
 
 export const useAi = create<AiState>((set) => ({
   status: null,
+  notice: null,
   load: async () => {
     try {
       set({ status: await ai.status() });
@@ -28,7 +31,7 @@ export const useAi = create<AiState>((set) => ({
       // Without a status the AI controls simply stay hidden.
     }
   },
-  apply: (status) => set({ status }),
+  apply: (status, notice = null) => set({ status, notice }),
 }));
 
 export const aiName = (provider: AiProvider): string => PROVIDER_NAMES[provider];

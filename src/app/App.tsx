@@ -141,7 +141,7 @@ export function App() {
                 >
                   <ThreadView
                     obscured={overlayOpen}
-                    onReply={(mode, thread) => setCompose({ mode, thread })}
+                    onReply={(mode, thread, write) => setCompose({ mode, thread, write })}
                   />
                 </ErrorBoundary>
               </div>
@@ -223,6 +223,7 @@ function Overlays() {
               thread={compose.thread}
               draftId={compose.draftId}
               prefill={compose.prefill}
+              write={compose.write}
               onClose={() => ui.setCompose(null)}
             />
           </ErrorBoundary>

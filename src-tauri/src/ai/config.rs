@@ -76,6 +76,13 @@ impl AiConfig {
     }
 }
 
+/// Whether an address can only be reached from this computer.
+pub fn is_this_computer(base: &str) -> bool {
+    let url = url::Url::parse(base).ok();
+    let host = url.as_ref().and_then(|u| u.host_str());
+    matches!(host, Some("localhost" | "127.0.0.1" | "[::1]"))
+}
+
 /// A local model's address. Plain HTTP is only accepted on this computer:
 /// anywhere else it would put mail on the network unencrypted.
 pub fn check_base_url(raw: &str) -> Result<String, SiftError> {
@@ -86,7 +93,8 @@ pub fn check_base_url(raw: &str) -> Result<String, SiftError> {
         )
     };
     let url = url::Url::parse(raw.trim()).map_err(|_| invalid())?;
-    let here = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    let here = is_this_computer(url.as_str());
+
     if url.scheme() != "https" && !(url.scheme() == "http" && here) {
         return Err(invalid());
     }

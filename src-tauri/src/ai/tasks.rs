@@ -1,4 +1,4 @@
-//! The five things Sift asks a model to do. Each one starts with something
+//! What Sift asks a model to do. Each one starts with something
 //! the user did, and returns text for the user to read or edit.
 
 use super::config::{AiConfig, Provider};
@@ -14,6 +14,8 @@ use std::collections::HashSet;
 /// Most messages a question may read, and most conversations in a catch-up.
 const MAX_SOURCES: usize = 12;
 const MAX_CATCH_UP: usize = 25;
+const MAX_UNANSWERED: usize = 8;
+const STYLE_SAMPLES: usize = 25;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(
@@ -27,7 +29,11 @@ pub enum Task {
         thread_id: String,
     },
     Draft {
+        /// The account it will be sent from.
         account_id: String,
+        /// The account the conversation is in, which can be another one.
+        #[serde(default)]
+        thread_account_id: Option<String>,
         /// The conversation being answered, if any.
         thread_id: Option<String>,
         to: Vec<String>,
@@ -48,6 +54,20 @@ pub enum Task {
     },
     CatchUp {
         account_ids: Vec<String>,
+    },
+    /// Describe how the user writes, for them to edit.
+    Style {
+        account_ids: Vec<String>,
+    },
+    Translate {
+        account_id: String,
+        message_id: String,
+        language: String,
+    },
+    /// Turn a sentence into a mail rule. Reads no mail.
+    Rule {
+        wish: String,
+        labels: Vec<String>,
     },
 }
 
@@ -96,7 +116,32 @@ pub struct CatchUpItem {
 pub enum Needs {
     Reply,
     Action,
+    FollowUp,
     Nothing,
+    /// Only for an unanswered message that needed no answer. Never shown.
+    Skip,
+}
+
+/// A mail rule the user still has to look at and save.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RuleIdea {
+    pub name: String,
+    pub r#match: String,
+    pub conditions: Vec<ConditionIdea>,
+    pub actions: Vec<ActionIdea>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConditionIdea {
+    pub field: String,
+    pub op: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ActionIdea {
+    pub kind: String,
+    pub label: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -107,6 +152,8 @@ pub struct Output {
     pub sources: Vec<Source>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<CatchUpItem>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule: Option<RuleIdea>,
 }
 
 impl Output {
@@ -147,6 +194,7 @@ pub async fn run(
         } => runner.summary(&account_id, &thread_id).await,
         Task::Draft {
             account_id,
+            thread_account_id,
             thread_id,
             to,
             subject,
@@ -164,10 +212,13 @@ pub async fn run(
                 "today": mail::local_date(crate::db::now_ms()),
             });
             if let Some(thread) = &thread_id {
-                let (messages, omitted) = mail::fit(
-                    mail::conversation(state, &account_id, thread).await?,
-                    runner.budget(),
-                );
+                let owner = thread_account_id.as_deref().unwrap_or(&account_id);
+                config.check_account(owner)?;
+                let mail = mail::conversation(state, owner, thread).await?;
+                if mail.is_empty() {
+                    return Err(SiftError::NotFound("conversation".into()));
+                }
+                let (messages, omitted) = mail::fit(mail, runner.budget());
                 data["conversation"] = messages.iter().map(mail::Mail::as_data).collect();
                 data["omitted_messages"] = json!(omitted);
             }
@@ -195,6 +246,31 @@ pub async fn run(
             earlier,
         } => runner.ask(&account_ids, &question, &earlier).await,
         Task::CatchUp { account_ids } => runner.catch_up(&account_ids).await,
+        Task::Style { account_ids } => {
+            let accounts = runner.allowed(&account_ids)?;
+            let sent = mail::recently_sent(&state.db, &accounts, STYLE_SAMPLES).await?;
+            if sent.len() < 3 {
+                return Err(failed(
+                    "There isn’t enough sent mail here yet to describe how you write.",
+                    false,
+                ));
+            }
+            let samples: Vec<String> = sent.iter().map(|m| clip(&m.text, 800)).collect();
+            runner
+                .text(prompt::style(), json!({ "sent": samples }), false)
+                .await
+        }
+        Task::Translate {
+            account_id,
+            message_id,
+            language,
+        } => {
+            config.check_account(&account_id)?;
+            let mail = mail::one(state, &account_id, &message_id).await?;
+            let data = json!({ "language": language, "text": mail.text });
+            runner.text(prompt::translate(), data, true).await
+        }
+        Task::Rule { wish, labels } => runner.rule(&wish, &labels).await,
     }
 }
 
@@ -409,12 +485,40 @@ impl Runner<'_> {
         Ok(found)
     }
 
+    async fn rule(&self, wish: &str, labels: &[String]) -> Result<Output, SiftError> {
+        let answer = self
+            .request(
+                &Request {
+                    instructions: prompt::rule(),
+                    data: json!({ "wish": wish, "labels": labels }),
+                    schema: Some(prompt::rule_schema()),
+                    quick: true,
+                },
+                false,
+            )
+            .await?;
+        let rule = usable_rule(parse_json(&answer)?, labels).ok_or_else(|| {
+            failed(
+                "Rules can look at the sender, the recipient, the subject and attachments. Try naming one of those.",
+                false,
+            )
+        })?;
+        Ok(Output {
+            rule: Some(rule),
+            ..Default::default()
+        })
+    }
+
     async fn catch_up(&self, account_ids: &[String]) -> Result<Output, SiftError> {
         let accounts = self.allowed(account_ids)?;
-        let threads = mail::unread_from_people(&self.state.db, &accounts, MAX_CATCH_UP).await?;
+        let unread = mail::unread_from_people(&self.state.db, &accounts, MAX_CATCH_UP).await?;
+        let waiting = mail::unanswered(&self.state.db, &accounts, MAX_UNANSWERED).await?;
+        let threads: Vec<_> = (unread.iter().map(|t| (t, false)))
+            .chain(waiting.iter().map(|t| (t, true)))
+            .collect();
         let mut newest = Vec::new();
         let mut conversations = Vec::new();
-        for (account, thread) in &threads {
+        for ((account, thread), no_answer) in &threads {
             let mail = mail::conversation(self.state, account, thread).await?;
             let (messages, _) = mail::fit(mail, self.budget() / threads.len());
             let Some(last) = messages.last() else {
@@ -422,6 +526,7 @@ impl Runner<'_> {
             };
             conversations.push(json!({
                 "n": newest.len() + 1,
+                "no_answer": no_answer,
                 "subject": last.subject,
                 "messages": messages.iter().rev().take(3).rev().map(mail::Mail::as_data).collect::<Vec<_>>(),
             }));
@@ -473,7 +578,9 @@ fn catch_up_items(answer: Lines, newest: &[mail::Mail]) -> Vec<CatchUpItem> {
         .into_iter()
         .filter(|l| (1..=newest.len()).contains(&l.n) && used.insert(l.n))
         .collect();
-    lines.extend((1..=newest.len()).filter(|n| !used.contains(n)).map(|n| {
+    // A forgotten unanswered message is not hidden mail: it is the user's own.
+    let forgotten = (1..=newest.len()).filter(|n| !used.contains(n) && !newest[n - 1].mine);
+    lines.extend(forgotten.map(|n| {
         let own = newest[n - 1].text.split_whitespace().take(15);
         Line {
             n,
@@ -481,6 +588,7 @@ fn catch_up_items(answer: Lines, newest: &[mail::Mail]) -> Vec<CatchUpItem> {
             needs: Needs::Nothing,
         }
     }));
+    lines.retain(|l| l.needs != Needs::Skip || !newest[l.n - 1].mine);
     lines.sort_by_key(|l| l.needs as u8);
     lines
         .into_iter()
@@ -489,14 +597,37 @@ fn catch_up_items(answer: Lines, newest: &[mail::Mail]) -> Vec<CatchUpItem> {
             CatchUpItem {
                 account_id: mail.account_id.clone(),
                 thread_id: mail.thread_id.clone(),
-                from: mail.from_name.clone(),
+                from: if mail.mine {
+                    mail.to_name.clone()
+                } else {
+                    mail.from_name.clone()
+                },
                 subject: mail.subject.clone(),
                 at: mail.at,
                 line: l.line,
-                needs: l.needs,
+                needs: if l.needs == Needs::Skip {
+                    Needs::Nothing
+                } else {
+                    l.needs
+                },
             }
         })
         .collect()
+}
+
+/// Keep only what the rule editor can show. None when nothing useful is left.
+fn usable_rule(mut rule: RuleIdea, labels: &[String]) -> Option<RuleIdea> {
+    rule.conditions
+        .retain(|c| match (c.field.as_str(), c.op.as_str()) {
+            ("sender", "contains" | "is" | "domain")
+            | ("recipient", "contains" | "is")
+            | ("subject", "contains") => !c.value.trim().is_empty(),
+            ("hasAttachment", "isTrue") => true,
+            _ => false,
+        });
+    rule.actions
+        .retain(|a| a.kind != "addLabel" || labels.contains(&a.label));
+    (!rule.conditions.is_empty()).then_some(rule)
 }
 
 /// The words that carry a search: no operators, no short filler.
@@ -702,10 +833,9 @@ mod tests {
             })
             .await;
         let items = output.unwrap().items;
-        let asked = fake.sent().await[0].1["conversations"]
-            .as_array()
-            .unwrap()
-            .len();
+        let sent = fake.sent().await;
+        let all = sent[0].1["conversations"].as_array().unwrap();
+        let asked = all.iter().filter(|c| c["no_answer"] == false).count();
         assert!(asked > 1);
         assert_eq!(items.len(), asked);
         assert_eq!(
@@ -713,6 +843,80 @@ mod tests {
             ("Wants a date", Needs::Reply)
         );
         assert!(items.iter().all(|i| !i.line.is_empty() && i.line != "x"));
+    }
+
+    #[tokio::test]
+    async fn a_rule_only_contains_what_the_editor_can_show() {
+        let answer = r#"{"name":"Invoices","match":"any","conditions":[
+            {"field":"subject","op":"contains","value":"invoice"},
+            {"field":"subject","op":"domain","value":"x.com"},
+            {"field":"sender","op":"is","value":" "}],
+            "actions":[{"kind":"addLabel","label":"Invoices"},{"kind":"addLabel","label":"Made up"},{"kind":"archive","label":""}]}"#;
+        let fake = fake(&[
+            answer,
+            r#"{"name":"x","match":"all","conditions":[],"actions":[]}"#,
+        ])
+        .await;
+        let wish = |w: &str| Task::Rule {
+            wish: w.into(),
+            labels: vec!["Invoices".into()],
+        };
+        let rule = fake
+            .run(wish("file invoices"))
+            .await
+            .0
+            .unwrap()
+            .rule
+            .unwrap();
+        assert_eq!(rule.conditions.len(), 1);
+        assert_eq!(rule.actions.len(), 2);
+        assert!(fake.run(wish("hide boring mail")).await.0.is_err());
+        let sent = fake.sent().await[0].1.to_string();
+        assert!(
+            !sent.contains("harborstudio"),
+            "no mail is needed for a rule"
+        );
+    }
+
+    #[tokio::test]
+    async fn catching_up_includes_what_nobody_answered() {
+        let fake = fake(&[r#"{"items":[]}"#]).await;
+        let (output, _) = fake
+            .run(Task::CatchUp {
+                account_ids: fake.accounts.clone(),
+            })
+            .await;
+        let sent = fake.sent().await;
+        let all = sent[0].1["conversations"].as_array().unwrap();
+        let waiting: Vec<_> = all.iter().filter(|c| c["no_answer"] == true).collect();
+        assert_eq!(waiting.len(), 1, "{waiting:?}");
+        assert_eq!(waiting[0]["subject"], "Quote for the shelves");
+        let shown = output.unwrap().items;
+        assert_eq!(
+            shown.len(),
+            all.len() - 1,
+            "own mail is not listed by default"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_translation_sends_one_message_and_a_style_note_only_sent_mail() {
+        let fake = fake(&["Hallo", "I write short mail."]).await;
+        let (account_id, _) = fake.thread("contract").await;
+        let task = Task::Translate {
+            account_id,
+            message_id: "w-contract-1".into(),
+            language: "German".into(),
+        };
+        assert_eq!(fake.run(task).await.0.unwrap().text, "Hallo");
+        let style = Task::Style {
+            account_ids: fake.accounts.clone(),
+        };
+        assert_eq!(fake.run(style).await.0.unwrap().text, "I write short mail.");
+        let sent = fake.sent().await;
+        assert!(sent[0].1["text"].as_str().unwrap().contains("countersign"));
+        let samples = sent[1].1["sent"].to_string();
+        assert!(samples.contains("free of sessions") && !samples.contains("countersign"));
     }
 
     #[tokio::test]
@@ -727,6 +931,14 @@ mod tests {
             },
             Task::CatchUp {
                 account_ids: fake.accounts.clone(),
+            },
+            Task::Style {
+                account_ids: fake.accounts.clone(),
+            },
+            Task::Translate {
+                account_id: account_id.clone(),
+                message_id: "w-contract-1".into(),
+                language: "x".into(),
             },
             Task::Ask {
                 account_ids: fake.accounts.clone(),
@@ -751,6 +963,7 @@ mod tests {
         let (output, events) = fake
             .run(Task::Draft {
                 account_id,
+                thread_account_id: None,
                 thread_id: Some(thread_id),
                 to: vec!["jonas@brightline.example".into()],
                 subject: "Re: contract".into(),
@@ -785,6 +998,7 @@ mod tests {
             .await;
         let draft = |wish: &str| Task::Draft {
             account_id: account_id.clone(),
+            thread_account_id: None,
             thread_id: Some(thread_id.clone()),
             to: vec!["jonas@brightline.example".into()],
             subject: "Re".into(),
@@ -810,6 +1024,22 @@ mod tests {
             },
             ask("what needs my signature?"),
             ask("when is the design review?"),
+            Task::Style {
+                account_ids: fake.accounts.clone(),
+            },
+            Task::Translate {
+                account_id: account_id.clone(),
+                message_id: "w-contract-1".into(),
+                language: "Swedish".into(),
+            },
+            Task::Rule {
+                wish: "file everything from print works and other invoices under Invoices and skip the inbox".into(),
+                labels: vec!["Invoices".into(), "Clients/Tern".into()],
+            },
+            Task::Rule {
+                wish: "hide mail that isn't important".into(),
+                labels: vec![],
+            },
             ask("what is my passport number?"),
             Task::CatchUp {
                 account_ids: fake.accounts.clone(),
@@ -824,8 +1054,17 @@ mod tests {
                     println!("searched: {searches:?}");
                 }
             }
-            let output = output.unwrap();
+            let output = match output {
+                Ok(output) => output,
+                Err(e) => {
+                    println!("error: {e}");
+                    continue;
+                }
+            };
             println!("{}", output.text);
+            if let Some(rule) = &output.rule {
+                println!("{rule:?}");
+            }
             for item in &output.items {
                 println!("{:?} | {} | {} | {}", item.needs, item.from, item.subject, item.line);
             }

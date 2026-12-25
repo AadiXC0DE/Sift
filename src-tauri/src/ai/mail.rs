@@ -19,6 +19,7 @@ pub struct Mail {
     pub from: String,
     pub from_name: String,
     pub to: String,
+    pub to_name: String,
     pub subject: String,
     pub mine: bool,
     pub text: String,
@@ -62,10 +63,12 @@ fn row(r: &Row<'_>) -> rusqlite::Result<Mail> {
     let email: Option<String> = r.get(5)?;
     let to: Vec<Address> = serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_default();
     let has_body = html.is_some() || text.is_some();
+    let subject: String = r.get(7)?;
     let text = if has_body {
         readable(
             html.map(|b| uz(&b)).as_deref(),
             text.map(|b| uz(&b)).as_deref(),
+            &subject,
         )
     } else {
         r.get(9)?
@@ -91,7 +94,11 @@ fn row(r: &Row<'_>) -> rusqlite::Result<Mail> {
             })
             .collect::<Vec<_>>()
             .join(", "),
-        subject: r.get(7)?,
+        to_name: to
+            .first()
+            .map(|a| a.n.clone().filter(|n| !n.is_empty()).unwrap_or(a.e.clone()))
+            .unwrap_or_default(),
+        subject,
         mine: r.get::<_, i64>(8)? != 0,
         text,
         attachments: serde_json::from_str(&r.get::<_, String>(12)?).unwrap_or_default(),
@@ -191,6 +198,85 @@ pub async fn sent_to(
     .map_err(db_error)
 }
 
+/// The user's own latest messages, for describing how they write. Very short
+/// ones say nothing about that.
+pub async fn recently_sent(
+    db: &Db,
+    accounts: &[String],
+    limit: usize,
+) -> Result<Vec<Mail>, SiftError> {
+    let accounts = accounts.to_vec();
+    let mail = db
+        .read(move |c| {
+            let holes = vec!["?"; accounts.len()].join(",");
+            let mut s = c.prepare(&format!(
+                "SELECT {COLUMNS} FROM {FROM} WHERE m.account_id IN ({holes}) AND m.is_sent_by_me=1 AND m.is_draft=0
+                   AND b.message_id IS NOT NULL ORDER BY m.internal_date DESC LIMIT {}",
+                limit * 3
+            ))?;
+            let rows = s.query_map(params_from_iter(accounts.iter()), row)?;
+            Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+        .await
+        .map_err(db_error)?;
+    Ok(mail
+        .into_iter()
+        .filter(|m| m.text.chars().count() > 40)
+        .take(limit)
+        .collect())
+}
+
+pub async fn one(state: &AppState, account: &str, message: &str) -> Result<Mail, SiftError> {
+    let (a, id) = (account.to_string(), message.to_string());
+    let read = move || {
+        let (a, id) = (a.clone(), id.clone());
+        state.db.read(move |c| {
+            Ok(c.query_row(
+                &format!("SELECT {COLUMNS} FROM {FROM} WHERE m.account_id=? AND m.id=?"),
+                params![a, id],
+                row,
+            )?)
+        })
+    };
+    let missing = |_| SiftError::NotFound("message".into());
+    let mail = read().await.map_err(missing)?;
+    if mail.has_body {
+        return Ok(mail);
+    }
+    crate::commands::threads::message_body_for(state, account, message).await?;
+    read().await.map_err(missing)
+}
+
+/// Conversations where the user wrote last, three days to three weeks ago.
+pub async fn unanswered(
+    db: &Db,
+    accounts: &[String],
+    limit: usize,
+) -> Result<Vec<(String, String)>, SiftError> {
+    const DAY: i64 = 86_400_000;
+    let accounts = accounts.to_vec();
+    let now = crate::db::now_ms();
+    db.read(move |c| {
+        let holes = vec!["?"; accounts.len()].join(",");
+        // A bare column next to max() comes from the row that has the maximum.
+        let mut s = c.prepare(&format!(
+            "SELECT x.account_id, x.thread_id FROM (
+               SELECT m.account_id, m.thread_id, max(m.internal_date) AS last, m.is_sent_by_me AS mine
+               FROM messages m WHERE m.account_id IN ({holes}) AND m.is_draft=0 AND m.internal_date>{}
+               GROUP BY m.account_id, m.thread_id
+             ) x JOIN threads t ON t.account_id=x.account_id AND t.id=x.thread_id
+             WHERE x.mine=1 AND x.last<{} AND t.in_trash=0 AND t.in_spam=0
+             ORDER BY x.last DESC LIMIT {limit}",
+            now - 21 * DAY,
+            now - 3 * DAY
+        ))?;
+        let rows = s.query_map(params_from_iter(accounts.iter()), |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    })
+    .await
+    .map_err(db_error)
+}
+
 /// The two messages of a conversation that mention the most `words`.
 pub async fn best_in_thread(
     state: &AppState,
@@ -247,6 +333,7 @@ mod tests {
             from: String::new(),
             from_name: String::new(),
             to: String::new(),
+            to_name: String::new(),
             subject: String::new(),
             mine: false,
             text: "x".repeat(length),

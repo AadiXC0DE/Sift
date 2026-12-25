@@ -55,7 +55,16 @@ pub async fn run(
     match provider {
         Provider::Chatgpt => {
             let token = session.access_token(db).await?;
-            responses::run(responses::BASE, &token, model, request, on_text).await
+            match responses::run(responses::BASE, &token, model, request, on_text).await {
+                // Refused before anything was written: the token may simply be
+                // older than Sift thinks. One new one settles it.
+                Err(e) if is_sign_in(&e) => {
+                    session.forget_access().await;
+                    let token = session.access_token(db).await?;
+                    responses::run(responses::BASE, &token, model, request, on_text).await
+                }
+                other => other,
+            }
         }
         Provider::ClaudeCode => claude_code::run(model, request, on_text).await,
         Provider::Anthropic => {
@@ -73,6 +82,11 @@ pub async fn run(
             compatible::run(&config.base_url, &key, model, request, on_text).await
         }
     }
+}
+
+/// Whether the provider refused the credentials themselves.
+fn is_sign_in(e: &SiftError) -> bool {
+    matches!(e, SiftError::App { code, .. } if code == "ai_sign_in")
 }
 
 fn secret(provider: Provider) -> Result<String, SiftError> {
@@ -105,7 +119,10 @@ pub(crate) async fn read_events(
             let Some(data) = line.trim().strip_prefix("data:") else {
                 continue;
             };
-            if let Ok(event) = serde_json::from_str::<Value>(data.trim()) {
+            let data = data.trim();
+            if data == "[DONE]" {
+                on_event(Value::String(data.into()))?;
+            } else if let Ok(event) = serde_json::from_str::<Value>(data) {
                 on_event(event)?;
             }
         }
@@ -159,8 +176,13 @@ pub(crate) fn explain(status: u16, code: &str) -> SiftError {
             "This account has no credit left with the AI company.",
             false,
         ),
-        (401 | 403, _) => failed(
+        (401, _) => SiftError::app(
+            "ai_sign_in",
             "The AI didn’t accept the sign-in. Connect it again in Settings.",
+            false,
+        ),
+        (403, _) => failed(
+            "The AI company doesn’t allow this for your account, model or region.",
             false,
         ),
         (404, _) => failed(
@@ -177,12 +199,10 @@ pub(crate) fn explain(status: u16, code: &str) -> SiftError {
     }
 }
 
-pub(crate) async fn list_models(url: &str, key: &str) -> Result<Value, SiftError> {
-    let mut request = crate::http_client()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(offline)?
-        .get(url);
+pub(crate) async fn list_models(base: &str, key: &str) -> Result<Value, SiftError> {
+    let mut request = client(base)?
+        .get(format!("{base}/models"))
+        .timeout(Duration::from_secs(20));
     if !key.is_empty() {
         request = request.bearer_auth(key);
     }
@@ -193,13 +213,15 @@ pub(crate) async fn list_models(url: &str, key: &str) -> Result<Value, SiftError
         .map_err(offline)
 }
 
-/// The HTTP client for a request that streams: no overall limit, only a limit
-/// on silence (see [`read_events`]) and on connecting.
-pub(crate) fn client() -> Result<reqwest::Client, SiftError> {
-    crate::http_client()
-        .connect_timeout(Duration::from_secs(15))
-        .build()
-        .map_err(offline)
+/// The HTTP client for one provider. Requests that stream have no overall
+/// limit, only one on silence (see [`read_events`]) and on connecting. A
+/// system proxy is never asked to pass on what should stay on this computer.
+pub(crate) fn client(base: &str) -> Result<reqwest::Client, SiftError> {
+    let mut builder = crate::http_client().connect_timeout(Duration::from_secs(15));
+    if super::config::is_this_computer(base) {
+        builder = builder.no_proxy();
+    }
+    builder.build().map_err(offline)
 }
 
 #[cfg(test)]

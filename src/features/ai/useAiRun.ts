@@ -2,8 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { readSiftError, type SiftError } from '../../lib/siftError';
 import { ai, type AiEvent, type AiOutput, type AiSource, type AiTask } from './ipc';
 
-let next = 0;
-
 type Finished = AiOutput & { searches: string[] };
 
 export interface AiRun {
@@ -37,7 +35,7 @@ export function useAiRun(): AiRun & {
   const start = useCallback(
     async (task: AiTask, onText?: (text: string) => void): Promise<Finished | null> => {
       cancel();
-      const id = `ai-${++next}`;
+      const id = crypto.randomUUID();
       current.current = id;
       setRun({ ...IDLE, state: 'running' });
       let text = '';

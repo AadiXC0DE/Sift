@@ -51,7 +51,7 @@ import {
   textToHtml,
 } from './replyContext';
 import { forwardHtml, quoteHtml } from './quote';
-import { QuoteBlock } from './quoteNode';
+import { ForwardBlock, QuoteBlock } from './quoteNode';
 import { SendLaterMenu } from '../send-later/SendLaterMenu';
 import { ScheduleDialog, type ScheduleChoice } from '../send-later/ScheduleDialog';
 import { utilities, type ScheduleHandleFields } from '../mail-utilities/ipc';
@@ -86,6 +86,7 @@ export function ComposerSheet({
   thread,
   draftId,
   prefill,
+  write = false,
   onClose,
 }: ComposeRequest & { onClose: () => void }) {
   useEffect(() => {
@@ -212,7 +213,8 @@ export function ComposerSheet({
           ccJson: recipientRef.current.cc,
           bccJson: recipientRef.current.bcc,
           subject: subjectRef.current,
-          bodyHtml: editorRef.current?.getHTML() ?? '',
+          // Never a half-written draft: what was there before counts until it is done.
+          bodyHtml: heldHtml.current ?? editorRef.current?.getHTML() ?? '',
           attachmentsJson: attsRef.current,
         }),
         save: (draft) =>
@@ -226,12 +228,15 @@ export function ComposerSheet({
     [accountEmail],
   );
 
+  /** The message as it was before the AI began to write over it. */
+  const heldHtml = useRef<string | null>(null);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: false, link: { openOnClick: false } }),
       Placeholder.configure({ placeholder: 'Write…' }),
       SignatureBlock,
       QuoteBlock,
+      ForwardBlock,
     ],
     // Initial content, not an insertion: Tiptap may replace its editor right
     // after the first render, and an insertion into the old one is lost.
@@ -271,8 +276,14 @@ export function ComposerSheet({
   const bodyReady = !locked && quoted !== 'loading';
   // While AI writes, the message is its own: no typing, saving or sending.
   const [stopWriting, setStopWriting] = useState<(() => void) | null>(null);
-  const stopWritingRef = useRef(stopWriting);
-  stopWritingRef.current = stopWriting;
+  const setWriting = (stop: (() => void) | null) => {
+    // At once, not after the next render: a key pressed now must see it.
+    stopWritingRef.current = stop;
+    heldHtml.current = stop && editor ? editor.getHTML() : null;
+    editor?.setEditable(!stop, false);
+    setStopWriting(() => stop);
+  };
+  const stopWritingRef = useRef<(() => void) | null>(null);
   readyRef.current = bodyReady && !stopWriting;
   useEffect(() => {
     // Making the body editable is not an edit: it must not mark a change.
@@ -560,6 +571,7 @@ export function ComposerSheet({
         const { getCurrentWindow } = await import('@tauri-apps/api/window');
         const win = getCurrentWindow();
         const un = await win.onCloseRequested(async (event) => {
+          stopWritingRef.current?.();
           const q = queueRef.current;
           if (!q || q.currentRevision <= q.acknowledgedRevision) return;
           event.preventDefault();
@@ -713,8 +725,11 @@ export function ComposerSheet({
   }, [linkOpen, setLayer]);
 
   // ---- drafting with AI ---------------------------------------------------
-  const aiName = useAiFor(from);
-  const [writeOpen, setWriteOpen] = useState(false);
+  // The conversation being answered can belong to another account than From.
+  const threadAccount = thread?.accountId;
+  const mayRead = useAiFor(threadAccount ?? from);
+  const aiName = useAiFor(from) && mayRead;
+  const [writeOpen, setWriteOpen] = useState(write);
   /** Gaps the AI left for the user, such as `[date]`. */
   const gaps = useRef<string[]>([]);
   const canWrite = aiName != null && bodyReady;
@@ -819,7 +834,7 @@ export function ComposerSheet({
   }, []);
 
   const send = async (archive = false, schedule?: ScheduleChoice | null) => {
-    if (sending || queuedRef.current) return;
+    if (sending || queuedRef.current || stopWritingRef.current || quoted === 'loading') return;
     if (pending.length) {
       toast.error('Attachments are still being added');
       return;
@@ -1217,7 +1232,7 @@ export function ComposerSheet({
           <ToolbarButton
             label="Bold"
             shortcut="⌘B"
-            disabled={plainText}
+            disabled={plainText || stopWriting != null}
             active={!!editor?.isActive('bold')}
             onClick={() => runCmd((c) => c.toggleBold())}
           >
@@ -1226,7 +1241,7 @@ export function ComposerSheet({
           <ToolbarButton
             label="Italic"
             shortcut="⌘I"
-            disabled={plainText}
+            disabled={plainText || stopWriting != null}
             active={!!editor?.isActive('italic')}
             onClick={() => runCmd((c) => c.toggleItalic())}
           >
@@ -1234,7 +1249,7 @@ export function ComposerSheet({
           </ToolbarButton>
           <ToolbarButton
             label="Bulleted list"
-            disabled={plainText}
+            disabled={plainText || stopWriting != null}
             active={!!editor?.isActive('bulletList')}
             onClick={() => runCmd((c) => c.toggleBulletList())}
           >
@@ -1242,7 +1257,7 @@ export function ComposerSheet({
           </ToolbarButton>
           <ToolbarButton
             label="Numbered list"
-            disabled={plainText}
+            disabled={plainText || stopWriting != null}
             active={!!editor?.isActive('orderedList')}
             onClick={() => runCmd((c) => c.toggleOrderedList())}
           >
@@ -1250,7 +1265,7 @@ export function ComposerSheet({
           </ToolbarButton>
           <ToolbarButton
             label="Quote"
-            disabled={plainText}
+            disabled={plainText || stopWriting != null}
             active={!!editor?.isActive('blockquote')}
             onClick={() => runCmd((c) => c.toggleBlockquote())}
           >
@@ -1259,7 +1274,7 @@ export function ComposerSheet({
           <ToolbarButton
             label="Link"
             shortcut="⌘K"
-            disabled={plainText}
+            disabled={plainText || stopWriting != null}
             active={!!editor?.isActive('link')}
             onClick={openLink}
           >
@@ -1290,16 +1305,18 @@ export function ComposerSheet({
             replying={activeMode === 'reply' || activeMode === 'reply_all'}
             context={() => ({
               accountId: from,
+              threadAccountId: threadAccount,
               // A forward goes to somebody new: the conversation is not theirs.
               threadId: activeMode === 'forward' ? undefined : idFields.current.threadId,
               to: recipientRef.current.to.map((a) => a.e),
               subject: subjectRef.current,
             })}
-            onWritten={(text) => {
+            start={write}
+            onDone={(text) => {
               gaps.current = [...new Set([...gaps.current, ...findPlaceholders(text)])];
               markChanged();
             }}
-            onBusy={(stop) => setStopWriting(() => stop)}
+            onBusy={setWriting}
             onClose={() => {
               setWriteOpen(false);
               editor.commands.focus();

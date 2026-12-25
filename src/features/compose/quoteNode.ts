@@ -31,3 +31,16 @@ export const QuoteBlock = Node.create({
     ['blockquote', {}, 0],
   ],
 });
+
+/**
+ * The forwarded message. It is ordinary visible text to the user, but a block
+ * of its own, so a signature goes above it and drafting never touches it.
+ */
+export const ForwardBlock = Node.create({
+  name: 'siftForward',
+  group: 'block',
+  content: 'block+',
+  defining: true,
+  parseHTML: () => [{ tag: 'div[data-sift-forward]' }],
+  renderHTML: () => ['div', { 'data-sift-forward': '1' }, 0],
+});

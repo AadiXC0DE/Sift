@@ -20,7 +20,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: blob: sift-att: http: https:; media-src 'self' data: blob: sift-att: http: https:; font-src 'self' data: http: https:; style-src 'self' 'unsafe-inline'; style-src-elem 'self' 'unsafe-inline' http: https:; style-src-attr 'unsafe-inline'; script-src 'self' 'sha256-q2B3qivCrwM8yfM/mZHfDGntJoteaqpPJ3TvGc5lJp8='; frame-src 'self' about: data: sift-att:; connect-src ipc: http://ipc.localhost",
+      "csp": "default-src 'self'; img-src 'self' data: blob: sift-att: http: https:; media-src 'self' data: blob: sift-att: http: https:; font-src 'self' data: http: https:; style-src 'self' 'unsafe-inline'; style-src-elem 'self' 'unsafe-inline' http: https:; style-src-attr 'unsafe-inline'; script-src 'self' 'sha256-q2B3qivCrwM8yfM/mZHfDGntJoteaqpPJ3TvGc5lJp8='; frame-src 'self' about: data: sift-att: http://sift-att.localhost; connect-src ipc: http://ipc.localhost",
       "capabilities": ["default"]
     },
     "withGlobalTauri": false

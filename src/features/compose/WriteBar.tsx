@@ -5,7 +5,7 @@ import { Spinner } from '../../ui/Spinner';
 import { AiError } from '../ai/AiError';
 import type { AiTask } from '../ai/ipc';
 import { useAiRun } from '../ai/useAiRun';
-import { LiveRange, ownRange, textIn, type TextRange } from './ownText';
+import { LiveRange, ownRange, ownSelection, textIn, type TextRange } from './ownText';
 
 const CHANGES = [
   { label: 'Shorter', change: 'Make it clearly shorter.' },
@@ -26,15 +26,18 @@ export function WriteBar({
   editor,
   replying,
   context,
-  onWritten,
+  start = false,
+  onDone,
   onBusy,
   onClose,
 }: {
   editor: Editor;
   replying: boolean;
+  /** Write a suggested reply right away. */
+  start?: boolean;
   context: () => DraftContext;
-  /** The text that was put in the message. */
-  onWritten: (text: string) => void;
+  /** Writing is over: with this text, or with none and the old text back. */
+  onDone: (text: string) => void;
   /** How to stop while it writes, or null. Nothing else may change the message then. */
   onBusy: (stop: (() => void) | null) => void;
   onClose: () => void;
@@ -47,18 +50,17 @@ export function WriteBar({
   const last = useRef<() => void>(() => {});
   const input = useRef<HTMLInputElement>(null);
   const running = run.state === 'running';
-  const { from, to } = editor.state.selection;
+  const chosen = ownSelection(editor);
   // After a draft its first gap is selected to be typed over. That is not a
   // request to rewrite two words.
-  const selected = from !== to && !/^\[[^\]]*\]$/.test(editor.state.doc.textBetween(from, to));
+  const selected = chosen != null && !/^\[[^\]]*\]$/.test(textIn(editor.state.doc, chosen));
   const rewriting = selected || written;
 
   const perform = async (task: AiTask, range: TextRange) => {
-    last.current = () => void perform(task, range);
     setUndo(null);
-    onBusy(() => stopRef.current());
     const target = new LiveRange(editor, range);
     live.current = target;
+    onBusy(() => stopRef.current());
     // At most one update per frame, however fast text arrives.
     let frame = 0;
     let shown = '';
@@ -73,20 +75,25 @@ export function WriteBar({
     if (live.current !== target) return;
     live.current = null;
     onBusy(null);
-    if (!output?.text) return target.restore();
+    if (!output?.text) {
+      target.restore();
+      return onDone('');
+    }
     target.finish(output.text);
     setUndo(target);
     setWritten(true);
     setWish('');
-    onWritten(output.text);
+    onDone(output.text);
   };
 
   const stop = () => {
     const target = live.current;
     live.current = null;
     run.stop();
-    target?.restore();
+    if (!target) return;
+    target.restore();
     onBusy(null);
+    onDone('');
   };
   const stopRef = useRef(stop);
   stopRef.current = stop;
@@ -110,17 +117,29 @@ export function WriteBar({
   // Ready to type when the bar opens. Later the message keeps the focus.
   useEffect(() => input.current?.focus(), []);
 
+  // Trying again starts over from the message as it is now.
   const draft = () => {
+    last.current = draft;
     const range = ownRange(editor.state.doc);
     const currentText = textIn(editor.state.doc, range);
     void perform({ kind: 'draft', ...context(), wish: wish.trim(), currentText }, range);
   };
   const rewrite = (change: string) => {
-    const range = selected ? { from, to } : ownRange(editor.state.doc);
+    last.current = () => rewrite(change);
+    const range = (selected && chosen) || ownRange(editor.state.doc);
     const text = textIn(editor.state.doc, range);
     if (!text) return;
     void perform({ kind: 'rewrite', accountId: context().accountId, text, change }, range);
   };
+
+  const began = useRef(false);
+  useEffect(() => {
+    if (!start || began.current) return;
+    began.current = true;
+    draft();
+    // Once, when the bar opens for a suggested reply.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start]);
 
   return (
     <div className="sift-write" role="group" aria-label={rewriting ? 'Rewrite' : 'Draft'}>

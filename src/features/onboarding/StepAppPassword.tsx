@@ -1,4 +1,5 @@
 import { platformWords } from '../../lib/platform';
+import { Check } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import { useSetup } from '../../stores/setupStore';
@@ -10,27 +11,12 @@ const APP_PASSWORDS_URL = 'https://myaccount.google.com/apppasswords';
 
 function Row({ n, done, children }: { n: number; done: boolean; children: React.ReactNode }) {
   return (
-    <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', textAlign: 'left' }}>
-      <div
-        aria-label={done ? `step ${n} done` : `step ${n}`}
-        style={{
-          width: 24,
-          height: 24,
-          borderRadius: '50%',
-          flexShrink: 0,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: 13,
-          fontWeight: 700,
-          background: done ? 'var(--accent)' : 'var(--n3)',
-          color: done ? 'var(--fg-on-accent)' : 'var(--fg-2)',
-        }}
-      >
-        {done ? '✓' : n}
-      </div>
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>{children}</div>
-    </div>
+    <li>
+      <span className="num" aria-label={done ? `step ${n} done` : `step ${n}`} data-done={done || undefined}>
+        {done ? <Check size={14} strokeWidth={2.5} /> : n}
+      </span>
+      <div>{children}</div>
+    </li>
   );
 }
 
@@ -72,32 +58,18 @@ export function StepAppPassword() {
   }
 
   return (
-    <div style={{ width: 440, display: 'flex', flexDirection: 'column', gap: 16, color: 'var(--fg)' }}>
-      <div
-        style={{
-          alignSelf: 'flex-start',
-          fontSize: 12,
-          color: 'var(--fg-2)',
-          background: 'var(--n3)',
-          borderRadius: 999,
-          padding: '4px 10px',
-        }}
-      >
-        for {email} ·{' '}
-        <button
-          onClick={() => set({ step: 'email' })}
-          style={{ background: 'none', border: 'none', color: 'var(--accent-text)', cursor: 'pointer' }}
-        >
+    <>
+      <h1>Get an app password</h1>
+      <p>
+        For {email}.{' '}
+        <button className="sift-link" onClick={() => set({ step: 'email' })}>
           Change
         </button>
-      </div>
-      <div style={{ fontSize: 20, fontWeight: 650, color: 'var(--fg)' }}>Get an app password</div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      </p>
+      <ol>
         <Row n={1} done={touched2Step}>
-          <div style={{ fontSize: 14, color: 'var(--fg)' }}>
-            Turn on 2-Step Verification (skip if it&apos;s already on).
-          </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span>Turn on 2-Step Verification, unless it’s already on.</span>
+          <div>
             <Button
               onClick={() => {
                 setTouched2Step(true);
@@ -106,15 +78,15 @@ export function StepAppPassword() {
             >
               Open 2-Step Verification
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => setTouched2Step(true)}>
-              Already on? Skip.
+            <Button variant="ghost" onClick={() => setTouched2Step(true)}>
+              It’s on
             </Button>
           </div>
         </Row>
         <Row n={2} done={touchedAppPw}>
-          <div style={{ fontSize: 14, color: 'var(--fg)' }}>
-            Create an app password. Name it <strong>Sift</strong> and press Create.
-          </div>
+          <span>
+            Create an app password named <strong>Sift</strong>, and copy the 16 letters Google shows you.
+          </span>
           <Button
             onClick={() => {
               setTouchedAppPw(true);
@@ -124,12 +96,9 @@ export function StepAppPassword() {
           >
             Open App passwords
           </Button>
-          <div style={{ fontSize: 12, color: 'var(--fg-3)' }}>
-            Google shows a 16-letter password once. Copy it.
-          </div>
         </Row>
         <Row n={3} done={valid}>
-          <div style={{ fontSize: 14, color: 'var(--fg)' }}>Paste the 16-letter password here.</div>
+          <span>Paste them here.</span>
           <input
             ref={inputRef}
             value={groupAppPassword(raw) || raw}
@@ -146,65 +115,44 @@ export function StepAppPassword() {
             autoCapitalize="off"
             spellCheck={false}
             aria-label="16-letter app password"
-            style={{
-              height: 40,
-              borderRadius: 8,
-              border: '1px solid var(--border-strong)',
-              padding: '0 12px',
-              fontSize: 15,
-              fontFamily: 'var(--font-mono)',
-              letterSpacing: '0.08em',
-              background: 'var(--bg-raised)',
-              color: 'var(--fg)',
-            }}
+            className="sift-field"
+            style={{ fontFamily: 'var(--font-mono)', letterSpacing: '0.06em' }}
           />
           {hint && (
-            <div style={{ fontSize: 12, color: 'var(--fg-2)' }}>
-              {hint}{' '}
+            <small>
+              {hint}.{' '}
               <button
                 onClick={() => {
                   setRaw('');
                   setHint(null);
                   setUndone(true);
                 }}
-                style={{ background: 'none', border: 'none', color: 'var(--accent-text)', cursor: 'pointer' }}
+                className="sift-link"
               >
                 Undo
               </button>
-            </div>
+            </small>
           )}
           <Button
             variant="primary"
             disabled={!valid}
             onClick={() => set({ step: 'connecting', appPassword: raw })}
-            style={{ height: 36, fontSize: 14, fontWeight: 600 }}
+            style={{ alignSelf: 'flex-start' }}
           >
             Connect
           </Button>
-          <button
-            onClick={() => setShowWhy((v) => !v)}
-            aria-expanded={showWhy}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--fg-2)',
-              fontSize: 13,
-              cursor: 'pointer',
-              textAlign: 'left',
-              padding: 0,
-            }}
-          >
-            Why an app password?
-          </button>
-          {showWhy && (
-            <div style={{ fontSize: 13, color: 'var(--fg-2)' }}>
-              Google lets you give one app its own password instead of your real one. It only works for Sift,
-              you can revoke it any time on the same page, and Sift keeps it in your{' '}
-              {platformWords().secretStore}. Nothing is sent anywhere except Google.
-            </div>
-          )}
         </Row>
-      </div>
-    </div>
+      </ol>
+      <button className="sift-link" onClick={() => setShowWhy((v) => !v)} aria-expanded={showWhy}>
+        Why an app password?
+      </button>
+      {showWhy && (
+        <p>
+          Google lets you give one app its own password instead of your real one. It only works for Sift, you
+          can revoke it any time on the same page, and Sift keeps it in your {platformWords().secretStore}. It
+          is sent only to Google.
+        </p>
+      )}
+    </>
   );
 }

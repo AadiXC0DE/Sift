@@ -7,10 +7,17 @@ use crate::render::text::body_text;
 const MESSAGE_LIMIT: usize = 12_000;
 const LINK_LIMIT: usize = 80;
 
-/// The new text of a message.
-pub fn readable(html: Option<&str>, text: Option<&str>) -> String {
+/// The new text of a message. A forward is about what it carries, so that is
+/// kept; `subject` tells one from a reply where the text does not.
+pub fn readable(html: Option<&str>, text: Option<&str>, subject: &str) -> String {
     let full = body_text(html, text);
-    let own = without_history(&full);
+    let subject = subject.trim_start().to_lowercase();
+    let forwarded = ["fw:", "fwd:"].iter().any(|p| subject.starts_with(p));
+    let own = if forwarded {
+        full.clone()
+    } else {
+        without_history(&full)
+    };
     // A message that is nothing but a quote is still about that quote.
     let kept = if own.trim().is_empty() {
         full.trim()
@@ -27,6 +34,10 @@ fn without_history(text: &str) -> String {
     while i < lines.len() {
         let line = lines[i].trim_end();
         let start = line.trim_start();
+        if start.contains("Forwarded message") || start.starts_with("Begin forwarded message") {
+            kept.extend(&lines[i..]);
+            break;
+        }
         // The signature separator, and the headers Outlook puts above a reply.
         if line == "--" || lines[i] == "-- " || start == "-----Original Message-----" {
             break;
@@ -35,7 +46,6 @@ fn without_history(text: &str) -> String {
             && lines[i + 1..].iter().take(3).any(|l| {
                 l.trim_start().starts_with("Sent: ") || l.trim_start().starts_with("Date: ")
             })
-            && !kept.last().is_some_and(|l| l.contains("Forwarded message"))
         {
             break;
         }
@@ -102,18 +112,18 @@ mod tests {
     #[test]
     fn a_reply_is_only_what_was_added() {
         let text = "Friday works.\n\nSam\n-- \nSam Lee\nVP\n\nOn Mon, 3 Mar 2026 at 10:00, Ana <a@x.com>\nwrote:\n> Does Friday work?\n";
-        assert_eq!(readable(None, Some(text)), "Friday works.\n\nSam");
+        assert_eq!(readable(None, Some(text), ""), "Friday works.\n\nSam");
         let outlook = "Yes.\r\n\r\nFrom: Ana\r\nSent: Monday\r\nTo: Sam\r\n\r\nold";
-        assert_eq!(readable(None, Some(outlook)), "Yes.");
+        assert_eq!(readable(None, Some(outlook), ""), "Yes.");
     }
 
     #[test]
     fn answers_between_quotes_and_forwards_survive() {
         let inline = "On Monday Ana wrote:\n> Budget?\n20k\n> When?\nMay";
-        assert_eq!(readable(None, Some(inline)), "20k\nMay");
+        assert_eq!(readable(None, Some(inline), ""), "20k\nMay");
         let forward = "FYI\n---------- Forwarded message ---------\nFrom: Ana <a@x.com>\nDate: Monday\n\nThe contract is signed.";
-        assert!(readable(None, Some(forward)).contains("contract is signed"));
-        assert_eq!(readable(None, Some("> only a quote")), "> only a quote");
+        assert!(readable(None, Some(forward), "").contains("contract is signed"));
+        assert_eq!(readable(None, Some("> only a quote"), ""), "> only a quote");
     }
 
     #[test]
@@ -123,7 +133,7 @@ mod tests {
             "z".repeat(200)
         );
         assert_eq!(
-            readable(None, Some(&text)),
+            readable(None, Some(&text), ""),
             "Go to https://click.example.com/… now, or https://x.com/a"
         );
     }

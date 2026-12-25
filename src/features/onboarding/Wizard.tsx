@@ -8,7 +8,14 @@ import { StepWelcome } from './StepWelcome';
 
 const ORDER = ['welcome', 'email', 'app-password', 'connecting'] as const;
 
-export function Wizard({ onDone }: { onDone: () => void }) {
+export function Wizard({
+  onDone,
+  onCancel,
+}: {
+  onDone: () => void;
+  /** Only when there is a mailbox to go back to. */
+  onCancel?: () => void;
+}) {
   const step = useSetup((s) => s.step);
   const set = useSetup((s) => s.set);
   const [visible, setVisible] = useState(true);
@@ -29,51 +36,22 @@ export function Wizard({ onDone }: { onDone: () => void }) {
     return () => clearTimeout(t);
   }, [step]);
 
-  const idx = ORDER.indexOf(step);
+  const at = ORDER.indexOf(step);
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'var(--bg-app)',
-        zIndex: 40,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 16,
-          opacity: visible ? 1 : 0,
-          transform: visible ? 'none' : 'translateY(8px)',
-          transition: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-            ? 'none'
-            : 'opacity 200ms var(--ease-out, ease-out), transform 200ms var(--ease-out, ease-out)',
-        }}
-      >
-        <div style={{ display: 'flex', gap: 6 }} aria-label="setup progress">
-          {ORDER.slice(0, 3).map((s, i) => (
-            <div
-              key={s}
-              style={{
-                width: 6,
-                height: 6,
-                borderRadius: '50%',
-                background: i <= Math.min(idx, 2) ? 'var(--accent)' : 'var(--n3)',
-              }}
-            />
-          ))}
-        </div>
+    <div className="sift-setup">
+      {onCancel && (
+        <button className="sift-text-btn" onClick={onCancel}>
+          Cancel
+        </button>
+      )}
+      <main data-entering={!visible || undefined}>
+        {at > 0 && at < 3 && <p>Step {at} of 2</p>}
         {step === 'welcome' && <StepWelcome />}
         {step === 'email' && <StepEmail />}
         {step === 'app-password' && <StepAppPassword />}
         {step === 'connecting' && <StepConnecting onDone={onDone} />}
-      </div>
+      </main>
     </div>
   );
 }

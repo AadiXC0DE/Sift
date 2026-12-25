@@ -22,12 +22,16 @@ import { ISSUES_URL, REPO_URL } from '../lib/project';
     <p>AI is off until you choose a provider in Settings → AI. Then Sift sends something only when you ask:</p>
     <ul>
       <li><strong>Summarize</strong> sends the open conversation.</li>
-      <li><strong>Draft</strong> sends that conversation, what you typed, and up to five earlier messages you wrote to the same person.</li>
-      <li><strong>Rewrite</strong> sends the text you selected.</li>
-      <li><strong>Ask</strong> sends your question, then up to twelve messages Sift found on your computer.</li>
-      <li><strong>Catch up</strong> sends the newest messages of up to 25 unread conversations.</li>
+      <li><strong>Draft</strong> sends that conversation, what you typed, the recipients and subject, your note on how you write, and up to five earlier messages you wrote to the same person.</li>
+      <li><strong>Rewrite</strong> sends the text it should change and that note.</li>
+      <li><strong>Ask</strong> sends your question and your last three questions with their answers, then up to twelve messages Sift found on your computer.</li>
+      <li><strong>Catch up</strong> sends the newest messages of up to 25 unread conversations, and of up to 8 where you wrote last.</li>
+      <li><strong>Translate</strong> sends that one message.</li>
+      <li><strong>Describe how I write</strong> sends the start of up to 25 messages you sent.</li>
+      <li><strong>Describe a rule</strong> sends your sentence and the names of your labels. No mail.</li>
     </ul>
-    <p>It goes straight from your computer to the company you chose, whose own terms then apply. With a local model it doesn’t leave your computer. Sift asks OpenAI not to store requests. You can switch AI off for any account, and attachments are never sent, only their names.</p>
+    <p>Most of these include your name, your address and the date, so “me” and “tomorrow” make sense.</p>
+    <p>It goes straight from your computer to the company you chose, whose own terms then apply. With a local model it doesn’t leave your computer. Sift asks OpenAI not to store requests. If you switch AI off for an account, nothing from it is sent, including earlier answers made from its mail. Attachments are never sent, only their names.</p>
 
     <h2>What stays on your computer</h2>
     <ul>

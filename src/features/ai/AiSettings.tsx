@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import { readSiftError } from '../../lib/siftError';
 import { useAccounts } from '../../stores/accountsStore';
 import { Button } from '../../ui/Button';
 import { Spinner } from '../../ui/Spinner';
 import { Switch } from '../../ui/Switch';
-import { CHATGPT_USAGE } from './AiError';
+import { AiError, CHATGPT_USAGE } from './AiError';
 import { aiName, useAi } from './aiStore';
 import { ChatGptMark } from './ChatGptMark';
+import { useAiRun } from './useAiRun';
 import { ai, type AiConnection, type AiModel, type AiStatus } from './ipc';
 
 const KEYS = [
@@ -31,6 +32,7 @@ export function AiSettings() {
 }
 
 function Choose({ status }: { status: AiStatus }) {
+  const notice = useAi((s) => s.notice);
   const [connecting, setConnecting] = useState<AiConnection['provider'] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [key, setKey] = useState('');
@@ -41,7 +43,7 @@ function Choose({ status }: { status: AiStatus }) {
   const connect = async (connection: AiConnection) => {
     setError(null);
     setConnecting(connection.provider);
-    id.current = `connect-${Date.now()}`;
+    id.current = crypto.randomUUID();
     try {
       useAi.getState().apply(await ai.connect(id.current, connection));
     } catch (e) {
@@ -65,6 +67,7 @@ function Choose({ status }: { status: AiStatus }) {
           How it works
         </button>
       </p>
+      {notice && !error && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
 
       <section>
@@ -75,13 +78,27 @@ function Choose({ status }: { status: AiStatus }) {
               ? 'Finish signing in in your browser.'
               : 'Uses your ChatGPT plan, with its limits.'}
           </p>
-          {status.chatgptAccount && !busy && (
-            <button
-              className="sift-link"
-              onClick={() => void connect({ provider: 'chatgpt', anotherAccount: true })}
-            >
-              Use another account than {status.chatgptAccount}
-            </button>
+          {status.chatgptAccounts.length > 0 && !busy && (
+            <p>
+              Continues as {status.chatgptAccounts[0]}.
+              {status.chatgptAccounts.slice(1).map((email) => (
+                <Fragment key={email}>
+                  {' '}
+                  <button
+                    className="sift-link"
+                    onClick={() => void connect({ provider: 'chatgpt', account: { known: email } })}
+                  >
+                    Use {email}
+                  </button>
+                </Fragment>
+              ))}{' '}
+              <button
+                className="sift-link"
+                onClick={() => void connect({ provider: 'chatgpt', account: 'new' })}
+              >
+                Use another account
+              </button>
+            </p>
           )}
         </div>
         {connecting === 'chatgpt' ? (
@@ -167,7 +184,9 @@ function Choose({ status }: { status: AiStatus }) {
           }}
         >
           <h3>Local model</h3>
-          <p>Ollama, LM Studio or another program. Your mail stays on this computer.</p>
+          <p>
+            Ollama, LM Studio or another program. With a model on this computer, your mail never leaves it.
+          </p>
           <div>
             <input
               className="sift-field"
@@ -188,12 +207,15 @@ function Choose({ status }: { status: AiStatus }) {
 
 const HOW: Record<NonNullable<AiStatus['provider']>, string> = {
   chatgpt: 'Using ChatGPT plan',
-  claude_code: 'Using your Claude plan through Claude Code',
+  claude_code: 'Using Claude Code',
   anthropic: 'Using your Anthropic API key',
   openai: 'Using your OpenAI API key',
   gemini: 'Using your Gemini API key',
-  local: 'Using a model on this computer',
+  local: 'Using your own model server',
 };
+
+const SIGN_OUT_NOTE =
+  'You’re signed out here, but ChatGPT didn’t confirm it. To be sure, remove Sift under Settings in ChatGPT.';
 
 function Connected({ status }: { status: AiStatus }) {
   const provider = status.provider!;
@@ -202,6 +224,18 @@ function Connected({ status }: { status: AiStatus }) {
   const [style, setStyle] = useState(status.style);
   const [note, setNote] = useState<string | null>(null);
   const { apply } = useAi.getState();
+  const describe = useAiRun();
+  const [replaced, setReplaced] = useState<string | null>(null);
+
+  const describeStyle = async () => {
+    const accountIds = accounts.filter((a) => !status.excludedAccounts.includes(a.id)).map((a) => a.id);
+    const before = style;
+    const output = await describe.start({ kind: 'style', accountIds }, setStyle);
+    if (!output) return setStyle(before);
+    setStyle(output.text);
+    setReplaced(before);
+    void update({ style: output.text });
+  };
 
   useEffect(() => {
     let live = true;
@@ -223,8 +257,7 @@ function Connected({ status }: { status: AiStatus }) {
   const disconnect = async () => {
     try {
       const { status: next, confirmed } = await ai.disconnect();
-      if (!confirmed) openUrl('https://chatgpt.com/#settings');
-      apply(next);
+      apply(next, confirmed ? null : SIGN_OUT_NOTE);
     } catch (e) {
       setNote(readSiftError(e).message);
     }
@@ -240,7 +273,7 @@ function Connected({ status }: { status: AiStatus }) {
         <div>
           <h3>{aiName(provider) === 'your local model' ? 'Local model' : aiName(provider)}</h3>
           <p>
-            {HOW[provider]}
+            {provider === 'local' && status.onThisComputer ? 'Using a model on this computer' : HOW[provider]}
             {(status.account || status.baseUrl) && `: ${status.account || status.baseUrl}`}
           </p>
           {provider === 'chatgpt' && (
@@ -273,14 +306,40 @@ function Connected({ status }: { status: AiStatus }) {
         <small>Used for drafts, next to your earlier mail to the same person.</small>
         <textarea
           className="sift-field"
-          rows={3}
+          rows={5}
           maxLength={1000}
           value={style}
           onChange={(e) => setStyle(e.target.value)}
           onBlur={() => style !== status.style && void update({ style })}
           placeholder="Short and direct. I start with “Hey” and end with just my name."
+          readOnly={describe.state === 'running'}
         />
       </label>
+      <div className="sift-ai-describe">
+        {describe.state === 'running' ? (
+          <span className="sift-ai-wait" role="status">
+            <Spinner size={12} /> Reading mail you sent…
+          </span>
+        ) : (
+          <Button size="sm" onClick={() => void describeStyle()}>
+            Describe it from my sent mail
+          </Button>
+        )}
+        {replaced !== null && describe.state === 'done' && (
+          <button
+            className="sift-link"
+            onClick={() => {
+              setStyle(replaced);
+              void update({ style: replaced });
+              setReplaced(null);
+              describe.reset();
+            }}
+          >
+            Undo
+          </button>
+        )}
+        {describe.error && <AiError error={describe.error} onRetry={() => void describeStyle()} />}
+      </div>
 
       <div className="sift-ai-style">
         Mail it may read

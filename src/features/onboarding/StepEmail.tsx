@@ -33,8 +33,8 @@ export function StepEmail() {
   }
 
   return (
-    <div style={{ width: 440, display: 'flex', flexDirection: 'column', gap: 12, color: 'var(--fg)' }}>
-      <div style={{ fontSize: 20, fontWeight: 650, color: 'var(--fg)' }}>Your address</div>
+    <>
+      <h1>Which account?</h1>
       <input
         ref={inputRef}
         value={value}
@@ -49,38 +49,30 @@ export function StepEmail() {
         placeholder="you@gmail.com"
         inputMode="email"
         autoComplete="email"
-        style={{
-          height: 36,
-          borderRadius: 8,
-          border: '1px solid var(--border-strong)',
-          padding: '0 12px',
-          fontSize: 14,
-          background: 'var(--bg-raised)',
-          color: 'var(--fg)',
-        }}
+        aria-label="Your address"
+        className="sift-field"
       />
       {showAnyway && (
-        <div style={{ fontSize: 13, color: 'var(--fg-2)' }}>
-          This doesn&apos;t look like a Google-hosted address. Sift works with Gmail and Google Workspace for
-          now.{' '}
+        <p>
+          This address doesn’t seem to be on Google. Sift works with Gmail and Google Workspace.{' '}
           <button
             onClick={() => {
               set({ email: value.trim(), step: 'app-password' });
             }}
-            style={{ background: 'none', border: 'none', color: 'var(--accent-text)', cursor: 'pointer' }}
+            className="sift-link"
           >
             Try anyway
           </button>
-        </div>
+        </p>
       )}
-      <Button
-        variant="primary"
-        onClick={() => void cont()}
-        disabled={!value.includes('@') || checking}
-        style={{ height: 36, fontSize: 14, fontWeight: 600 }}
-      >
-        Continue
-      </Button>
-    </div>
+      <div>
+        <Button variant="primary" onClick={() => void cont()} disabled={!value.includes('@') || checking}>
+          Continue
+        </Button>
+        <Button variant="ghost" onClick={() => set({ step: 'welcome' })}>
+          Back
+        </Button>
+      </div>
+    </>
   );
 }

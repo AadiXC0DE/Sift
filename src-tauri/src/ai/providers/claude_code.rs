@@ -65,7 +65,12 @@ pub async fn account() -> Result<String, SiftError> {
         .await
         .map_err(|_| failed("Claude Code didn’t answer. Try again.", true))?
         .map_err(|_| missing())?;
-    let status: Value = serde_json::from_slice(&output.stdout).unwrap_or_default();
+    let Ok(status) = serde_json::from_slice::<Value>(&output.stdout) else {
+        return Err(failed(
+            "Claude Code didn’t start properly. Update it, or run “claude” in a terminal to see why.",
+            false,
+        ));
+    };
     if status["loggedIn"] != true {
         return Err(failed(
             "Claude Code isn’t signed in. Run “claude” in a terminal, sign in, then connect again.",
@@ -77,6 +82,14 @@ pub async fn account() -> Result<String, SiftError> {
 
 fn describe(status: &Value) -> String {
     let email = status["email"].as_str().unwrap_or("");
+    if status["authMethod"]
+        .as_str()
+        .is_some_and(|m| m != "claude.ai")
+    {
+        return format!("{email} (not a plan: billed by use)")
+            .trim()
+            .to_string();
+    }
     let mut plan = status["subscriptionType"]
         .as_str()
         .unwrap_or("")
@@ -97,7 +110,12 @@ fn missing() -> SiftError {
 
 fn command(program: &Path, folder: &Path) -> Command {
     let mut command = Command::new(program);
-    command.current_dir(folder).kill_on_drop(true);
+    command
+        .current_dir(folder)
+        .kill_on_drop(true)
+        // A key in the environment would be billed instead of the plan.
+        .env_remove("ANTHROPIC_API_KEY")
+        .env_remove("ANTHROPIC_AUTH_TOKEN");
     #[cfg(windows)]
     command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     command
@@ -179,7 +197,16 @@ pub async fn run(model: &str, request: &Request, on_text: OnText<'_>) -> Result<
         }
         outcome.finish()
     };
-    let (_, answer) = tokio::join!(write, read);
+    // Reading decides when this is over: a program that hangs would never
+    // take the rest of the input either.
+    tokio::pin!(write, read);
+    let answer = tokio::select! {
+        answer = &mut read => answer,
+        _ = &mut write => read.await,
+    };
+    if answer.is_err() {
+        let _ = child.start_kill();
+    }
     let _ = child.wait().await;
     answer
 }
@@ -308,6 +335,8 @@ mod tests {
         let max = json!({ "email": "a@x.com", "subscriptionType": "max" });
         assert_eq!(describe(&max), "a@x.com (Max)");
         assert_eq!(describe(&json!({ "subscriptionType": "pro" })), "Pro");
+        let key = json!({ "email": "a@x.com", "authMethod": "console" });
+        assert!(describe(&key).contains("billed by use"));
     }
 
     /// Uses the real program and a little of its plan:

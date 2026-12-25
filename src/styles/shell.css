@@ -437,3 +437,128 @@
   gap: 8px;
   margin-top: 18px;
 }
+
+/* First launch and Add account ------------------------------------------- */
+.sift-setup {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  overflow-y: auto;
+  background: var(--bg-app);
+}
+.sift-setup > .sift-text-btn {
+  position: absolute;
+  top: calc(var(--titlebar-h) + 12px);
+  right: 16px;
+}
+.sift-setup main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: flex-start;
+  width: 400px;
+  max-width: 100%;
+  font-size: 14px;
+  line-height: 1.5;
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+.sift-setup main[data-entering] {
+  opacity: 0;
+  transform: translateY(8px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sift-setup main {
+    transition: none;
+  }
+}
+.sift-setup h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.sift-setup p {
+  margin: 0;
+  color: var(--fg-2);
+}
+.sift-setup p[role='alert'] {
+  color: var(--danger-text);
+}
+.sift-setup small {
+  font-size: 12.5px;
+  color: var(--fg-3);
+}
+.sift-setup .sift-field {
+  height: 38px;
+  font-size: 14px;
+}
+.sift-setup ol,
+.sift-setup ul {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  padding: 0;
+  margin: 6px 0;
+  list-style: none;
+}
+.sift-setup ul {
+  gap: 10px;
+}
+.sift-setup li {
+  display: flex;
+  gap: 12px;
+}
+.sift-setup ol li > .num {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-2);
+  background: var(--n3);
+  border-radius: 50%;
+}
+.sift-setup ol li > .num[data-done] {
+  color: var(--fg-on-accent);
+  background: var(--accent-strong);
+}
+.sift-setup ol li > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.sift-setup div > div,
+.sift-setup main > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Progress: the mark keeps its place, so the words never move. */
+.sift-setup ul li {
+  align-items: center;
+  color: var(--fg-3);
+}
+.sift-setup ul li > span {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.sift-setup ul li[data-state='busy'],
+.sift-setup ul li[data-state='done'] {
+  color: var(--fg);
+}
+.sift-setup ul li[data-state='failed'] {
+  color: var(--danger-text);
+}

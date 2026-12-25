@@ -251,13 +251,18 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             // the URI host, message id and key as the path. Ownership is
             // validated by the account-qualified DB lookup (P4.2).
             let uri = req.uri().clone();
+            // Windows asks for http://sift-att.localhost/<account-id>/…, because its
+            // web view has no custom schemes and the content policy needs one host.
             let (aid, mid, part) = {
-                let host = uri.host().unwrap_or_default().to_string();
-                let path: Vec<&str> = uri.path().trim_start_matches('/').splitn(2, '/').collect();
-                match (host.is_empty(), path.as_slice()) {
-                    (false, [mid, part]) => (host, mid.to_string(), part.to_string()),
-                    _ => (String::new(), String::new(), String::new()),
-                }
+                let host = uri.host().unwrap_or_default();
+                let path = uri.path().trim_start_matches('/');
+                let whole = match host {
+                    "localhost" => path.to_string(),
+                    account => format!("{account}/{path}"),
+                };
+                let mut parts = whole.splitn(3, '/').map(str::to_string);
+                let mut next = || parts.next().unwrap_or_default();
+                (next(), next(), next())
             };
             if aid.is_empty()
                 || mid.is_empty()

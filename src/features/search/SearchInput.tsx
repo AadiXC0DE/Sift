@@ -106,6 +106,8 @@ export function SearchInput({
       }}
       style={{
         width: 140,
+        minWidth: 72,
+        flexShrink: 1,
         height: 28,
         fontSize: 13,
         border: '1px solid var(--border)',

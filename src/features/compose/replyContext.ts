@@ -20,6 +20,8 @@ export interface ComposeRequest {
   draftId?: string;
   /** Fields a `mailto:` link or another feature asked for. Never auto-sent. */
   prefill?: ComposePrefill;
+  /** Open with a suggested reply being written. Never sent by itself. */
+  write?: boolean;
 }
 
 export interface ComposePrefill {
