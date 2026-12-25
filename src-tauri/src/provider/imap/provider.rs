@@ -1025,7 +1025,7 @@ impl Provider for GmailImapProvider {
         let force = {
             let mut polls = self.polls.lock().unwrap();
             *polls += 1;
-            *polls % 10 == 0
+            polls.is_multiple_of(10)
         };
         let cancel = tokio_util::sync::CancellationToken::new();
         super::partial::run_partial_sync(

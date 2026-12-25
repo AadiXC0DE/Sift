@@ -492,7 +492,7 @@ impl TransferDecoder {
             n => {
                 debug_assert!(n == 2 || n == 3);
                 let mut tail = self.carry;
-                while tail.len() % 4 != 0 {
+                while !tail.len().is_multiple_of(4) {
                     tail.push(b'=');
                 }
                 base64::engine::general_purpose::STANDARD
