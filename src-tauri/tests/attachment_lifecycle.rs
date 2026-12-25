@@ -774,6 +774,8 @@ async fn save_cancel_aborts_immediately_and_cleans_up() {
     assert_eq!(leftovers, 0, "temp file removed on cancel");
 }
 
+// Directory write permission is a Unix mode bit; Windows ignores it on folders.
+#[cfg(unix)]
 #[tokio::test]
 async fn read_only_destination_fails_without_partial_file() {
     let fx = Fixture::new().await;
