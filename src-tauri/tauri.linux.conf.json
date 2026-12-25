@@ -15,7 +15,6 @@
   },
   "bundle": {
     "targets": ["appimage", "deb", "rpm"],
-    "category": "Office",
     "shortDescription": "Fast, quiet email for Gmail",
     "linux": {
       "deb": { "section": "mail", "recommends": ["gnome-keyring"] }
