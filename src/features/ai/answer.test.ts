@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeSearches, findPlaceholders, readAnswer } from './answer';
+import { describeSearches, describeSources, findPlaceholders, readAnswer } from './answer';
 
 describe('readAnswer', () => {
   it('separates statements, facts and what is waiting for the user', () => {
@@ -37,4 +37,9 @@ it('says what was searched without the operators', () => {
     'design review, walkthrough',
   );
   expect(describeSearches(['a OR b OR c OR d', 'e OR f OR g'])).toBe('a, b, c, d, e and 2 more');
+});
+
+it('counts messages and files apart', () => {
+  expect(describeSources([{}, {}])).toBe('2 messages');
+  expect(describeSources([{}, { file: 'a.pdf' }])).toBe('1 message and 1 file');
 });

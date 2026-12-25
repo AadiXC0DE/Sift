@@ -50,6 +50,8 @@ export interface FixtureMessage extends MessageMeta {
 export interface FixtureThread extends ThreadRow {
   /** Snippet hash of the newest message; kept for stable search results. */
   searchText: string;
+  /** What attached files say, in lower case. Never leaves the fixture. */
+  files?: { name: string; text: string }[];
 }
 
 export interface FixtureAttachment extends AttachmentMeta {

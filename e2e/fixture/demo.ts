@@ -21,7 +21,7 @@ interface DemoMessage {
   labels: string[];
   html: string;
   list?: boolean;
-  attachments?: { name: string; mime: string; size: number }[];
+  attachments?: { name: string; mime: string; size: number; text?: string[] }[];
 }
 
 const person = ([n, e]: string[]): Address => ({ n, e });
@@ -93,6 +93,10 @@ export function demoDatabase(): FixtureDb {
       labelIds: [...new Set(own.flatMap((m) => m.labelIds))],
       ...(snooze ? { snoozedUntil: FIXED_NOW + snooze.hours * HOUR } : {}),
       searchText: `${last.subject} ${own.map((m) => `${m.from.n} ${m.text}`).join(' ')}`.toLowerCase(),
+      files: (mail.messages as DemoMessage[])
+        .filter((m) => m.thread === id)
+        .flatMap((m) => m.attachments ?? [])
+        .map((a) => ({ name: a.name, text: (a.text ?? []).join(' ').toLowerCase() })),
     });
   }
   db.threads.sort((a, b) => b.lastMessageAt - a.lastMessageAt);

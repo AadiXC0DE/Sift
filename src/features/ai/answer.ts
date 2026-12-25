@@ -51,6 +51,14 @@ export function describeSearches(searches: string[]): string {
   return unique.length > 5 ? `${shown} and ${unique.length - 5} more` : shown;
 }
 
+/** How much is being read: “12 messages and 1 file”. */
+export function describeSources(sources: { file?: string }[]): string {
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+  const files = sources.filter((s) => s.file).length;
+  const messages = count(sources.length - files, 'message');
+  return files ? `${messages} and ${count(files, 'file')}` : messages;
+}
+
 /** `[date]`: something only the user can fill in. */
 export function findPlaceholders(text: string): string[] {
   return [...new Set(text.match(/\[[^\][\n]{1,60}\]/g) ?? [])];

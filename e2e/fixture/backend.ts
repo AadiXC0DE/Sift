@@ -325,7 +325,7 @@ function viewMatches(t: FixtureThread, view: View): boolean {
     case 'search': {
       const q = view.q.trim().toLowerCase();
       if (!q) return false;
-      return q.split(/\s+/).every((term) => t.searchText.includes(term));
+      return searchMatches(t, q);
     }
     default:
       return false;
@@ -395,14 +395,29 @@ function pageOf(query: ThreadsQuery, source: FixtureThread[]): ThreadsPage {
   const after = cursor ? matched.filter((t) => compareTuple(tupleOf(t), cursor) > 0) : matched;
   const rows = after.slice(0, limit);
   const last = rows[rows.length - 1];
+  const q = query.view.kind === 'search' ? query.view.q.trim().toLowerCase() : '';
   if (after.length > limit && last) {
     return {
-      rows: rows.map(toThreadRow),
+      rows: rows.map((t) => foundRow(t, q)),
       nextCursor: encodeCursor(last, key, query.accountIds),
       generation: 1,
     };
   }
-  return { rows: rows.map(toThreadRow), generation: 1 };
+  return { rows: rows.map((t) => foundRow(t, q)), generation: 1 };
+}
+
+/** Like `search/compile.rs`: each word is in the mail or in one of its files. */
+function searchMatches(t: FixtureThread, q: string): boolean {
+  return q
+    .split(/\s+/)
+    .every((term) => t.searchText.includes(term) || t.files?.some((f) => f.text.includes(term)));
+}
+
+/** A row, with the file it was found in when the mail alone does not match. */
+function foundRow(t: FixtureThread, q: string): ThreadRow {
+  const missing = q.split(/\s+/).filter((term) => !t.searchText.includes(term));
+  const file = t.files?.find((f) => missing.some((term) => f.text.includes(term)));
+  return file ? { ...toThreadRow(t), matchedFile: file.name } : toThreadRow(t);
 }
 
 // ---------------------------------------------------------------------------
@@ -1433,9 +1448,9 @@ const handlers: Record<string, (args: Args) => unknown> = {
       .toLowerCase();
     const rows = threadRows()
       .filter((t) => accountIds.includes(t.accountId))
-      .filter((t) => !q || q.split(/\s+/).every((term) => t.searchText.includes(term)))
+      .filter((t) => !q || searchMatches(t, q))
       .sort((a, b) => compareTuple(tupleOf(a), tupleOf(b)));
-    return { rows: rows.slice(0, 100).map(toThreadRow), generation: 1 } satisfies ThreadsPage;
+    return { rows: rows.slice(0, 100).map((t) => foundRow(t, q)), generation: 1 } satisfies ThreadsPage;
   },
   attachments_open: (args) => {
     const id = String(args.attachmentId);

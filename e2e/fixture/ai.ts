@@ -234,6 +234,12 @@ export function aiCommands(threads: () => ThreadRow[]) {
             subject: t.subject,
             at: t.lastMessageAt,
           }));
+          if (contract && /terminate/.test(task.question)) {
+            const file = { ...sources[0], n: 2, file: 'brightline-phase-2.pdf' };
+            onEvent.onmessage({ kind: 'sources', sources: [...sources, file] });
+            const text = 'Either side can end the agreement with 45 days notice [2].';
+            return { text: await write(id, text, onEvent), sources: [file] };
+          }
           onEvent.onmessage({ kind: 'sources', sources });
           const text = await write(
             id,

@@ -65,7 +65,7 @@ export type AiTask =
       event: { calendarId: string; uid: string; start: number; timezone: string };
     };
 
-/** A message an answer points to as `[n]`. */
+/** A message, or a file in one, that an answer points to as `[n]`. */
 export interface AiSource {
   n: number;
   accountId: string;
@@ -74,6 +74,8 @@ export interface AiSource {
   from: string;
   subject: string;
   at: number;
+  /** The attachment it is, when it is not the message itself. */
+  file?: string;
 }
 
 export interface CatchUpItem {

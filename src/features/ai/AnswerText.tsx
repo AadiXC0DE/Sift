@@ -29,8 +29,8 @@ export function AnswerText({
             <button
               key={`${i}-${n}`}
               className="sift-cite num"
-              title={`${source.from}: ${source.subject}`}
-              aria-label={`Open message ${n}, from ${source.from}`}
+              title={`${source.from}: ${source.file ?? source.subject}`}
+              aria-label={`Open message ${n}, from ${source.from}${source.file ? `, with ${source.file}` : ''}`}
               onClick={() => onSource?.(source)}
             >
               {n}

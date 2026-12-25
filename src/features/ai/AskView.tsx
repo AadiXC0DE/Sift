@@ -9,7 +9,7 @@ import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import { Spinner } from '../../ui/Spinner';
 import { AiError } from './AiError';
-import { describeSearches } from './answer';
+import { describeSearches, describeSources } from './answer';
 import { AnswerText } from './AnswerText';
 import { useAi, useAiConnected } from './aiStore';
 import { ConnectFirst } from './ConnectFirst';
@@ -148,7 +148,7 @@ export function AskView({ accountIds, onClose }: { accountIds: string[]; onClose
                   <p className="sift-ai-wait" role="status">
                     <Spinner size={12} />
                     {run.sources.length
-                      ? `Reading ${run.sources.length} messages…`
+                      ? `Reading ${describeSources(run.sources)}…`
                       : run.searches.length
                         ? 'Searching your mail…'
                         : 'Working out what to search for…'}
@@ -201,7 +201,10 @@ export function Sources({ sources }: { sources: AiSource[] }) {
             <span className="num">{s.n}</span>
             <b>{s.from}</b>
             <time className="num">{formatMessageDate(s.at)}</time>
-            <small>{decodeRfc2047(s.subject) || '(No subject)'}</small>
+            <small>
+              {s.file && `${s.file} in `}
+              {decodeRfc2047(s.subject) || '(No subject)'}
+            </small>
           </button>
         </li>
       ))}

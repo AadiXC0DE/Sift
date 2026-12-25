@@ -157,6 +157,8 @@ export interface ThreadRow {
   snoozedUntil?: number;
   /** P8.2: an open reminder on this thread, for the subtle row indicator. */
   reminderAt?: number | null;
+  /** Search only: the attached file with the words, when the mail does not say them. */
+  matchedFile?: string;
   serverOnly?: boolean;
 }
 export interface ThreadsPage {
