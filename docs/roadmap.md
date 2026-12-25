@@ -4,40 +4,33 @@ Goal: everything a paid AI mail service such as Slashy does that is worth having
 
 ## Where we stand
 
-|                              | Slashy                 | Sift 2.0                               | Planned                                          |
-| ---------------------------- | ---------------------- | -------------------------------------- | ------------------------------------------------ |
-| Drafts in your voice         | Yes                    | Yes, with a style note you can edit    | Ready before you open the message (2.2)          |
-| Questions about your mail    | Yes                    | Yes, with sources                      | Attachments (2.1), totals over many emails (2.2) |
-| What needs you               | Sorted before you look | Catch up, when you ask                 | Sorted before you look, if you turn it on (2.2)  |
-| Follow-ups                   | Yes                    | Reply-aware reminders, "No answer yet" |                                                  |
-| Calendar and meeting prep    | Yes                    | No                                     | 2.1                                              |
-| Use from Claude, Codex, etc. | Hosted MCP server      | No                                     | Local MCP server (2.1)                           |
-| Memory of people             | Yes                    | No                                     | Notes you can read and edit (2.2)                |
-| Automations                  | Yes                    | Rules, also written from a sentence    | With AI steps, times and meetings (2.2)          |
-| Slack, iMessage              | Yes                    | No                                     | Slack and Telegram with your own bot (2.3)       |
-| CRM and notes                | HubSpot, Attio, Notion | No                                     | 2.3                                              |
-| Outlook                      | Yes                    | No                                     | 2.3                                              |
-| Phone                        | iPhone                 | No                                     | 3.0                                              |
-| Windows and Linux apps       | No                     | Yes                                    |                                                  |
-| Works offline                | Not stated             | Yes                                    |                                                  |
-| Price                        | About $30 a month      | Free                                   |                                                  |
-| Tracks who opens your mail   | Yes                    | No, and it removes other people's      | Not planned, on purpose                          |
+|                              | Slashy                 | Sift 2.1                                               | Planned                                    |
+| ---------------------------- | ---------------------- | ------------------------------------------------------ | ------------------------------------------ |
+| Drafts in your voice         | Yes                    | Yes, waiting in grey, with a style note you can edit   |                                            |
+| Questions about your mail    | Yes                    | Yes, in search, with sources and attached files        | Totals over many emails (2.2)              |
+| What needs you               | Sorted before you look | The same, if you turn it on: a line and replies        | Your own labels in words (2.2)             |
+| Doing it in a sentence       | Yes                    | Yes, and you see what changes first                    |                                            |
+| Follow-ups                   | Yes                    | Reply-aware reminders, “No answer yet”                 |                                            |
+| Calendar and meeting prep    | Yes                    | Invitations, week, free times, preparation (read-only) |                                            |
+| Use from Claude, Codex, etc. | Hosted MCP server      | Local MCP server: reads and drafts, never sends        |                                            |
+| Memory of people             | Yes                    | A card and a note you can read and edit                |                                            |
+| Mailing lists                | Unsubscribe            | One view to leave many and archive what they sent      |                                            |
+| Automations                  | Yes                    | Rules, also written from a sentence                    | With AI steps, times and meetings (2.2)    |
+| Slack, iMessage              | Yes                    | No                                                     | Slack and Telegram with your own bot (2.3) |
+| CRM and notes                | HubSpot, Attio, Notion | No                                                     | 2.3                                        |
+| Outlook                      | Yes                    | No                                                     | 2.3                                        |
+| Phone                        | iPhone                 | No                                                     | 3.0                                        |
+| Windows and Linux apps       | No                     | Yes                                                    |                                            |
+| Works offline                | Not stated             | Yes                                                    |                                            |
+| Price                        | About $30 a month      | Free                                                   |                                            |
+| Tracks who opens your mail   | Yes                    | No, and it removes other people's                      | Not planned, on purpose                    |
 
-## 2.1: your day
+## 2.2
 
-- [ ] **Calendar.** Invitations as a card with Accept, Maybe and Decline. An agenda beside the mail, read from a private calendar address (Google, Outlook, iCloud). "Offer times" puts free slots in a draft. "Prepare" gathers what you and the people in a meeting last wrote.
-- [ ] **Read attachments.** Text from PDF, Word, Excel and plain files becomes searchable, and Ask and Summarize can use it.
-- [ ] **Sift for other AIs.** A local MCP server, so Claude, Codex or Cursor can search your mail and write drafts. It can never send.
-
-## 2.2: ready before you look
-
-All of this is off until you turn it on, says what it will read, and stops at a daily limit you set.
-
-- [ ] **Prepared inbox.** New mail from people gets one of your own labels, described in words, and a draft waiting when it needs an answer.
-- [ ] **People.** A panel about the sender: what is open, what was agreed, and notes you can edit. Drafts use them.
 - [ ] **Automations.** When (mail arrives, a time, before a meeting), then (label, draft, brief, notify). Everything it did is listed and can be undone.
-- [ ] **Clean up.** One view to unsubscribe from many lists and archive what they sent.
-- [ ] **Big questions.** "How much did we pay Print Works this year?" reads every matching message in parts and shows a table with its sources.
+- [ ] **Your own labels, in words.** “Investors: anybody who wants to fund us” is applied while new mail is prepared.
+- [ ] **Big questions.** “How much did we pay Print Works this year?” reads every matching message in parts and shows a table with its sources.
+- [ ] Scanned documents (reading text from pictures, on this computer), and older Office files.
 
 ## 2.3: everywhere
 
@@ -73,7 +66,7 @@ Reports are welcome.
 ## Working on it in parallel
 
 - Branch from `next`. One feature is one module (`src-tauri/src/<name>/`, `commands/<name>.rs`, `src/features/<name>/`, `src/styles/<name>.css`), so branches rarely touch the same lines. Add registrations at the end of their lists.
-- Database migrations: calendar has 0019, attachment text 0020, prepared inbox 0021, people 0022, automations 0023.
+- Database migrations are numbered in one list. 0019 to 0022 are taken (calendar, attached files, prepared inbox, people).
 - Use one build folder for every checkout: `CARGO_TARGET_DIR=C:/Projects/sift/src-tauri/target` on the main PC. Builds then wait for each other instead of filling the memory.
 - Give each checkout its own test port: `SIFT_E2E_PORT=4410`, `PW_WORKERS=1`.
 - Don't push, tag, or edit the changelog, README, site or this file from a feature branch. That happens once, when features come together.

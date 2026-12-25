@@ -9,22 +9,22 @@
 | Where mail is processed | Their servers, then an AI company | Your computer, then the AI you chose              |
 | Price                   | About $14 to $40 a month          | Free; uses your existing plan, key or local model |
 | Which model             | Theirs                            | ChatGPT, Claude, Gemini or a local one            |
-| Acts by itself          | Increasingly                      | Never. It writes; you send                        |
+| Acts by itself          | Increasingly                      | Never. It writes and proposes; you decide         |
 
 What reviewers and users value most is drafts that sound like them, finding things in old mail, and knowing what needs an answer. What they dislike is generic drafts, triage they cannot see, price, and too many features at once. So every feature here is a verb in the place where that verb already belongs, and shows its work.
 
 ## What it does
 
 1. **Summary.** One key on a long conversation: what it is about, what was decided, what is asked of you.
-2. **Draft.** Say what you want in a few words, or nothing at all. The draft is based on the conversation, on how you wrote to that person before, and on a short note about your style that Sift can write from your sent mail and you can edit. It appears in the composer as ordinary text. Where only you know the answer it leaves a gap, and Sift won't send until you've filled it in.
-3. **Rewrite.** Select text: shorter, clearer, friendlier, or say what to change. Links and lists survive.
-4. **Ask your mail.** A question gets an answer with the messages and files it came from, one click away.
-5. **Catch up.** Unread mail from people, in the order it needs you, with one line each, and mail you sent that nobody answered.
-6. **Translate.** A message in your language, in its place.
-7. **Rules from a sentence.** It fills in the rule editor. You read it and save it, and from then on it runs without AI.
-8. **Prepare.** On a meeting in your calendar: what it is about, what is open with each person, and what you said you would do. Sift looks up recent mail with the people in it; nothing in the event can choose what is searched. A draft that is about meeting also gets your free times, worked out by Sift, and no event.
-
-9. **Prepared inbox.** Off until you turn it on. New mail from people then has one line in the list that says what it brings or wants, where its first words were, and its replies are ready when you open it. “Waiting for you” above the list shows only what needs an answer or something done, the longest first, and then your own mail that nobody answered.
+2. **Suggest.** A reply is offered in grey where it will stand. Tab takes it, typing goes another way, and it is no part of the message until it is taken. It is based on the conversation, on how you wrote to that person before, and on a short note about your style that Sift can write from your sent mail and you can edit. Where only you know the answer it leaves a gap, and Sift won't send until you've filled it in. Ctrl+→ at the end of a text goes on from there.
+3. **Change.** Select text and say what should change, or pick shorter, clearer, friendlier. The prompt opens above that paragraph, and the text changes in its place. Links and lists survive.
+4. **Ask.** A question typed into the search field gets an answer, and the results below it are the conversations it came from.
+5. **Do.** A sentence in the command palette can archive, delete, label, star, snooze, write or find. The model sees the sentence and the names of your labels, never mail. Sift finds the conversations and shows them before anything changes, and one undo takes back every step.
+6. **Catch up.** Unread mail from people, in the order it needs you, with one line each, and mail you sent that nobody answered.
+7. **Translate.** A message in your language, in its place.
+8. **Rules from a sentence.** It fills in the rule editor. You read it and save it, and from then on it runs without AI.
+9. **Prepare.** On a meeting in your calendar: what it is about, what is open with each person, and what you said you would do. Sift looks up recent mail with the people in it; nothing in the event can choose what is searched. A draft that is about meeting also gets your free times, worked out by Sift, and no event.
+10. **Prepared inbox.** Off until you turn it on. New mail from people then has one line in the list that says what it brings or wants, where its first words were, and its replies are ready when you open it. “Waiting for you” above the list shows only what needs an answer or something done, the longest first, and then your own mail that nobody answered.
 
 Apart from the prepared inbox, nothing runs in the background. Every other request starts with something you did, which keeps plan usage predictable and means no message is sent anywhere just because it arrived.
 
@@ -105,4 +105,4 @@ The interface streams through a Tauri channel, and closing it cancels the reques
 
 ## Design rules
 
-It should feel like part of the mail app, not a chatbot bolted to it. Actions are verbs in the places where that verb already belongs: “Summarize” in a conversation, “Draft” in the composer, “Ask” in the command palette. No sparkles, no gradients, no assistant name or avatar, no “Hi! How can I help?”. While it works, text appears where it will stay. When it fails, one sentence says why and what to do.
+It should feel like the mail app got better, not like a chatbot was bolted to it. The next step is already where you work, and one key takes it: a reply in the reply, an answer in the search, a line in the list, a prompt at the selected words. There is no page for AI. No sparkles, no gradients, no assistant name or avatar, no “Hi! How can I help?”. While it works, text appears where it will stay. When it fails, one sentence says why and what to do.

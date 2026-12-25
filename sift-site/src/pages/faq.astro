@@ -24,15 +24,23 @@ const faqs = [
   },
   {
     q: 'Does it use AI?',
-    a: 'Only if you connect one. You can use your ChatGPT plan, your Claude plan through Claude Code, an Anthropic, OpenAI or Gemini API key, or a model on your own computer. It can summarize, draft in your style, translate, answer questions about your mail, list what needs you and turn a sentence into a mail rule. Nothing is sent until you ask for one of these, and you can keep an account out of it completely. Sorting mail into the split inbox uses simple rules, not AI.',
+    a: 'Only if you connect one. You can use your ChatGPT plan (also through Codex), your Claude plan through Claude Code, an Anthropic, OpenAI or Gemini API key, or a model on your own computer. Then it suggests replies in your style, answers questions in search, does what you type into the command palette, and summarizes, translates and prepares you for meetings. Nothing is sent until you ask, with one exception that is off until you turn it on: preparing new mail from people as it arrives. You can keep an account out of all of it. Sorting mail into the split inbox uses simple rules, not AI.',
   },
   {
     q: 'Can an email trick the AI into doing something?',
-    a: 'It can’t do anything. The model only gets text and only returns text: it cannot send, delete, open links or read other mail. A malicious message could still make a summary misleading, so check what matters in the message itself.',
+    a: 'It can’t do anything. The model only gets text and only returns text: it cannot send, delete, open links or read other mail. When you type what should happen, the model sees your sentence and no mail, and Sift shows you what will change first. A malicious message could still make a summary or a suggested reply misleading, so check what matters in the message itself.',
   },
   {
     q: 'Does AI cost extra?',
     a: 'Not from Sift. A ChatGPT or Claude plan is used within its own limits, an API key is billed by its owner, and a local model is free.',
+  },
+  {
+    q: 'Which calendars work?',
+    a: 'Any that gives you a private address: Google, Outlook, iCloud and most others. Sift reads it and never changes it. Answers to invitations go to the organizer by email, like from any mail app.',
+  },
+  {
+    q: 'Can Claude Code or Codex use my mail through Sift?',
+    a: 'Yes, if you turn it on in Settings, AI. They can then search your mail and save drafts on this computer. They can’t send, delete or change anything through Sift.',
   },
   { q: 'What does it cost?', a: 'Nothing. Sift is free and open source under the MIT license.' },
 ];
