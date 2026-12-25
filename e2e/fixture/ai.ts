@@ -22,6 +22,7 @@ let status: AiStatus = {
   style: '',
   excludedAccounts: [],
   hasClaudeCode: true,
+  hasCodex: true,
   chatgptAccounts: [],
   onThisComputer: false,
 };

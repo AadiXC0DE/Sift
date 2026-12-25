@@ -13,6 +13,8 @@ pub enum Provider {
     Chatgpt,
     /// The user's Claude plan, through the Claude Code they installed.
     ClaudeCode,
+    /// The user's ChatGPT plan, through the Codex they installed.
+    Codex,
     Anthropic,
     Openai,
     Gemini,
@@ -25,6 +27,7 @@ impl Provider {
         match self {
             Self::Chatgpt => "ai:chatgpt",
             Self::ClaudeCode => "ai:claude_code",
+            Self::Codex => "ai:codex",
             Self::Anthropic => "ai:anthropic",
             Self::Openai => "ai:openai",
             Self::Gemini => "ai:gemini",

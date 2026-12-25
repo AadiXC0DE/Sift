@@ -5,6 +5,7 @@
 //! that makes it an agent is switched off: tools, extensions, project files
 //! and saved sessions. It runs in an empty folder and only writes text.
 
+use super::program::{self, EmptyFolder};
 use super::Model;
 use crate::ai::{failed, OnText, Request};
 use crate::errors::SiftError;
@@ -26,34 +27,10 @@ pub fn models() -> Vec<Model> {
     ]
 }
 
-/// Find the program. Apps started from a dock or menu do not get the shell's
-/// PATH, so the places its installers use are checked too.
 pub fn find() -> Option<PathBuf> {
-    let (name, home) = if cfg!(windows) {
-        ("claude.exe", "USERPROFILE")
-    } else {
-        ("claude", "HOME")
-    };
-    let mut folders: Vec<PathBuf> = std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).collect())
-        .unwrap_or_default();
-    if let Some(home) = std::env::var_os(home).map(PathBuf::from) {
-        folders.extend([".local/bin", ".claude/local", ".npm-global/bin"].map(|f| home.join(f)));
-    }
-    if cfg!(windows) {
-        if let Some(data) = std::env::var_os("APPDATA") {
-            // npm puts a script on PATH; the program is inside the package.
-            folders
-                .push(PathBuf::from(data).join("npm/node_modules/@anthropic-ai/claude-code/bin"));
-        }
-    } else {
-        folders.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
-    }
-    folders
-        .into_iter()
-        .filter(|f| f.is_absolute())
-        .map(|f| f.join(name))
-        .find(|p| p.is_file())
+    let package = program::npm_package("@anthropic-ai/claude-code/bin");
+    let in_home = [".local/bin", ".claude/local", ".npm-global/bin"];
+    program::find("claude", &in_home, package.as_slice())
 }
 
 /// Who is signed in to Claude Code, for example "ana@example.com (Max)".
@@ -109,16 +86,11 @@ fn missing() -> SiftError {
 }
 
 fn command(program: &Path, folder: &Path) -> Command {
-    let mut command = Command::new(program);
-    command
-        .current_dir(folder)
-        .kill_on_drop(true)
-        // A key in the environment would be billed instead of the plan.
-        .env_remove("ANTHROPIC_API_KEY")
-        .env_remove("ANTHROPIC_AUTH_TOKEN");
-    #[cfg(windows)]
-    command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    command
+    program::command(
+        program,
+        folder,
+        &["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
+    )
 }
 
 fn arguments(model: &str, request: &Request) -> Vec<String> {
@@ -145,23 +117,6 @@ fn arguments(model: &str, request: &Request) -> Vec<String> {
     ]
     .map(String::from)
     .to_vec()
-}
-
-/// An empty folder that disappears with the request.
-struct EmptyFolder(PathBuf);
-
-impl EmptyFolder {
-    fn new() -> std::io::Result<Self> {
-        let path = std::env::temp_dir().join(format!("sift-ai-{}", uuid::Uuid::now_v7()));
-        std::fs::create_dir(&path)?;
-        Ok(Self(path))
-    }
-}
-
-impl Drop for EmptyFolder {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir(&self.0);
-    }
 }
 
 pub async fn run(model: &str, request: &Request, on_text: OnText<'_>) -> Result<String, SiftError> {

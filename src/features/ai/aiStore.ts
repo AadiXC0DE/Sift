@@ -4,6 +4,7 @@ import { ai, type AiProvider, type AiStatus } from './ipc';
 const PROVIDER_NAMES: Record<AiProvider, string> = {
   chatgpt: 'ChatGPT',
   claude_code: 'Claude',
+  codex: 'Codex',
   anthropic: 'Claude',
   openai: 'OpenAI',
   gemini: 'Gemini',

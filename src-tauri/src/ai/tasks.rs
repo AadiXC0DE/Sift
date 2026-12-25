@@ -988,11 +988,16 @@ mod tests {
     /// for judging the prompts by eye:
     /// `cargo test --lib judge_prompts -- --ignored --nocapture`
     #[tokio::test]
-    #[ignore = "needs Claude Code, signed in"]
+    #[ignore = "needs Claude Code or Codex, signed in"]
     async fn judge_prompts() {
         let mut fake = fake(&[]).await;
-        fake.config.provider = Some(Provider::ClaudeCode);
-        fake.config.model = std::env::var("SIFT_JUDGE_MODEL").unwrap_or("sonnet".into());
+        let model = std::env::var("SIFT_JUDGE_MODEL").unwrap_or("sonnet".into());
+        fake.config.provider = Some(if model.starts_with("gpt") {
+            Provider::Codex
+        } else {
+            Provider::ClaudeCode
+        });
+        fake.config.model = model;
         let (account_id, thread_id) = fake
             .thread(&std::env::var("SIFT_JUDGE_THREAD").unwrap_or("contract".into()))
             .await;

@@ -153,6 +153,18 @@ function Choose({ status }: { status: AiStatus }) {
         )}
       </section>
 
+      {status.hasCodex && (
+        <section>
+          <div>
+            <h3>Codex</h3>
+            <p>Uses your ChatGPT plan through Codex on this computer. No new sign-in.</p>
+          </div>
+          <Button disabled={busy} onClick={() => void connect({ provider: 'codex' })}>
+            {connecting === 'codex' ? 'Checking…' : 'Connect'}
+          </Button>
+        </section>
+      )}
+
       <section>
         <div>
           <h3>Claude</h3>
@@ -247,6 +259,7 @@ function Choose({ status }: { status: AiStatus }) {
 const HOW: Record<NonNullable<AiStatus['provider']>, string> = {
   chatgpt: 'Using ChatGPT plan',
   claude_code: 'Using Claude Code',
+  codex: 'Using Codex',
   anthropic: 'Using your Anthropic API key',
   openai: 'Using your OpenAI API key',
   gemini: 'Using your Gemini API key',
@@ -315,7 +328,7 @@ function Connected({ status }: { status: AiStatus }) {
             {provider === 'local' && status.onThisComputer ? 'Using a model on this computer' : HOW[provider]}
             {(status.account || status.baseUrl) && `: ${status.account || status.baseUrl}`}
           </p>
-          {provider === 'chatgpt' && (
+          {(provider === 'chatgpt' || provider === 'codex') && (
             <button className="sift-link" onClick={() => openUrl(CHATGPT_USAGE)}>
               Manage usage
             </button>

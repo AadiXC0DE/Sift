@@ -2,7 +2,7 @@
 
 use crate::ai::config::{check_base_url, is_this_computer, AiConfig, Provider};
 use crate::ai::providers::{
-    anthropic, chatgpt, claude_code, compatible, responses, Model, GEMINI_BASE,
+    anthropic, chatgpt, claude_code, codex, compatible, responses, Model, GEMINI_BASE,
 };
 use crate::ai::tasks::{self, Event, Output, Task};
 use crate::app_state::AppState;
@@ -53,6 +53,8 @@ pub struct AiStatus {
     config: AiConfig,
     /// Whether the Claude Code program is on this computer.
     has_claude_code: bool,
+    /// Whether the Codex program is.
+    has_codex: bool,
     /// ChatGPT accounts used before, to offer them again. The last one first.
     chatgpt_accounts: Vec<String>,
     /// Whether a local model's address really is on this computer.
@@ -77,6 +79,7 @@ async fn status(state: &AppState, config: AiConfig) -> Result<AiStatus, SiftErro
         on_this_computer: is_this_computer(&config.base_url),
         config,
         has_claude_code: claude_code::find().is_some(),
+        has_codex: codex::find().is_some(),
         chatgpt_accounts: chatgpt::Registrations::load(&state.db).await?.emails(),
     })
 }
@@ -116,6 +119,11 @@ pub async fn ai_connect(
                 Provider::ClaudeCode => {
                     account = claude_code::account().await?;
                     claude_code::models()
+                }
+                Provider::Codex => {
+                    let models;
+                    (account, models) = codex::account_and_models().await?;
+                    models
                 }
                 Provider::Anthropic => {
                     anthropic::verify(&key).await?;
@@ -213,6 +221,7 @@ pub async fn ai_models(
     match provider {
         Provider::Chatgpt => responses::models(&ai.chatgpt.access_token(&state.db).await?).await,
         Provider::ClaudeCode => Ok(claude_code::models()),
+        Provider::Codex => codex::models().await,
         Provider::Anthropic => Ok(anthropic::models()),
         Provider::Openai => responses::models(&key()?).await,
         Provider::Gemini => compatible::models(GEMINI_BASE, &key()?).await,

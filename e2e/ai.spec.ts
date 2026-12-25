@@ -25,7 +25,15 @@ test('without a connection AI stays out of the way and explains itself when aske
   await page.getByLabel('API key', { exact: true }).fill('wrong');
   await page.getByLabel('API key', { exact: true }).press('Enter');
   await expect(page.getByRole('alert')).toContainText('didn’t accept');
-  await page.getByRole('button', { name: 'Connect', exact: true }).first().click();
+  const connect = (name: string) =>
+    page
+      .locator('section', { has: page.getByRole('heading', { name, exact: true }) })
+      .getByRole('button', { name: 'Connect' })
+      .click();
+  await connect('Codex');
+  await expect(page.getByText('Using Codex')).toBeVisible();
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await connect('Claude');
   await expect(page.getByText('Using Claude Code')).toBeVisible();
   expect(await tasks(page)).toHaveLength(0);
 });
@@ -237,7 +245,7 @@ test('connecting an AI does not start a catch-up by itself', async ({ page }) =>
   await page.keyboard.press('c');
   await page.getByRole('button', { name: 'Choose an AI' }).click();
   await page.getByRole('button', { name: 'Connect', exact: true }).first().click();
-  await expect(page.getByText('Using Claude Code')).toBeVisible();
+  await expect(page.getByText('Using Codex')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   expect(await tasks(page)).toHaveLength(0);

@@ -3,7 +3,9 @@
 pub mod anthropic;
 pub mod chatgpt;
 pub mod claude_code;
+pub mod codex;
 pub mod compatible;
+mod program;
 pub mod responses;
 
 use super::{failed, OnText, Request};
@@ -67,6 +69,7 @@ pub async fn run(
             }
         }
         Provider::ClaudeCode => claude_code::run(model, request, on_text).await,
+        Provider::Codex => codex::run(model, request, on_text).await,
         Provider::Anthropic => {
             anthropic::run(anthropic::BASE, &secret(provider)?, model, request, on_text).await
         }

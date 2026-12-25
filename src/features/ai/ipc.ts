@@ -3,7 +3,7 @@ import { call } from '../../app/ipc/commands';
 import type { RuleActionKind, RuleCondition } from '../mail-utilities/ipc';
 
 /** Mirrors `src-tauri/src/ai` and `commands/ai.rs`; the design is in docs/ai.md. */
-export type AiProvider = 'chatgpt' | 'claude_code' | 'anthropic' | 'openai' | 'gemini' | 'local';
+export type AiProvider = 'chatgpt' | 'claude_code' | 'codex' | 'anthropic' | 'openai' | 'gemini' | 'local';
 
 export interface AiStatus {
   provider: AiProvider | null;
@@ -16,6 +16,7 @@ export interface AiStatus {
   /** Mail accounts whose messages are never sent to a model. */
   excludedAccounts: string[];
   hasClaudeCode: boolean;
+  hasCodex: boolean;
   /** ChatGPT accounts used before, the last one first. */
   chatgptAccounts: string[];
   /** Whether the local model's address really is on this computer. */
