@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef,
 import { useAiFor } from '../ai/aiStore';
 import { findPlaceholders } from '../ai/answer';
 import { findText } from './ownText';
+import { formatBytes } from '../../lib/bytes';
 import { WriteBar } from './WriteBar';
 import { SnippetMenu } from '../snippets/SnippetMenu';
 import { expandSnippet } from '../snippets/snippetsStore';
@@ -523,7 +524,7 @@ export function ComposerSheet({
     const q = startQueue();
     const saved = await q.flush();
     if (!saved && q.currentStatus === 'error') {
-      toast.error("Couldn't save this draft — check storage and retry");
+      toast.error('Couldn’t save this draft. Check that the disk isn’t full, then try again.');
       return;
     }
     closedRef.current = true;
@@ -568,7 +569,7 @@ export function ComposerSheet({
             q.dispose();
             await win.close();
           } else {
-            toast.error("Couldn't save this draft — check storage and retry");
+            toast.error('Couldn’t save this draft. Check that the disk isn’t full, then try again.');
           }
         });
         if (disposed) un();
@@ -790,7 +791,7 @@ export function ComposerSheet({
       applyReturnedDraft(draft);
       setQueued(null);
       setSending(false);
-      toast('Send cancelled — nothing was sent');
+      toast('Send cancelled. Nothing was sent.');
     } catch (e) {
       const err = readSiftError(e);
       // Too late: the state the backend reported is the honest one, so the
@@ -811,7 +812,7 @@ export function ComposerSheet({
   const cancelAfterClose = useCallback(async (opId: number) => {
     try {
       await api.send_cancel({ opId });
-      toast('Send cancelled — draft kept');
+      toast('Send cancelled. The draft is kept.');
     } catch (e) {
       toast.error(readSiftError(e).message);
     }
@@ -856,7 +857,7 @@ export function ComposerSheet({
     const saved = await q.flush();
     if (!saved) {
       setSending(false);
-      toast.error("Couldn't save the draft — the message was not queued");
+      toast.error('Couldn’t save the draft, so nothing was sent.');
       return;
     }
     rememberLastSender(from);
@@ -1169,42 +1170,38 @@ export function ComposerSheet({
               }}
               accountId={from}
               onLayer={setLayer}
-            />
+            >
+              {field === 'to' && !showCc && (
+                <button className="sift-link" aria-label="Show Cc recipients" onClick={() => setShowCc(true)}>
+                  Cc
+                </button>
+              )}
+              {field === 'to' && !showBcc && (
+                <button
+                  className="sift-link"
+                  aria-label="Show Bcc recipients"
+                  onClick={() => setShowBcc(true)}
+                >
+                  Bcc
+                </button>
+              )}
+            </RecipientRow>
           ) : null,
         )}
-        <div style={{ display: 'flex', gap: 8, padding: '0 16px 4px' }}>
-          {!showCc && (
-            <button onClick={() => setShowCc(true)} style={linkButtonStyle} aria-label="Show Cc recipients">
-              Cc
-            </button>
-          )}
-          {!showBcc && (
-            <button onClick={() => setShowBcc(true)} style={linkButtonStyle} aria-label="Show Bcc recipients">
-              Bcc
-            </button>
-          )}
-        </div>
 
-        <input
-          value={subject}
-          onChange={(e) => {
-            setSubject(e.target.value);
-            subjectRef.current = e.target.value;
-            markChanged();
-          }}
-          placeholder="Subject"
-          aria-label="Subject"
-          disabled={locked}
-          style={{
-            border: 'none',
-            borderBottom: '1px solid var(--border)',
-            padding: '10px 16px',
-            fontSize: 14,
-            outline: 'none',
-            background: 'transparent',
-            color: 'var(--fg)',
-          }}
-        />
+        <label className="sift-compose-row">
+          <span>Subject</span>
+          <input
+            value={subject}
+            onChange={(e) => {
+              setSubject(e.target.value);
+              subjectRef.current = e.target.value;
+              markChanged();
+            }}
+            aria-label="Subject"
+            disabled={locked}
+          />
+        </label>
 
         <div
           role="toolbar"
@@ -1378,7 +1375,7 @@ export function ComposerSheet({
           )}
           {quoted === 'error' && (
             <div role="status" style={{ fontSize: 12, color: 'var(--fg-3)' }}>
-              The original message could not be loaded — writing without a quote.
+              The original message couldn’t be loaded, so it isn’t quoted.
             </div>
           )}
           <EditorContent editor={editor} className="sift-editor" />
@@ -1426,7 +1423,7 @@ export function ComposerSheet({
                   />
                   <Paperclip size={12} />
                   {a.filename ?? a.id}
-                  <span style={{ color: 'var(--fg-3)' }}>{(a.size / 1024).toFixed(0)}KB</span>
+                  <span style={{ color: 'var(--fg-3)' }}>{formatBytes(a.size)}</span>
                   {busy === 'loading' && <Spinner size={12} />}
                   {busy === 'error' && <span style={{ color: 'var(--danger)' }}>Couldn’t copy</span>}
                 </label>
@@ -1451,7 +1448,7 @@ export function ComposerSheet({
               <span key={`${a.path}:${i}`} style={chipStyle}>
                 <Paperclip size={12} />
                 {a.name}
-                <span style={{ color: 'var(--fg-3)' }}>{(a.size / 1024).toFixed(0)}KB</span>
+                <span style={{ color: 'var(--fg-3)' }}>{formatBytes(a.size)}</span>
                 <button
                   onClick={() => removeAttachment(i)}
                   disabled={sending}
@@ -1468,10 +1465,8 @@ export function ComposerSheet({
                 {p.name}
               </span>
             ))}
-            {attsSize > 0 && (
-              <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>
-                {(attsSize / 1024).toFixed(0)}KB total
-              </span>
+            {atts.length > 1 && (
+              <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>{formatBytes(attsSize)} in total</span>
             )}
           </div>
         )}
@@ -1588,7 +1583,7 @@ function QueuedBanner({
         : 'var(--fg-2)';
   const text: Record<OperationState, string> = {
     pending: queued.schedule ? 'Scheduled' : 'Queued · Undo',
-    inflight: 'Sending now — too late to undo',
+    inflight: 'Sending now, too late to undo',
     uncertain: 'Unconfirmed: Sift cannot prove this was not sent',
     failed: 'Not sent',
     done: 'Sent',
@@ -1787,7 +1782,10 @@ function RecipientRow({
   onCommit,
   accountId,
   onLayer,
+  children,
 }: {
+  /** Controls at the end of the row. */
+  children?: React.ReactNode;
   label: string;
   values: Address[];
   text: string;
@@ -1926,18 +1924,9 @@ function RecipientRow({
   };
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        gap: 8,
-        padding: '8px 16px',
-        borderBottom: '1px solid var(--border)',
-        alignItems: 'center',
-        position: 'relative',
-      }}
-    >
-      <span style={{ fontSize: 12, color: 'var(--fg-3)', width: 28 }}>{label}</span>
-      <div role="group" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', flex: 1, alignItems: 'center' }}>
+    <div className="sift-compose-row">
+      <span>{label}</span>
+      <div role="group">
         {values.map((a, i) => {
           const invalid = !!a.e && firstInvalid([a]) !== null;
           return (
@@ -1953,7 +1942,7 @@ function RecipientRow({
                 setSelected(i);
               }}
               style={{
-                fontSize: 12,
+                fontSize: 13,
                 background:
                   selected === i
                     ? 'var(--accent-soft, var(--n3))'
@@ -1964,7 +1953,7 @@ function RecipientRow({
                       : 'var(--n2)',
                 color: invalid ? 'var(--danger)' : 'var(--fg)',
                 boxShadow: selected === i ? '0 0 0 1px var(--accent)' : undefined,
-                borderRadius: 999,
+                borderRadius: 'var(--r-sm)',
                 padding: '2px 8px',
                 display: 'inline-flex',
                 gap: 4,
@@ -2011,17 +2000,9 @@ function RecipientRow({
           aria-autocomplete="list"
           aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
           aria-label={`${label} recipients`}
-          style={{
-            border: 'none',
-            outline: 'none',
-            flex: 1,
-            minWidth: 120,
-            fontSize: 13,
-            background: 'transparent',
-            color: 'var(--fg)',
-          }}
         />
       </div>
+      {children}
       {open && sugs.length > 0 && (
         <div
           role="listbox"
@@ -2030,7 +2011,7 @@ function RecipientRow({
           style={{
             position: 'absolute',
             top: '100%',
-            left: 40,
+            left: 76,
             background: 'var(--bg-elevated)',
             boxShadow: 'var(--shadow-popover)',
             borderRadius: 8,

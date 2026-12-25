@@ -3,9 +3,19 @@ import { COLOR_MIX_SUPPORTED } from '../lib/css';
 // P9.5 — the tint below is color-mix(); see lib/css.ts for why this is a
 // runtime check rather than a CSS fallback. The neutral surface keeps the chip
 // readable on both themes when the engine cannot mix.
-export function Chip({ label, color = 'var(--accent)' }: { label: string; color?: string }) {
+export function Chip({
+  label,
+  color = 'var(--accent)',
+  leaf = false,
+}: {
+  label: string;
+  color?: string;
+  /** Only the last part of a nested label; the whole name is in the tooltip. */
+  leaf?: boolean;
+}) {
   return (
     <span
+      title={label}
       style={{
         height: 20,
         fontSize: 11.5,
@@ -20,7 +30,7 @@ export function Chip({ label, color = 'var(--accent)' }: { label: string; color?
         maxWidth: 140,
       }}
     >
-      {label}
+      {leaf ? label.split('/').at(-1) : label}
     </span>
   );
 }

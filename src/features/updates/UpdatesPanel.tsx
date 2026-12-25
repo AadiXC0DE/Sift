@@ -52,7 +52,7 @@ function LastCheckLine({ last }: { last: LastCheck }) {
     <div data-testid="updates-last-check" style={MUTED}>
       {last.at === 0 || last.state === ''
         ? describeLastCheck(last)
-        : `Last checked ${relativeTime(last.at)} — ${describeLastCheck(last)}`}
+        : `Last checked ${relativeTime(last.at)}: ${describeLastCheck(last)}`}
     </div>
   );
 }
@@ -107,8 +107,7 @@ export function UpdatesPanel() {
         />
       </div>
       <div style={MUTED}>
-        One check per launch. The check only reads the release manifest; Sift never downloads or installs
-        anything unless you ask it to, and it skips the check while you are offline.
+        Sift looks once each time it starts. It only downloads or installs an update when you ask.
       </div>
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -126,16 +125,11 @@ export function UpdatesPanel() {
       >
         {status.kind === 'checking' && <span style={{ fontSize: 13 }}>Checking for updates…</span>}
 
-        {(status.kind === 'idle' || status.kind === 'up-to-date') && (
-          <span style={{ fontSize: 13 }}>
-            {status.kind === 'idle' ? 'Not checked in this session.' : "You're up to date."}
-          </span>
-        )}
+        {status.kind === 'up-to-date' && <span style={{ fontSize: 13 }}>You’re up to date.</span>}
 
         {status.kind === 'no-release' && (
           <span style={{ fontSize: 13 }} data-testid="updates-no-release">
-            No published release yet. The update endpoint has no release manifest, so there is nothing to
-            install — this is not a failure.
+            There is no published release yet.
           </span>
         )}
 
@@ -146,7 +140,7 @@ export function UpdatesPanel() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <span style={{ fontSize: 13 }} data-testid="updates-available">
                 Sift {candidate.version} is available
-                {releaseDate ? ` — released ${releaseDate}` : ''}.
+                {releaseDate ? `, released ${releaseDate}` : ''}.
               </span>
               {candidate.notes && (
                 <div

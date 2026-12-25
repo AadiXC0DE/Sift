@@ -39,12 +39,12 @@ describe('Settings -> Storage (P10.4)', () => {
     vi.mocked(api.storage_usage).mockResolvedValue(usageWith(32 * MIB));
     render(<StoragePanel />);
 
-    expect(await screen.findByText(/in local caches/)).toBeInTheDocument();
-    expect(rowText('metadata')).toMatch(/2\.0 MiB/);
-    expect(rowText('bodies')).toMatch(/8\.0 MiB/);
-    expect(rowText('attachments')).toMatch(/32 MiB/);
-    expect(rowText('draftCache')).toMatch(/1\.5 MiB/);
-    expect(screen.getByText(/Attachment cache limit 512 MiB/)).toBeInTheDocument();
+    expect(await screen.findByText(/used on this computer/)).toBeInTheDocument();
+    expect(rowText('metadata')).toMatch(/2\.0 MB/);
+    expect(rowText('bodies')).toMatch(/8\.0 MB/);
+    expect(rowText('attachments')).toMatch(/32 MB/);
+    expect(rowText('draftCache')).toMatch(/1\.5 MB/);
+    expect(screen.getByText(/Attachment cache limit 512 MB/)).toBeInTheDocument();
   });
 
   it('clears the downloaded attachment cache and shows the post-clear totals', async () => {
@@ -54,13 +54,13 @@ describe('Settings -> Storage (P10.4)', () => {
     const user = userEvent.setup();
 
     render(<StoragePanel />);
-    expect(await screen.findByText(/in local caches/)).toBeInTheDocument();
-    expect(rowText('attachments')).toMatch(/32 MiB/);
+    expect(await screen.findByText(/used on this computer/)).toBeInTheDocument();
+    expect(rowText('attachments')).toMatch(/32 MB/);
 
-    await user.click(screen.getByRole('button', { name: 'Clear downloaded attachment cache' }));
+    await user.click(screen.getByRole('button', { name: 'Clear downloaded attachments' }));
 
     expect(rowText('attachments')).toMatch(/0 B/);
-    expect(rowText('bodies')).toMatch(/8\.0 MiB/);
+    expect(rowText('bodies')).toMatch(/8\.0 MB/);
   });
 
   it('degrades gracefully when the cache backend is not registered yet', async () => {
@@ -68,7 +68,7 @@ describe('Settings -> Storage (P10.4)', () => {
     render(<StoragePanel />);
 
     expect(await screen.findByText('Storage details are not available in this build.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Clear downloaded attachment cache' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Clear downloaded attachments' })).toBeDisabled();
     expect(api.storage_clear_attachment_cache).not.toHaveBeenCalled();
   });
 });

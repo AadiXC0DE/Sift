@@ -77,7 +77,7 @@ export function RowActions({
       icon: unread ? <MailOpen size={15} /> : <Mail size={15} />,
     },
     row.snoozedUntil
-      ? { kind: 'unsnooze', label: 'Unsnooze — move back to Inbox', icon: <BellOff size={15} /> }
+      ? { kind: 'unsnooze', label: 'Move back to Inbox now', icon: <BellOff size={15} /> }
       : { kind: 'snooze', label: 'Snooze', key: keymap['list:snooze']?.[0], icon: <Clock size={15} /> },
   ];
   return (
@@ -138,7 +138,13 @@ export const ThreadRowView = memo(function ThreadRowView({
   const headline =
     (row.labelIds.includes('SENT') && !row.labelIds.includes('INBOX') && accountLabel
       ? recipientsLabel(row.participants, [accountLabel])
-      : null) ?? participantsLabel(row.participants, row.messageCount);
+      : null) ?? participantsLabel(row.participants, 1);
+  const people = (
+    <span className="sift-row-from" title={`${headline}: ${decodeRfc2047(row.subject)}`}>
+      {headline}
+      {row.messageCount > 1 && <span className="num"> {row.messageCount}</span>}
+    </span>
+  );
   const subject = decodeRfc2047(row.subject) || '(No subject)';
   const date = <span className="sift-row-date num">{formatRowDate(row.lastMessageAt)}</span>;
   const flags = (
@@ -176,25 +182,20 @@ export const ThreadRowView = memo(function ThreadRowView({
         onOpen();
       }}
     >
-      {showStripe && (
-        // Decorative: the account name travels in the accessible label.
-        <span
-          aria-hidden
-          data-testid="account-marker"
-          className="sift-row-account"
-          style={{ background: accentHex(accountColor ?? 'blue') }}
-        />
-      )}
       {showStripe && accountLabel ? <span className="sr-only">Account: {accountLabel}</span> : null}
-      <span aria-hidden data-testid="unread-indicator" className="sift-row-dot" />
+      {/* The one mark on a row: unread, in the colour of its account. */}
+      <span
+        aria-hidden
+        data-testid="unread-indicator"
+        className="sift-row-dot"
+        style={unread && showStripe ? { background: accentHex(accountColor ?? 'blue') } : undefined}
+      />
       {avatars && !compact && (
         <Avatar email={row.participants[0]?.e ?? '?'} name={row.participants[0]?.n} size={30} />
       )}
       {compact ? (
         <>
-          <span className="sift-row-from" title={`${headline} — ${subject}`}>
-            {headline}
-          </span>
+          {people}
           <span className="sift-row-text">
             <b>{subject}</b> {decodeRfc2047(row.snippet)}
           </span>
@@ -204,9 +205,7 @@ export const ThreadRowView = memo(function ThreadRowView({
       ) : (
         <div className="sift-row-body">
           <div>
-            <span className="sift-row-from" title={`${headline} — ${subject}`}>
-              {headline}
-            </span>
+            {people}
             {date}
           </div>
           <div>
@@ -214,7 +213,7 @@ export const ThreadRowView = memo(function ThreadRowView({
               <b>{subject}</b> {decodeRfc2047(row.snippet)}
             </span>
             {chips.map((c) => (
-              <Chip key={c} label={names[labelKey(row.accountId, c)] ?? c} />
+              <Chip key={c} label={names[labelKey(row.accountId, c)] ?? c} leaf />
             ))}
             {overflow > 0 && <span className="sift-row-date">+{overflow}</span>}
             {flags}

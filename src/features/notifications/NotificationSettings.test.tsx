@@ -253,7 +253,7 @@ describe('VipPanel (P8.4)', () => {
   it('says honestly when there is no one recent to suggest', async () => {
     render(<VipPanel accountIds={['a2']} accountNames={{ a2: 'Personal' }} />);
 
-    expect(await screen.findByText(/No VIP senders yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/No VIPs yet/)).toBeInTheDocument();
     expect(screen.getByText(/Nobody to suggest yet/)).toBeInTheDocument();
     expect(screen.getByText('Personal')).toBeInTheDocument();
   });

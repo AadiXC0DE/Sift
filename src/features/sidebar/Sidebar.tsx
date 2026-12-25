@@ -25,6 +25,8 @@ import {
   AlertTriangle,
   Trash2,
   Settings,
+  ChevronRight,
+  Tag,
   CalendarClock,
   BellRing,
   MoreHorizontal,
@@ -36,7 +38,6 @@ import { useKeymapStore } from '../../keymap/keymapStore';
 import { useUi } from '../../stores/uiStore';
 import { useLabels } from '../../stores/labelsStore';
 import type { UtilityPanel } from '../../stores/uiStore';
-import { COLOR_MIX_SUPPORTED } from '../../lib/css';
 import { useScheduled } from '../send-later/scheduledStore';
 import { useReminders } from '../reminders/remindersStore';
 
@@ -328,34 +329,20 @@ function LabelTree({
       ))}
       {Object.entries(roots).map(([root, kids]) => (
         <div key={root}>
-          <button
-            onClick={() => onToggle(root)}
-            style={{
-              display: 'flex',
-              width: '100%',
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              fontSize: 13,
-              color: 'var(--fg-2)',
-              height: 28,
-              alignItems: 'center',
-              padding: '0 8px',
-            }}
-          >
-            <span style={{ marginRight: 4 }}>{collapsed[root] ? '▸' : '▾'}</span> {root}
+          <button className="sift-nav-row" aria-expanded={!collapsed[root]} onClick={() => onToggle(root)}>
+            <ChevronRight size={16} strokeWidth={1.5} />
+            <span>{root}</span>
           </button>
           {!collapsed[root] &&
             kids.map((l) => (
-              <div key={keyOf(l)} style={{ paddingLeft: 16 }}>
-                <LabelRow
-                  label={l}
-                  hint={accountHints[keyOf(l)]}
-                  short
-                  onChanged={onChanged}
-                  onClick={() => setView({ kind: 'label', labelId: l.id })}
-                />
-              </div>
+              <LabelRow
+                key={keyOf(l)}
+                label={l}
+                hint={accountHints[keyOf(l)]}
+                short
+                onChanged={onChanged}
+                onClick={() => setView({ kind: 'label', labelId: l.id })}
+              />
             ))}
         </div>
       ))}
@@ -381,7 +368,7 @@ function LabelRow({
   const view = useView((s) => s.view);
   const active = view.kind === 'label' && view.labelId === label.id;
   const name = short ? label.name.split('/').slice(1).join('/') : label.name;
-  const title = hint ? `${label.name} — ${hint}` : label.name;
+  const title = hint ? `${label.name} (${hint})` : label.name;
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [draft, setDraft] = useState(label.name);
@@ -422,73 +409,22 @@ function LabelRow({
   };
 
   return (
-    <div className="sift-label-row" style={{ display: 'flex', alignItems: 'center' }}>
+    <div className="sift-label-row">
       <button
         onClick={onClick}
         title={title}
         data-label-name={label.name}
         data-account-id={label.account_id}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          flex: 1,
-          minWidth: 0,
-          height: 28,
-          padding: '0 8px',
-          borderRadius: 'var(--r-md)',
-          border: 'none',
-          cursor: 'pointer',
-          background: active
-            ? COLOR_MIX_SUPPORTED
-              ? 'color-mix(in oklab, var(--accent) 12%, transparent)'
-              : 'var(--bg-row-selected)'
-            : undefined,
-          color: 'var(--fg-2)',
-          fontSize: 13,
-        }}
-        className="hoverable"
+        data-nested={short || undefined}
+        className="sift-nav-row"
+        aria-current={active ? 'page' : undefined}
       >
-        <span
-          style={{
-            width: 8,
-            height: 8,
-            borderRadius: '50%',
-            background: label.color_bg ?? 'var(--accent)',
-            flexShrink: 0,
-          }}
-        />
-        <span
-          style={{
-            flex: 1,
-            textAlign: 'left',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
+        <Tag size={16} strokeWidth={1.5} style={label.color_bg ? { color: label.color_bg } : undefined} />
+        <span>
           {name}
+          {hint && <small>{hint}</small>}
         </span>
-        {hint && (
-          <span
-            style={{
-              fontSize: 11,
-              color: 'var(--fg-3)',
-              flexShrink: 0,
-              maxWidth: 96,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {hint}
-          </span>
-        )}
-        {label.unread_count > 0 && (
-          <span className="num" style={{ fontSize: 11.5 }}>
-            {label.unread_count}
-          </span>
-        )}
+        {label.unread_count > 0 && <span className="num">{label.unread_count}</span>}
       </button>
       {/*
         Rename and delete (P8.5). The trigger is a real focusable control, so it
@@ -497,7 +433,7 @@ function LabelRow({
       */}
       <span className="sift-label-actions">
         <Menu
-          label={hint ? `${label.name} — ${hint}` : label.name}
+          label={hint ? `${label.name} (${hint})` : label.name}
           trigger={
             <button
               aria-label={`Actions for label ${label.name}`}
@@ -652,7 +588,7 @@ function PendingFooter() {
   if (running + stuck <= 0) return null;
   const details = totals.summary;
   const tooltip = stuck
-    ? `${stuck} operation${stuck === 1 ? '' : 's'} need attention — open the Outbox`
+    ? `${stuck} operation${stuck === 1 ? '' : 's'} need attention. Open the Outbox`
     : details.length
       ? `Sending your changes to Gmail:\n${details.map((d) => `• ${d.label} (${d.count})`).join('\n')}`
       : 'Sending your changes to Gmail';

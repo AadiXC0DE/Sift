@@ -262,6 +262,47 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--r-sm);
 }
+/* The menu stays put; only the page scrolls, and the window keeps its size. */
+.sift-settings {
+  display: flex;
+  gap: 24px;
+  height: min(520px, 72vh);
+}
+.sift-settings > nav {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 1px;
+  width: 150px;
+  overflow-y: auto;
+}
+.sift-settings > nav .sift-nav-row {
+  flex-shrink: 0;
+}
+.sift-settings > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  padding: 4px 6px 8px 2px;
+  overflow-y: auto;
+}
+.sift-swatch {
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  border: none;
+  border-radius: 50%;
+}
+.sift-swatch[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--bg-elevated),
+    0 0 0 4px var(--fg);
+}
+.sift-dialog:focus {
+  outline: none;
+}
 /* The border itself turns into the ring, so a focused field does not grow. */
 .sift-field:focus-visible {
   border-color: var(--accent);

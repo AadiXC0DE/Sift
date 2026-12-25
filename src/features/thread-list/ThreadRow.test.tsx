@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
 import { ThreadRowView } from './ThreadRow';
-import { ROW_HEIGHTS } from './rowHeight';
 import { useSettings } from '../../stores/settingsStore';
 import { resetLabelIndex, useLabels } from '../../stores/labelsStore';
 import { defaultSettings } from '../../app/ipc/types';
@@ -145,36 +144,11 @@ describe('P3.6 row metadata', () => {
 });
 
 describe('P3.1 account marker geometry', () => {
-  const densities = ['compact', 'default', 'comfortable'] as const;
-
   beforeEach(() => {
     useSettings.setState({ settings: { ...defaultSettings, density: 'default' } });
   });
 
-  it.each(densities)('renders an inset centered dash in %s rows that cannot join its neighbor', (density) => {
-    useSettings.setState({ settings: { ...defaultSettings, density } });
-    const { container, getByTestId } = render(
-      <ThreadRowView
-        hovered={false}
-        row={base}
-        focused={false}
-        selected={false}
-        accountColor="blue"
-        accountLabel="ada@x"
-        showStripe
-        onFocus={() => {}}
-        onToggleSelect={() => {}}
-        onOpen={() => {}}
-      />,
-    );
-    const rowEl = container.querySelector('[data-testid="row-t1"]') as HTMLElement;
-    const marker = getByTestId('account-marker') as HTMLElement;
-    expect(rowEl.style.height).toBe(`${ROW_HEIGHTS[density]}px`);
-    // Its inset geometry is measured in a real browser: e2e/unified.spec.ts.
-    expect(marker.getAttribute('aria-hidden')).toBe('true');
-  });
-
-  it('hides the marker and names the account accessibly when shown', () => {
+  it('names the account, and colours the unread dot with it, only in a unified list', () => {
     const hidden = render(
       <ThreadRowView
         hovered={false}
@@ -187,7 +161,8 @@ describe('P3.1 account marker geometry', () => {
         onOpen={() => {}}
       />,
     );
-    expect(hidden.queryByTestId('account-marker')).toBeNull();
+    expect(hidden.getByTestId('unread-indicator').style.background).toBe('');
+    hidden.unmount();
 
     const { container, getByTestId } = render(
       <ThreadRowView
@@ -206,6 +181,6 @@ describe('P3.1 account marker geometry', () => {
     const rowEl = container.querySelector('[data-testid="row-t1"]') as HTMLElement;
     expect(rowEl.getAttribute('title')).toBe('ada@x');
     expect(rowEl.textContent).toContain('Account: ada@x');
-    expect(getByTestId('account-marker').style.background).toBe('rgb(214, 69, 109)');
+    expect(getByTestId('unread-indicator').style.background).toBe('rgb(214, 69, 109)');
   });
 });

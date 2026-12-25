@@ -116,18 +116,11 @@ function AccountSettingsRow({ account }: { account: Account }) {
         aria-label="Account color"
         value={account.color}
         onChange={(event) => void api.accounts_update({ id: account.id, color: event.target.value })}
-        style={{
-          height: 28,
-          border: '1px solid var(--border-strong)',
-          borderRadius: 6,
-          padding: '0 8px',
-          background: 'var(--bg-raised)',
-          color: 'var(--fg)',
-        }}
+        className="sift-select"
       >
         {accents.map((color) => (
           <option key={color} value={color}>
-            {color}
+            {color[0].toUpperCase() + color.slice(1)}
           </option>
         ))}
       </select>
@@ -140,7 +133,7 @@ function AccountSettingsRow({ account }: { account: Account }) {
           Reconnect
         </Button>
       )}
-      <Button size="sm" variant="danger" onClick={() => void askRemove()}>
+      <Button size="sm" variant="ghost" onClick={() => void askRemove()}>
         Remove
       </Button>
       {removing && (
@@ -211,28 +204,21 @@ export function SettingsDialog({
 
   return (
     <Dialog open={open} onClose={onClose} title="Settings" width={760}>
-      <div style={{ display: 'flex', gap: 16, minHeight: 420 }}>
-        <nav style={{ width: 150, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <div className="sift-settings">
+        <nav aria-label="Settings">
           {SETTINGS_TABS.map((t) => (
             <button
               key={t}
+              className="sift-nav-row"
+              aria-current={tab === t ? 'page' : undefined}
               onClick={() => setTab(t)}
-              style={{
-                textAlign: 'left',
-                background: tab === t ? 'var(--bg-row-focus)' : 'none',
-                color: tab === t ? 'var(--fg)' : 'var(--fg-2)',
-                border: 'none',
-                borderRadius: 6,
-                padding: '6px 10px',
-                fontSize: 13,
-                cursor: 'pointer',
-              }}
             >
               {t}
             </button>
           ))}
         </nav>
-        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* A new page starts at its top. */}
+        <div key={tab}>
           {tab === 'General' && (
             <>
               <Row label="Reading pane">
@@ -329,21 +315,16 @@ export function SettingsDialog({
                     <button
                       key={a}
                       onClick={() => void set({ accent: a })}
-                      title={a}
-                      style={{
-                        width: 24,
-                        height: 24,
-                        borderRadius: '50%',
-                        background: `var(--swatch-${a})`,
-                        border: settings.accent === a ? '2px solid var(--fg)' : '2px solid transparent',
-                        cursor: 'pointer',
-                      }}
+                      title={a[0].toUpperCase() + a.slice(1)}
+                      aria-pressed={settings.accent === a}
+                      className="sift-swatch"
+                      style={{ background: `var(--swatch-${a})` }}
                       data-accent-swatch={a}
                     />
                   ))}
                 </div>
               </Row>
-              <Row label="UI font">
+              <Row label="Font">
                 <Segmented
                   value={settings.uiFont as never}
                   onChange={(v) => void set({ uiFont: v })}
@@ -368,7 +349,7 @@ export function SettingsDialog({
               <Row label="Avatars in list">
                 <Switch checked={settings.avatarsInList} onChange={(v) => void set({ avatarsInList: v })} />
               </Row>
-              <Row label="Dark mode for emails">
+              <Row label="Dark mode for messages">
                 <Segmented
                   value={settings.darkModeEmails as never}
                   onChange={(v) => void set({ darkModeEmails: v })}
@@ -449,7 +430,7 @@ export function SettingsDialog({
           {tab === 'Updates' && <UpdatesPanel />}
           {tab === 'Advanced' && (
             <>
-              <Row label="Offline body cache">
+              <Row label="Keep mail offline" hint="Older messages download when you open them.">
                 <Segmented
                   value={settings.offlineBodyCache as never}
                   onChange={(v) => void set({ offlineBodyCache: v })}
@@ -460,11 +441,12 @@ export function SettingsDialog({
                   ]}
                 />
               </Row>
-              <Row label="Attachment cache">
+              <Row label="Space for attachments" hint="The ones you haven’t opened for longest go first.">
                 <Segmented
                   value={settings.attachmentCacheSize as never}
                   onChange={(v) => void set({ attachmentCacheSize: v })}
                   options={[
+                    { value: '512MB', label: '512 MB' },
                     { value: '1GB', label: '1 GB' },
                     { value: '2GB', label: '2 GB' },
                     { value: '5GB', label: '5 GB' },

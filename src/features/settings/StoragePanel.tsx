@@ -8,10 +8,10 @@ import { formatBytes } from '../../lib/bytes';
 type Bucket = 'metadata' | 'bodies' | 'attachments' | 'draftCache';
 
 const CATEGORIES: { key: Bucket; label: string; hint: string }[] = [
-  { key: 'metadata', label: 'Mail metadata', hint: 'Accounts, threads, labels, search index' },
-  { key: 'bodies', label: 'Message bodies', hint: 'Downloaded bodies kept for offline reading' },
-  { key: 'attachments', label: 'Downloaded attachments', hint: 'Cleared by the action below' },
-  { key: 'draftCache', label: 'Draft staging', hint: 'Files attached to unsent drafts' },
+  { key: 'metadata', label: 'Mail index', hint: 'Lists, labels and search' },
+  { key: 'bodies', label: 'Messages', hint: 'Kept for offline reading' },
+  { key: 'attachments', label: 'Downloaded attachments', hint: 'Kept to open quickly and offline' },
+  { key: 'draftCache', label: 'Draft attachments', hint: 'Files attached to unsent drafts' },
 ];
 
 export function StoragePanel() {
@@ -56,7 +56,7 @@ export function StoragePanel() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ fontSize: 13, color: 'var(--fg-2)' }}>
-        {usage ? `${formatBytes(usage.totalBytes)} in local caches.` : 'Measuring local caches…'}
+        {usage ? `${formatBytes(usage.totalBytes)} used on this computer.` : 'Measuring local caches…'}
       </div>
       <div
         style={{
@@ -97,7 +97,7 @@ export function StoragePanel() {
       </div>
       {usage && usage.attachmentCacheLimitBytes > 0 && (
         <div style={{ fontSize: 12, color: 'var(--fg-3)' }}>
-          Attachment cache limit {formatBytes(usage.attachmentCacheLimitBytes)} — changed under Advanced.
+          Attachment cache limit {formatBytes(usage.attachmentCacheLimitBytes)}. Change it under Advanced.
         </div>
       )}
       {unavailable && (
@@ -106,15 +106,11 @@ export function StoragePanel() {
         </div>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
-        <Button
-          variant="danger"
-          onClick={() => void clearAttachmentCache()}
-          disabled={unavailable || clearing}
-        >
-          {clearing ? 'Clearing…' : 'Clear downloaded attachment cache'}
+        <Button onClick={() => void clearAttachmentCache()} disabled={unavailable || clearing}>
+          {clearing ? 'Clearing…' : 'Clear downloaded attachments'}
         </Button>
         <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>
-          Saved files, drafts and pending sends are never deleted.
+          They download again when you open them. Files you saved, drafts and unsent mail are kept.
         </span>
       </div>
     </div>

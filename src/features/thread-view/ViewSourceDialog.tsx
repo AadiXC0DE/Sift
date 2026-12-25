@@ -104,7 +104,7 @@ export function ViewSourceDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={subject ? `Message source — ${subject}` : 'Message source'}
+      title={subject ? `Source of “${subject}”` : 'Message source'}
       width={860}
     >
       {error !== null ? (

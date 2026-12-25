@@ -32,7 +32,7 @@ async function write(id: string, text: string, onEvent: Channel<AiEvent>): Promi
   for (const delta of text.match(/\S+\s*/g) ?? []) {
     if (cancelled.has(id)) throw { code: 'ai_cancelled', message: 'Stopped.', retryable: false };
     onEvent.onmessage({ kind: 'text', delta });
-    await pause(12);
+    await pause(40);
   }
   return text;
 }

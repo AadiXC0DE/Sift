@@ -146,7 +146,7 @@ export function ReminderDialog({
           </div>
         )}
         <div style={{ fontSize: 12, color: 'var(--fg-3)' }}>
-          The message stays where it is — a reminder never archives, marks unread or moves mail. Sift must be
+          The message stays where it is. A reminder never archives, marks unread or moves mail. Sift must be
           running to notify you; if notifications are off you will still see it as due here.
         </div>
         {error && (

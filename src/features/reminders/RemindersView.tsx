@@ -18,7 +18,7 @@ import { readSiftError } from '../../lib/siftError';
  */
 const STATE_COPY: Record<ReminderRow['state'], string> = {
   scheduled: 'Scheduled',
-  due: 'Due — no notification was delivered',
+  due: 'Due, but no notification was shown',
   delivered: 'Notified',
   completed: 'Done',
 };

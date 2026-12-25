@@ -50,14 +50,14 @@ describe('P5.4 quote content', () => {
     const quote = quoteHtml({ text: long, from: BOSS, date: 1_760_000_000_000 });
     expect(quote).toContain('END OF FULL BODY');
     expect(quote).toContain('Boss &lt;boss@x.com&gt;');
-    expect(quote).toContain('wrote on');
+    expect(quote).toMatch(/data-attribution="On .+ at .+, Boss .+ wrote:"/);
     expect(quote).toContain('2025');
   });
 
   it('marks the quote collapsible while keeping its content in the body', () => {
     const quote = quoteHtml({ text: 'Quoted text', from: BOSS, date: 1 });
     expect(quote).toContain('<details data-sift-quote="1"');
-    expect(quote).toContain('data-attribution="Boss &lt;boss@x.com&gt; wrote on');
+    expect(quote).toContain('Boss &lt;boss@x.com&gt; wrote:"');
     expect(quote).toContain('<blockquote>');
     expect(quote).toContain('Quoted text');
   });

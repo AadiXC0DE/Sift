@@ -1,4 +1,4 @@
-import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import type { MessageBody, ThreadDetail, Address, ActionKind, MessageMeta } from '../../app/ipc/types';
 import type { ComposeContext } from '../compose/replyContext';
@@ -19,7 +19,7 @@ import {
   type ListPickerKind,
   type MailCommand,
 } from '../thread-list/listCommands';
-import { Star, Archive, Trash2, Clock, MoreHorizontal, Reply, Tag } from 'lucide-react';
+import { Star, Archive, Trash2, Clock, MoreHorizontal, Tag } from 'lucide-react';
 import { IconButton } from '../../ui/IconButton';
 import { Popover } from '../../ui/Popover';
 import { Menu } from '../../ui/Menu';
@@ -107,6 +107,8 @@ export function ThreadView({
   const [bodies, setBodies] = useState<Record<string, BodyEntry>>({});
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [focusMsg, setFocusMsg] = useState(0);
+  /** The current message is only marked while moving between messages by key. */
+  const [stepping, setStepping] = useState(false);
   /**
    * Reader-local find and the per-message utilities (P9.3). Each of these is an
    * overlay over the reader, so while one is open the reader counts as obscured
@@ -400,7 +402,10 @@ export function ThreadView({
   };
   const toggleSummaryRef = useRef(toggleSummary);
   toggleSummaryRef.current = toggleSummary;
-  useEffect(() => setSummaryFor(null), [openThread?.accountId, openThread?.threadId]);
+  useEffect(() => {
+    setSummaryFor(null);
+    setStepping(false);
+  }, [openThread?.accountId, openThread?.threadId]);
   useEffect(() => {
     const h = () => toggleSummaryRef.current();
     document.addEventListener(SUMMARIZE, h);
@@ -416,6 +421,7 @@ export function ThreadView({
     const start = Math.max(0, detail.messages.length - visibleCount);
     if (n < start) setVisibleCount((v) => Math.min(detail.messages.length, v + (start - n)));
     setFocusMsg(n);
+    setStepping(true);
   };
   const toggleMessage = () => {
     if (!detail) return;
@@ -537,7 +543,10 @@ export function ThreadView({
   const messageMenuItems = (m: MessageMeta): MenuItem[] => {
     if (!detail) return [];
     const accountId = detail.accountId;
+    const context = { accountId, threadId: detail.id, messageId: m.id };
     return [
+      { label: 'Reply', action: () => onReply('reply', context) },
+      { label: 'Forward', action: () => onReply('forward', context) },
       {
         label: reminder ? `Reminder: ${formatInZone(reminder.remindAt, timezoneName())}` : 'Remind me…',
         action: () => setUtility({ kind: 'reminder', messageId: m.id }),
@@ -640,26 +649,43 @@ export function ThreadView({
               key={m.id}
               className="sift-message"
               data-open={open || undefined}
-              data-focused={(focusMsg === i && detail.messages.length > 1) || undefined}
+              data-focused={(stepping && focusMsg === i) || undefined}
             >
-              <button
-                className="sift-message-head"
-                onClick={() => {
-                  setFocusMsg(i);
-                  setExpanded((e) => ({ ...e, [m.id]: !e[m.id] }));
-                }}
-                aria-expanded={open}
-                data-testid={`msg-${m.id}`}
-              >
-                <Avatar email={m.from.e} name={m.from.n} size={32} />
-                <span className="sift-message-from" data-unread={m.isUnread || undefined}>
-                  {m.from.n ?? m.from.e}
-                  {!open && <small>{m.snippet}</small>}
-                </span>
-                <time className="num" dateTime={new Date(m.internalDate).toISOString()}>
-                  {formatMessageDate(m.internalDate)}
-                </time>
-              </button>
+              <div className="sift-message-top">
+                <button
+                  className="sift-message-head"
+                  onClick={() => {
+                    setStepping(false);
+                    setFocusMsg(i);
+                    setExpanded((e) => ({ ...e, [m.id]: !e[m.id] }));
+                  }}
+                  aria-expanded={open}
+                  data-testid={`msg-${m.id}`}
+                >
+                  <Avatar email={m.from.e} name={m.from.n} size={32} />
+                  <span className="sift-message-from" data-unread={m.isUnread || undefined}>
+                    <span>{m.from.n ?? m.from.e}</span>
+                    {!open && <small>{m.snippet}</small>}
+                  </span>
+                  <time className="num" dateTime={new Date(m.internalDate).toISOString()}>
+                    {formatMessageDate(m.internalDate)}
+                  </time>
+                </button>
+                {open && (
+                  <Menu
+                    trigger={
+                      <button
+                        className="sift-tool"
+                        data-testid={`message-actions-${m.id}`}
+                        aria-label={`More actions for the message from ${m.from.n ?? m.from.e}`}
+                      >
+                        <MoreHorizontal size={16} />
+                      </button>
+                    }
+                    items={messageMenuItems(m)}
+                  />
+                )}
+              </div>
               {open && (
                 <div className="sift-message-body">
                   <MessageMetaBar accountId={detail.accountId} m={m} />
@@ -706,39 +732,6 @@ export function ThreadView({
                   ) : (
                     <BodySkeleton />
                   )}
-                  <div className="sift-message-foot">
-                    <button
-                      className="sift-text-btn"
-                      onClick={() =>
-                        onReply('reply', {
-                          accountId: detail.accountId,
-                          threadId: detail.id,
-                          messageId: m.id,
-                        })
-                      }
-                    >
-                      <Reply size={14} /> Reply
-                    </button>
-                    <Menu
-                      trigger={
-                        <button
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            cursor: 'pointer',
-                            color: 'var(--fg-3)',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                          }}
-                          data-testid={`message-actions-${m.id}`}
-                          aria-label={`More actions for the message from ${m.from.n ?? m.from.e}`}
-                        >
-                          <MoreHorizontal size={14} />
-                        </button>
-                      }
-                      items={messageMenuItems(m)}
-                    />
-                  </div>
                 </div>
               )}
             </div>
@@ -835,8 +828,9 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
     }
   };
   return (
-    <div style={{ display: 'flex', gap: 4 }}>
+    <div className="sift-reader-tools">
       <IconButton
+        size="sm"
         tip={starred ? 'Unstar (s)' : 'Star (s)'}
         onClick={() =>
           void dispatchAction({
@@ -852,10 +846,10 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
           color={starred ? 'var(--star)' : 'currentColor'}
         />
       </IconButton>
-      <IconButton tip="Archive (e)" onClick={() => remove('archive')}>
+      <IconButton size="sm" tip="Archive (e)" onClick={() => remove('archive')}>
         <Archive size={16} />
       </IconButton>
-      <IconButton tip="Trash (#)" onClick={() => remove('trash')}>
+      <IconButton size="sm" tip="Trash (#)" onClick={() => remove('trash')}>
         <Trash2 size={16} />
       </IconButton>
       <SnoozeButton
@@ -864,7 +858,7 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
         open={snoozeOpen}
         onOpenChange={setSnoozeOpen}
         trigger={
-          <button style={iconBtn} title="Snooze (h)" aria-label="Snooze" data-testid="thread-snooze">
+          <button className="sift-tool" title="Snooze (h)" aria-label="Snooze" data-testid="thread-snooze">
             <Clock size={16} />
           </button>
         }
@@ -873,7 +867,7 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
         open={labelOpen}
         onOpenChange={setLabelOpen}
         trigger={
-          <button style={iconBtn} title="Label (l) / Move (v)" aria-label="Label or move">
+          <button className="sift-tool" title="Label (l) / Move (v)" aria-label="Label or move">
             <Tag size={16} />
           </button>
         }
@@ -889,7 +883,7 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
       </Popover>
       <Menu
         trigger={
-          <button style={iconBtn} title="More actions" aria-label="More actions">
+          <button className="sift-tool" title="More actions" aria-label="More actions">
             <MoreHorizontal size={16} />
           </button>
         }
@@ -951,19 +945,6 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
   );
 }
 
-const iconBtn: React.CSSProperties = {
-  width: 30,
-  height: 30,
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  background: 'none',
-  border: 'none',
-  borderRadius: 6,
-  cursor: 'pointer',
-  color: 'var(--fg-2)',
-};
-
 function BulkBar() {
   const selected = useSelection((s) => s.selectedIds);
   const clear = useSelection((s) => s.clearSelection);
@@ -1023,7 +1004,7 @@ function MessageMetaBar({ accountId, m }: { accountId: string; m: ThreadDetail['
   rows.push(['Date', new Date(m.internalDate).toLocaleString()]);
 
   return (
-    <div style={{ margin: '8px 0', fontSize: 12, color: 'var(--fg-3)' }}>
+    <div style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--fg-3)' }}>
       <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
         <span>to {summarize(to)}</span>
         {cc.length > 0 && <span>· cc {summarize(cc)}</span>}

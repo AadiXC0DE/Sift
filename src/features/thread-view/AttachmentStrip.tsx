@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import type { AttachmentMeta, AttachmentRefKey } from '../../app/ipc/types';
+import { formatBytes } from '../../lib/bytes';
 import { Spinner } from '../../ui/Spinner';
 import { Paperclip, Download } from 'lucide-react';
 import { toast } from 'sonner';
@@ -112,7 +113,7 @@ export function AttachmentStrip({
   });
 
   return (
-    <div ref={strip} style={{ margin: '8px 0' }} data-testid="attachment-strip">
+    <div ref={strip} style={{ margin: '0 0 12px' }} data-testid="attachment-strip">
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         {visible.map((a) => (
           <div
@@ -120,7 +121,7 @@ export function AttachmentStrip({
             style={{
               display: 'flex',
               alignItems: 'stretch',
-              height: 56,
+              height: 40,
               border: '1px solid var(--border)',
               borderRadius: 8,
               background: 'var(--n1)',
@@ -160,14 +161,14 @@ export function AttachmentStrip({
                 <img
                   src={attachmentUrl(accountId, messageId, a.id)}
                   alt=""
-                  style={{ width: 32, height: 32, objectFit: 'cover', borderRadius: 4 }}
+                  style={{ width: 28, height: 28, objectFit: 'cover', borderRadius: 4 }}
                 />
               ) : (
                 <Paperclip size={16} />
               )}
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {attachmentName(a)}{' '}
-                <span style={{ color: 'var(--fg-3)' }}>{(a.size / 1024).toFixed(0)}KB</span>
+                {attachmentName(a)}
+                <span style={{ marginLeft: 6, color: 'var(--fg-3)' }}>{formatBytes(a.size)}</span>
               </span>
             </button>
             <button
@@ -181,7 +182,7 @@ export function AttachmentStrip({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                width: 40,
+                width: 36,
                 border: 'none',
                 borderLeft: '1px solid var(--border)',
                 background: 'none',

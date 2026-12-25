@@ -15,7 +15,7 @@ export function AccountSwitcher() {
     if (!a) return null;
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px' }}>
-        <Avatar email={a.email} name={a.display_name} image={a.avatar_url} />
+        <Avatar email={a.email} name={a.display_name} image={a.avatar_url} color={accentHex(a.color)} />
         <div style={{ minWidth: 0 }}>
           <div
             style={{
@@ -95,7 +95,7 @@ export function AccountSwitcher() {
               aria-selected={on}
               tabIndex={on ? 0 : -1}
               data-account-tab={a.id}
-              aria-label={`${a.display_name ?? a.email} — ${a.email}`}
+              aria-label={`${a.display_name ?? a.email}, ${a.email}`}
               onClick={() => setScope(a.id)}
               title={withShortcut(a.email, i < 9 ? `⌘${i + 1}` : undefined)}
               style={{
@@ -109,7 +109,13 @@ export function AccountSwitcher() {
                 transition: 'box-shadow 120ms var(--ease-out)',
               }}
             >
-              <Avatar email={a.email} name={a.display_name} image={a.avatar_url} size={26} />
+              <Avatar
+                email={a.email}
+                name={a.display_name}
+                image={a.avatar_url}
+                color={accentHex(a.color)}
+                size={28}
+              />
             </button>
           );
         })}
@@ -124,7 +130,7 @@ export function AccountSwitcher() {
           whiteSpace: 'nowrap',
         }}
       >
-        {scope === 'all' ? `All accounts · ${accounts.length}` : (selected?.email ?? '')}
+        {scope === 'all' ? 'All accounts' : (selected?.email ?? '')}
       </div>
     </div>
   );

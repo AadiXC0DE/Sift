@@ -7,7 +7,7 @@ export function firstName(a: Address): string {
 
 export function participantsLabel(parts: Address[], count: number): string {
   if (parts.length === 0) return '(No sender)';
-  if (parts.length === 1 && count <= 1) {
+  if (parts.length === 1) {
     const p = parts[0];
     return p.n ?? p.e.split('@')[0];
   }

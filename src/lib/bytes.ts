@@ -1,6 +1,6 @@
-const UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB'] as const;
+const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
 
-/** Human-readable size; cache totals are exact bytes, display rounds them. */
+/** Human-readable size, counted in 1024s like the file managers people compare it with. */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   let value = bytes;

@@ -119,7 +119,7 @@
   align-items: center;
   gap: 8px;
   height: var(--toolbar-h);
-  padding: 0 8px 0 18px;
+  padding: 0 8px 0 22px;
 }
 .sift-ai-view > header h2 {
   flex: 1;
@@ -131,12 +131,12 @@
   display: flex;
   flex-shrink: 0;
   gap: 8px;
-  padding: 0 14px 14px 18px;
+  padding: 0 14px 14px 22px;
   border-bottom: 1px solid var(--border);
 }
 .sift-ai-view > .sift-ai-wait,
 .sift-ai-view > .sift-ai-error {
-  padding: 8px 18px;
+  padding: 8px 14px 8px 22px;
 }
 .sift-ai-scroll {
   flex: 1;
@@ -148,7 +148,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px 18px;
+  padding: 16px 14px 16px 22px;
   border-bottom: 1px solid var(--border);
 }
 .sift-ai-scroll h3 {
@@ -167,7 +167,7 @@
   overflow-wrap: anywhere;
 }
 .sift-ai-scroll section {
-  padding: 14px 18px 4px;
+  padding: 14px 14px 4px 22px;
 }
 .sift-ai-scroll section > .sift-btn {
   margin: 6px 0 10px;
@@ -218,7 +218,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  padding: 10px;
+  padding: 10px 14px;
 }
 .sift-ai-examples button {
   padding: 6px 8px;
@@ -234,7 +234,7 @@
   background: var(--n2);
 }
 .sift-ai-connect {
-  padding: 4px 18px;
+  padding: 4px 14px 4px 22px;
 }
 .sift-ai-connect p {
   margin: 0 0 14px;

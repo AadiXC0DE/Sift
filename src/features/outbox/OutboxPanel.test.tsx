@@ -127,7 +127,7 @@ describe('P6.6 compact outbox panel', () => {
 
     const retry = await screen.findByTestId('outbox-retry-9');
     const ack = screen.getByTestId('outbox-ack-9');
-    expect(screen.getByText('Retry sending — may duplicate')).toBeTruthy();
+    expect(screen.getByText('Send again (may arrive twice)')).toBeTruthy();
     expect(retry).toBeDisabled();
 
     fireEvent.click(retry);

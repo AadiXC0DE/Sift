@@ -17,6 +17,8 @@
   --bg-elevated: var(--n0);
   --bg-raised: var(--n0);
   --bg-row-hover: var(--n2);
+  /* The chosen part of a segmented control. */
+  --bg-segment: var(--n0);
   /* P9.5 — WebKit floor. Safari 16.0/16.1 (macOS 13 WKWebView) has no
      color-mix(), so these four tokens carry the plain neutral there and the
      @supports block below re-declares them with the accent tint where
@@ -140,6 +142,7 @@
   /* Raised surfaces are lighter than the page, since shadows barely show. */
   --bg-elevated: var(--n2);
   --bg-raised: var(--n3);
+  --bg-segment: var(--n4);
   --accent-toward: white;
   --accent-text-ink: var(--accent-tint, 68%);
   --warning-text: #e5a54b;

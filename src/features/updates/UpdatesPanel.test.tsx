@@ -97,7 +97,7 @@ describe('Settings -> Updates', () => {
 
     expect(screen.getByTestId('updates-version')).toHaveTextContent('Sift 1.0.0');
     expect(screen.getByTestId('updates-last-check')).toHaveTextContent(
-      /Last checked \d+ min ago — Up to date\./,
+      /Last checked \d+ min ago: Up to date\./,
     );
   });
 
@@ -106,7 +106,7 @@ describe('Settings -> Updates', () => {
 
     expect(screen.getByTestId('updates-last-check')).toHaveTextContent('Never checked for updates.');
     expect(screen.getByTestId('updates-status')).toHaveAttribute('data-state', 'idle');
-    expect(screen.getByTestId('updates-status')).toHaveTextContent('Not checked in this session.');
+    expect(screen.getByTestId('updates-status')).toBeEmptyDOMElement();
   });
 
   it('reports an available update with its version, date and notes', () => {
@@ -208,9 +208,7 @@ describe('Settings -> Updates', () => {
     await user.click(screen.getByTestId('updates-check'));
 
     expect(screen.getByTestId('updates-status')).toHaveAttribute('data-state', 'no-release');
-    expect(screen.getByTestId('updates-no-release')).toHaveTextContent(
-      'No published release yet. The update endpoint has no release manifest, so there is nothing to install — this is not a failure.',
-    );
+    expect(screen.getByTestId('updates-no-release')).toHaveTextContent('There is no published release yet.');
     expect(screen.queryByTestId('updates-failure')).not.toBeInTheDocument();
     expect(screen.queryByTestId('updates-download')).not.toBeInTheDocument();
   });
@@ -242,7 +240,7 @@ describe('Settings -> Updates', () => {
     await user.click(screen.getByTestId('updates-check'));
 
     expect(screen.getByTestId('updates-status')).toHaveAttribute('data-state', 'up-to-date');
-    expect(screen.getByTestId('updates-status')).toHaveTextContent("You're up to date.");
+    expect(screen.getByTestId('updates-status')).toHaveTextContent('You’re up to date.');
     expect(screen.queryByTestId('updates-download')).not.toBeInTheDocument();
     expect(screen.queryByTestId('updates-failure')).not.toBeInTheDocument();
   });

@@ -201,7 +201,7 @@ test('P6.5 Unsnooze returns the conversation to the Inbox', async ({ page, app }
   await expect(app.row('blue-01')).toHaveCount(1);
 
   await app.row('blue-01').hover();
-  await page.getByTitle('Unsnooze — move back to Inbox').first().click();
+  await page.getByTitle('Move back to Inbox now').first().click();
 
   await expect.poll(async () => (await persistedThread(page, 'blue-01')).snoozedUntil).toBeUndefined();
   expect((await persistedThread(page, 'blue-01')).labelIds).toContain('INBOX');

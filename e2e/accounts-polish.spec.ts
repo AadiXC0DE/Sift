@@ -2,7 +2,7 @@ import { expect, test } from './fixture/test';
 import { revealRow } from './fixture/helpers';
 
 /**
- * P3.1: the decorative marker is aria-hidden, so the account identity has to
+ * P3.1: the colour of the unread dot is decorative, so the account identity has to
  * travel in the row's accessible label/tooltip — and both must disappear when
  * the scope already identifies the account.
  */
@@ -18,7 +18,6 @@ test('accounts: unified rows expose the account identity, single-account scope d
   await expect(blue).toContainText('Account: ada@example.test');
 
   await expect(await revealRow(page, 'mixed-00')).toHaveAttribute('title', 'ben@example.test');
-  await expect(page.locator('[data-testid="account-marker"]').first()).toHaveAttribute('aria-hidden', 'true');
 
   await page
     .getByRole('tablist', { name: 'Accounts' })

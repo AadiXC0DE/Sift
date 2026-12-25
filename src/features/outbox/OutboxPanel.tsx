@@ -244,7 +244,7 @@ function OutboxRow({ op }: { op: OutboxOp }) {
                 onChange={(e) => setAcknowledged(op.opId, e.target.checked)}
                 data-testid={`outbox-ack-${op.opId}`}
               />
-              Retry sending — may duplicate
+              Send again (may arrive twice)
             </label>
           )}
           <span style={{ flex: 1 }} />

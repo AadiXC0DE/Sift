@@ -66,6 +66,33 @@
 .sift-nav-row[aria-current] svg {
   color: var(--accent-text);
 }
+/* Labels: same grid as the mailboxes; nested ones start under their group's name. */
+.sift-label-row {
+  position: relative;
+}
+.sift-nav-row[data-nested] {
+  padding-left: 36px;
+}
+.sift-nav-row > svg {
+  flex-shrink: 0;
+}
+.sift-nav-row > span:first-of-type {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-nav-row small {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--fg-3);
+}
+.sift-nav-row > .lucide-chevron-right {
+  transition: transform 120ms var(--ease-out);
+}
+.sift-nav-row[aria-expanded='true'] > .lucide-chevron-right {
+  transform: rotate(90deg);
+}
 .sift-nav-heading {
   padding: 16px 10px 4px;
   font-size: 12px;
@@ -79,7 +106,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 14px 0 18px;
+  padding: 0 14px 0 22px;
   font-size: 13px;
   cursor: default;
   transition: background-color 80ms ease;
@@ -89,21 +116,10 @@
   flex-shrink: 0;
   color: var(--fg-row-meta);
 }
-.sift-row-account {
-  position: absolute;
-  top: 50%;
-  left: 2px;
-  width: 2px;
-  height: 14px;
-  pointer-events: none;
-  border-radius: 99px;
-  opacity: 0.7;
-  transform: translateY(-50%);
-}
 .sift-row-dot {
   position: absolute;
   top: 50%;
-  left: 7px;
+  left: 8px;
   width: 7px;
   height: 7px;
   background: transparent;
@@ -140,6 +156,12 @@
 .sift-row-text {
   color: var(--fg-row-meta);
 }
+.sift-row-from .num {
+  margin-left: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--fg-row-meta);
+}
 .sift-row-text b {
   margin-right: 4px;
   font-weight: 400;
@@ -168,6 +190,9 @@
   justify-content: flex-end;
   padding: 4px 8px 0 0;
   pointer-events: none;
+}
+.sift-row-action-layer[data-idle]:not(:focus-within) {
+  opacity: 0;
 }
 .sift-row-actions {
   display: inline-flex;
@@ -229,8 +254,27 @@
 .sift-message {
   border-bottom: 1px solid var(--border);
 }
-.sift-message[data-focused] {
-  box-shadow: -24px 0 0 -21px var(--accent);
+.sift-message {
+  position: relative;
+}
+/* In the margin, level with the avatar, touching nothing. */
+.sift-message[data-focused]::before {
+  position: absolute;
+  top: 16px;
+  left: -14px;
+  width: 3px;
+  height: 20px;
+  content: '';
+  background: var(--accent);
+  border-radius: 2px;
+}
+.sift-message-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.sift-message-top > .sift-tool {
+  margin: 14px -6px 0 0;
 }
 .sift-message-head {
   display: flex;
@@ -244,13 +288,25 @@
   cursor: pointer;
   border: none;
 }
+.sift-message[data-open] .sift-message-head {
+  min-height: 0;
+  padding: 12px 0 4px;
+}
 .sift-message-from {
+  display: flex;
   flex: 1;
+  align-items: baseline;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   font-weight: 600;
   white-space: nowrap;
+}
+.sift-message-from > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sift-message-from > span {
+  flex-shrink: 0;
+  max-width: 60%;
 }
 .sift-message:not([data-open]) .sift-message-from:not([data-unread]) {
   font-weight: 400;
@@ -268,13 +324,30 @@
 }
 /* Lined up with the sender's name, not with the avatar. */
 .sift-message-body {
-  padding: 0 0 18px 44px;
+  padding: 0 0 8px 44px;
 }
-.sift-message-foot {
-  display: flex;
+/* Icon buttons in the reader, all the same size. */
+.sift-tool {
+  display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--fg-2);
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r-md);
+}
+.sift-tool:hover {
+  color: var(--fg);
+  background: var(--n3);
+}
+.sift-reader-tools {
+  display: flex;
+  flex-shrink: 0;
   gap: 4px;
-  margin-top: 10px;
+  margin-right: -6px;
 }
 .sift-text-btn {
   display: inline-flex;
@@ -322,6 +395,49 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--r-sm);
 }
+/* One row per field, with the labels in one column. */
+.sift-compose-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.sift-compose-row > span:first-child {
+  flex-shrink: 0;
+  width: 52px;
+  font-size: 13px;
+  color: var(--fg-3);
+}
+.sift-compose-row > div[role='group'] {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+.sift-compose-row input {
+  flex: 1;
+  min-width: 120px;
+  padding: 0;
+  font-size: 13.5px;
+  color: var(--fg);
+  background: transparent;
+  border: none;
+  outline: none;
+}
+/* The caret already shows which field is active. */
+.sift-compose-row input:focus-visible {
+  box-shadow: none;
+}
+.sift-compose-row .sift-link {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--fg-2);
+}
 .sift-editor {
   height: 100%;
 }
@@ -350,7 +466,7 @@
   display: flex;
   flex-shrink: 0;
   gap: 18px;
-  padding: 0 14px;
+  padding: 0 14px 0 22px;
   border-bottom: 1px solid var(--border);
 }
 .sift-splits button {

@@ -10,6 +10,7 @@ const PC_KEYS: Record<string, string> = {
   '↩': 'Enter',
   '↵': 'Enter',
   '⌫': 'Backspace',
+  del: 'Delete',
   esc: 'Esc',
   space: 'Space',
 };

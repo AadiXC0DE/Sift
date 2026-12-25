@@ -149,12 +149,13 @@ export function ConnectivityStrip({
               <span
                 style={{
                   color: 'var(--fg-3)',
-                  flex: 1,
-                  minWidth: 0,
+                  // The reason often says what to do, so it wraps before it is cut.
+                  display: '-webkit-box',
+                  WebkitBoxOrient: 'vertical',
+                  WebkitLineClamp: 3,
                   overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
                 }}
+                title={r.lastError ?? undefined}
               >
                 {r.lastError ? `${r.lastError} · ` : ''}
                 {r.lastOkAt ? `Last synced ${relativeTime(r.lastOkAt)}` : 'Not synced yet'}

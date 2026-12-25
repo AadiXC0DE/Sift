@@ -70,7 +70,7 @@ export function SendLaterView({
       } else {
         const draft = await api.send_cancel({ opId: op.opId });
         if (what === 'edit-draft') onEditDraft(draft);
-        else toast('Scheduled send cancelled — the draft is still in Drafts');
+        else toast('Cancelled. The message is still in Drafts.');
       }
     } catch (e) {
       toast.error(readSiftError(e).message);

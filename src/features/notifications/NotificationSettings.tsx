@@ -14,7 +14,7 @@ const FILTER_OPTIONS: { value: NotificationsState['filter']; label: string }[] =
 
 const SOUND_OPTIONS: { value: NotificationsState['sound']; label: string }[] = [
   { value: 'none', label: 'None' },
-  { value: 'native', label: 'Native' },
+  { value: 'native', label: 'System' },
 ];
 
 /** The mutable fields of `notifications_update`; `enabled` belongs to `notifications_enable`. */
@@ -163,7 +163,7 @@ export function NotificationSettings({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <Row label="Enable notifications" hint="Delivered by the system, never duplicated in the app">
+      <Row label="Enable notifications" hint="Shown by your system">
         <Inert inert={masterInert}>
           <Switch
             checked={state.enabled}
@@ -243,13 +243,13 @@ export function NotificationSettings({
       </Inert>
 
       <Inert inert={othersInert}>
-        <Row label="Sound" hint="Native uses the system notification sound">
+        <Row label="Sound" hint="Uses your system’s notification sound">
           <Segmented options={SOUND_OPTIONS} value={state.sound} onChange={(s) => void save({ sound: s })} />
         </Row>
       </Inert>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <span style={{ fontSize: 11, color: 'var(--fg-3)', textTransform: 'uppercase' }}>Accounts</span>
+        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--fg-3)' }}>Accounts</span>
         {accountIds.length === 0 && (
           <div style={{ fontSize: 12, color: 'var(--fg-3)' }}>No accounts to notify about yet.</div>
         )}

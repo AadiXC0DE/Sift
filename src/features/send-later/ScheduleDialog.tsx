@@ -70,7 +70,7 @@ export function ScheduleDialog({
       return;
     }
     if (tooSoon) {
-      setError('That time has already passed — choose a future time');
+      setError('That time has already passed. Choose a later one.');
       return;
     }
     onConfirm({

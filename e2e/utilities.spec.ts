@@ -128,7 +128,7 @@ test('P8.2 a reminder never changes the mail and stays visible when notification
   await page.evaluate(() => window.__siftFixture!.control.advanceClock(30 * 60 * 60 * 1000));
   await page.getByTestId('nav-reminders').click();
   await expect(page.getByTestId('reminder-acc-a:blue-00')).toContainText(
-    'Due — no notification was delivered',
+    'Due, but no notification was shown',
   );
 });
 

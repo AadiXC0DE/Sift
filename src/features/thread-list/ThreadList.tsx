@@ -140,7 +140,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   // state) instead of always claiming "just now" (P3.6/P4.6).
   const scoped = useScopedConnectivity(scopedIds);
   const emptySub = scoped.rows.length
-    ? 'Offline — showing cached mail'
+    ? 'Offline. Showing mail on this computer'
     : scoped.lastOkAt
       ? `Last synced ${relativeTime(scoped.lastOkAt)}`
       : 'Not synced yet';
@@ -544,8 +544,8 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
           display: 'flex',
           alignItems: 'center',
           gap: 8,
-          padding: '0 12px',
-          borderBottom: '1px solid var(--border)',
+          padding: '0 14px 0 22px',
+          borderBottom: splitOn ? undefined : '1px solid var(--border)',
           flexShrink: 0,
           minWidth: 0,
           overflow: 'hidden',
@@ -713,7 +713,12 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
           )}
         </div>
         {actionItem && rows[actionIndex] && (
-          <div className="sift-row-action-layer" style={{ top: actionItem.start, height: rowH }}>
+          <div
+            className="sift-row-action-layer"
+            // Nothing covers the date until the pointer or Tab asks for it.
+            data-idle={hoveredKey == null || undefined}
+            style={{ top: actionItem.start, height: rowH }}
+          >
             <RowActions
               row={rows[actionIndex]}
               focused={actionIndex === focusedRowIndex}

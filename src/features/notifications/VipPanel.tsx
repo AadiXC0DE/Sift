@@ -106,10 +106,10 @@ export function VipPanel({
             )}
             {!data.failed && data.vips !== null && (
               <>
-                <div style={{ fontSize: 11, color: 'var(--fg-3)', textTransform: 'uppercase' }}>VIPs</div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--fg-3)' }}>VIPs</div>
                 {vips.length === 0 ? (
                   <div style={{ fontSize: 12, color: 'var(--fg-3)' }}>
-                    No VIP senders yet — add one from the list below.
+                    No VIPs yet. Add people from the list below.
                   </div>
                 ) : (
                   vips.map((email) => {
@@ -145,12 +145,12 @@ export function VipPanel({
                     );
                   })
                 )}
-                <div style={{ fontSize: 11, color: 'var(--fg-3)', textTransform: 'uppercase', marginTop: 4 }}>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--fg-3)', marginTop: 4 }}>
                   Recent correspondents
                 </div>
                 {suggested.length === 0 ? (
                   <div style={{ fontSize: 12, color: 'var(--fg-3)' }}>
-                    Nobody to suggest yet — Sift lists people you have recently exchanged mail with, and never
+                    Nobody to suggest yet. Sift lists people you have recently exchanged mail with, and never
                     reads your Contacts.
                   </div>
                 ) : (

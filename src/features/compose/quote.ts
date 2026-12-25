@@ -150,11 +150,14 @@ export interface QuoteSource {
   date?: number;
 }
 
-/** "Jane Doe <jane@example.test> wrote on 1 Jan 2026, 09:00:" */
+/** "On 1 Jan 2026 at 09:00, Jane Doe <jane@example.test> wrote:", the form mail apps fold as a quote. */
 export function quoteAttribution(from: Address, date?: number): string {
   const who = from.n?.trim() ? `${from.n} <${from.e}>` : from.e;
   if (!date) return `${who} wrote:`;
-  return `${who} wrote on ${new Date(date).toLocaleString()}:`;
+  const at = new Date(date);
+  const day = at.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return `On ${day} at ${time}, ${who} wrote:`;
 }
 
 /**

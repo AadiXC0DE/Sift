@@ -372,7 +372,11 @@ function decodeCursor(cursor: string, key: string, accountIds: string[]): Cursor
 /** The fixture's stand-in for the backend's `thread_splits` view. */
 function splitOf(t: FixtureThread): string {
   const from = t.participants[0]?.e ?? '';
-  return /notif|no-?reply/.test(from) ? 'notifications' : /news|digest/.test(from) ? 'newsletters' : 'people';
+  return /notif|no-?reply|alert/.test(from)
+    ? 'notifications'
+    : /news|digest|weekly|letter/.test(from)
+      ? 'newsletters'
+      : 'people';
 }
 
 function pageOf(query: ThreadsQuery, source: FixtureThread[]): ThreadsPage {

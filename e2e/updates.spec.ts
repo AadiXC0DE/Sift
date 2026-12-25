@@ -36,7 +36,7 @@ test('updates: the launch check runs once and reports being up to date', async (
 
   await expect(dialog.getByTestId('updates-version')).toHaveText('Sift e2e-fixture');
   await expect(dialog.getByTestId('updates-status')).toHaveAttribute('data-state', 'up-to-date');
-  await expect(dialog.getByTestId('updates-status')).toContainText("You're up to date.");
+  await expect(dialog.getByTestId('updates-status')).toContainText('You’re up to date.');
 
   const asked = await page.evaluate(() => ({
     checks: window.__siftUpdater?.checks() ?? -1,
@@ -56,7 +56,7 @@ test('updates: an endpoint with nothing published reads as no release yet', asyn
   const dialog = await openUpdates(page);
 
   await expect(dialog.getByTestId('updates-status')).toHaveAttribute('data-state', 'no-release');
-  await expect(dialog.getByTestId('updates-no-release')).toContainText('No published release yet.');
+  await expect(dialog.getByTestId('updates-no-release')).toContainText('There is no published release yet.');
   // Not a failure the user has to act on, and nothing to install.
   await expect(dialog.getByTestId('updates-failure')).toHaveCount(0);
   await expect(dialog.getByTestId('updates-download')).toHaveCount(0);

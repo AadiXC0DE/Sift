@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import { pushSurface } from './overlayStack';
@@ -16,6 +16,7 @@ export function Dialog({
   children: React.ReactNode;
   width?: number;
 }) {
+  const popup = useRef<HTMLDivElement>(null);
   // Base UI already dismisses on Escape and restores focus to the trigger; the
   // stack entry only tells the app-level handler to let that happen (P9.5).
   useEffect(() => {
@@ -40,6 +41,14 @@ export function Dialog({
           }}
         />
         <BaseDialog.Popup
+          ref={popup}
+          className="sift-dialog"
+          // The first field when there is one, otherwise the dialog itself:
+          // opening one must not draw a ring around its Close button.
+          initialFocus={() =>
+            popup.current?.querySelector<HTMLElement>('input:not([type="checkbox"]), textarea') ??
+            popup.current
+          }
           style={{
             position: 'fixed',
             zIndex: 51,

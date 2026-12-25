@@ -749,7 +749,7 @@ describe('P5.4 reply, reply-all and forward', () => {
     mocks.api.thread_get.mockRejectedValue(new Error('offline'));
     render(<ComposerSheet mode="reply" thread={{ accountId: 'a2', threadId: 't1' }} onClose={vi.fn()} />);
 
-    await waitFor(() => expect(screen.getByText(/could not be loaded/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/couldn’t be loaded/)).toBeTruthy());
     expect(screen.getByLabelText('Subject')).toBeTruthy();
   });
 
@@ -907,7 +907,7 @@ describe('P6.2 queued send closes the composer with Undo in the toast', () => {
     undo();
 
     await waitFor(() => expect(mocks.api.send_cancel).toHaveBeenCalledWith({ opId: 1 }));
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('Send cancelled — draft kept'));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('Send cancelled. The draft is kept.'));
   });
 
   it('a toast Undo past the undo window reports the honest failure', async () => {
