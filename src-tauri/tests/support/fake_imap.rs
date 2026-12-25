@@ -104,6 +104,8 @@ pub struct State {
     pub section_bytes: HashMap<(u64, String), Vec<u8>>,
     /// Explicit BODYSTRUCTURE text per msgid (P2.7 single-part/binary cases).
     pub bodystructure_overrides: HashMap<u64, String>,
+    /// Header fields as a real mail program wrote them, by message.
+    pub headers: HashMap<u64, String>,
     /// Number of TCP connections accepted so far (connection-cap tests).
     pub connections: usize,
 }
@@ -1663,7 +1665,7 @@ fn render_body_part(m: &FMsg, spec: &str, st: &State) -> Vec<u8> {
     }
 
     if up.starts_with("HEADER") {
-        let h = header_block(m);
+        let h = (st.headers.get(&m.msgid).cloned()).unwrap_or_else(|| header_block(m));
         let mut out = literal_head("BODY", section, origin, h.len());
         out.extend_from_slice(h.as_bytes());
         return out;

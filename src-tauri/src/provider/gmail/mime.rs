@@ -64,130 +64,70 @@ fn walk<'a>(p: &'a MessagePart, out: &mut Vec<&'a MessagePart>) {
     }
 }
 
+/// The value of one header, read by the mail parser: encoded words in any
+/// character set, folded lines, comments and groups. These are what strangers'
+/// mail programs write, and a small decoder of our own got most of it wrong.
+fn read_header<T>(
+    name: &str,
+    value: &str,
+    read: impl Fn(&mail_parser::Message<'_>) -> T,
+) -> Option<T> {
+    // A line break inside the value would start another header.
+    let value = value.replace(['\r', '\n'], " ");
+    let raw = format!("{name}: {value}\r\n\r\n");
+    mail_parser::MessageParser::default()
+        .parse_headers(raw.as_bytes())
+        .map(|m| read(&m))
+}
+
+/// Readable text from a header such as a subject.
 pub fn decode_rfc2047(s: &str) -> String {
-    // Minimal RFC2047 B/Q decoder (avoids mail-parser API churn)
-    let out = s.to_string();
-    // =?charset?B?data?=
-    let mut res = String::new();
-    let mut rest = s;
-    let mut found = false;
-    while let Some(a) = rest.find("=?") {
-        if let Some(b) = rest[a..].find("?=") {
-            let token = &rest[a..a + b + 2];
-            let inner = &token[2..token.len() - 2];
-            let parts: Vec<&str> = inner.split('?').collect();
-            if parts.len() == 3 {
-                let (enc, data) = (parts[1].to_uppercase(), parts[2]);
-                let decoded = if enc == "B" {
-                    use base64::Engine;
-                    base64::engine::general_purpose::STANDARD
-                        .decode(data)
-                        .map(|v| String::from_utf8_lossy(&v).into_owned())
-                        .unwrap_or_else(|_| data.to_string())
-                } else {
-                    // Q-encoding: _ => space, =XX hex; decode as bytes then charset.
-                    let q = data.replace('_', " ");
-                    let raw = q.as_bytes();
-                    let mut bytes = Vec::with_capacity(raw.len());
-                    let mut i = 0;
-                    while i < raw.len() {
-                        if raw[i] == b'=' && i + 2 < raw.len() {
-                            if let Ok(v) = u8::from_str_radix(
-                                std::str::from_utf8(&raw[i + 1..i + 3]).unwrap_or("00"),
-                                16,
-                            ) {
-                                bytes.push(v);
-                                i += 3;
-                                continue;
-                            }
-                        }
-                        bytes.push(raw[i]);
-                        i += 1;
-                    }
-                    String::from_utf8_lossy(&bytes).into_owned()
-                };
-                res.push_str(&rest[..a]);
-                res.push_str(&decoded);
-                rest = &rest[a + b + 2..];
-                found = true;
-                continue;
-            }
-        }
-        break;
+    if !s.contains("=?") {
+        return s.to_string();
     }
-    if found {
-        res.push_str(rest);
-        res
-    } else {
-        out
-    }
+    read_header("Subject", s, |m| m.subject().map(str::to_string))
+        .flatten()
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| s.to_string())
 }
 
+/// Everybody in an address header, without groups that hide their members.
 pub fn parse_addrs(raw: &str) -> Vec<(Option<String>, String)> {
-    // Handle "Name" <a@b>, c@d
-    let mut out: Vec<(Option<String>, String)> = vec![];
-    for part in split_addrs(raw) {
-        let part = part.trim().to_string();
-        if part.is_empty() {
-            continue;
-        }
-        if let Some((name, email)) = parse_one(&part) {
-            out.push((name, email));
-        }
+    if raw.trim().is_empty() {
+        return vec![];
     }
-    out
+    let people = read_header("To", raw, |m| {
+        let people = m.to().into_iter().flat_map(|to| to.mailboxes());
+        people
+            .filter_map(|a| {
+                let email = a.address()?.trim();
+                // “undisclosed-recipients” and other words are nobody.
+                email.contains('@').then(|| {
+                    let name = a.name().map(str::trim).filter(|n| !n.is_empty());
+                    (name.map(str::to_string), email.to_string())
+                })
+            })
+            .collect::<Vec<_>>()
+    });
+    people.unwrap_or_default()
 }
 
-fn split_addrs(s: &str) -> Vec<String> {
-    let mut parts: Vec<String> = vec![];
-    let mut cur = String::new();
-    let mut in_q = false;
-    let mut depth = 0;
-    for ch in s.chars() {
-        match ch {
-            '"' => {
-                in_q = !in_q;
-                cur.push(ch);
-            }
-            '<' if !in_q => {
-                depth += 1;
-                cur.push(ch);
-            }
-            '>' if !in_q => {
-                depth -= 1;
-                cur.push(ch);
-            }
-            ',' if !in_q && depth == 0 => {
-                parts.push(cur.clone());
-                cur.clear();
-            }
-            _ => cur.push(ch),
-        }
-    }
-    if !cur.trim().is_empty() {
-        parts.push(cur);
-    }
-    parts
+/// The same, the way they are stored with a message.
+pub fn addresses_json(raw: &str) -> String {
+    let people: Vec<crate::dto::Address> = parse_addrs(raw)
+        .into_iter()
+        .map(|(n, e)| crate::dto::Address { n, e, me: None })
+        .collect();
+    serde_json::to_string(&people).unwrap_or_else(|_| "[]".into())
 }
 
-fn parse_one(s: &str) -> Option<(Option<String>, String)> {
-    if let Some(a) = s.find('<') {
-        if let Some(b) = s.find('>') {
-            let email = s[a + 1..b].trim().to_string();
-            let name = s[..a].trim().trim_matches('"').trim().to_string();
-            let name = if name.is_empty() {
-                None
-            } else {
-                Some(decode_rfc2047(&name))
-            };
-            return Some((name, email));
-        }
-    }
-    let t = s.trim().trim_matches(|c| c == '"' || c == '\'').to_string();
-    if t.contains('@') {
-        return Some((None, decode_rfc2047(&t)));
-    }
-    None
+/// The message ids of a References header, oldest first.
+pub fn references_json(raw: &str) -> String {
+    let ids: Vec<&str> = raw
+        .split_whitespace()
+        .filter(|id| id.starts_with('<') && id.ends_with('>'))
+        .collect();
+    serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into())
 }
 
 pub fn parse_full(msg: &Message) -> ParsedMessage {
@@ -506,5 +446,52 @@ mod tests {
         };
         let parsed = parse_full(&msg);
         assert_eq!(parsed.html.as_deref(), Some("é"));
+    }
+
+    /// What real mail programs write. Each of these came out broken before.
+    #[test]
+    fn names_and_subjects_survive_every_character_set() {
+        for (raw, text) in [
+            ("=?iso-8859-1?Q?Caf=E9_M=FCnchen?=", "Café München"),
+            ("=?windows-1252?Q?It=92s_ready?=", "It’s ready"),
+            ("=?ISO-2022-JP?B?GyRCJDMkcyRLJEEkTxsoQg==?=", "こんにちは"),
+            ("=?gb2312?B?xOO6ww==?=", "你好"),
+            // A long subject is cut into words, also inside a character's neighbours.
+            ("=?utf-8?Q?Gr=C3=BC?= =?utf-8?Q?=C3=9Fe?=", "Grüße"),
+            (
+                "Re: =?UTF-8?B?w4RuZGVydW5n?= am Freitag",
+                "Re: Änderung am Freitag",
+            ),
+            ("Plain words, 100% = fine", "Plain words, 100% = fine"),
+        ] {
+            assert_eq!(decode_rfc2047(raw), text, "{raw}");
+        }
+    }
+
+    #[test]
+    fn everybody_in_an_address_header_is_found() {
+        let found = parse_addrs(
+            "=?iso-8859-1?Q?M=FCller=2C_J=F6rg?= <j@x.de>, \"Doe, Jane\" <d@x.com>,\r\n plain@x.com, team: a@x.com, b@x.com;, undisclosed-recipients:;",
+        );
+        let found: Vec<_> = (found.iter().map(|(n, e)| (n.as_deref(), e.as_str()))).collect();
+        assert_eq!(
+            found,
+            [
+                (Some("Müller, Jörg"), "j@x.de"),
+                (Some("Doe, Jane"), "d@x.com"),
+                (None, "plain@x.com"),
+                (None, "a@x.com"),
+                (None, "b@x.com"),
+            ]
+        );
+        assert!(parse_addrs("undisclosed-recipients:;").is_empty());
+        assert_eq!(
+            addresses_json("Ann <a@x.com>"),
+            r#"[{"n":"Ann","e":"a@x.com","me":null}]"#
+        );
+        assert_eq!(
+            references_json("<1@x> <2@x>\r\n <3@x>"),
+            r#"["<1@x>","<2@x>","<3@x>"]"#
+        );
     }
 }

@@ -30,7 +30,7 @@ r2d2_sqlite = "0.38"
 # Without a native store for the target, keyring silently uses an in-memory mock.
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
 oauth2 = { version = "5", default-features = false }
-mail-parser = "1"
+mail-parser = { version = "1", features = ["full_encoding"] }
 mail-builder = "2"
 ammonia = "4"
 zstd = "0.14"

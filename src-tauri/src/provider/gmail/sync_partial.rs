@@ -42,8 +42,7 @@ pub async fn run_partial_sync(
                                 .map(|h| (h.name.to_lowercase(), h.value))
                                 .collect();
                             let get = |n: &str| hdrs.get(n).cloned().unwrap_or_default();
-                            let from_raw = get("from");
-                            let parsed = super::mime::parse_addrs(&from_raw);
+                            let headers = crate::sync::headers::Headers::read(&hdrs);
                             let internal_date = m
                                 .internal_date
                                 .as_deref()
@@ -55,22 +54,26 @@ pub async fn run_partial_sync(
                                 thread_id: a.message.thread_id.clone(),
                                 history_id: m.history_id.clone(),
                                 internal_date,
-                                from_name: parsed.first().and_then(|(n, _)| n.clone()),
-                                from_email: parsed.first().map(|(_, e)| e.clone()),
-                                to_json: "[]".into(),
-                                cc_json: "[]".into(),
-                                bcc_json: "[]".into(),
-                                reply_to: None,
-                                subject: get("subject"),
+                                from_name: headers.from_name.clone(),
+                                from_email: headers.from_email.clone(),
+                                to_json: headers.to_json.clone(),
+                                cc_json: headers.cc_json.clone(),
+                                bcc_json: headers.bcc_json.clone(),
+                                reply_to: hdrs.get("reply-to").cloned(),
+                                subject: headers.subject.clone(),
                                 snippet: m.snippet.clone().unwrap_or_default(),
-                                rfc_message_id: None,
-                                in_reply_to: None,
-                                references_json: "[]".into(),
-                                list_unsubscribe: None,
-                                list_unsubscribe_post: false,
-                                list_unsubscribe_post_value: None,
-                                auth_results: None,
-                                auth_results_trusted: false,
+                                rfc_message_id: hdrs.get("message-id").cloned(),
+                                in_reply_to: hdrs.get("in-reply-to").cloned(),
+                                references_json: headers.references_json.clone(),
+                                list_unsubscribe: hdrs.get("list-unsubscribe").cloned(),
+                                list_unsubscribe_post: crate::unsubscribe::post_is_one_click(
+                                    hdrs.get("list-unsubscribe-post").map(String::as_str),
+                                ),
+                                list_unsubscribe_post_value: hdrs
+                                    .get("list-unsubscribe-post")
+                                    .cloned(),
+                                auth_results: hdrs.get("authentication-results").cloned(),
+                                auth_results_trusted: hdrs.contains_key("authentication-results"),
                                 size_estimate: m.size_estimate,
                                 has_attachments: false,
                                 is_unread: labels.contains(&"UNREAD".into()),
@@ -89,8 +92,8 @@ pub async fn run_partial_sync(
                                     account_id: account_id.to_string(),
                                     thread_id: tid,
                                     message_id: up_id,
-                                    from: from_raw,
-                                    subject: get("subject"),
+                                    from: headers.sender(),
+                                    subject: headers.subject.clone(),
                                 });
                             }
                         }

@@ -87,6 +87,32 @@ fn draft_resource(d: super::types::DraftResource) -> crate::dto::RemoteDraft {
 
 #[async_trait]
 impl Provider for GmailApiProvider {
+    async fn read_headers(
+        &self,
+        message_ids: &[String],
+    ) -> Result<Vec<(String, crate::sync::headers::Headers)>, SiftError> {
+        let mut found = vec![];
+        let messages = self
+            .client
+            .batch_get_messages(message_ids, "metadata")
+            .await?;
+        for (id, message) in message_ids.iter().zip(messages) {
+            let message = match message {
+                Ok(message) => message,
+                Err(SiftError::NotFound(_)) => continue,
+                Err(e) => return Err(e),
+            };
+            let fields = message
+                .payload
+                .and_then(|p| p.headers)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|h| (h.name.to_lowercase(), h.value))
+                .collect();
+            found.push((id.clone(), crate::sync::headers::Headers::read(&fields)));
+        }
+        Ok(found)
+    }
     fn kind(&self) -> ProviderKind {
         ProviderKind::GmailApi
     }

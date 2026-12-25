@@ -39,11 +39,13 @@ WHERE m.is_sent_by_me=1 AND m.is_draft=0
 INSERT OR IGNORE INTO sent_to (address, at, account_id, message_id, name)
 SELECT address, at, account_id, message_id, name FROM sent_recipients;
 
+-- One row each, also for somebody in To and Cc: “OR IGNORE” does not hold
+-- inside a trigger of an upsert, where the rule of the outer statement counts.
 CREATE TRIGGER sent_to_new AFTER INSERT ON messages
 WHEN new.is_sent_by_me=1 AND new.is_draft=0 BEGIN
-  INSERT OR IGNORE INTO sent_to (address, at, account_id, message_id, name)
-  SELECT address, at, account_id, message_id, name FROM sent_recipients
-  WHERE account_id=new.account_id AND message_id=new.id;
+  INSERT INTO sent_to (address, at, account_id, message_id, name)
+  SELECT address, min(at), account_id, message_id, max(name) FROM sent_recipients
+  WHERE account_id=new.account_id AND message_id=new.id GROUP BY address;
 END;
 -- A message is written again on every sync, nearly always as it was.
 CREATE TRIGGER sent_to_changed AFTER UPDATE OF to_json, cc_json, internal_date, is_draft, is_sent_by_me ON messages
@@ -51,7 +53,7 @@ WHEN (new.is_sent_by_me=1 OR old.is_sent_by_me=1) AND (
   new.to_json<>old.to_json OR new.cc_json<>old.cc_json OR new.internal_date<>old.internal_date
   OR new.is_draft<>old.is_draft OR new.is_sent_by_me<>old.is_sent_by_me) BEGIN
   DELETE FROM sent_to WHERE account_id=new.account_id AND message_id=new.id;
-  INSERT OR IGNORE INTO sent_to (address, at, account_id, message_id, name)
-  SELECT address, at, account_id, message_id, name FROM sent_recipients
-  WHERE account_id=new.account_id AND message_id=new.id;
+  INSERT INTO sent_to (address, at, account_id, message_id, name)
+  SELECT address, min(at), account_id, message_id, max(name) FROM sent_recipients
+  WHERE account_id=new.account_id AND message_id=new.id GROUP BY address;
 END;

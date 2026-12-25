@@ -10,6 +10,7 @@ SELECT account_id, id AS message_id, lower(trim(from_email)) AS address,
 FROM messages
 WHERE is_sent_by_me=0 AND is_draft=0 AND from_email LIKE '%_@_%'
   AND list_unsubscribe IS NULL
+  AND label_ids NOT LIKE '%"SPAM"%' AND label_ids NOT LIKE '%"TRASH"%'
   AND lower(from_email) NOT LIKE '%noreply%' AND lower(from_email) NOT LIKE '%no_reply%'
   AND lower(from_email) NOT LIKE '%notreply%' AND lower(from_email) NOT LIKE '%not_reply%'
   AND lower(from_email) NOT LIKE 'mailer-daemon@%'

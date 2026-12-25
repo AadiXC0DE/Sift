@@ -116,9 +116,7 @@ pub async fn run_full_sync(
                         .into_iter()
                         .map(|h| (h.name.to_lowercase(), h.value))
                         .collect();
-                    let get = |n: &str| hdrs.get(n).cloned().unwrap_or_default();
-                    let from_raw = get("from");
-                    let parsed = super::mime::parse_addrs(&from_raw);
+                    let headers = crate::sync::headers::Headers::read(&hdrs);
                     let up = MsgUpsert {
                         id: id.clone(),
                         account_id: account_id.into(),
@@ -129,17 +127,17 @@ pub async fn run_full_sync(
                             .as_deref()
                             .and_then(|s| s.parse::<i64>().ok())
                             .unwrap_or(0),
-                        from_name: parsed.first().and_then(|(n, _)| n.clone()),
-                        from_email: parsed.first().map(|(_, e)| e.clone()),
-                        to_json: serde_json::to_string(&parsed).unwrap_or("[]".into()),
-                        cc_json: "[]".into(),
-                        bcc_json: "[]".into(),
+                        from_name: headers.from_name.clone(),
+                        from_email: headers.from_email.clone(),
+                        to_json: headers.to_json.clone(),
+                        cc_json: headers.cc_json.clone(),
+                        bcc_json: headers.bcc_json.clone(),
                         reply_to: hdrs.get("reply-to").cloned(),
-                        subject: get("subject"),
+                        subject: headers.subject.clone(),
                         snippet: m.snippet.clone().unwrap_or_default(),
                         rfc_message_id: hdrs.get("message-id").cloned(),
                         in_reply_to: hdrs.get("in-reply-to").cloned(),
-                        references_json: "[]".into(),
+                        references_json: headers.references_json.clone(),
                         list_unsubscribe: hdrs.get("list-unsubscribe").cloned(),
                         list_unsubscribe_post_value: hdrs.get("list-unsubscribe-post").cloned(),
                         list_unsubscribe_post: crate::unsubscribe::post_is_one_click(

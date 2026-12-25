@@ -115,6 +115,10 @@ static MIGRATIONS: &[(&str, &str)] = &[
         "0023_address_book",
         include_str!("migrations/0023_address_book.sql"),
     ),
+    (
+        "0024_headers_again",
+        include_str!("migrations/0024_headers_again.sql"),
+    ),
 ];
 
 #[derive(Clone)]

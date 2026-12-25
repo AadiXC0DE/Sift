@@ -460,6 +460,16 @@ async fn backfill_loop(
                     "all" => 365 * 30,
                     _ => 730,
                 };
+                tokio::select! {
+                    _ = cancel.cancelled() => return,
+                    repaired = crate::sync::headers::repair(&state.db, account_id, &*provider, &state.gate) => {
+                        match repaired {
+                            Ok(0) => {}
+                            Ok(n) => log::info!("read the headers of {n} messages again"),
+                            Err(e) => log::warn!("reading headers again failed: {e}"),
+                        }
+                    }
+                }
                 let sink = db_sink(&state.db);
                 tokio::select! {
                     _ = cancel.cancelled() => return,
