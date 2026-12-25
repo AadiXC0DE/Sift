@@ -1,0 +1,773 @@
+//! The five things Sift asks a model to do. Each one starts with something
+//! the user did, and returns text for the user to read or edit.
+
+use super::config::{AiConfig, Provider};
+use super::providers::{self, chatgpt::Session};
+use super::{failed, mail, parse_json, prompt, text::clip, Request};
+use crate::app_state::AppState;
+use crate::errors::SiftError;
+use crate::search::{local::search_page, query};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::collections::HashSet;
+
+/// Most messages a question may read, and most conversations in a catch-up.
+const MAX_SOURCES: usize = 12;
+const MAX_CATCH_UP: usize = 25;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Task {
+    Summary {
+        account_id: String,
+        thread_id: String,
+    },
+    Draft {
+        account_id: String,
+        /// The conversation being answered, if any.
+        thread_id: Option<String>,
+        to: Vec<String>,
+        subject: String,
+        wish: String,
+        current_text: String,
+    },
+    Rewrite {
+        account_id: String,
+        text: String,
+        change: String,
+    },
+    Ask {
+        account_ids: Vec<String>,
+        question: String,
+        #[serde(default)]
+        earlier: Vec<Exchange>,
+    },
+    CatchUp {
+        account_ids: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Exchange {
+    pub question: String,
+    pub answer: String,
+}
+
+/// Progress while a task runs.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Event {
+    Text { delta: String },
+    Searching { searches: Vec<String> },
+    Sources { sources: Vec<Source> },
+}
+
+/// A message an answer may point to as `[n]`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Source {
+    pub n: usize,
+    pub account_id: String,
+    pub thread_id: String,
+    pub message_id: String,
+    pub from: String,
+    pub subject: String,
+    pub at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatchUpItem {
+    pub account_id: String,
+    pub thread_id: String,
+    pub from: String,
+    pub subject: String,
+    pub at: i64,
+    pub line: String,
+    pub needs: Needs,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Needs {
+    Reply,
+    Action,
+    Nothing,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Output {
+    pub text: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<Source>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<CatchUpItem>,
+}
+
+impl Output {
+    fn text(text: String) -> Self {
+        Self {
+            text: text.trim().to_string(),
+            ..Default::default()
+        }
+    }
+}
+
+pub type OnEvent<'a> = &'a (dyn Fn(Event) + Send + Sync);
+
+struct Runner<'a> {
+    state: &'a AppState,
+    config: &'a AiConfig,
+    session: &'a Session,
+    on_event: OnEvent<'a>,
+}
+
+pub async fn run(
+    state: &AppState,
+    config: &AiConfig,
+    session: &Session,
+    task: Task,
+    on_event: OnEvent<'_>,
+) -> Result<Output, SiftError> {
+    let runner = Runner {
+        state,
+        config,
+        session,
+        on_event,
+    };
+    match task {
+        Task::Summary {
+            account_id,
+            thread_id,
+        } => runner.summary(&account_id, &thread_id).await,
+        Task::Draft {
+            account_id,
+            thread_id,
+            to,
+            subject,
+            wish,
+            current_text,
+        } => {
+            config.check_account(&account_id)?;
+            let mut data = json!({
+                "me": runner.me(&account_id).await?,
+                "to": to,
+                "subject": subject,
+                "wish": wish,
+                "current_text": current_text,
+                "style": config.style,
+                "today": mail::local_date(crate::db::now_ms()),
+            });
+            if let Some(thread) = &thread_id {
+                let (messages, omitted) = mail::fit(
+                    mail::conversation(state, &account_id, thread).await?,
+                    runner.budget(),
+                );
+                data["conversation"] = messages.iter().map(mail::Mail::as_data).collect();
+                data["omitted_messages"] = json!(omitted);
+            }
+            if let Some(person) = to.first() {
+                let earlier =
+                    mail::sent_to(&state.db, &account_id, person, thread_id.as_deref()).await?;
+                data["earlier_mail"] = earlier.iter().map(|m| clip(&m.text, 1_500)).collect();
+            }
+            runner
+                .text(prompt::draft(thread_id.is_some()), data, false)
+                .await
+        }
+        Task::Rewrite {
+            account_id,
+            text,
+            change,
+        } => {
+            config.check_account(&account_id)?;
+            let data = json!({ "text": text, "change": change, "style": config.style });
+            runner.text(prompt::rewrite(), data, true).await
+        }
+        Task::Ask {
+            account_ids,
+            question,
+            earlier,
+        } => runner.ask(&account_ids, &question, &earlier).await,
+        Task::CatchUp { account_ids } => runner.catch_up(&account_ids).await,
+    }
+}
+
+impl Runner<'_> {
+    /// Characters of mail for one request. Local models often read little.
+    fn budget(&self) -> usize {
+        match self.config.provider {
+            Some(Provider::Local) => 16_000,
+            _ => 60_000,
+        }
+    }
+
+    async fn me(&self, account_id: &str) -> Result<String, SiftError> {
+        let account = self
+            .state
+            .db
+            .accounts_get(account_id)
+            .await
+            .map_err(|e| SiftError::app("db", e.to_string(), false))?
+            .ok_or_else(|| SiftError::NotFound("account".into()))?;
+        Ok(match account.display_name.filter(|n| !n.is_empty()) {
+            Some(name) => format!("{name} <{}>", account.email),
+            None => account.email,
+        })
+    }
+
+    async fn request(&self, request: &Request, stream: bool) -> Result<String, SiftError> {
+        let send = |delta: &str| {
+            if stream {
+                (self.on_event)(Event::Text {
+                    delta: delta.to_string(),
+                });
+            }
+        };
+        providers::run(&self.state.db, self.config, self.session, request, &send).await
+    }
+
+    async fn text(
+        &self,
+        instructions: String,
+        data: serde_json::Value,
+        quick: bool,
+    ) -> Result<Output, SiftError> {
+        let request = Request {
+            instructions,
+            data,
+            schema: None,
+            quick,
+        };
+        Ok(Output::text(self.request(&request, true).await?))
+    }
+
+    async fn summary(&self, account_id: &str, thread_id: &str) -> Result<Output, SiftError> {
+        self.config.check_account(account_id)?;
+        let mail = mail::conversation(self.state, account_id, thread_id).await?;
+        let subject = mail.first().map(|m| m.subject.clone()).unwrap_or_default();
+        let (messages, omitted) = mail::fit(mail, self.budget());
+        if messages.is_empty() {
+            return Err(SiftError::NotFound("conversation".into()));
+        }
+        let data = json!({
+            "me": self.me(account_id).await?,
+            "subject": subject,
+            "today": mail::local_date(crate::db::now_ms()),
+            "omitted_messages": omitted,
+            "conversation": messages.iter().map(mail::Mail::as_data).collect::<Vec<_>>(),
+        });
+        self.text(prompt::summary(), data, true).await
+    }
+
+    fn allowed(&self, account_ids: &[String]) -> Result<Vec<String>, SiftError> {
+        let allowed: Vec<String> = account_ids
+            .iter()
+            .filter(|id| self.config.check_account(id).is_ok())
+            .cloned()
+            .collect();
+        if allowed.is_empty() {
+            return Err(failed("You’ve turned AI off for this account.", false));
+        }
+        Ok(allowed)
+    }
+
+    async fn ask(
+        &self,
+        account_ids: &[String],
+        question: &str,
+        earlier: &[Exchange],
+    ) -> Result<Output, SiftError> {
+        let accounts = self.allowed(account_ids)?;
+        let me = self.me(&accounts[0]).await?;
+        let today = mail::local_date(crate::db::now_ms());
+        let earlier = &earlier[earlier.len().saturating_sub(3)..];
+
+        // The first request never sees mail, not even through an earlier
+        // answer, so nothing in a message can choose what is searched.
+        #[derive(Deserialize)]
+        struct Searches {
+            searches: Vec<String>,
+        }
+        let plan = self
+            .request(
+                &Request {
+                    instructions: prompt::searches(),
+                    data: json!({
+                        "me": me,
+                        "today": today,
+                        "earlier_questions": earlier.iter().map(|e| &e.question).collect::<Vec<_>>(),
+                        "question": question,
+                    }),
+                    schema: Some(prompt::searches_schema()),
+                    quick: true,
+                },
+                false,
+            )
+            .await?;
+        let mut searches: Vec<String> = parse_json::<Searches>(&plan)?.searches;
+        searches.retain(|s| !s.trim().is_empty() && !query::parse(s).is_fatal());
+        searches.truncate(3);
+        (self.on_event)(Event::Searching {
+            searches: searches.clone(),
+        });
+
+        let mut found = self.search(&accounts, &searches).await?;
+        if found.is_empty() {
+            let any = significant_words(question).join(" OR ");
+            if !any.is_empty() {
+                found = self.search(&accounts, &[any]).await?;
+            }
+        }
+        if found.is_empty() {
+            return Ok(Output::text("Nothing in your mail matches that.".into()));
+        }
+        let sources: Vec<Source> = found
+            .iter()
+            .enumerate()
+            .map(|(i, m)| Source {
+                n: i + 1,
+                account_id: m.account_id.clone(),
+                thread_id: m.thread_id.clone(),
+                message_id: m.id.clone(),
+                from: if m.mine {
+                    "You".into()
+                } else {
+                    m.from_name.clone()
+                },
+                subject: m.subject.clone(),
+                at: m.at,
+            })
+            .collect();
+        (self.on_event)(Event::Sources {
+            sources: sources.clone(),
+        });
+
+        let each = self.budget() / found.len();
+        let messages: Vec<_> = found
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let mut data = m.as_data();
+                data["n"] = json!(i + 1);
+                data["subject"] = json!(m.subject);
+                data["text"] = json!(clip(&m.text, each));
+                data
+            })
+            .collect();
+        let data = json!({
+            "me": me, "today": today, "earlier": earlier, "question": question, "messages": messages,
+        });
+        let mut output = self.text(prompt::answer(), data, false).await?;
+        let cited = cited(&output.text);
+        output.sources = sources
+            .into_iter()
+            .filter(|s| cited.contains(&s.n))
+            .collect();
+        Ok(output)
+    }
+
+    /// The best messages for some searches, taking turns between them so one
+    /// broad search cannot push out a precise one.
+    async fn search(
+        &self,
+        accounts: &[String],
+        searches: &[String],
+    ) -> Result<Vec<mail::Mail>, SiftError> {
+        let mut hits = Vec::new();
+        for (order, text) in searches.iter().enumerate() {
+            let parsed = query::parse(text);
+            let page = search_page(&self.state.db, accounts, &parsed, None, "ai", 8)
+                .await
+                .map_err(|e| SiftError::app("db", e.to_string(), false))?;
+            hits.extend(
+                page.rows
+                    .into_iter()
+                    .enumerate()
+                    .map(|(rank, row)| (rank, order, row)),
+            );
+        }
+        hits.sort_by_key(|(rank, order, _)| (*rank, *order));
+        let words = significant_words(&searches.join(" "));
+        let mut seen = HashSet::new();
+        let mut found = Vec::new();
+        for (_, _, row) in hits {
+            if !seen.insert((row.account_id.clone(), row.id.clone())) {
+                continue;
+            }
+            found.extend(mail::best_in_thread(self.state, &row.account_id, &row.id, &words).await?);
+            if found.len() >= MAX_SOURCES {
+                break;
+            }
+        }
+        found.truncate(MAX_SOURCES);
+        Ok(found)
+    }
+
+    async fn catch_up(&self, account_ids: &[String]) -> Result<Output, SiftError> {
+        let accounts = self.allowed(account_ids)?;
+        let threads = mail::unread_from_people(&self.state.db, &accounts, MAX_CATCH_UP).await?;
+        let mut newest = Vec::new();
+        let mut conversations = Vec::new();
+        for (account, thread) in &threads {
+            let mail = mail::conversation(self.state, account, thread).await?;
+            let (messages, _) = mail::fit(mail, self.budget() / threads.len());
+            let Some(last) = messages.last() else {
+                continue;
+            };
+            conversations.push(json!({
+                "n": newest.len() + 1,
+                "subject": last.subject,
+                "messages": messages.iter().rev().take(3).rev().map(mail::Mail::as_data).collect::<Vec<_>>(),
+            }));
+            newest.push(last.clone());
+        }
+        if newest.is_empty() {
+            return Ok(Output::default());
+        }
+        let answer = self
+            .request(
+                &Request {
+                    instructions: prompt::catch_up(),
+                    data: json!({
+                        "me": self.me(&accounts[0]).await?,
+                        "today": mail::local_date(crate::db::now_ms()),
+                        "conversations": conversations,
+                    }),
+                    schema: Some(prompt::catch_up_schema()),
+                    quick: true,
+                },
+                false,
+            )
+            .await?;
+        Ok(Output {
+            items: catch_up_items(parse_json(&answer)?, &newest),
+            ..Default::default()
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct Lines {
+    items: Vec<Line>,
+}
+
+#[derive(Deserialize)]
+struct Line {
+    n: usize,
+    line: String,
+    needs: Needs,
+}
+
+/// Match lines to conversations. One the model forgot is still shown, with its
+/// own first words: a catch-up must never hide mail.
+fn catch_up_items(answer: Lines, newest: &[mail::Mail]) -> Vec<CatchUpItem> {
+    let mut used = HashSet::new();
+    let mut lines: Vec<Line> = answer
+        .items
+        .into_iter()
+        .filter(|l| (1..=newest.len()).contains(&l.n) && used.insert(l.n))
+        .collect();
+    lines.extend((1..=newest.len()).filter(|n| !used.contains(n)).map(|n| {
+        let own = newest[n - 1].text.split_whitespace().take(15);
+        Line {
+            n,
+            line: own.collect::<Vec<_>>().join(" "),
+            needs: Needs::Nothing,
+        }
+    }));
+    lines.sort_by_key(|l| l.needs as u8);
+    lines
+        .into_iter()
+        .map(|l| {
+            let mail = &newest[l.n - 1];
+            CatchUpItem {
+                account_id: mail.account_id.clone(),
+                thread_id: mail.thread_id.clone(),
+                from: mail.from_name.clone(),
+                subject: mail.subject.clone(),
+                at: mail.at,
+                line: l.line,
+                needs: l.needs,
+            }
+        })
+        .collect()
+}
+
+/// The words that carry a search: no operators, no short filler.
+fn significant_words(text: &str) -> Vec<String> {
+    let mut words: Vec<String> = text
+        .split(|c: char| c.is_whitespace() || matches!(c, '"' | '(' | ')' | '?' | ',' | '!'))
+        .filter(|w| *w != "OR" && !w.starts_with("before:") && !w.starts_with("after:"))
+        .map(|w| {
+            w.rsplit(':')
+                .next()
+                .unwrap_or(w)
+                .trim_matches(['-', '.', '\''])
+                .to_lowercase()
+        })
+        .filter(|w| w.chars().count() > 3)
+        .collect();
+    words.dedup();
+    words.truncate(12);
+    words
+}
+
+/// The numbers in `[1]` and `[2, 3]`.
+fn cited(text: &str) -> HashSet<usize> {
+    text.split('[')
+        .skip(1)
+        .filter_map(|rest| rest.split_once(']'))
+        .flat_map(|(inside, _)| {
+            inside
+                .split(',')
+                .map(|n| n.trim().parse())
+                .collect::<Vec<_>>()
+        })
+        .flatten()
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn citations_are_read_in_every_usual_form() {
+        let found = cited("Friday [1]. Maybe [2, 3][4], but not [date] or [5");
+        assert_eq!(found, HashSet::from([1, 2, 3, 4]));
+    }
+
+    #[test]
+    fn search_words_leave_operators_behind() {
+        assert_eq!(
+            significant_words("from:acme invoice OR \"purchase order\" after:2026-01-01 -draft"),
+            ["acme", "invoice", "purchase", "order", "draft"]
+        );
+    }
+
+    #[test]
+    fn the_task_shape_matches_the_interface() {
+        let task: Task = serde_json::from_value(json!({
+            "kind": "catchUp", "accountIds": ["a"]
+        }))
+        .unwrap();
+        assert!(matches!(task, Task::CatchUp { .. }));
+        let event = serde_json::to_value(Event::Text { delta: "x".into() }).unwrap();
+        assert_eq!(event, json!({ "kind": "text", "delta": "x" }));
+    }
+
+    use wiremock::{Mock, MockServer, Request as Seen, ResponseTemplate};
+
+    /// A model that answers each request with the next of `answers`.
+    struct Fake {
+        server: MockServer,
+        state: AppState,
+        config: AiConfig,
+        accounts: Vec<String>,
+        _dir: tempfile::TempDir,
+    }
+
+    async fn fake(answers: &[&str]) -> Fake {
+        let server = MockServer::start().await;
+        for answer in answers {
+            let event = json!({ "choices": [{ "delta": { "content": answer } }] });
+            Mock::given(wiremock::matchers::any())
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    format!("data: {event}\n\ndata: [DONE]\n\n"),
+                    "text/event-stream",
+                ))
+                .up_to_n_times(1)
+                .mount(&server)
+                .await;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::Db::open(dir.path()).unwrap();
+        crate::demo::seed(&db).await.unwrap();
+        let accounts = db.accounts_list().await.unwrap();
+        Fake {
+            config: AiConfig {
+                provider: Some(Provider::Local),
+                model: "test".into(),
+                base_url: server.uri(),
+                ..Default::default()
+            },
+            server,
+            state: AppState::new(db, dir.path().to_path_buf()),
+            accounts: accounts.into_iter().map(|a| a.id).collect(),
+            _dir: dir,
+        }
+    }
+
+    impl Fake {
+        async fn run(&self, task: Task) -> (Result<Output, SiftError>, Vec<Event>) {
+            let events = std::sync::Mutex::new(Vec::new());
+            let hear = |e: Event| events.lock().unwrap().push(e);
+            let session = Session::default();
+            let output = run(&self.state, &self.config, &session, task, &hear).await;
+            (output, events.into_inner().unwrap())
+        }
+
+        /// What the model was sent: (instructions, data) per request.
+        async fn sent(&self) -> Vec<(String, serde_json::Value)> {
+            let all = self.server.received_requests().await.unwrap();
+            all.iter()
+                .map(|r: &Seen| {
+                    let body: serde_json::Value = r.body_json().unwrap();
+                    assert!(body.get("tools").is_none());
+                    let text =
+                        |i: usize| body["messages"][i]["content"].as_str().unwrap().to_string();
+                    (text(0), serde_json::from_str(&text(1)).unwrap())
+                })
+                .collect()
+        }
+
+        async fn thread(&self, subject: &str) -> (String, String) {
+            let subject = format!("%{subject}%");
+            self.state
+                .db
+                .read(move |c| {
+                    Ok(c.query_row(
+                        "SELECT account_id, id FROM threads WHERE subject LIKE ? LIMIT 1",
+                        [subject],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )?)
+                })
+                .await
+                .unwrap()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_question_is_searched_before_any_mail_is_read() {
+        let fake = fake(&[
+            r#"{"searches":["SUBJECT_WORD"]}"#.replace("SUBJECT_WORD", "contract").as_str(),
+            "It is signed [1]. Also [99].",
+        ])
+        .await;
+        let earlier = vec![Exchange {
+            question: "who is Priya?".into(),
+            answer: "text that came from mail".into(),
+        }];
+        let (output, events) = fake
+            .run(Task::Ask {
+                account_ids: fake.accounts.clone(),
+                question: "is the contract signed?".into(),
+                earlier,
+            })
+            .await;
+        let output = output.unwrap();
+        assert_eq!(output.sources.len(), 1, "only real, cited messages");
+        assert!(matches!(&events[0], Event::Searching { searches } if searches == &["contract"]));
+        assert!(matches!(&events[1], Event::Sources { sources } if sources.len() <= MAX_SOURCES));
+
+        let sent = fake.sent().await;
+        assert_eq!(sent.len(), 2);
+        let first = sent[0].1.to_string();
+        assert!(
+            !first.contains("came from mail") && !first.contains("messages"),
+            "{first}"
+        );
+        assert!(sent[1].1["messages"]
+            .as_array()
+            .is_some_and(|m| !m.is_empty()));
+        assert!(!sent[1].0.contains("came from mail"));
+    }
+
+    #[tokio::test]
+    async fn no_match_is_said_without_asking_the_model() {
+        let fake = fake(&[r#"{"searches":["zzqx"]}"#]).await;
+        let (output, _) = fake
+            .run(Task::Ask {
+                account_ids: fake.accounts.clone(),
+                question: "zzqx?".into(),
+                earlier: vec![],
+            })
+            .await;
+        assert_eq!(output.unwrap().text, "Nothing in your mail matches that.");
+        assert_eq!(fake.sent().await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_catch_up_shows_every_conversation_even_one_the_model_skips() {
+        let fake = fake(&[r#"{"items":[{"n":2,"line":"Wants a date","needs":"reply"},{"n":77,"line":"x","needs":"reply"}]}"#]).await;
+        let (output, _) = fake
+            .run(Task::CatchUp {
+                account_ids: fake.accounts.clone(),
+            })
+            .await;
+        let items = output.unwrap().items;
+        let asked = fake.sent().await[0].1["conversations"]
+            .as_array()
+            .unwrap()
+            .len();
+        assert!(asked > 1);
+        assert_eq!(items.len(), asked);
+        assert_eq!(
+            (items[0].line.as_str(), items[0].needs),
+            ("Wants a date", Needs::Reply)
+        );
+        assert!(items.iter().all(|i| !i.line.is_empty() && i.line != "x"));
+    }
+
+    #[tokio::test]
+    async fn an_excluded_account_is_never_read() {
+        let mut fake = fake(&["hello"]).await;
+        fake.config.excluded_accounts = fake.accounts.clone();
+        let (account_id, thread_id) = fake.thread("contract").await;
+        for task in [
+            Task::Summary {
+                account_id: account_id.clone(),
+                thread_id: thread_id.clone(),
+            },
+            Task::CatchUp {
+                account_ids: fake.accounts.clone(),
+            },
+            Task::Ask {
+                account_ids: fake.accounts.clone(),
+                question: "x".into(),
+                earlier: vec![],
+            },
+            Task::Rewrite {
+                account_id: account_id.clone(),
+                text: "x".into(),
+                change: "y".into(),
+            },
+        ] {
+            assert!(fake.run(task).await.0.is_err());
+        }
+        assert!(fake.sent().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_draft_knows_the_conversation_and_streams() {
+        let fake = fake(&["Hi,\n\nFriday works.\n"]).await;
+        let (account_id, thread_id) = fake.thread("contract").await;
+        let (output, events) = fake
+            .run(Task::Draft {
+                account_id,
+                thread_id: Some(thread_id),
+                to: vec!["priya@acme.com".into()],
+                subject: "Re: contract".into(),
+                wish: "say friday".into(),
+                current_text: String::new(),
+            })
+            .await;
+        assert_eq!(output.unwrap().text, "Hi,\n\nFriday works.");
+        assert!(matches!(&events[0], Event::Text { .. }));
+        let sent = fake.sent().await;
+        assert_eq!(sent[0].1["wish"], "say friday");
+        assert!(sent[0].1["conversation"]
+            .as_array()
+            .is_some_and(|c| !c.is_empty()));
+        assert!(
+            !sent[0].0.contains("say friday"),
+            "the user's words are data too"
+        );
+    }
+}

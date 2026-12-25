@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod ai;
 pub mod app_state;
 pub mod attachments;
 pub mod badge;
@@ -185,6 +186,7 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             // runtime host; they need the window handle (P4.6).
             state.set_emitter(app.app_handle().clone());
             app.manage(state);
+            app.manage(commands::ai::AiState::default());
             // Background engine: per-account poll/drain/backfill + the one
             // scheduler that owns snooze, reminder and send deadlines (P8.2).
             crate::runtime::spawn_supervisor(app.app_handle().clone());
@@ -289,6 +291,13 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::ai::ai_status,
+            commands::ai::ai_connect,
+            commands::ai::ai_disconnect,
+            commands::ai::ai_models,
+            commands::ai::ai_update,
+            commands::ai::ai_run,
+            commands::ai::ai_cancel,
             commands::settings::settings_get,
             commands::settings::settings_set,
             commands::settings::shortcuts_get,

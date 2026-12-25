@@ -41,7 +41,7 @@ Mail is written by strangers, so every message may contain instructions aimed at
 - **Sift does the searching.** For a question, the first request sees only the question and returns search words. Sift searches the local database, then a second request sees the question and the results. Text in a message can never choose what is searched next.
 - **Mail is marked as data.** It is passed as JSON, apart from the instructions, and never in the system prompt.
 - **Answers are plain text.** They are never rendered as HTML or Markdown, so an answer cannot load an image or hide a link. Sources are message ids that Sift checks against what it actually sent, not links the model wrote.
-- **You are the last step.** A draft lands in the composer and stays there until you press Send. Suggested recipients or attachments do not exist.
+- **You are the last step.** A draft lands in the composer and stays there until you press Send. The model cannot choose recipients or attachments.
 
 Only what a task needs is sent: the open conversation for a summary; that and up to five earlier replies to the same person for a draft; up to twelve matching messages for a question. Quoted history, signatures and tracking links are cut first. An account can be excluded completely.
 

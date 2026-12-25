@@ -21,7 +21,7 @@ pub async fn seed_if_enabled(db: &Db) -> Result<bool> {
 
 /// The seeding itself, independent of the environment: tests run in one
 /// process, so a variable set for one of them switches demo mode on for all.
-async fn seed(db: &Db) -> Result<bool> {
+pub(crate) async fn seed(db: &Db) -> Result<bool> {
     if !db.accounts_list().await?.is_empty() {
         return Ok(false);
     }

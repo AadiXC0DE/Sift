@@ -146,9 +146,211 @@ pub fn html_to_text(html: &str) -> String {
     decoded.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// HTML as readable plain text: one line per block, list items marked with
+/// `-` and quoted blocks with `>`, the way people write plain-text mail.
+pub fn html_to_lines(html: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut line = String::new();
+    let mut quote = 0usize;
+    // Inside an element whose text is not content.
+    let mut hidden: Option<String> = None;
+    let mut preformatted = false;
+    let mut rest = html;
+
+    fn end_line(out: &mut Vec<String>, line: &mut String, quote: usize) {
+        let text = line.trim_end();
+        // At most one blank line in a row, and none at the top.
+        let blank = text.trim().is_empty();
+        let last_blank = out
+            .last()
+            .is_none_or(|l| l.trim_matches([' ', '>']).is_empty());
+        if !(blank && last_blank) {
+            let mark = "> ".repeat(quote);
+            out.push(format!("{mark}{text}").trim_end().to_string());
+        }
+        line.clear();
+    }
+
+    while !rest.is_empty() {
+        if let Some(after) = rest.strip_prefix("<!--") {
+            rest = after.split_once("-->").map_or("", |(_, r)| r);
+            continue;
+        }
+        let is_tag = rest.starts_with('<')
+            && rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/' || c == '!');
+        if !is_tag {
+            // Text up to the next tag. A lone "<" is text too.
+            let end = rest
+                .char_indices()
+                .skip(1)
+                .find(|(_, c)| *c == '<')
+                .map_or(rest.len(), |(i, _)| i);
+            let (text, after) = rest.split_at(end);
+            rest = after;
+            if hidden.is_some() {
+                continue;
+            }
+            let text = decode_entities(text);
+            if preformatted {
+                for (i, part) in text.split('\n').enumerate() {
+                    if i > 0 {
+                        end_line(&mut out, &mut line, quote);
+                    }
+                    line.push_str(part);
+                }
+                continue;
+            }
+            for c in text.chars() {
+                if c.is_whitespace() || c == '\u{a0}' {
+                    if !line.is_empty() && !line.ends_with(' ') {
+                        line.push(' ');
+                    }
+                } else if !matches!(
+                    c,
+                    '\u{200b}'..='\u{200d}' | '\u{feff}' | '\u{ad}' | '\u{34f}'
+                ) {
+                    line.push(c);
+                }
+            }
+            continue;
+        }
+        let (tag, after) = rest[1..].split_once('>').unwrap_or((&rest[1..], ""));
+        rest = after;
+        let closing = tag.starts_with('/');
+        let name: String = tag
+            .trim_start_matches('/')
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric())
+            .collect::<String>()
+            .to_ascii_lowercase();
+        if let Some(element) = &hidden {
+            if closing && *element == name {
+                hidden = None;
+            }
+            continue;
+        }
+        match name.as_str() {
+            "style" | "script" | "title" if !closing => hidden = Some(name),
+            "br" => end_line(&mut out, &mut line, quote),
+            "blockquote" => {
+                if !line.trim().is_empty() {
+                    end_line(&mut out, &mut line, quote);
+                }
+                quote = if closing {
+                    quote.saturating_sub(1)
+                } else {
+                    quote + 1
+                };
+            }
+            "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol" | "table" | "hr"
+            | "pre" => {
+                if !line.trim().is_empty() {
+                    end_line(&mut out, &mut line, quote);
+                }
+                if closing {
+                    end_line(&mut out, &mut line, quote);
+                }
+                if name == "pre" {
+                    preformatted = !closing;
+                }
+            }
+            "div" | "tr" | "li" | "section" | "article" | "header" | "footer" | "details"
+            | "summary" => {
+                if !line.trim().is_empty() {
+                    end_line(&mut out, &mut line, quote);
+                }
+                if name == "li" && !closing {
+                    line.push_str("- ");
+                }
+            }
+            "td" | "th" if closing && !line.is_empty() && !line.ends_with(' ') => line.push(' '),
+            _ => {}
+        }
+    }
+    if !line.trim().is_empty() {
+        end_line(&mut out, &mut line, quote);
+    }
+    while out
+        .last()
+        .is_some_and(|l| l.trim_matches([' ', '>']).is_empty())
+    {
+        out.pop();
+    }
+    out.join("\n")
+}
+
+fn decode_entities(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let entity = rest
+            .find(';')
+            .filter(|end| *end <= 10)
+            .map(|end| &rest[1..end]);
+        let decoded = entity.and_then(|name| match name {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            "nbsp" => Some('\u{a0}'),
+            "ndash" => Some('–'),
+            "mdash" => Some('—'),
+            "hellip" => Some('…'),
+            "lsquo" => Some('‘'),
+            "rsquo" => Some('’'),
+            "ldquo" => Some('“'),
+            "rdquo" => Some('”'),
+            _ => {
+                let number = name.strip_prefix('#')?;
+                let code = match number.strip_prefix(['x', 'X']) {
+                    Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                    None => number.parse().ok()?,
+                };
+                char::from_u32(code)
+            }
+        });
+        match (decoded, entity) {
+            (Some(c), Some(name)) => {
+                out.push(c);
+                rest = &rest[name.len() + 2..];
+            }
+            _ => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn html_becomes_the_lines_a_person_would_type() {
+        let html = "<style>p{color:red}</style><p>Hi Ana,</p><p>Two things:</p><ul><li>the <b>plan</b></li><li>5 &lt; 6 &amp; &#8364;20</li></ul><div>Thanks</div><div><br></div><blockquote>On Monday you wrote:<br>old text</blockquote>";
+        assert_eq!(
+            html_to_lines(html),
+            "Hi Ana,\n\nTwo things:\n\n- the plan\n- 5 < 6 & €20\n\nThanks\n\n> On Monday you wrote:\n> old text"
+        );
+    }
+
+    #[test]
+    fn odd_html_never_panics_or_loses_text() {
+        assert_eq!(html_to_lines("1 < 2 & é <b>ok"), "1 < 2 & é ok");
+        assert_eq!(
+            html_to_lines("é<br>ü &bogus; &#xZZ;"),
+            "é\nü &bogus; &#xZZ;"
+        );
+        assert_eq!(html_to_lines("<p"), "");
+        assert_eq!(html_to_lines("<pre>a\n  b</pre>"), "a\n  b");
+        assert_eq!(html_to_lines(""), "");
+    }
 
     #[test]
     fn quote_lines_keep_their_marker() {

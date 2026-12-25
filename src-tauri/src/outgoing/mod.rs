@@ -430,7 +430,7 @@ fn message_with_recipients(
         cc,
         bcc,
         subject: draft.subject.clone(),
-        text: crate::render::text::html_to_text(&draft.body_html),
+        text: crate::render::text::html_to_lines(&draft.body_html),
         html: draft.body_html.clone(),
         rfc_message_id,
         in_reply_to: draft.parent_rfc_message_id.clone(),

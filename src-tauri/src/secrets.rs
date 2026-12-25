@@ -17,26 +17,19 @@ fn unavailable(e: keyring::Error) -> SiftError {
     SiftError::Keyring(e.to_string())
 }
 
+/// Put a secret in the system keychain. Windows limits one entry to 1280
+/// characters, so keep to tokens and passwords.
 #[cfg(not(test))]
-pub fn store_refresh_token(email: &str, token: &str) -> Result<(), SiftError> {
-    keyring::Entry::new(SERVICE, email)
+pub fn store(key: &str, secret: &str) -> Result<(), SiftError> {
+    keyring::Entry::new(SERVICE, key)
         .map_err(unavailable)?
-        .set_password(token)
+        .set_password(secret)
         .map_err(unavailable)
 }
 
-#[cfg(test)]
-pub fn store_refresh_token(email: &str, token: &str) -> Result<(), SiftError> {
-    mock_store()
-        .lock()
-        .unwrap()
-        .insert(email.to_string(), token.to_string());
-    Ok(())
-}
-
 #[cfg(not(test))]
-pub fn load_refresh_token(email: &str) -> Result<Option<String>, SiftError> {
-    match keyring::Entry::new(SERVICE, email)
+pub fn load(key: &str) -> Result<Option<String>, SiftError> {
+    match keyring::Entry::new(SERVICE, key)
         .map_err(unavailable)?
         .get_password()
     {
@@ -46,9 +39,44 @@ pub fn load_refresh_token(email: &str) -> Result<Option<String>, SiftError> {
     }
 }
 
+/// Forget a secret. One that is already gone is fine.
+#[cfg(not(test))]
+pub fn remove(key: &str) -> Result<(), SiftError> {
+    match keyring::Entry::new(SERVICE, key)
+        .map_err(unavailable)?
+        .delete_credential()
+    {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(unavailable(e)),
+    }
+}
+
 #[cfg(test)]
+pub fn store(key: &str, secret: &str) -> Result<(), SiftError> {
+    mock_store()
+        .lock()
+        .unwrap()
+        .insert(key.to_string(), secret.to_string());
+    Ok(())
+}
+
+#[cfg(test)]
+pub fn load(key: &str) -> Result<Option<String>, SiftError> {
+    Ok(mock_store().lock().unwrap().get(key).cloned())
+}
+
+#[cfg(test)]
+pub fn remove(key: &str) -> Result<(), SiftError> {
+    mock_store().lock().unwrap().remove(key);
+    Ok(())
+}
+
+pub fn store_refresh_token(email: &str, token: &str) -> Result<(), SiftError> {
+    store(email, token)
+}
+
 pub fn load_refresh_token(email: &str) -> Result<Option<String>, SiftError> {
-    Ok(mock_store().lock().unwrap().get(email).cloned())
+    load(email)
 }
 
 /// App-password key: `imap:<email>` under the same Keychain service.
@@ -57,58 +85,18 @@ pub fn imap_key(email: &str) -> String {
     format!("imap:{email}")
 }
 
-#[cfg(not(test))]
 pub fn store_app_password(email: &str, pw: &str) -> Result<(), SiftError> {
-    keyring::Entry::new(SERVICE, &imap_key(email))
-        .map_err(unavailable)?
-        .set_password(pw)
-        .map_err(unavailable)
-}
-#[cfg(test)]
-pub fn store_app_password(email: &str, pw: &str) -> Result<(), SiftError> {
-    mock_store()
-        .lock()
-        .unwrap()
-        .insert(imap_key(email), pw.to_string());
-    Ok(())
+    store(&imap_key(email), pw)
 }
 
-#[cfg(not(test))]
 pub fn load_app_password(email: &str) -> Result<Option<String>, SiftError> {
-    match keyring::Entry::new(SERVICE, &imap_key(email))
-        .map_err(unavailable)?
-        .get_password()
-    {
-        Ok(v) => Ok(Some(v)),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(unavailable(e)),
-    }
-}
-#[cfg(test)]
-pub fn load_app_password(email: &str) -> Result<Option<String>, SiftError> {
-    Ok(mock_store().lock().unwrap().get(&imap_key(email)).cloned())
+    load(&imap_key(email))
 }
 
+/// Forget everything kept for a mail account.
 pub fn delete(email: &str) -> Result<(), SiftError> {
-    #[cfg(not(test))]
-    {
-        for key in [email.to_string(), imap_key(email)] {
-            match keyring::Entry::new(SERVICE, &key)
-                .map_err(unavailable)?
-                .delete_credential()
-            {
-                Ok(()) | Err(keyring::Error::NoEntry) => {}
-                Err(e) => return Err(unavailable(e)),
-            }
-        }
-        Ok(())
-    }
-    #[cfg(test)]
-    {
-        mock_store().lock().unwrap().remove(email);
-        mock_store().lock().unwrap().remove(&imap_key(email));
-        Ok(())
-    }
+    remove(email)?;
+    remove(&imap_key(email))
 }
 
 #[cfg(test)]

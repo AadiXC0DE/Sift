@@ -32,7 +32,7 @@ pub const MAX_DEPTH: usize = 20;
 pub const MAX_TOKENS: usize = 100;
 
 /// The operator list shown next to the "Search Gmail for full syntax" link.
-pub const HELP_TEXT: &str = "Dates are calendar days in your Mac's time zone: after:2026-03-01 starts at 00:00 that day, before:2026-03-01 stops just before it. Use quotes for an exact phrase and - to exclude.";
+pub const HELP_TEXT: &str = "Dates are calendar days in your time zone: after:2026-03-01 starts at 00:00 that day, before:2026-03-01 stops just before it. Use quotes for an exact phrase and - to exclude.";
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
