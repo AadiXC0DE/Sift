@@ -23,7 +23,7 @@ import { attachmentUrl, AttachmentPreview } from './AttachmentPreview';
 export function AttachmentStrip({
   accountId,
   messageId,
-  attachments,
+  attachments: all,
 }: {
   accountId: string;
   messageId: string;
@@ -36,6 +36,8 @@ export function AttachmentStrip({
   const [savingAll, setSavingAll] = useState(false);
   const [saveAll, setSaveAll] = useState<{ saved: number; failed: AttachmentRefKey[] } | null>(null);
 
+  // The form of an invitation that calendars read is shown as its card.
+  const attachments = all.filter((a) => !(a.isInline && a.mime.startsWith('text/calendar')));
   const nonInline = attachments.filter((a) => !a.isInline);
   const visible = showInline ? attachments : nonInline;
   const hiddenInline = attachments.length - nonInline.length;

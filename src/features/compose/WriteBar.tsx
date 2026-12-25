@@ -5,6 +5,7 @@ import { Spinner } from '../../ui/Spinner';
 import { AiError } from '../ai/AiError';
 import type { AiTask } from '../ai/ipc';
 import { useAiRun } from '../ai/useAiRun';
+import { typed } from './ghost';
 import { LiveRange, ownRange, ownSelection, textIn, type TextRange } from './ownText';
 
 const CHANGES = [
@@ -26,15 +27,12 @@ export function WriteBar({
   editor,
   replying,
   context,
-  start = false,
   onDone,
   onBusy,
   onClose,
 }: {
   editor: Editor;
   replying: boolean;
-  /** Write a suggested reply right away. */
-  start?: boolean;
   context: () => DraftContext;
   /** Writing is over: with this text, or with none and the old text back. */
   onDone: (text: string) => void;
@@ -46,7 +44,8 @@ export function WriteBar({
   const [wish, setWish] = useState('');
   const live = useRef<LiveRange | null>(null);
   const [undo, setUndo] = useState<LiveRange | null>(null);
-  const [written, setWritten] = useState(false);
+  // With something there already, it is about changing that.
+  const [written, setWritten] = useState(() => typed(editor.state.doc) !== '');
   const last = useRef<() => void>(() => {});
   const input = useRef<HTMLInputElement>(null);
   const running = run.state === 'running';
@@ -132,15 +131,6 @@ export function WriteBar({
     void perform({ kind: 'rewrite', accountId: context().accountId, text, change }, range);
   };
 
-  const began = useRef(false);
-  useEffect(() => {
-    if (!start || began.current) return;
-    began.current = true;
-    draft();
-    // Once, when the bar opens for a suggested reply.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [start]);
-
   return (
     <div className="sift-write" role="group" aria-label={rewriting ? 'Rewrite' : 'Draft'}>
       {running ? (
@@ -211,7 +201,7 @@ export function WriteBar({
                   onClick={() => {
                     undo.restore(true);
                     setUndo(null);
-                    setWritten(false);
+                    setWritten(typed(editor.state.doc) !== '');
                     input.current?.focus();
                   }}
                 >

@@ -3,10 +3,12 @@
 pub mod anthropic;
 pub mod chatgpt;
 pub mod claude_code;
+pub mod codex;
 pub mod compatible;
+mod program;
 pub mod responses;
 
-use super::{failed, OnText, Request};
+use super::{failed, interrupted, unusable, OnText, Request};
 use crate::ai::config::{AiConfig, Provider};
 use crate::db::Db;
 use crate::errors::SiftError;
@@ -67,6 +69,7 @@ pub async fn run(
             }
         }
         Provider::ClaudeCode => claude_code::run(model, request, on_text).await,
+        Provider::Codex => codex::run(model, request, on_text).await,
         Provider::Anthropic => {
             anthropic::run(anthropic::BASE, &secret(provider)?, model, request, on_text).await
         }
@@ -109,7 +112,7 @@ pub(crate) async fn read_events(
     loop {
         let chunk = tokio::time::timeout(SILENCE, stream.next())
             .await
-            .map_err(|_| failed("The AI stopped answering. Try again.", true))?;
+            .map_err(|_| interrupted("The AI stopped answering. Try again."))?;
         let Some(chunk) = chunk else { return Ok(()) };
         buffer.extend_from_slice(&chunk.map_err(offline)?);
         // Split on bytes: a character may be cut in half between two chunks.
@@ -130,11 +133,14 @@ pub(crate) async fn read_events(
 }
 
 pub(crate) fn offline(e: reqwest::Error) -> SiftError {
+    let sent = !(e.is_connect() || e.is_builder());
     log::debug!("ai request failed: {}", e.without_url());
-    failed(
-        "Couldn’t reach the AI. Check your connection and try again.",
-        true,
-    )
+    let message = "Couldn’t reach the AI. Check your connection and try again.";
+    if sent {
+        interrupted(message)
+    } else {
+        failed(message, true)
+    }
 }
 
 /// Turn an HTTP error into what the user can do about it. The body is only
@@ -154,6 +160,11 @@ pub(crate) async fn check(response: reqwest::Response) -> Result<reqwest::Respon
         .iter()
         .find_map(|k| error[k].as_str())
         .unwrap_or("");
+    // Anthropic has no code of its own for this one.
+    let credit = error["message"]
+        .as_str()
+        .is_some_and(|m| m.contains("credit balance"));
+    let code = if credit { "billing_error" } else { code };
     log::warn!("ai request refused: {status} {code}");
     Err(explain(status, code))
 }
@@ -189,13 +200,13 @@ pub(crate) fn explain(status: u16, code: &str) -> SiftError {
             "This model isn’t available to you. Choose another in Settings.",
             false,
         ),
-        (413, _) => failed("This is too long for the model.", false),
+        (413, _) => unusable("This is too long for the model."),
         (429, _) => failed(
             "You’ve reached a usage limit. Wait a little and try again.",
             true,
         ),
         (500.., _) => failed("The AI is having problems. Try again in a moment.", true),
-        _ => failed("The AI couldn’t handle this request.", false),
+        _ => unusable("The AI couldn’t handle this request."),
     }
 }
 

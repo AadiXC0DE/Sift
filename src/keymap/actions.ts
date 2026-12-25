@@ -20,6 +20,7 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'global', action: 'search', title: 'Search', section: 'Navigate' },
 
   { scope: 'list', action: 'archive', title: 'Archive', section: 'Conversations' },
+  { scope: 'list', action: 'done', title: 'Mark as done', section: 'Conversations' },
   { scope: 'list', action: 'trash', title: 'Move to Trash', section: 'Conversations' },
   { scope: 'list', action: 'spam', title: 'Mark as spam', section: 'Conversations' },
   { scope: 'list', action: 'star', title: 'Star or unstar', section: 'Conversations' },
@@ -31,7 +32,10 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'global', action: 'undo', title: 'Undo', section: 'Conversations' },
 
   { scope: 'thread', action: 'reply', title: 'Reply', section: 'Reading' },
-  { scope: 'thread', action: 'draftReply', title: 'Draft a reply with AI', section: 'Reading' },
+  { scope: 'thread', action: 'draftReply', title: 'Suggest a reply', section: 'Reading' },
+  { scope: 'thread', action: 'useReply1', title: 'Use the first suggested reply', section: 'Reading' },
+  { scope: 'thread', action: 'useReply2', title: 'Use the second suggested reply', section: 'Reading' },
+  { scope: 'thread', action: 'useReply3', title: 'Use the third suggested reply', section: 'Reading' },
   { scope: 'thread', action: 'replyAll', title: 'Reply all', section: 'Reading' },
   { scope: 'thread', action: 'forward', title: 'Forward', section: 'Reading' },
   { scope: 'thread', action: 'nextMsg', title: 'Next message', section: 'Reading' },
@@ -41,6 +45,7 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'thread', action: 'archivePrev', title: 'Archive and go to previous', section: 'Reading' },
   { scope: 'thread', action: 'find', title: 'Find in conversation', section: 'Reading' },
   { scope: 'thread', action: 'summarize', title: 'Summarize conversation', section: 'Reading' },
+  { scope: 'thread', action: 'person', title: 'About the sender', section: 'Reading' },
 
   { scope: 'global', action: 'goInbox', title: 'Inbox', section: 'Go to' },
   { scope: 'global', action: 'goStarred', title: 'Starred', section: 'Go to' },
@@ -50,6 +55,8 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'global', action: 'goArchive', title: 'Archive', section: 'Go to' },
   { scope: 'global', action: 'goAllMail', title: 'All Mail', section: 'Go to' },
   { scope: 'global', action: 'catchUp', title: 'Catch up', section: 'Go to' },
+  { scope: 'global', action: 'cleanUp', title: 'Clean up', section: 'Go to' },
+  { scope: 'global', action: 'goCalendar', title: 'Calendar', section: 'Go to' },
   { scope: 'global', action: 'accountAll', title: 'All accounts', section: 'Go to' },
   ...Array.from({ length: 9 }, (_, i) => ({
     scope: 'global' as const,
@@ -60,7 +67,7 @@ export const actionCatalog: ActionInfo[] = [
 
   { scope: 'global', action: 'compose', title: 'Compose', section: 'App' },
   { scope: 'global', action: 'palette', title: 'Command palette', section: 'App' },
-  { scope: 'global', action: 'ask', title: 'Ask your mail', section: 'App' },
+  { scope: 'global', action: 'ask', title: 'Ask about your mail', section: 'App' },
   { scope: 'global', action: 'syncNow', title: 'Sync now', section: 'App' },
   { scope: 'global', action: 'settings', title: 'Settings', section: 'App' },
   { scope: 'global', action: 'toggleSidebar', title: 'Show or hide sidebar', section: 'App' },
@@ -76,6 +83,7 @@ export const actionId = (a: { scope: Scope; action: string }): string => `${a.sc
  */
 export const mirroredInThread = new Set([
   'archive',
+  'done',
   'trash',
   'spam',
   'star',

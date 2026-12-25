@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub mod accounts;
+pub mod attachment_text;
 pub mod attachments;
 pub mod bodies;
 pub mod contacts;
@@ -96,6 +97,27 @@ static MIGRATIONS: &[(&str, &str)] = &[
     (
         "0018_split_and_followups",
         include_str!("migrations/0018_split_and_followups.sql"),
+    ),
+    (
+        "0019_calendar",
+        include_str!("migrations/0019_calendar.sql"),
+    ),
+    (
+        "0020_attachment_text",
+        include_str!("migrations/0020_attachment_text.sql"),
+    ),
+    (
+        "0021_prepared",
+        include_str!("migrations/0021_prepared.sql"),
+    ),
+    ("0022_people", include_str!("migrations/0022_people.sql")),
+    (
+        "0023_address_book",
+        include_str!("migrations/0023_address_book.sql"),
+    ),
+    (
+        "0024_headers_again",
+        include_str!("migrations/0024_headers_again.sql"),
     ),
 ];
 
@@ -363,9 +385,27 @@ impl Db {
         // Startup repair for the outbox, also on the bootstrap connection.
         recover_outbox(&boot)?;
         drop(boot);
+        Self::pooled(path, 4)
+    }
 
+    /// Open the database of an app that may be running. Nothing is created,
+    /// migrated or repaired: the outbox repair of [`Db::open`] would change a
+    /// message that the app is sending right now.
+    pub fn open_beside_app(dir: &Path) -> Result<Self> {
+        let path = dir.join("sift.db");
+        anyhow::ensure!(path.is_file(), "no mailbox in this folder");
+        let db = Self::pooled(path, 1)?;
+        let version = schema_version(&*db.pool.get()?)?;
+        anyhow::ensure!(
+            version == Some(SCHEMA_VERSION),
+            "the mailbox belongs to another version of Sift"
+        );
+        Ok(db)
+    }
+
+    fn pooled(path: std::path::PathBuf, connections: u32) -> Result<Self> {
         let manager = SqliteConnectionManager::file(&path).with_init(init_connection);
-        let pool = Pool::builder().max_size(4).build(manager)?;
+        let pool = Pool::builder().max_size(connections).build(manager)?;
         Ok(Self {
             pool,
             write_lock: Arc::new(tokio::sync::Mutex::new(())),

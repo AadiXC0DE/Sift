@@ -68,6 +68,12 @@ async fn emit_outbox_state(state: &AppState, app: &AppHandle, account_id: &str) 
     );
 }
 
+/// Each account once, however many conversations it has in a gesture.
+fn accounts_of(targets: &[crate::dto::GestureTarget]) -> Vec<String> {
+    let all: std::collections::BTreeSet<&String> = targets.iter().map(|t| &t.account_id).collect();
+    all.into_iter().cloned().collect()
+}
+
 /// One UI gesture over account-qualified targets.
 #[tauri::command]
 pub async fn threads_action(
@@ -80,7 +86,7 @@ pub async fn threads_action(
     let gesture = resolve_gesture_id(gesture_id);
     let (outcome, failures) =
         actions::apply_gesture(&state.db, &gesture, &targets, &action).await?;
-    let account_ids: Vec<String> = targets.iter().map(|t| t.account_id.clone()).collect();
+    let account_ids = accounts_of(&targets);
     emit_gesture(&app, &outcome.thread_ids, &account_ids);
     for account_id in account_ids.iter() {
         state.kick_outbox(account_id).await;
@@ -139,7 +145,7 @@ pub async fn snooze_set(
         wake_unread.unwrap_or(false),
     )
     .await?;
-    let account_ids: Vec<String> = targets.iter().map(|t| t.account_id.clone()).collect();
+    let account_ids = accounts_of(&targets);
     emit_gesture(&app, &outcome.thread_ids, &account_ids);
     for account_id in account_ids.iter() {
         state.kick_outbox(account_id).await;
@@ -162,7 +168,7 @@ pub async fn snooze_clear(
 ) -> Result<GestureResponse, SiftError> {
     let gesture = resolve_gesture_id(gesture_id);
     let (outcome, failures) = crate::snooze::snooze_clear(&state.db, &gesture, &targets).await?;
-    let account_ids: Vec<String> = targets.iter().map(|t| t.account_id.clone()).collect();
+    let account_ids = accounts_of(&targets);
     emit_gesture(&app, &outcome.thread_ids, &account_ids);
     for account_id in account_ids.iter() {
         state.kick_outbox(account_id).await;

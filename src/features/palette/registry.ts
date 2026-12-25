@@ -1,6 +1,9 @@
 import { api } from '../../app/ipc/commands';
 import { runGlobalAction } from '../../app/useGlobalShortcuts';
 import { SUMMARIZE, useAi } from '../ai/aiStore';
+import { ABOUT_SENDER } from '../people/personStore';
+import { hasCalendar, useCalendar } from '../calendar/calendarStore';
+import { prepares, showWaiting } from '../prepared/state';
 import { useAccounts } from '../../stores/accountsStore';
 import { useLabels } from '../../stores/labelsStore';
 import { useSettings } from '../../stores/settingsStore';
@@ -82,8 +85,9 @@ function score(title: string, q: string): number {
 const APP_COMMANDS: Record<string, string> = {
   compose: 'Compose',
   search: 'Search mail',
-  ask: 'Ask your mail',
+  ask: 'Ask about your mail',
   catchUp: 'Catch up on unread mail',
+  cleanUp: 'Clean up mailing lists',
   goInbox: 'Go to Inbox',
   goStarred: 'Go to Starred',
   goSnoozed: 'Go to Snoozed',
@@ -91,6 +95,7 @@ const APP_COMMANDS: Record<string, string> = {
   goDrafts: 'Go to Drafts',
   goArchive: 'Go to Archive',
   goAllMail: 'Go to All Mail',
+  goCalendar: 'Go to Calendar',
   syncNow: 'Sync now',
   undo: 'Undo last action',
   toggleSidebar: 'Show or hide sidebar',
@@ -108,6 +113,16 @@ for (const [action, title] of Object.entries(APP_COMMANDS)) {
     run: () => runGlobalAction(action),
   });
 }
+// With prepared mail the same key shows what is already known.
+regs.get('catchUp')!.when = () => !prepares();
+registerCommand({
+  id: 'waiting',
+  title: 'Show what waits for you',
+  section: 'App',
+  binding: 'global:catchUp',
+  when: prepares,
+  run: showWaiting,
+});
 for (const [kind, title] of [
   ['spam', 'Go to Spam'],
   ['trash', 'Go to Trash'],
@@ -179,6 +194,27 @@ registerCommand({
   binding: 'thread:summarize',
   when: () => useView.getState().openThread != null && useAi.getState().status?.provider != null,
   run: () => void document.dispatchEvent(new CustomEvent(SUMMARIZE)),
+});
+registerCommand({
+  id: 'about-sender',
+  title: 'About the sender',
+  section: 'Conversation',
+  binding: 'thread:person',
+  when: () => useView.getState().openThread != null,
+  run: () => void document.dispatchEvent(new CustomEvent(ABOUT_SENDER)),
+});
+registerCommand({
+  id: 'offer-times',
+  title: 'Offer times',
+  section: 'Conversation',
+  when: () => hasCalendar(useCalendar.getState()),
+  run: () => {
+    // In an answer to the open conversation, or else in a new message.
+    const thread = useView.getState().openThread;
+    useUi
+      .getState()
+      .setCompose(thread ? { mode: 'reply', thread, offer: true } : { mode: 'new', offer: true });
+  },
 });
 registerCommand({
   id: 'toggle-split',

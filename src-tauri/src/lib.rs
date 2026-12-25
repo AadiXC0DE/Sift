@@ -3,6 +3,8 @@ pub mod ai;
 pub mod app_state;
 pub mod attachments;
 pub mod badge;
+pub mod calendar;
+pub mod cleanup;
 pub mod commands;
 pub mod connectivity;
 pub mod db;
@@ -12,9 +14,12 @@ pub mod errors;
 pub mod labels;
 pub mod logging;
 pub mod mailto;
+pub mod mcp;
 pub mod notify;
 pub mod outbox;
 pub mod outgoing;
+pub mod people;
+pub mod prepared;
 pub mod provider;
 pub mod reminders;
 pub mod render;
@@ -190,6 +195,8 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             // Background engine: per-account poll/drain/backfill + the one
             // scheduler that owns snooze, reminder and send deadlines (P8.2).
             crate::runtime::spawn_supervisor(app.app_handle().clone());
+            crate::calendar::feed::spawn(app.app_handle().clone());
+            tauri::async_runtime::spawn(crate::prepared::run(app.app_handle().clone()));
             // Bounded retention for finished work (P6.6). It never touches
             // pending, failed, uncertain or scheduled operations.
             let prune_app = app.app_handle().clone();
@@ -201,6 +208,9 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
                 }
                 crate::retention::run_retention_loop(prune_app).await;
             });
+            // Words in attached files that are on this computer, for search.
+            let files = app.state::<AppState>().db.clone();
+            tauri::async_runtime::spawn(crate::attachments::text::run_reader(files));
             // P8.4: the badge is computed once at startup from the same query
             // the sidebar uses, so the first number the OS shows is the real
             // one even before any event arrives.
@@ -316,6 +326,8 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::ai::ai_update,
             commands::ai::ai_run,
             commands::ai::ai_cancel,
+            commands::mcp::mcp_status,
+            commands::mcp::mcp_allow,
             commands::settings::settings_get,
             commands::settings::settings_set,
             commands::settings::shortcuts_get,
@@ -416,6 +428,26 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::attachments::attachments_save_as,
             commands::attachments::attachments_save_all,
             commands::attachments::attachments_cancel,
+            commands::calendar::calendar_status,
+            commands::calendar::calendar_add,
+            commands::calendar::calendar_update,
+            commands::calendar::calendar_remove,
+            commands::calendar::calendar_refresh,
+            commands::calendar::calendar_hours_set,
+            commands::calendar::calendar_agenda,
+            commands::calendar::calendar_free_time,
+            commands::calendar::invitation_get,
+            commands::calendar::invitation_answer,
+            commands::calendar::invitation_undo,
+            commands::cleanup::cleanup_list,
+            commands::cleanup::cleanup_inbox,
+            commands::cleanup::cleanup_unsubscribe,
+            commands::cleanup::cleanup_mark,
+            commands::cleanup::cleanup_archive_from_now_on,
+            commands::prepared::prepared_done,
+            commands::prepared::prepared_retry,
+            commands::people::person_get,
+            commands::people::person_note_set,
         ])
         .run(tauri::generate_context!())
 }

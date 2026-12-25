@@ -1,9 +1,17 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAiFor } from '../ai/aiStore';
 import { findPlaceholders } from '../ai/answer';
 import { findText } from './ownText';
 import { formatBytes } from '../../lib/bytes';
 import { WriteBar } from './WriteBar';
+import { PromptAnchor, closePrompt, openPrompt, promptElement } from './promptAnchor';
+import { Ghosts, ghostText, hasGhost, showGhost, typed } from './ghost';
+import { useGhost } from './useGhost';
+import { LiveRange, ownRange } from './ownText';
+import { AiError } from '../ai/AiError';
+import { OfferTimes } from '../calendar/OfferTimes';
+import { hasCalendar, useCalendar } from '../calendar/calendarStore';
 import { SnippetMenu } from '../snippets/SnippetMenu';
 import { expandSnippet } from '../snippets/snippetsStore';
 import { formatShortcut, withShortcut } from '../../keymap/format';
@@ -86,7 +94,10 @@ export function ComposerSheet({
   thread,
   draftId,
   prefill,
-  write = false,
+  write,
+  suggested,
+  chosen,
+  offer = false,
   onClose,
 }: ComposeRequest & { onClose: () => void }) {
   useEffect(() => {
@@ -230,10 +241,14 @@ export function ComposerSheet({
 
   /** The message as it was before the AI began to write over it. */
   const heldHtml = useRef<string | null>(null);
+  const placeholder = useRef('Write…');
+  const ghostKey = useRef<(event: KeyboardEvent) => boolean>(() => false);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: false, link: { openOnClick: false } }),
-      Placeholder.configure({ placeholder: 'Write…' }),
+      Placeholder.configure({ placeholder: () => placeholder.current }),
+      PromptAnchor,
+      Ghosts.configure({ onKey: (e) => ghostKey.current(e) }),
       SignatureBlock,
       QuoteBlock,
       ForwardBlock,
@@ -293,14 +308,16 @@ export function ComposerSheet({
   // ---- account selection -------------------------------------------------
   useEffect(() => {
     if (activeMode !== 'new' || from || !accounts.length) return;
-    const id = resolveComposeAccount({
-      scope: accountScope,
-      accounts,
-      enabledIds,
-      lastSender: readLastSender(),
-    });
+    const id =
+      accounts.find((a) => a.id === prefill?.accountId)?.id ??
+      resolveComposeAccount({
+        scope: accountScope,
+        accounts,
+        enabledIds,
+        lastSender: readLastSender(),
+      });
     if (id) setFrom(id);
-  }, [activeMode, from, accounts, accountScope, enabledIds]);
+  }, [activeMode, from, accounts, accountScope, enabledIds, prefill]);
 
   useEffect(() => {
     idFields.current = { ...idFields.current, accountId: from };
@@ -505,9 +522,20 @@ export function ComposerSheet({
       // Loading the editor must never steal focus from a recipient or subject
       // the user has already started editing.
       if (rootRef.current?.contains(document.activeElement)) return;
-      editor?.commands.focus('start');
+      const written = chosen || suggested || write !== undefined;
+      if (mode === 'new' && !written && !recipientRef.current.to.length) {
+        rootRef.current?.querySelector<HTMLInputElement>('[aria-label="To recipients"]')?.focus();
+        return;
+      }
+      // At once: the editor's own command waits a frame, and by then the user
+      // may be typing an address, which would go on in the message.
+      if (!editor || editor.isDestroyed) return;
+      editor.commands.setTextSelection(0);
+      editor.view.focus();
     }, 0);
     return () => clearTimeout(t);
+    // The mode is fixed for as long as the sheet is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, bodyReady]);
 
   // ---- draft persistence -------------------------------------------------
@@ -729,7 +757,7 @@ export function ComposerSheet({
   const threadAccount = thread?.accountId;
   const mayRead = useAiFor(threadAccount ?? from);
   const aiName = useAiFor(from) && mayRead;
-  const [writeOpen, setWriteOpen] = useState(write);
+  const [writeOpen, setWriteOpen] = useState(false);
   /** Gaps the AI left for the user, such as `[date]`. */
   const gaps = useRef<string[]>([]);
   const canWrite = aiName != null && bodyReady;
@@ -740,6 +768,75 @@ export function ComposerSheet({
   useEffect(() => {
     setLayer('write', writeOpen, () => setWriteOpen(false));
   }, [writeOpen, setLayer]);
+  const [prompt] = useState(promptElement);
+  const promptOpen = writeOpen && canWrite;
+  // In place before the field in it takes the focus.
+  useLayoutEffect(() => {
+    if (!editor || !promptOpen) return;
+    openPrompt(editor, prompt);
+    prompt.scrollIntoView({ block: 'nearest' });
+    return () => {
+      if (!editor.isDestroyed) closePrompt(editor);
+    };
+  }, [editor, promptOpen, prompt]);
+
+  // ---- offering times ------------------------------------------------------
+  const calendarConnected = useCalendar(hasCalendar);
+  const canOffer = calendarConnected && bodyReady && stopWriting == null;
+  const [offerOpen, setOfferOpen] = useState(offer);
+  useEffect(() => {
+    setLayer('offer', offerOpen, () => setOfferOpen(false));
+  }, [offerOpen, setLayer]);
+
+  const replying = activeMode === 'reply' || activeMode === 'reply_all';
+  const draftContext = () => ({
+    accountId: from,
+    threadAccountId: threadAccount,
+    // A forward goes to somebody new: the conversation is not theirs.
+    threadId: activeMode === 'forward' ? undefined : idFields.current.threadId,
+    to: recipientRef.current.to.map((a) => a.e),
+    subject: subjectRef.current,
+  });
+  const written = (text: string) => {
+    gaps.current = [...new Set([...gaps.current, ...findPlaceholders(text)])];
+    markChanged();
+  };
+  const ghost = useGhost({
+    editor,
+    enabled: canWrite && !stopWriting && !writeOpen && !plainText,
+    replying,
+    context: draftContext,
+    onWritten: written,
+  });
+  placeholder.current = canWrite && replying ? 'Write, or press Tab for a suggestion' : 'Write…';
+  ghostKey.current = ghost.onKey;
+  const offered = editor ? ghostText(editor) : '';
+  useEffect(() => {
+    setLayer('ghost', offered !== '' || ghost.asking, ghost.dismiss);
+  }, [offered, ghost.asking, ghost.dismiss, setLayer]);
+  // What the reader opened this with, once there is a message to put it in.
+  const began = useRef(false);
+  useEffect(() => {
+    if (!editor || !bodyReady || began.current || draftId) return;
+    if (chosen) {
+      began.current = true;
+      // After the focus that a ready body gets.
+      setTimeout(() => {
+        if (editor.isDestroyed) return;
+        new LiveRange(editor, ownRange(editor.state.doc)).finish(chosen);
+        written(chosen);
+      }, 0);
+    } else if (canWrite && (suggested || write !== undefined)) {
+      began.current = true;
+      setTimeout(() => {
+        if (editor.isDestroyed) return;
+        if (suggested) showGhost(editor, suggested);
+        else ghost.ask(write);
+      }, 0);
+    }
+    // Once, when the message can be written.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor, bodyReady, canWrite]);
 
   // ---- sending -----------------------------------------------------------
 
@@ -848,6 +945,22 @@ export function ComposerSheet({
     }
     if (!all.length) {
       toast.error('Add a recipient');
+      return;
+    }
+    // Grey text looks like a reply, but it is not in the message.
+    if (editor && hasGhost(editor) && !typed(editor.state.doc)) {
+      toast.warning(
+        ghost.asking ? 'The reply is still being written' : 'Press Tab to use the suggestion first',
+        {
+          action: {
+            label: 'Send without it',
+            onClick: () => {
+              ghost.dismiss();
+              void sendRef.current(archive, schedule);
+            },
+          },
+        },
+      );
       return;
     }
     const gap =
@@ -1281,9 +1394,18 @@ export function ComposerSheet({
             <Link2 size={15} />
           </ToolbarButton>
           <span style={{ flex: 1 }} />
+          {calendarConnected && (
+            <ToolbarButton
+              label="Offer times"
+              disabled={!canOffer}
+              pressed={offerOpen}
+              onClick={() => setOfferOpen((v) => !v)}
+              text
+            />
+          )}
           {aiName && (
             <ToolbarButton
-              label={editor && !editor.state.selection.empty ? 'Rewrite' : 'Draft'}
+              label={editor && typed(editor.state.doc) ? 'Rewrite' : 'Draft'}
               shortcut="⌘J"
               disabled={!canWrite}
               pressed={writeOpen}
@@ -1299,26 +1421,14 @@ export function ComposerSheet({
           />
         </div>
 
-        {writeOpen && editor && canWrite && (
-          <WriteBar
-            editor={editor}
-            replying={activeMode === 'reply' || activeMode === 'reply_all'}
-            context={() => ({
-              accountId: from,
-              threadAccountId: threadAccount,
-              // A forward goes to somebody new: the conversation is not theirs.
-              threadId: activeMode === 'forward' ? undefined : idFields.current.threadId,
-              to: recipientRef.current.to.map((a) => a.e),
-              subject: subjectRef.current,
-            })}
-            start={write}
-            onDone={(text) => {
-              gaps.current = [...new Set([...gaps.current, ...findPlaceholders(text)])];
-              markChanged();
+        {offerOpen && editor && canOffer && (
+          <OfferTimes
+            onInsert={(text) => {
+              editor.chain().focus().insertContent(textToHtml(text)).run();
+              setOfferOpen(false);
             }}
-            onBusy={setWriting}
             onClose={() => {
-              setWriteOpen(false);
+              setOfferOpen(false);
               editor.commands.focus();
             }}
           />
@@ -1396,6 +1506,31 @@ export function ComposerSheet({
             </div>
           )}
           <EditorContent editor={editor} className="sift-editor" />
+          {writeOpen &&
+            editor &&
+            canWrite &&
+            createPortal(
+              <WriteBar
+                editor={editor}
+                replying={replying}
+                context={draftContext}
+                onDone={written}
+                onBusy={setWriting}
+                onClose={() => {
+                  setWriteOpen(false);
+                  editor.commands.focus();
+                }}
+              />,
+              prompt,
+            )}
+          <span role="status" className="sr-only">
+            {ghost.asking
+              ? 'Writing a suggestion. Escape stops it.'
+              : offered
+                ? 'A suggestion is ready. Tab uses it. Escape, then Tab, moves on without it.'
+                : ''}
+          </span>
+          {ghost.error && <AiError error={ghost.error} onRetry={() => void ghost.ask()} />}
           {editor && !locked && (
             <SnippetMenu
               editor={editor}

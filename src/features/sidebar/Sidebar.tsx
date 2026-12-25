@@ -28,6 +28,7 @@ import {
   ChevronRight,
   Tag,
   CalendarClock,
+  CalendarDays,
   BellRing,
   MoreHorizontal,
   RefreshCw,
@@ -40,6 +41,7 @@ import { useLabels } from '../../stores/labelsStore';
 import type { UtilityPanel } from '../../stores/uiStore';
 import { useScheduled } from '../send-later/scheduledStore';
 import { useReminders } from '../reminders/remindersStore';
+import { hasCalendar, useCalendar } from '../calendar/calendarStore';
 
 const views = [
   { kind: 'inbox', label: 'Inbox', icon: Inbox },
@@ -74,6 +76,7 @@ export function Sidebar({
   // navigation to an always-empty panel would be a permanent dead end.
   const scheduledCount = useScheduled((s) => s.items.length);
   const reminders = useReminders((s) => s.rows);
+  const calendarConnected = useCalendar(hasCalendar);
   const dueReminders = reminders.filter((r) => r.state === 'due').length;
   const [labels, setLabels] = useState<Label[]>([]);
   const [counts, setCounts] = useState<Record<string, { unread: number; total: number }>>({});
@@ -214,6 +217,16 @@ export function Sidebar({
             active={utility === 'reminders'}
             testId="nav-reminders"
             onClick={() => onOpenUtility('reminders')}
+          />
+        )}
+        {calendarConnected && (
+          <NavRow
+            icon={<CalendarDays size={16} strokeWidth={1.5} />}
+            label="Calendar"
+            count={0}
+            active={utility === 'calendar'}
+            testId="nav-calendar"
+            onClick={() => onOpenUtility('calendar')}
           />
         )}
         {userLabels.length > 0 && <div className="sift-nav-heading">Labels</div>}

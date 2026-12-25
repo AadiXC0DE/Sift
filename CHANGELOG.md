@@ -1,5 +1,36 @@
 # Changelog
 
+## v2.1.0 (2026-12-26)
+
+The AI you connect is now part of the mail app instead of a page beside it, and Sift knows your calendar.
+
+### New
+
+- **A reply is waiting.** In an empty reply, Tab suggests one in grey, in your style, and Tab again takes it. Ctrl+→ goes on from what you've written, or takes one word.
+- **An inbox that says what it wants.** Turn on “Prepare new mail” and each message from a person has one line in the list that says what it brings or needs, with replies ready when you open it. “Waiting for you” shows only what needs you. Off until you turn it on, with a daily limit.
+- **Say what to do.** Press Ctrl+K and type “archive newsletters older than two weeks” or “tell Priya the budget is fine”. You see which mail will change before it does, and one undo takes it all back.
+- **Ask in the search field.** The answer appears above the mail it came from.
+- **Change text in place.** Select words, press Ctrl+J, and the prompt opens right there.
+- **Codex.** Use your ChatGPT plan through the Codex already on your computer, without another sign-in.
+- **Calendar.** Answer invitations where you read them, see your week from any calendar's private address, offer free times in a message, and get ready for a meeting from your recent mail.
+- **Attachments are searchable.** Words inside PDF, Word, Excel and text files are found, and summaries and answers can use them.
+- **People.** Press `i` on a message to see where you stand with somebody, and keep a note that drafts can follow.
+- **Clean up.** One list of everybody who sends you bulk mail: unsubscribe and archive in one go. Banks, receipts and codes are kept apart.
+- **Sift for other AI apps.** Let Claude Code or Codex search your mail and save drafts. They can't send or change anything. Off until you turn it on.
+
+### Fixed
+
+- **Reply all reached only the sender.** Sift didn't keep who else a message from your mailbox was addressed to. Now it does, and it repairs the mail you already have in the background after updating.
+- Names and subjects that weren't written in UTF-8, or were very long, came out garbled.
+- Addresses are suggested as you type them. The address book was never filled, so there was nothing to suggest.
+- Notifications name the sender instead of showing the raw address line.
+- What you typed right after opening the command palette or a message could be lost.
+- A new message starts at “To”. Before, an address typed quickly could end up in the text.
+- Escape inside a small popup could close the whole message.
+- Undoing a finished “move to Trash” could put mail that was archived into the inbox.
+- A search started from the command palette left the search field empty.
+- Unsubscribe emails were written from the wrong account when you had several.
+
 ## v2.0.0 (2026-12-25)
 
 Sift now runs on Windows and Linux as well as macOS, and every switch in Settings does what it says.

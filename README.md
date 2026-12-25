@@ -12,7 +12,11 @@ Sift keeps your mail in a local database, so opening, searching and clearing it 
 ## What it does
 
 - **Split inbox.** People in one tab, notifications and newsletters in their own.
-- **AI you already have.** Summarize, draft in your style, ask your mail, catch up, translate, and describe rules in a sentence, with your ChatGPT or Claude plan, an API key or a local model. It runs only when you ask, and it can't send or change anything. [How it works](docs/ai.md).
+- **The next step is already there.** Replies in your style wait in grey, and Tab takes them. The inbox can say what each message wants. Uses the ChatGPT or Claude plan, API key or local model you have. [How it works](docs/ai.md).
+- **Say what to do.** Ctrl+K, then “archive newsletters older than two weeks”. You see what will change first, and one undo takes it back.
+- **Search that answers.** Words find mail, also inside attached files. Questions get an answer above the mail it came from.
+- **Calendar.** Answer invitations, see your week, offer free times, and prepare for a meeting.
+- **People and mailing lists.** See where you stand with somebody, and leave the lists you never read in one go.
 - **Snooze and send later.** Type “fri 3pm” or “2 days”, or pick a time.
 - **Follow-ups.** A reminder that disappears when somebody replies first.
 - **Snippets.** Type `;` and a name to insert text you use often, with the recipient's name filled in.
@@ -41,7 +45,7 @@ Builds with their own Google client ID can offer “Sign in with Google” inste
 
 ## Where your data goes
 
-Mail travels directly between your computer and Google over TLS. Sign-ins are kept in the macOS Keychain, Windows Credential Manager or your Linux keyring, never in the database. Sift contacts GitHub to check for updates, which you can turn off, and loads a sender's images only when you allow it. If you connect an AI, the messages a task needs go straight to it when you ask for that task. Nothing else.
+Mail travels directly between your computer and Google over TLS. Sign-ins are kept in the macOS Keychain, Windows Credential Manager or your Linux keyring, never in the database. Sift contacts GitHub to check for updates, which you can turn off, and loads a sender's images only when you allow it. If you add a calendar, Sift reads it from the address you gave. If you connect an AI, the messages a task needs go straight to it when you ask for that task, or when new mail arrives if you turned that on. The [privacy page](https://usesift.xyz/privacy) lists all of it.
 
 ## Build it
 

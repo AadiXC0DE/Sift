@@ -32,6 +32,8 @@ const ALL_COLUMNS: &str = "{subject from_text to_text body}";
 struct Builder {
     sql: String,
     params: Vec<Param>,
+    /// Whether words may also be in an attached file.
+    files: bool,
 }
 
 impl Builder {
@@ -39,6 +41,7 @@ impl Builder {
         Self {
             sql: String::with_capacity(256),
             params: Vec::new(),
+            files: true,
         }
     }
 
@@ -90,6 +93,27 @@ fn fts_exists(b: &mut Builder, expression: String) {
     b.raw("))");
 }
 
+/// How a word or phrase is looked up in the full-text indexes. A partly typed
+/// word is found by its start. The `*` belongs directly after the quotes.
+fn fts_leaf(node: &Node) -> Option<String> {
+    match node {
+        Node::Term(token) if word_like(token) => Some(format!("{}*", fts_quote(token))),
+        Node::Term(text) | Node::Phrase(text) if fts_matchable(text) => Some(fts_quote(text)),
+        _ => None,
+    }
+}
+
+/// The same for the files of the message. Not tied to the message row, so the
+/// files are looked up once: with 100,000 messages 6 ms instead of 500.
+fn file_exists(b: &mut Builder, expression: String) {
+    b.raw(
+        "(m.account_id, m.id) IN (SELECT x.account_id, x.message_id FROM attachment_text x \
+         WHERE x.id IN (SELECT rowid FROM attachment_fts WHERE attachment_fts MATCH ",
+    );
+    b.text(expression);
+    b.raw("))");
+}
+
 /// Literal substring comparison over the message columns that can be reached
 /// without the full-text index.
 fn substring_any(b: &mut Builder, value: &str, include_to: bool) {
@@ -108,38 +132,18 @@ fn substring_any(b: &mut Builder, value: &str, include_to: bool) {
     b.raw(")");
 }
 
-fn compile_term(b: &mut Builder, token: &str) {
+/// A word or a phrase, anywhere in a message or in its files.
+fn compile_text(b: &mut Builder, node: &Node, value: &str) {
     b.raw("(");
-    let mut wrote = false;
-    if fts_matchable(token) {
-        // Prefix match so a partially typed word still finds the message. The
-        // `*` belongs inside the group, directly after the quoted string.
-        let expression = if word_like(token) {
-            format!("{ALL_COLUMNS} : ({}*)", fts_quote(token))
-        } else {
-            format!("{ALL_COLUMNS} : ({})", fts_quote(token))
-        };
-        fts_exists(b, expression);
-        wrote = true;
-    }
-    if wrote {
+    if let Some(leaf) = fts_leaf(node) {
+        fts_exists(b, format!("{ALL_COLUMNS} : ({leaf})"));
         b.raw(" OR ");
+        if b.files {
+            file_exists(b, leaf);
+            b.raw(" OR ");
+        }
     }
-    substring_any(b, token, true);
-    b.raw(")");
-}
-
-fn compile_phrase(b: &mut Builder, phrase: &str) {
-    b.raw("(");
-    let mut wrote = false;
-    if fts_matchable(phrase) {
-        fts_exists(b, format!("{ALL_COLUMNS} : ({})", fts_quote(phrase)));
-        wrote = true;
-    }
-    if wrote {
-        b.raw(" OR ");
-    }
-    substring_any(b, phrase, true);
+    substring_any(b, value, true);
     b.raw(")");
 }
 
@@ -278,8 +282,7 @@ fn compile_node(b: &mut Builder, node: &Node) {
             compile_node(b, inner);
             b.raw(")");
         }
-        Node::Term(token) => compile_term(b, token),
-        Node::Phrase(phrase) => compile_phrase(b, phrase),
+        Node::Term(text) | Node::Phrase(text) => compile_text(b, node, text),
         Node::Never => b.raw("0"),
         Node::Pred(pred) => compile_pred(b, pred),
     }
@@ -381,6 +384,84 @@ pub fn candidate_query(
         sql: b.sql,
         params: b.params,
     })
+}
+
+/// The words and phrases that a match can be about; an excluded one cannot.
+fn wanted<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
+    match node {
+        Node::And(items) | Node::Or(items) => items.iter().for_each(|n| wanted(n, out)),
+        Node::Term(_) | Node::Phrase(_) => out.push(node),
+        Node::Not(_) | Node::Never | Node::Pred(_) => {}
+    }
+}
+
+/// `(account_id, thread_id)` of some conversations.
+type Threads = [(String, String)];
+
+fn within(b: &mut Builder, threads: &Threads) {
+    b.raw("(m.account_id, m.thread_id) IN (VALUES ");
+    for (index, (account, thread)) in threads.iter().enumerate() {
+        b.raw(if index > 0 { ",(" } else { "(" });
+        b.text(account.clone());
+        b.raw(",");
+        b.text(thread.clone());
+        b.raw(")");
+    }
+    b.raw(")");
+}
+
+/// Which of these conversations match by what their messages say, without a
+/// look at the files.
+pub fn without_files_query(node: &Node, threads: &Threads, no_trash: bool) -> Compiled {
+    let mut b = Builder::new();
+    b.files = false;
+    b.raw("SELECT DISTINCT m.account_id, m.thread_id FROM messages m WHERE ");
+    within(&mut b, threads);
+    b.raw(" AND ");
+    compile_node(&mut b, node);
+    if no_trash {
+        b.raw(" AND NOT ");
+        label_exists(&mut b, &["TRASH", "SPAM"]);
+    }
+    Compiled {
+        sql: b.sql,
+        params: b.params,
+    }
+}
+
+/// For each word of a search, the files in the matching messages of these
+/// conversations that say it, newest message first.
+pub fn file_queries(node: &Node, threads: &Threads, no_trash: bool) -> Vec<Compiled> {
+    /// More words than this do not make the choice of a file any better.
+    const WORDS: usize = 8;
+    let mut words = Vec::new();
+    wanted(node, &mut words);
+    let leaves = words.into_iter().filter_map(fts_leaf).take(WORDS);
+    leaves
+        .map(|leaf| {
+            let mut b = Builder::new();
+            b.raw(
+                "SELECT m.account_id, m.thread_id, a.filename FROM messages m \
+                 JOIN attachment_text x ON x.account_id=m.account_id AND x.message_id=m.id \
+                 JOIN attachments a ON a.account_id=x.account_id AND a.id=x.attachment_id \
+                 WHERE a.filename IS NOT NULL AND ",
+            );
+            within(&mut b, threads);
+            b.raw(" AND x.id IN (SELECT rowid FROM attachment_fts WHERE attachment_fts MATCH ");
+            b.text(leaf);
+            b.raw(") AND ");
+            compile_node(&mut b, node);
+            if no_trash {
+                b.raw(" AND NOT ");
+                label_exists(&mut b, &["TRASH", "SPAM"]);
+            }
+            b.raw(" ORDER BY m.internal_date DESC, a.rowid");
+            Compiled {
+                sql: b.sql,
+                params: b.params,
+            }
+        })
+        .collect()
 }
 
 /// True when the query should keep the default "everything except Trash and

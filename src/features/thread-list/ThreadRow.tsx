@@ -131,12 +131,15 @@ export const ThreadRowView = memo(function ThreadRowView({
   // Chips carry real label names, resolved per account (P3.6).
   const names = useLabels((s) => s.names);
   const labels = row.labelIds.filter((l) => !HIDDEN_LABELS.has(l));
-  const chips = compact ? [] : labels.slice(0, 2);
-  const overflow = compact ? 0 : labels.length - chips.length;
+  // A result that was found in a file needs the room for the file's name.
+  const noChips = compact || !!row.matchedFile;
+  const chips = noChips ? [] : labels.slice(0, 2);
+  const overflow = noChips ? 0 : labels.length - chips.length;
   // A conversation the reader sent is headed by its recipients, not by the
   // account that sent it (P3.6).
   const headline =
-    (row.labelIds.includes('SENT') && !row.labelIds.includes('INBOX') && accountLabel
+    ((row.waiting === 'them' || (row.labelIds.includes('SENT') && !row.labelIds.includes('INBOX'))) &&
+    accountLabel
       ? recipientsLabel(row.participants, [accountLabel])
       : null) ?? participantsLabel(row.participants, 1);
   const people = (
@@ -146,13 +149,32 @@ export const ThreadRowView = memo(function ThreadRowView({
     </span>
   );
   const subject = decodeRfc2047(row.subject) || '(No subject)';
+  const beside = row.matchedFile ? '' : decodeRfc2047(row.snippet);
+  const text =
+    row.line && !row.matchedFile ? (
+      <span className="sift-row-text" data-prepared title={row.line}>
+        <b>{subject}</b> <span>{row.line}</span>
+      </span>
+    ) : (
+      <span className="sift-row-text">
+        <b>{subject}</b> {beside}
+      </span>
+    );
   const date = <span className="sift-row-date num">{formatRowDate(row.lastMessageAt)}</span>;
   const flags = (
     <>
       {row.isStarred && (
         <Star data-testid="star-affordance" size={14} fill="var(--star)" color="var(--star)" />
       )}
-      {row.hasAttachments && <Paperclip data-testid="attachment-affordance" size={14} />}
+      {row.matchedFile ? (
+        <span className="sift-row-file" title={`Found in ${row.matchedFile}`}>
+          <Paperclip size={14} aria-hidden />
+          <span className="sr-only">Found in </span>
+          <span>{row.matchedFile}</span>
+        </span>
+      ) : (
+        row.hasAttachments && <Paperclip data-testid="attachment-affordance" size={14} />
+      )}
     </>
   );
 
@@ -183,6 +205,7 @@ export const ThreadRowView = memo(function ThreadRowView({
       }}
     >
       {showStripe && accountLabel ? <span className="sr-only">Account: {accountLabel}</span> : null}
+      {row.waiting === 'them' && <span className="sr-only">No answer yet: </span>}
       {/* The one mark on a row: unread, in the colour of its account. */}
       <span
         aria-hidden
@@ -196,9 +219,7 @@ export const ThreadRowView = memo(function ThreadRowView({
       {compact ? (
         <>
           {people}
-          <span className="sift-row-text">
-            <b>{subject}</b> {decodeRfc2047(row.snippet)}
-          </span>
+          {text}
           {flags}
           {date}
         </>
@@ -209,9 +230,7 @@ export const ThreadRowView = memo(function ThreadRowView({
             {date}
           </div>
           <div>
-            <span className="sift-row-text">
-              <b>{subject}</b> {decodeRfc2047(row.snippet)}
-            </span>
+            {text}
             {chips.map((c) => (
               <Chip key={c} label={names[labelKey(row.accountId, c)] ?? c} leaf />
             ))}

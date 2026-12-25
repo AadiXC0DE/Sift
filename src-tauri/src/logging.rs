@@ -24,6 +24,8 @@ pub fn log_level() -> LevelFilter {
 pub fn stdout_logger_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri_plugin_log::Builder::new()
         .level(log_level())
+        // It describes damaged PDFs with pieces of them.
+        .level_for("lopdf", LevelFilter::Off)
         .targets([Target::new(TargetKind::Stdout)])
         .build()
 }
@@ -31,6 +33,8 @@ pub fn stdout_logger_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R
 pub fn file_logger_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri_plugin_log::Builder::new()
         .level(log_level())
+        // It describes damaged PDFs with pieces of them.
+        .level_for("lopdf", LevelFilter::Off)
         .rotation_strategy(RotationStrategy::KeepSome(3))
         .max_file_size(5_000_000)
         .targets([

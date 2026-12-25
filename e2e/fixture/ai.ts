@@ -2,12 +2,15 @@
 import type { ThreadRow } from '../../src/app/ipc/types';
 import type {
   AiConnection,
+  AiPlan,
+  AiStep,
   CatchUpItem,
   AiEvent,
   AiOutput,
   AiStatus,
   AiTask,
 } from '../../src/features/ai/ipc';
+import { preparedToday } from './prepared';
 import type { Channel } from './tauri-core';
 
 const params = new URLSearchParams(window.location.search);
@@ -22,6 +25,10 @@ let status: AiStatus = {
   style: '',
   excludedAccounts: [],
   hasClaudeCode: true,
+  hasCodex: true,
+  prepareInbox: params.has('ready'),
+  prepareLimit: 100,
+  prepared: preparedToday(),
   chatgptAccounts: [],
   onThisComputer: false,
 };
@@ -45,6 +52,21 @@ const SUMMARY = `Priya needs a decision on the venue before Friday. Everyone agr
 - The budget is now €12,000, up from €10,000
 * Confirm the venue by Friday
 * Send Priya the guest list`;
+
+const PREPARE = `Mei wants to walk through the booking screens and settle her three notes before the next build [1].
+- Mei: waits for an answer on whether Thursday at three still works [1]
+- Leila: her photos for the case study are ready to use [2]
+* Send Mei the changed screens before you meet [1]`;
+
+/** Claude's own words from `judge_prepare`; only the weekday follows the clock of the tests. */
+const PREPARE_NUMBERS = `The meeting on Thursday at 15:00 with Samuel Osei is about the Q4 numbers. After the December hours were fixed, the totals now add up [1][2], so what's left is probably confirming the figures as final.
+- Samuel Osei: confirmed the totals add up and corrected row 14 in the shared sheet from Tern to Brightline [2]. You haven't replied yet, so it may be worth checking his correction before Thursday.`;
+
+const OPEN_WITH = `* Countersign the contract for the second phase and send it back this week, so the first payment can be released [1]
+* Say whether the new kick-off time works, a day later than planned [2]`;
+
+const NOTE_IDEAS = `Second phase starts 2 March 2026, for six weeks
+Review every second Thursday`;
 
 type Line = Pick<CatchUpItem, 'line' | 'needs'>;
 
@@ -88,12 +110,71 @@ const DEMO_SUMMARY = `Priya has found a farmhouse outside Lisbon for the team of
 - Friday stays free of sessions so people can see the city.
 * Confirm the €12,000 budget to Priya before Friday.
 * Send Priya the guest list so she can pass the names to the owner.`;
+const DEMO_NOTICE =
+  "Either side can terminate the second-phase agreement with Brightline by giving 45 days notice [2]. There's no deadline for terminating; the notice period is what applies, in the contract Jonas Weber sent on Friday with the start date moved to 2 March [1].";
 const DEMO_ANSWER =
   'The Brightline contract for the second phase needs your countersignature. Jonas Weber sent it today as brightline-phase-2.pdf and asked you to sign and return it this week so finance can release the first payment [1]. He changed the start date to 2 March and says everything else is as agreed [1].';
 
-export function aiCommands(threads: () => ThreadRow[]) {
+/** Reads a few sentences the way `act` in the backend answers them. */
+function plan(wish: string, rows: ThreadRow[]): AiPlan {
+  if (/^tell/.test(wish)) {
+    return { kind: 'write', open: false, to: 'jonas', subject: 'Friday', say: 'Friday works' };
+  }
+  if (/^photos/.test(wish)) return { kind: 'find', search: 'has:attachment' };
+  if (/^(what|who)/.test(wish)) return { kind: 'answer' };
+  const steps: AiStep[] = [{ what: /delete/.test(wish) ? 'trash' : 'archive', label: '', until: null }];
+  if (/read/.test(wish)) steps.unshift({ what: 'markRead', label: '', until: null });
+  const inbox = rows.filter((r) => r.labelIds.includes('INBOX'));
+  const found = /nothing/.test(wish)
+    ? []
+    : demo && /newsletters/.test(wish)
+      ? inbox.filter(
+          (r) => /news|digest|weekly|offers|events/.test(r.participants[0]?.e ?? '') && r.unreadCount > 0,
+        )
+      : inbox.slice(2, 9);
   return {
-    ai_status: () => status,
+    kind: 'act',
+    open: / this /.test(wish),
+    steps,
+    search: 'before:2026-01-01',
+    targets: found.map((r) => ({ accountId: r.accountId, threadId: r.id })),
+    rows: found.slice(0, 6),
+    more: false,
+  };
+}
+
+/** Claude's own replies to Jonas in the demo mailbox, from `judge_prompts`. */
+const REPLIES = [
+  {
+    label: 'Ask about twelve weeks',
+    text: "Hi Jonas,\n\nThanks for sending it. One thing before I sign: the contract says twelve weeks for the design and build, but we agreed six weeks when we spoke. Is twelve intended, or should it be six? Once that's clear I'll countersign and send it straight back.\n\nNora",
+  },
+  {
+    label: 'Countersign and send back',
+    text: "Hi Jonas,\n\nThanks, I'll countersign it and send it back by [day].\n\nNora",
+  },
+  {
+    label: 'Need more time',
+    text: "Hi Jonas,\n\nThanks for sending it. I can't get to it this week. I'll review it and send it back by [date].\n\nNora",
+  },
+];
+
+export const aiStatus = (): AiStatus => ({ ...status, prepared: preparedToday() });
+
+export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: AiStatus) => void) {
+  let allowed = false;
+  const mcpStatus = () => ({
+    allowed,
+    program: 'C:\\Users\\Nora\\AppData\\Local\\Sift\\sift.exe',
+    lastUse: allowed ? { app: 'Claude Code', at: Date.now() } : null,
+  });
+  return {
+    mcp_status: mcpStatus,
+    mcp_allow: (args: Record<string, unknown>) => {
+      allowed = args.on === true;
+      return mcpStatus();
+    },
+    ai_status: aiStatus,
     ai_connect: async (args: Record<string, unknown>) => {
       const connection = args.connection as AiConnection;
       await pause(150);
@@ -131,8 +212,10 @@ export function aiCommands(threads: () => ThreadRow[]) {
             { id: 'gpt-small', name: 'GPT Small' },
           ],
     ai_update: (args: Record<string, unknown>) => {
+      const before = status;
       status = { ...status, ...(args.preferences as Partial<AiStatus>) };
-      return status;
+      if ('prepareInbox' in (args.preferences as object) || status.prepareInbox) onPreferences(before);
+      return aiStatus();
     },
     ai_cancel: (args: Record<string, unknown>) => void cancelled.add(args.id as string),
     ai_run: async (args: Record<string, unknown>): Promise<AiOutput> => {
@@ -153,6 +236,12 @@ export function aiCommands(threads: () => ThreadRow[]) {
           return {
             text: await write(id, 'Hi,\n\nFriday works for me. I can be there at [time].\n\nThanks', onEvent),
           };
+        case 'act':
+          return { text: '', plan: plan(task.wish, threads()) };
+        case 'replies':
+          return { text: '', replies: REPLIES };
+        case 'continue':
+          return { text: await write(id, 'and I will bring the signed contract.', onEvent) };
         case 'style':
           return {
             text: await write(
@@ -184,12 +273,65 @@ export function aiCommands(threads: () => ThreadRow[]) {
               ],
             },
           };
+        case 'prepare': {
+          const numbers = threads().find((t) => t.id === 'w-numbers');
+          if (numbers && task.event.uid !== 'demo-1') {
+            const cited = ['You', 'Samuel Osei'].map((from, i) => ({
+              n: i + 1,
+              accountId: numbers.accountId,
+              threadId: numbers.id,
+              messageId: `w-numbers-${i + 1}`,
+              from,
+              subject: numbers.subject,
+              at: numbers.lastMessageAt - (1 - i) * 3_600_000,
+            }));
+            onEvent.onmessage({ kind: 'sources', sources: cited });
+            await pause(100);
+            return { text: await write(id, PREPARE_NUMBERS, onEvent), sources: cited };
+          }
+          const own = ['w-review', 'w-photos'].flatMap((t) => threads().filter((x) => x.id === t));
+          const sources = (own.length ? own : threads().slice(0, 2)).map((t, i) => ({
+            n: i + 1,
+            accountId: t.accountId,
+            threadId: t.id,
+            messageId: `${t.id}-1`,
+            from: t.participants[0]?.n ?? 'Someone',
+            subject: t.subject,
+            at: t.lastMessageAt,
+          }));
+          onEvent.onmessage({ kind: 'sources', sources });
+          await pause(300);
+          return { text: await write(id, PREPARE, onEvent), sources };
+        }
+        case 'openWith': {
+          const own = ['w-contract', 'w-kickoff'].flatMap((t) => threads().filter((x) => x.id === t));
+          const sources = (own.length ? own : threads().slice(0, 2)).map((t, i) => ({
+            n: i + 1,
+            accountId: t.accountId,
+            threadId: t.id,
+            messageId: t.id === 'w-kickoff' ? 'w-kickoff-2' : `${t.id}-1`,
+            from: t.participants[0]?.n ?? 'Someone',
+            subject: t.subject,
+            at: t.lastMessageAt,
+          }));
+          onEvent.onmessage({ kind: 'sources', sources });
+          await pause(200);
+          return { text: await write(id, OPEN_WITH, onEvent), sources };
+        }
+        case 'noteIdeas':
+          await pause(400);
+          return { text: NOTE_IDEAS };
         case 'rewrite':
           return { text: await write(id, 'Friday works.', onEvent) };
         case 'ask': {
+          const terminate = demo && /terminate/.test(task.question);
           onEvent.onmessage({
             kind: 'searching',
-            searches: demo ? ['signature OR countersign OR contract'] : ['invoice', 'subject:receipt'],
+            searches: terminate
+              ? ['contract notice period', 'contract termination notice', 'cancellation']
+              : demo
+                ? ['signature OR countersign OR contract']
+                : ['invoice', 'subject:receipt'],
           });
           await pause(60);
           const contract = threads().find((t) => t.id === 'w-contract');
@@ -202,6 +344,12 @@ export function aiCommands(threads: () => ThreadRow[]) {
             subject: t.subject,
             at: t.lastMessageAt,
           }));
+          if (contract && terminate) {
+            const file = { ...sources[0], n: 2, file: 'brightline-phase-2.pdf' };
+            onEvent.onmessage({ kind: 'sources', sources: [...sources, file] });
+            const text = DEMO_NOTICE;
+            return { text: await write(id, text, onEvent), sources: [...sources, file], rows: [contract] };
+          }
           onEvent.onmessage({ kind: 'sources', sources });
           const text = await write(
             id,
@@ -210,7 +358,9 @@ export function aiCommands(threads: () => ThreadRow[]) {
               : 'Two invoices are still open. The larger one is due on Friday [1], the other at the end of the month [2, 9].',
             onEvent,
           );
-          return { text, sources: sources.slice(0, 2) };
+          const cited = sources.slice(0, 2);
+          const rows = cited.map((s) => threads().find((t) => t.id === s.threadId)!);
+          return { text, sources: cited, rows };
         }
         case 'catchUp': {
           const all = threads();

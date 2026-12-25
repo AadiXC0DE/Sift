@@ -74,10 +74,8 @@ pub async fn run_reconcile(
                     .into_iter()
                     .map(|h| (h.name.to_lowercase(), h.value))
                     .collect();
-                let get = |n: &str| hdrs.get(n).cloned().unwrap_or_default();
-                let from_raw = get("from");
-                let parsed = super::mime::parse_addrs(&from_raw);
-                let subject = get("subject");
+                let headers = crate::sync::headers::Headers::read(&hdrs);
+                let subject = headers.subject.clone();
                 let up = MsgUpsert {
                     id: id.clone(),
                     account_id: account_id.into(),
@@ -88,17 +86,17 @@ pub async fn run_reconcile(
                         .as_deref()
                         .and_then(|s| s.parse::<i64>().ok())
                         .unwrap_or(0),
-                    from_name: parsed.first().and_then(|(n, _)| n.clone()),
-                    from_email: parsed.first().map(|(_, e)| e.clone()),
-                    to_json: "[]".into(),
-                    cc_json: "[]".into(),
-                    bcc_json: "[]".into(),
+                    from_name: headers.from_name.clone(),
+                    from_email: headers.from_email.clone(),
+                    to_json: headers.to_json.clone(),
+                    cc_json: headers.cc_json.clone(),
+                    bcc_json: headers.bcc_json.clone(),
                     reply_to: hdrs.get("reply-to").cloned(),
                     subject: subject.clone(),
                     snippet: m.snippet.clone().unwrap_or_default(),
                     rfc_message_id: hdrs.get("message-id").cloned(),
                     in_reply_to: hdrs.get("in-reply-to").cloned(),
-                    references_json: "[]".into(),
+                    references_json: headers.references_json.clone(),
                     list_unsubscribe: hdrs.get("list-unsubscribe").cloned(),
                     list_unsubscribe_post_value: hdrs.get("list-unsubscribe-post").cloned(),
                     list_unsubscribe_post: crate::unsubscribe::post_is_one_click(
@@ -125,7 +123,7 @@ pub async fn run_reconcile(
                         account_id: account_id.to_string(),
                         thread_id: tid,
                         message_id: up_id,
-                        from: from_raw,
+                        from: headers.sender(),
                         subject,
                     });
                 }

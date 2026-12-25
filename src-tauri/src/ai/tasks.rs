@@ -3,19 +3,37 @@
 
 use super::config::{AiConfig, Provider};
 use super::providers::{self, chatgpt::Session};
-use super::{failed, mail, parse_json, prompt, text::clip, Request};
+use super::{failed, files, mail, parse_json, prompt, text::clip, Request};
 use crate::app_state::AppState;
+use crate::dto::ThreadRow;
 use crate::errors::SiftError;
-use crate::search::{local::search_page, query};
+use crate::search::{
+    local::{rows_of, search_page},
+    query,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashSet;
+
+mod calendar;
+pub use calendar::EventRef;
+mod act;
+mod people;
+pub use act::Plan;
+mod replies;
+pub use replies::ReplyIdea;
+use replies::Writing;
+mod prepare_inbox;
+pub use prepare_inbox::prepare_inbox;
 
 /// Most messages a question may read, and most conversations in a catch-up.
 const MAX_SOURCES: usize = 12;
 const MAX_CATCH_UP: usize = 25;
 const MAX_UNANSWERED: usize = 8;
 const STYLE_SAMPLES: usize = 25;
+/// Characters a question takes from one file, and the least that is any use.
+const MAX_FILE_PART: usize = 6_000;
+const MIN_FILE_PART: usize = 400;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(
@@ -41,6 +59,21 @@ pub enum Task {
         wish: String,
         current_text: String,
     },
+    /// Ways to answer a conversation, ready before the user asks.
+    Replies {
+        account_id: String,
+        thread_id: String,
+    },
+    /// Go on from what the user has written so far.
+    Continue {
+        account_id: String,
+        #[serde(default)]
+        thread_account_id: Option<String>,
+        thread_id: Option<String>,
+        to: Vec<String>,
+        subject: String,
+        current_text: String,
+    },
     Rewrite {
         account_id: String,
         text: String,
@@ -55,6 +88,13 @@ pub enum Task {
     CatchUp {
         account_ids: Vec<String>,
     },
+    /// Find out what a sentence asks for. Reads no mail and changes nothing.
+    Act {
+        account_ids: Vec<String>,
+        wish: String,
+        /// Whether a conversation is open that “this” can mean.
+        reading: bool,
+    },
     /// Describe how the user writes, for them to edit.
     Style {
         account_ids: Vec<String>,
@@ -68,6 +108,21 @@ pub enum Task {
     Rule {
         wish: String,
         labels: Vec<String>,
+    },
+    /// Get ready for a meeting: what is open with the people in it.
+    Prepare {
+        account_ids: Vec<String>,
+        event: EventRef,
+    },
+    /// What is open between the user and a person.
+    OpenWith {
+        account_ids: Vec<String>,
+        email: String,
+    },
+    /// Lines for the user's note about a person, for them to take or leave.
+    NoteIdeas {
+        account_ids: Vec<String>,
+        email: String,
     },
 }
 
@@ -86,7 +141,7 @@ pub enum Event {
     Sources { sources: Vec<Source> },
 }
 
-/// A message an answer may point to as `[n]`.
+/// A message, or a file in one, that an answer may point to as `[n]`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
@@ -97,6 +152,9 @@ pub struct Source {
     pub from: String,
     pub subject: String,
     pub at: i64,
+    /// The attachment it is, when it is not the message itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -150,10 +208,17 @@ pub struct Output {
     pub text: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<Source>,
+    /// For an answer: the conversations it came from, as the list shows them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rows: Vec<ThreadRow>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<CatchUpItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rule: Option<RuleIdea>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub replies: Vec<ReplyIdea>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<Plan>,
 }
 
 impl Output {
@@ -201,35 +266,46 @@ pub async fn run(
             wish,
             current_text,
         } => {
-            config.check_account(&account_id)?;
-            let mut data = json!({
-                "me": runner.me(&account_id).await?,
-                "to": to,
-                "subject": subject,
-                "wish": wish,
-                "current_text": current_text,
-                "style": config.style,
-                "today": mail::local_date(crate::db::now_ms()),
-            });
-            if let Some(thread) = &thread_id {
-                let owner = thread_account_id.as_deref().unwrap_or(&account_id);
-                config.check_account(owner)?;
-                let mail = mail::conversation(state, owner, thread).await?;
-                if mail.is_empty() {
-                    return Err(SiftError::NotFound("conversation".into()));
-                }
-                let (messages, omitted) = mail::fit(mail, runner.budget());
-                data["conversation"] = messages.iter().map(mail::Mail::as_data).collect();
-                data["omitted_messages"] = json!(omitted);
+            let mut data = runner
+                .writing(Writing {
+                    account_id: &account_id,
+                    owner: thread_account_id.as_deref().unwrap_or(&account_id),
+                    thread_id: thread_id.as_deref(),
+                    to: &to,
+                    subject: &subject,
+                })
+                .await?;
+            data["wish"] = json!(wish);
+            data["current_text"] = json!(current_text);
+            if let Some(free) = calendar::free_times(state, &wish).await? {
+                data["free_times"] = free;
             }
-            if let Some(person) = to.first() {
-                let earlier =
-                    mail::sent_to(&state.db, &account_id, person, thread_id.as_deref()).await?;
-                data["earlier_mail"] = earlier.iter().map(|m| clip(&m.text, 1_500)).collect();
-            }
-            runner
+            let private = people::Private::of(&data);
+            let draft = runner
                 .text(prompt::draft(thread_id.is_some()), data, false)
-                .await
+                .await?;
+            private.check(draft)
+        }
+        Task::Replies {
+            account_id,
+            thread_id,
+        } => runner.replies(&account_id, &thread_id).await,
+        Task::Continue {
+            account_id,
+            thread_account_id,
+            thread_id,
+            to,
+            subject,
+            current_text,
+        } => {
+            let about = Writing {
+                account_id: &account_id,
+                owner: thread_account_id.as_deref().unwrap_or(&account_id),
+                thread_id: thread_id.as_deref(),
+                to: &to,
+                subject: &subject,
+            };
+            runner.go_on(about, &current_text).await
         }
         Task::Rewrite {
             account_id,
@@ -246,6 +322,11 @@ pub async fn run(
             earlier,
         } => runner.ask(&account_ids, &question, &earlier).await,
         Task::CatchUp { account_ids } => runner.catch_up(&account_ids).await,
+        Task::Act {
+            account_ids,
+            wish,
+            reading,
+        } => runner.act(&account_ids, &wish, reading).await,
         Task::Style { account_ids } => {
             let accounts = runner.allowed(&account_ids)?;
             let sent = mail::recently_sent(&state.db, &accounts, STYLE_SAMPLES).await?;
@@ -271,6 +352,9 @@ pub async fn run(
             runner.text(prompt::translate(), data, true).await
         }
         Task::Rule { wish, labels } => runner.rule(&wish, &labels).await,
+        Task::Prepare { account_ids, event } => runner.prepare(&account_ids, &event).await,
+        Task::OpenWith { account_ids, email } => runner.open_with(&account_ids, &email).await,
+        Task::NoteIdeas { account_ids, email } => runner.note_ideas(&account_ids, &email).await,
     }
 }
 
@@ -281,6 +365,18 @@ impl Runner<'_> {
             Some(Provider::Local) => 16_000,
             _ => 60_000,
         }
+    }
+
+    /// Add what attached files say, for accounts that AI may read.
+    async fn read_files(
+        &self,
+        mail: &mut [mail::Mail],
+        from: files::From,
+    ) -> Result<(), SiftError> {
+        for m in mail.iter() {
+            self.config.check_account(&m.account_id)?;
+        }
+        files::attach(self.state, mail, from).await
     }
 
     async fn me(&self, account_id: &str) -> Result<String, SiftError> {
@@ -327,10 +423,13 @@ impl Runner<'_> {
         self.config.check_account(account_id)?;
         let mail = mail::conversation(self.state, account_id, thread_id).await?;
         let subject = mail.first().map(|m| m.subject.clone()).unwrap_or_default();
-        let (messages, omitted) = mail::fit(mail, self.budget());
+        let (mut messages, omitted) = mail::fit(mail, self.budget());
         if messages.is_empty() {
             return Err(SiftError::NotFound("conversation".into()));
         }
+        self.read_files(&mut messages, files::From::Download)
+            .await?;
+        files::share(&mut messages, self.budget());
         let data = json!({
             "me": self.me(account_id).await?,
             "subject": subject,
@@ -403,28 +502,44 @@ impl Runner<'_> {
         if found.is_empty() {
             return Ok(Output::text("Nothing in your mail matches that.".into()));
         }
-        let sources: Vec<Source> = found
+        self.read_files(&mut found, files::From::Download).await?;
+        let each = self.budget() / found.len();
+        for m in &mut found {
+            m.text = clip(&m.text, each);
+        }
+        let mut words = words_in(&searches.join(" "), 2);
+        words.extend(significant_words(question));
+        let parts = file_parts(&mut found, &words, self.budget());
+
+        let source = |n: usize, m: &mail::Mail, file: Option<String>| Source {
+            n,
+            account_id: m.account_id.clone(),
+            thread_id: m.thread_id.clone(),
+            message_id: m.id.clone(),
+            from: if m.mine {
+                "You".into()
+            } else {
+                m.from_name.clone()
+            },
+            subject: m.subject.clone(),
+            at: m.at,
+            file,
+        };
+        let messages = found
             .iter()
             .enumerate()
-            .map(|(i, m)| Source {
-                n: i + 1,
-                account_id: m.account_id.clone(),
-                thread_id: m.thread_id.clone(),
-                message_id: m.id.clone(),
-                from: if m.mine {
-                    "You".into()
-                } else {
-                    m.from_name.clone()
-                },
-                subject: m.subject.clone(),
-                at: m.at,
-            })
-            .collect();
+            .map(|(i, m)| source(i + 1, m, None));
+        // Files are numbered after the messages, so a source can be either.
+        let first = found.len() + 1;
+        let attached = parts
+            .iter()
+            .enumerate()
+            .map(|(i, p)| source(first + i, &found[p.message], Some(p.name.clone())));
+        let sources: Vec<Source> = messages.chain(attached).collect();
         (self.on_event)(Event::Sources {
             sources: sources.clone(),
         });
 
-        let each = self.budget() / found.len();
         let messages: Vec<_> = found
             .iter()
             .enumerate()
@@ -432,19 +547,37 @@ impl Runner<'_> {
                 let mut data = m.as_data();
                 data["n"] = json!(i + 1);
                 data["subject"] = json!(m.subject);
-                data["text"] = json!(clip(&m.text, each));
                 data
             })
             .collect();
-        let data = json!({
+        let mut data = json!({
             "me": me, "today": today, "earlier": earlier, "question": question, "messages": messages,
         });
+        if !parts.is_empty() {
+            data["files"] = parts
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    json!({ "n": first + i, "name": p.name, "in_message": p.message + 1, "text": p.text })
+                })
+                .collect();
+        }
         let mut output = self.text(prompt::answer(), data, false).await?;
         let cited = cited(&output.text);
         output.sources = sources
             .into_iter()
             .filter(|s| cited.contains(&s.n))
             .collect();
+        let mut threads: Vec<(String, String)> = Vec::new();
+        for s in &output.sources {
+            let thread = (s.account_id.clone(), s.thread_id.clone());
+            if !threads.contains(&thread) {
+                threads.push(thread);
+            }
+        }
+        output.rows = rows_of(&self.state.db, threads)
+            .await
+            .map_err(|e| SiftError::app("db", e.to_string(), false))?;
         Ok(output)
     }
 
@@ -512,7 +645,7 @@ impl Runner<'_> {
     async fn catch_up(&self, account_ids: &[String]) -> Result<Output, SiftError> {
         let accounts = self.allowed(account_ids)?;
         let unread = mail::unread_from_people(&self.state.db, &accounts, MAX_CATCH_UP).await?;
-        let waiting = mail::unanswered(&self.state.db, &accounts, MAX_UNANSWERED).await?;
+        let waiting = mail::unanswered(&self.state.db, &accounts, MAX_UNANSWERED, false).await?;
         let threads: Vec<_> = (unread.iter().map(|t| (t, false)))
             .chain(waiting.iter().map(|t| (t, true)))
             .collect();
@@ -630,8 +763,54 @@ fn usable_rule(mut rule: RuleIdea, labels: &[String]) -> Option<RuleIdea> {
     (!rule.conditions.is_empty()).then_some(rule)
 }
 
+/// Part of a file that is about a question.
+struct FilePart {
+    /// Which of the messages it came with, from 0.
+    message: usize,
+    name: String,
+    text: String,
+}
+
+/// Take what matters for a question out of the files, best message first, as
+/// far as the messages leave room for it.
+fn file_parts(found: &mut [mail::Mail], words: &[String], budget: usize) -> Vec<FilePart> {
+    let used: usize = found.iter().map(|m| m.text.chars().count() + 200).sum();
+    let mut left = budget.saturating_sub(used);
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for (message, m) in found.iter_mut().enumerate() {
+        for file in &mut m.files {
+            let files::Said::Text(text) = &file.said else {
+                continue;
+            };
+            let limit = left.min(MAX_FILE_PART);
+            let text = files::parts(text, words, limit).filter(|t| !t.is_empty());
+            file.said = match text {
+                None => files::Said::Unread("nothing in it matches the question"),
+                Some(_) if limit < MIN_FILE_PART => files::Said::Unread("there was no room for it"),
+                Some(text) => {
+                    if seen.insert(text.clone()) {
+                        left = left.saturating_sub(text.chars().count());
+                        out.push(FilePart {
+                            message,
+                            name: file.name.clone(),
+                            text,
+                        });
+                    }
+                    files::Said::Name
+                }
+            };
+        }
+    }
+    out
+}
+
 /// The words that carry a search: no operators, no short filler.
 fn significant_words(text: &str) -> Vec<String> {
+    words_in(text, 4)
+}
+
+fn words_in(text: &str, shortest: usize) -> Vec<String> {
     let mut words: Vec<String> = text
         .split(|c: char| c.is_whitespace() || matches!(c, '"' | '(' | ')' | '?' | ',' | '!'))
         .filter(|w| *w != "OR" && !w.starts_with("before:") && !w.starts_with("after:"))
@@ -642,11 +821,36 @@ fn significant_words(text: &str) -> Vec<String> {
                 .trim_matches(['-', '.', '\''])
                 .to_lowercase()
         })
-        .filter(|w| w.chars().count() > 3)
+        .filter(|w| w.chars().count() >= shortest)
         .collect();
     words.dedup();
     words.truncate(12);
     words
+}
+
+/// Messages as sources, numbered from 1, and as a model sees them.
+fn numbered(found: &[mail::Mail]) -> (Vec<Source>, Vec<serde_json::Value>) {
+    let numbered = |(i, m): (usize, &mail::Mail)| {
+        let source = Source {
+            n: i + 1,
+            account_id: m.account_id.clone(),
+            thread_id: m.thread_id.clone(),
+            message_id: m.id.clone(),
+            from: if m.mine {
+                "You".into()
+            } else {
+                m.from_name.clone()
+            },
+            subject: m.subject.clone(),
+            at: m.at,
+            file: None,
+        };
+        let mut data = m.as_data();
+        data["n"] = json!(i + 1);
+        data["subject"] = json!(m.subject);
+        (source, data)
+    };
+    found.iter().enumerate().map(numbered).unzip()
 }
 
 /// The numbers in `[1]` and `[2, 3]`.
@@ -693,6 +897,12 @@ mod tests {
         assert_eq!(event, json!({ "kind": "text", "delta": "x" }));
     }
 
+    mod act;
+    mod calendar;
+    mod people;
+    mod prepare_inbox;
+    mod replies;
+
     use wiremock::{Mock, MockServer, Request as Seen, ResponseTemplate};
 
     /// A model that answers each request with the next of `answers`.
@@ -736,6 +946,23 @@ mod tests {
     }
 
     impl Fake {
+        fn turn_on(&mut self) {
+            self.config.prepare_inbox = true;
+            self.config.prepare_with = self.config.provider;
+            self.config.prepare_at = self.config.base_url.clone();
+        }
+
+        /// The real program behind a model's name, for judging prompts.
+        fn use_real_model(&mut self) {
+            let model = std::env::var("SIFT_JUDGE_MODEL").unwrap_or("sonnet".into());
+            self.config.provider = Some(if model.starts_with("gpt") {
+                Provider::Codex
+            } else {
+                Provider::ClaudeCode
+            });
+            self.config.model = model;
+        }
+
         async fn run(&self, task: Task) -> (Result<Output, SiftError>, Vec<Event>) {
             let events = std::sync::Mutex::new(Vec::new());
             let hear = |e: Event| events.lock().unwrap().push(e);
@@ -920,6 +1147,104 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_summary_and_a_draft_read_the_attached_file() {
+        let fake = fake(&["ok", "ok"]).await;
+        let (account_id, thread_id) = fake.thread("contract").await;
+        let summary = Task::Summary {
+            account_id: account_id.clone(),
+            thread_id: thread_id.clone(),
+        };
+        fake.run(summary).await.0.unwrap();
+        let draft = Task::Draft {
+            account_id,
+            thread_account_id: None,
+            thread_id: Some(thread_id),
+            to: vec!["jonas@brightline.example".into()],
+            subject: "Re: contract".into(),
+            wish: String::new(),
+            current_text: String::new(),
+        };
+        fake.run(draft).await.0.unwrap();
+        for (instructions, data) in fake.sent().await {
+            let file = &data["conversation"][0]["attachments"][0];
+            assert_eq!(file["name"], "brightline-phase-2.pdf");
+            assert!(file["text"].as_str().unwrap().contains("45 days"), "{file}");
+            assert!(!instructions.contains("45 days"), "a file is only data");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_answer_can_point_to_the_file() {
+        let search = r#"{"searches":["terminate"]}"#;
+        let fake = fake(&[search, "45 days [2].", search]).await;
+        crate::attachments::text::read_new_files(&fake.state.db)
+            .await
+            .unwrap();
+        let ask = || Task::Ask {
+            account_ids: fake.accounts.clone(),
+            question: "How can Brightline terminate the contract?".into(),
+            earlier: vec![],
+        };
+        let output = fake.run(ask()).await.0.unwrap();
+        let [source] = &output.sources[..] else {
+            panic!("{:?}", output.sources);
+        };
+        assert_eq!(source.message_id, "w-contract-1");
+        assert_eq!(source.file.as_deref(), Some("brightline-phase-2.pdf"));
+        let sent = &fake.sent().await[1].1;
+        assert!(sent["files"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("45 days"));
+        assert_eq!(sent["files"][0]["in_message"], 1);
+        assert_eq!(
+            sent["messages"][0]["attachments"][0],
+            json!({ "name": "brightline-phase-2.pdf" })
+        );
+
+        // Excluded from AI, the file is still found by a search of one's own.
+        let mut config = fake.config.clone();
+        let (owner, _) = fake.thread("contract").await;
+        config.excluded_accounts = vec![owner];
+        let session = Session::default();
+        let output = run(&fake.state, &config, &session, ask(), &|_| {}).await;
+        assert_eq!(output.unwrap().text, "Nothing in your mail matches that.");
+        let own = query::parse("terminate");
+        let page = search_page(&fake.state.db, &fake.accounts, &own, None, "t", 5).await;
+        let rows = page.unwrap().rows;
+        assert_eq!(
+            rows[0].matched_file.as_deref(),
+            Some("brightline-phase-2.pdf")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_file_that_cannot_be_read_is_named_without_its_text() {
+        let fake = fake(&["ok", "ok"]).await;
+        let (account_id, thread_id) = fake.thread("contract").await;
+        let set = |sql: &'static str| fake.state.db.write(move |c| Ok(c.execute(sql, [])?));
+        let summary = || Task::Summary {
+            account_id: account_id.clone(),
+            thread_id: thread_id.clone(),
+        };
+        // Not here, and larger than what is downloaded for a request.
+        set("UPDATE attachments SET data_z=NULL, cache_state='missing', size=99000000 WHERE message_id='w-contract-1'")
+            .await
+            .unwrap();
+        fake.run(summary()).await.0.unwrap();
+        set("INSERT INTO attachment_text (account_id,attachment_id,message_id,state,reader,read_at)
+             SELECT account_id,id,message_id,'locked',1,1 FROM attachments WHERE message_id='w-contract-1'")
+            .await
+            .unwrap();
+        fake.run(summary()).await.0.unwrap();
+        let sent = fake.sent().await;
+        let file = |i: usize| sent[i].1["conversation"][0]["attachments"][0].clone();
+        assert_eq!(file(0)["not_read"], "it is too large");
+        assert_eq!(file(1)["not_read"], "it needs a password");
+        assert!(file(1).get("text").is_none());
+    }
+
+    #[tokio::test]
     async fn an_excluded_account_is_never_read() {
         let mut fake = fake(&["hello"]).await;
         fake.config.excluded_accounts = fake.accounts.clone();
@@ -988,11 +1313,10 @@ mod tests {
     /// for judging the prompts by eye:
     /// `cargo test --lib judge_prompts -- --ignored --nocapture`
     #[tokio::test]
-    #[ignore = "needs Claude Code, signed in"]
+    #[ignore = "needs Claude Code or Codex, signed in"]
     async fn judge_prompts() {
         let mut fake = fake(&[]).await;
-        fake.config.provider = Some(Provider::ClaudeCode);
-        fake.config.model = std::env::var("SIFT_JUDGE_MODEL").unwrap_or("sonnet".into());
+        fake.use_real_model();
         let (account_id, thread_id) = fake
             .thread(&std::env::var("SIFT_JUDGE_THREAD").unwrap_or("contract".into()))
             .await;
@@ -1005,6 +1329,20 @@ mod tests {
             wish: wish.into(),
             current_text: String::new(),
         };
+        fake.turn_on();
+        let go_on = |current_text: &str| Task::Continue {
+            account_id: account_id.clone(),
+            thread_account_id: None,
+            thread_id: Some(thread_id.clone()),
+            to: vec!["jonas@brightline.example".into()],
+            subject: "Re".into(),
+            current_text: current_text.into(),
+        };
+        let act = |wish: &str| Task::Act {
+            account_ids: fake.accounts.clone(),
+            wish: wish.into(),
+            reading: true,
+        };
         let ask = |question: &str| Task::Ask {
             account_ids: fake.accounts.clone(),
             question: question.into(),
@@ -1015,6 +1353,16 @@ mod tests {
                 account_id: account_id.clone(),
                 thread_id: thread_id.clone(),
             },
+            Task::Replies {
+                account_id: account_id.clone(),
+                thread_id: thread_id.clone(),
+            },
+            go_on("Hi Jonas,
+
+Thanks for sending this over so quickly. One thing before I"),
+            go_on("Hi Jonas,
+
+I'll countersign it tomorrow."),
             draft(""),
             draft("no, too expensive, but open to a call next week"),
             Task::Rewrite {
@@ -1036,15 +1384,28 @@ mod tests {
                 wish: "file everything from print works and other invoices under Invoices and skip the inbox".into(),
                 labels: vec!["Invoices".into(), "Clients/Tern".into()],
             },
+            act("archive all newsletters older than two weeks"),
+            act("what did jonas say about the start date"),
+            act("tell priya the budget is fine"),
+            act("label everything from print works as invoices and mark it read"),
+            act("snooze this until monday morning"),
+            act("photos from leila"),
+            act("delete notifications from github"),
             Task::Rule {
                 wish: "hide mail that isn't important".into(),
                 labels: vec![],
             },
             ask("what is my passport number?"),
+            ask("How long do I have to terminate the contract?"),
             Task::CatchUp {
                 account_ids: fake.accounts.clone(),
             },
         ] {
+            // Such as SIFT_JUDGE_ONLY=Replies, to save time and plan.
+            let only = std::env::var("SIFT_JUDGE_ONLY").unwrap_or_default();
+            if !format!("{task:?}").starts_with(&only) {
+                continue;
+            }
             let started = std::time::Instant::now();
             println!("
 === {task:?}");
@@ -1062,6 +1423,14 @@ mod tests {
                 }
             };
             println!("{}", output.text);
+            if let Some(plan) = &output.plan {
+                println!("{}", serde_json::to_string(plan).unwrap());
+            }
+            for reply in &output.replies {
+                println!("[{}]
+{}
+", reply.label, reply.text);
+            }
             if let Some(rule) = &output.rule {
                 println!("{rule:?}");
             }

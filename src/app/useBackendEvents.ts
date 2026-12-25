@@ -4,6 +4,7 @@ import { useAccounts } from '../stores/accountsStore';
 import { useOutbox } from '../stores/outboxStore';
 import { useSync } from '../stores/syncStore';
 import { useUi } from '../stores/uiStore';
+import { useCalendar } from '../features/calendar/calendarStore';
 import { utilities } from '../features/mail-utilities/ipc';
 import { useReminders } from '../features/reminders/remindersStore';
 import { useScheduled } from '../features/send-later/scheduledStore';
@@ -85,6 +86,8 @@ export function useBackendEvents(): void {
     // Reminders also move when a sync brings in a reply.
     subscribe(unsubs, 'store:threads', () => void useReminders.getState().refresh(includedIds()));
     subscribe<ConnectivityState>(unsubs, 'connectivity:state', (s) => useSync.getState().setConnectivity(s));
+
+    subscribe(unsubs, 'calendar:changed', () => void useCalendar.getState().load());
 
     // `mailto:` links wait in one slot until an account exists to send from.
     subscribe(unsubs, 'deep-link:mailto', () => void takeMailto());

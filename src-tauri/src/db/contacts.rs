@@ -132,6 +132,106 @@ mod tests {
         assert_eq!(r[0].email, "ada@x.com");
     }
 
+    /// The address book fills itself from mail: nothing else ever calls for it.
+    #[tokio::test]
+    async fn people_in_the_mail_are_suggested_without_anybody_adding_them() {
+        use crate::db::messages::MsgUpsert;
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path()).unwrap();
+        let account = db.new_account("me@x.com", None, None).await.unwrap().id;
+        let to = |e: &str, n: &str| serde_json::json!([{ "n": n, "e": e }]).to_string();
+        let mail = |id: &str, at: i64| MsgUpsert {
+            id: id.into(),
+            account_id: account.clone(),
+            thread_id: id.into(),
+            internal_date: at,
+            subject: "s".into(),
+            ..Default::default()
+        };
+        let sent = |id: &str, at: i64| MsgUpsert {
+            is_sent_by_me: true,
+            from_email: Some("me@x.com".into()),
+            to_json: to("Priya@work.example", "Priya Raman"),
+            cc_json: to("tom@work.example", "Tom Prior"),
+            ..mail(id, at)
+        };
+        let from = |id: &str, email: &str, name: &str| MsgUpsert {
+            from_email: Some(email.into()),
+            from_name: Some(name.into()),
+            ..mail(id, 9)
+        };
+        for m in [
+            sent("1", 1),
+            sent("2", 2),
+            MsgUpsert {
+                cc_json: "[]".into(),
+                ..sent("3", 3)
+            },
+            // Stored again by the next sync: still one message.
+            sent("2", 2),
+            from("4", "prince@home.example", "Prince"),
+            from("5", "no-reply@print.example", "Print Works"),
+            MsgUpsert {
+                list_unsubscribe: Some("<https://x.example/u>".into()),
+                ..from("6", "press@news.example", "Press")
+            },
+        ] {
+            db.messages_upsert(m).await.unwrap();
+        }
+        let found = db.contacts_suggest(&account, "pri", 9).await.unwrap();
+        let shown: Vec<_> = found
+            .iter()
+            .map(|c| (c.email.as_str(), c.use_count))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("priya@work.example", 3),
+                ("tom@work.example", 2),
+                ("prince@home.example", 0)
+            ]
+        );
+        assert_eq!(found[0].name.as_deref(), Some("Priya Raman"));
+        assert!(db
+            .contacts_suggest(&account, "press", 9)
+            .await
+            .unwrap()
+            .is_empty());
+    }
+
+    /// Mail that was there before the update counts too.
+    #[tokio::test]
+    async fn an_existing_mailbox_gets_its_address_book_with_the_update() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path()).unwrap();
+        crate::demo::seed(&db).await.unwrap();
+        let account = db.accounts_list().await.unwrap()[0].id.clone();
+        let book = "SELECT email FROM contacts WHERE account_id=?1 ORDER BY email";
+        let names = |c: &rusqlite::Connection, a: &str| -> Result<Vec<String>> {
+            let mut s = c.prepare(book)?;
+            let rows = s.query_map([a], |r| r.get(0))?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
+        };
+        let sql = include_str!("migrations/0023_address_book.sql");
+        let (before, after) = db
+            .write(move |c| {
+                let before = names(c, &account)?;
+                c.execute_batch(
+                    "DELETE FROM contacts; DROP TRIGGER address_book_sent;
+                     DROP TRIGGER address_book_received; DROP VIEW address_book_senders;",
+                )?;
+                c.execute_batch(sql)?;
+                Ok((before, names(c, &account)?))
+            })
+            .await
+            .unwrap();
+        assert!(after.len() > 4, "{after:?}");
+        assert!(
+            after.iter().all(|e| before.contains(e)),
+            "{before:?} {after:?}"
+        );
+    }
+
     /// P5.5: a display name containing a comma is found by any part of it, and
     /// a LIKE wildcard in the query is a literal, not a match-everything.
     #[tokio::test]

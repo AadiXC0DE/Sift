@@ -24,10 +24,19 @@ pub struct Mail {
     pub mine: bool,
     pub text: String,
     pub attachments: Vec<String>,
+    /// What the attachments say. Empty until a task asks for it.
+    pub files: Vec<super::files::File>,
     has_body: bool,
 }
 
 impl Mail {
+    /// The sender's address without the name.
+    pub fn address(&self) -> &str {
+        let from = self.from.as_str();
+        from.rsplit_once('<')
+            .map_or(from, |(_, email)| email.trim_end_matches('>'))
+    }
+
     /// How a message looks to a model.
     pub fn as_data(&self) -> Value {
         let mut data = json!({
@@ -36,7 +45,9 @@ impl Mail {
             "date": local_date(self.at),
             "text": self.text,
         });
-        if !self.attachments.is_empty() {
+        if !self.files.is_empty() {
+            data["attachments"] = self.files.iter().map(|f| f.as_data()).collect();
+        } else if !self.attachments.is_empty() {
             data["attachments"] = json!(self.attachments);
         }
         data
@@ -102,6 +113,7 @@ fn row(r: &Row<'_>) -> rusqlite::Result<Mail> {
         mine: r.get::<_, i64>(8)? != 0,
         text,
         attachments: serde_json::from_str(&r.get::<_, String>(12)?).unwrap_or_default(),
+        files: vec![],
         has_body,
     })
 }
@@ -110,7 +122,8 @@ fn db_error(e: anyhow::Error) -> SiftError {
     SiftError::app("db", e.to_string(), false)
 }
 
-async fn read_thread(db: &Db, account: &str, thread: &str) -> Result<Vec<Mail>, SiftError> {
+/// A conversation as far as it is on this computer, oldest first.
+pub async fn read_thread(db: &Db, account: &str, thread: &str) -> Result<Vec<Mail>, SiftError> {
     let (account, thread) = (account.to_string(), thread.to_string());
     db.read(move |c| {
         let mut s = c.prepare(&format!(
@@ -142,6 +155,41 @@ pub async fn conversation(
     )
     .await;
     read_thread(&state.db, account, thread).await
+}
+
+/// Whether a message carries an invitation, or a change to one.
+pub async fn has_calendar_file(db: &Db, account: &str, message: &str) -> Result<bool, SiftError> {
+    let key = [account.to_string(), message.to_string()];
+    db.read(move |c| {
+        Ok(c.query_row(
+            "SELECT EXISTS (SELECT 1 FROM attachments WHERE account_id=? AND message_id=? AND lower(mime) LIKE 'text/calendar%')",
+            key,
+            |r| r.get(0),
+        )?)
+    })
+    .await
+    .map_err(db_error)
+}
+
+/// The last `count` messages of a conversation, oldest first. Only these are
+/// fetched when they are not on this computer yet.
+pub async fn latest(
+    state: &AppState,
+    account: &str,
+    thread: &str,
+    count: usize,
+) -> Result<Vec<Mail>, SiftError> {
+    let last = |mut mail: Vec<Mail>| mail.split_off(mail.len().saturating_sub(count));
+    let mail = last(read_thread(&state.db, account, thread).await?);
+    let missing: Vec<_> = mail.iter().filter(|m| !m.has_body).collect();
+    if missing.is_empty() {
+        return Ok(mail);
+    }
+    let fetch = missing
+        .iter()
+        .map(|m| crate::commands::threads::message_body_for(state, account, &m.id));
+    futures::future::join_all(fetch).await;
+    Ok(last(read_thread(&state.db, account, thread).await?))
 }
 
 /// Keep the newest messages that fit in `budget` characters, and the first one
@@ -252,25 +300,65 @@ pub async fn unanswered(
     db: &Db,
     accounts: &[String],
     limit: usize,
+    without_done: bool,
 ) -> Result<Vec<(String, String)>, SiftError> {
     const DAY: i64 = 86_400_000;
     let accounts = accounts.to_vec();
     let now = crate::db::now_ms();
+    let done = if without_done {
+        "AND NOT EXISTS (SELECT 1 FROM prepared p WHERE p.account_id=x.account_id AND p.thread_id=x.thread_id
+           AND p.message_id=x.id AND p.done_at IS NOT NULL)"
+    } else {
+        ""
+    };
     db.read(move |c| {
         let holes = vec!["?"; accounts.len()].join(",");
         // A bare column next to max() comes from the row that has the maximum.
         let mut s = c.prepare(&format!(
             "SELECT x.account_id, x.thread_id FROM (
-               SELECT m.account_id, m.thread_id, max(m.internal_date) AS last, m.is_sent_by_me AS mine
+               SELECT m.account_id, m.thread_id, max(m.internal_date) AS last, m.is_sent_by_me AS mine, m.id AS id
                FROM messages m WHERE m.account_id IN ({holes}) AND m.is_draft=0 AND m.internal_date>{}
                GROUP BY m.account_id, m.thread_id
              ) x JOIN threads t ON t.account_id=x.account_id AND t.id=x.thread_id
-             WHERE x.mine=1 AND x.last<{} AND t.in_trash=0 AND t.in_spam=0
+             WHERE x.mine=1 AND x.last<{} AND t.in_trash=0 AND t.in_spam=0 {done}
              ORDER BY x.last DESC LIMIT {limit}",
             now - 21 * DAY,
             now - 3 * DAY
         ))?;
         let rows = s.query_map(params_from_iter(accounts.iter()), |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    })
+    .await
+    .map_err(db_error)
+}
+
+/// Conversations with somebody from the last three months, newest first.
+/// Invitations are left out: they only repeat what the calendar says.
+pub async fn recent_with(
+    db: &Db,
+    accounts: &[String],
+    email: &str,
+    limit: usize,
+) -> Result<Vec<(String, String)>, SiftError> {
+    const DAY: i64 = 86_400_000;
+    let since = crate::db::now_ms() - 92 * DAY;
+    let mut values: Vec<String> = accounts.to_vec();
+    values.push(email.trim().to_lowercase());
+    db.read(move |c| {
+        let holes = vec!["?"; values.len() - 1].join(",");
+        let person = values.len();
+        let mut s = c.prepare(&format!(
+            "SELECT m.account_id, m.thread_id, max(m.internal_date) AS last
+             FROM messages m JOIN threads t ON t.account_id=m.account_id AND t.id=m.thread_id
+             WHERE m.account_id IN ({holes}) AND m.internal_date>{since} AND m.is_draft=0
+               AND t.in_trash=0 AND t.in_spam=0
+               AND (lower(m.from_email)=?{person} OR (m.is_sent_by_me=1 AND EXISTS (
+                 SELECT 1 FROM json_each(m.to_json) p WHERE lower(json_extract(p.value,'$.e'))=?{person})))
+               AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.account_id=m.account_id
+                 AND a.message_id=m.id AND lower(a.mime) LIKE 'text/calendar%')
+             GROUP BY m.account_id, m.thread_id ORDER BY last DESC LIMIT {limit}"
+        ))?;
+        let rows = s.query_map(params_from_iter(values.iter()), |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     })
     .await
@@ -285,8 +373,18 @@ pub async fn best_in_thread(
     words: &[String],
 ) -> Result<Vec<Mail>, SiftError> {
     let mut mail = conversation(state, account, thread).await?;
+    super::files::attach(state, &mut mail, super::files::From::Stored).await?;
     let score = |m: &Mail| {
-        let all = format!("{} {} {} {}", m.from, m.to, m.subject, m.text).to_lowercase();
+        let mut all = format!("{} {} {} {}", m.from, m.to, m.subject, m.text);
+        for file in &m.files {
+            all.push(' ');
+            all.push_str(&file.name);
+            if let super::files::Said::Text(text) = &file.said {
+                all.push(' ');
+                all.push_str(text);
+            }
+        }
+        let all = all.to_lowercase();
         words.iter().filter(|w| all.contains(w.as_str())).count()
     };
     // A stable sort, so equal messages stay newest first.
@@ -294,6 +392,47 @@ pub async fn best_in_thread(
     mail.sort_by_key(|m| std::cmp::Reverse(score(m)));
     mail.truncate(2);
     Ok(mail)
+}
+
+/// Message `m` was written by a person, as far as can be told. A conversation
+/// counts as one with people when the user ever wrote in it, so a mailing list
+/// they answered once needs a look at the message itself.
+pub(crate) const BY_A_PERSON: &str = "COALESCE(m.list_unsubscribe,'')='' AND NOT EXISTS (
+   SELECT 1 FROM (SELECT lower(substr(COALESCE(m.from_email,''), 1, instr(COALESCE(m.from_email,'') || '@', '@') - 1)) AS name)
+   WHERE name LIKE '%notif%' OR name LIKE '%alert%' OR name LIKE 'mailer-daemon%' OR name LIKE 'postmaster%'
+     OR name LIKE '%noreply%' OR name LIKE '%no-reply%' OR name LIKE '%no_reply%'
+     OR name LIKE '%donotreply%' OR name LIKE '%do-not-reply%' OR name LIKE 'auto-confirm%')";
+
+/// Whether the newest message of a conversation is still this one, and its
+/// text is on this computer or can be fetched.
+pub async fn has_text(
+    state: &AppState,
+    account: &str,
+    thread: &str,
+    message: &str,
+) -> Result<bool, SiftError> {
+    let mail = latest(state, account, thread, 1).await?;
+    Ok(mail.last().is_some_and(|m| m.id == message && m.has_body))
+}
+
+/// Whether a conversation is with people, and its newest message by one: no
+/// mailing list, notification or spam.
+pub async fn is_from_people(db: &Db, account: &str, thread: &str) -> Result<bool, SiftError> {
+    let (account, thread) = (account.to_string(), thread.to_string());
+    db.read(move |c| {
+        Ok(c.query_row(
+            &format!(
+                "SELECT EXISTS (SELECT 1 FROM threads t JOIN messages m ON m.account_id=t.account_id AND m.id=(
+                   SELECT n.id FROM messages n WHERE n.account_id=t.account_id AND n.thread_id=t.id AND n.is_draft=0
+                   ORDER BY n.internal_date DESC, n.id DESC LIMIT 1)
+                 WHERE t.account_id=? AND t.id=? AND t.split='people' AND t.in_trash=0 AND t.in_spam=0 AND {BY_A_PERSON})"
+            ),
+            params![account, thread],
+            |r| r.get(0),
+        )?)
+    })
+    .await
+    .map_err(db_error)
 }
 
 /// Unread inbox conversations with people, newest first.
@@ -321,26 +460,29 @@ pub async fn unread_from_people(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn mail(id: &str, length: usize) -> Mail {
-        Mail {
-            id: id.into(),
-            account_id: "a".into(),
-            thread_id: "t".into(),
-            at: 0,
-            from: String::new(),
-            from_name: String::new(),
-            to: String::new(),
-            to_name: String::new(),
-            subject: String::new(),
-            mine: false,
-            text: "x".repeat(length),
-            attachments: vec![],
-            has_body: true,
-        }
+pub(super) fn sample(id: &str, length: usize) -> Mail {
+    Mail {
+        id: id.into(),
+        account_id: "a".into(),
+        thread_id: "t".into(),
+        at: 0,
+        from: String::new(),
+        from_name: String::new(),
+        to: String::new(),
+        to_name: String::new(),
+        subject: String::new(),
+        mine: false,
+        text: "x".repeat(length),
+        attachments: vec![],
+        files: vec![],
+        has_body: true,
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sample as mail;
+    use super::*;
 
     #[test]
     fn a_long_conversation_keeps_its_start_and_its_end() {

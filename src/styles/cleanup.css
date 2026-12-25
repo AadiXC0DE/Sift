@@ -1,0 +1,179 @@
+/* Clean up: one row per mailing list, with its numbers in columns. The second
+   line of a row runs under all of them, so a sentence has room at any width. */
+.sift-cleanup {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.sift-cleanup > header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: var(--toolbar-h);
+  padding: 0 8px 0 22px;
+}
+.sift-cleanup > header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sift-cleanup-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 22px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.sift-cleanup-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  /* Two lines of what happened fit, so the rows below stay where they are. */
+  min-height: 50px;
+  max-width: 920px;
+  padding: 0 22px 10px;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.sift-cleanup-bar > .sift-link {
+  flex-shrink: 0;
+}
+.sift-cleanup-bar > div {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  margin-left: auto;
+}
+.sift-cleanup-bar .sift-btn {
+  font-variant-numeric: tabular-nums;
+}
+.sift-cleanup-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+}
+.sift-cleanup-scroll > div {
+  max-width: 920px;
+  padding-bottom: 24px;
+}
+.sift-cleanup-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 56px 44px 48px 84px;
+  gap: 1px 12px;
+  align-items: baseline;
+  padding: 8px 22px;
+  font-size: 13px;
+  line-height: 20px;
+  border-bottom: 1px solid var(--border);
+}
+/* Hundreds of rows, and only those on screen are laid out. */
+.sift-cleanup-row[data-id] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+.sift-cleanup-row > span:nth-of-type(n + 2) {
+  text-align: right;
+  white-space: nowrap;
+}
+.sift-cleanup-row > .num {
+  color: var(--fg-row-meta);
+}
+.sift-cleanup-row > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sift-cleanup-row input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  vertical-align: -2px;
+  accent-color: var(--accent-strong);
+}
+/* The whole row is the target, so the keyboard stays with the row. */
+.sift-cleanup-row[data-id] input {
+  pointer-events: none;
+}
+.sift-cleanup-row[data-id]:hover {
+  background: var(--bg-row-hover);
+}
+.sift-cleanup-row[data-id][aria-selected='true'] {
+  background: var(--bg-row-selected);
+}
+.sift-cleanup-row[data-id]:focus-visible {
+  background: var(--bg-row-focus);
+  border-radius: 0;
+  box-shadow: none;
+}
+.sift-cleanup-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-list);
+}
+.sift-cleanup-head > .sift-cleanup-row {
+  padding-block: 6px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-cleanup-head span:nth-of-type(2) {
+  text-align: left;
+}
+.sift-cleanup-row > div {
+  display: flex;
+  grid-column: 2 / -1;
+  gap: 16px;
+  align-items: baseline;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--fg-row-meta);
+}
+.sift-cleanup-status {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sift-cleanup-status .sift-link + .sift-link {
+  margin-left: 12px;
+}
+.sift-cleanup-status [data-failed] {
+  font-weight: 500;
+  color: var(--danger-text);
+}
+/* Out of the way until the row is in use. */
+.sift-cleanup-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+}
+.sift-cleanup-row:hover .sift-cleanup-actions,
+.sift-cleanup-row:focus-visible .sift-cleanup-actions,
+.sift-cleanup-actions:focus-within {
+  opacity: 1;
+}
+.sift-cleanup-heading {
+  padding: 22px 22px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.sift-cleanup-heading h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sift-cleanup-heading p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--fg-3);
+}

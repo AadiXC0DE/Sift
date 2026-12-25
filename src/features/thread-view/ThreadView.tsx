@@ -1,7 +1,7 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import type { MessageBody, ThreadDetail, Address, ActionKind, MessageMeta } from '../../app/ipc/types';
-import type { ComposeContext } from '../compose/replyContext';
+import type { ComposeContext, ComposeRequest } from '../compose/replyContext';
 import { useView } from '../../stores/viewStore';
 import { useSelection } from '../../stores/selectionStore';
 import { useSettings } from '../../stores/settingsStore';
@@ -26,32 +26,40 @@ import { Menu } from '../../ui/Menu';
 import type { MenuItem } from '../../ui/Menu';
 import { toast } from 'sonner';
 import { SnoozeButton } from '../snooze/SnoozePopover';
-import { LabelPicker } from '../actions/LabelPicker';
+import { LabelPicker } from '../actions/lazyLabelPicker';
 import { on } from '../../app/ipc/events';
 import type { Label } from '../../app/ipc/types';
 import { Button } from '../../ui/Button';
 import { hasBlockingSurface } from '../../ui/overlayStack';
 import { unsubscribe } from './unsubscribe';
 import { SUMMARIZE, useAiFor } from '../ai/aiStore';
-import { useAsk } from '../ai/AskView';
+import { ReplyChoices, useReadyReplies } from '../ai/ReplyChoices';
 import { Translation, ownLanguage } from '../ai/Translation';
 import { Summary, hasSummary, summaryKey } from '../ai/Summary';
+import { InvitationCard } from '../calendar/InvitationCard';
+import { canBeDone, markDone } from '../prepared/done';
 import { AttachmentStrip } from './AttachmentStrip';
+import { PersonName } from '../people/PersonName';
+import { ABOUT_SENDER, cardId, isMine, usePersonCard } from '../people/personStore';
+import { useShowMessage } from './showMessage';
+import { lazyNow } from '../../lib/lazyNow';
 import { readSiftError } from '../../lib/siftError';
 import { withShortcut } from '../../keymap/format';
+import { useKeymapStore } from '../../keymap/keymapStore';
 import { formatMessageDate } from '../../lib/dates';
 import { decodeRfc2047 } from '../../lib/rfc2047';
 import { labelKey, useLabels } from '../../stores/labelsStore';
 import { cacheGet } from './bodyCache';
 import { fetchBodiesNewestFirst, idsNewestFirst, pollBody, type BodyOutcome } from './bodyFetch';
 import { FindBar } from './FindBar';
-import { ViewSourceDialog } from './ViewSourceDialog';
-import { PrintDialog } from './PrintDialog';
 import { saveEmlMenuItem } from './saveEml';
 import { ReminderDialog } from '../reminders/ReminderDialog';
 import { useReminders } from '../reminders/remindersStore';
 import type { ReminderRow } from '../mail-utilities/ipc';
 import { formatInZone, timezoneName } from '../mail-utilities/time';
+
+const ViewSourceDialog = lazyNow(() => import('./ViewSourceDialog').then((m) => m.ViewSourceDialog));
+const PrintDialog = lazyNow(() => import('./PrintDialog').then((m) => m.PrintDialog));
 
 /**
  * Thread metadata is paginated at 50 messages (P9.2): a 200-message
@@ -98,7 +106,11 @@ export function ThreadView({
   onReply,
   obscured = false,
 }: {
-  onReply: (mode: string, context: ComposeContext, write?: boolean) => void;
+  onReply: (
+    mode: string,
+    context: ComposeContext,
+    start?: Pick<ComposeRequest, 'write' | 'suggested' | 'chosen'>,
+  ) => void;
   /** A modal overlay (compose, palette, settings) covers the reader. */
   obscured?: boolean;
 }) {
@@ -398,6 +410,20 @@ export function ThreadView({
         messageId: detail.messages[focusMsg]?.id,
       }
     : null;
+  const readyReplies = useReadyReplies(detail, obscured);
+  /** A ready reply answers the newest message, so it is offered only there. */
+  const answersNewest = detail != null && focusMsg === detail.messages.length - 1;
+  const reply = (mode: 'reply' | 'reply_all', start?: { write: string }) => {
+    if (!replyContext) return;
+    const suggested = start || !answersNewest ? undefined : readyReplies[0]?.text;
+    onReply(mode, replyContext, { suggested, ...start });
+  };
+  const choose = (n: number) => {
+    const chosen = readyReplies[n]?.text;
+    if (chosen && detail) {
+      onReply('reply', { ...replyContext!, messageId: detail.messages.at(-1)?.id }, { chosen });
+    }
+  };
   const summaryOpen =
     detail != null && (summaryFor === summaryKey(detail) || (summaryFor === null && hasSummary(detail)));
   const toggleSummary = () => {
@@ -432,6 +458,47 @@ export function ThreadView({
     const m = detail.messages[focusMsg];
     if (m) setExpanded((ex) => ({ ...ex, [m.id]: !ex[m.id] }));
   };
+  // A message that was asked for by itself, such as where an answer is from.
+  const wantedMessage = useShowMessage((s) => s.target);
+  useEffect(() => {
+    if (!detail || wantedMessage?.threadId !== detail.id || wantedMessage.accountId !== detail.accountId)
+      return;
+    useShowMessage.setState({ target: null });
+    const n = detail.messages.findIndex((m) => m.id === wantedMessage.messageId);
+    if (n < 0) return;
+    const { id } = detail.messages[n];
+    setExpanded((ex) => ({ ...ex, [id]: true }));
+    setVisibleCount((v) => Math.max(v, detail.messages.length - n));
+    setFocusMsg(n);
+    if (detail.messages.length < 2) return;
+    setStepping(true);
+    requestAnimationFrame(() =>
+      document.querySelector(`[data-testid="msg-${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' }),
+    );
+  }, [detail, wantedMessage]);
+  /** The card of whoever the message being read is from or, when that is the user, to. */
+  const showPerson = () => {
+    if (!detail) return;
+    const at = expanded[detail.messages[focusMsg]?.id] ? focusMsg : detail.messages.length - 1;
+    const personIn = (m: MessageMeta) =>
+      isMine(m.from.e) ? shownRecipients(m).find((a) => !isMine(a.e)) : m.from;
+    const near = [detail.messages[at], ...detail.messages.slice().reverse()].find(personIn);
+    if (!near) return;
+    setExpanded((ex) => ({ ...ex, [near.id]: true }));
+    usePersonCard.setState({ open: cardId(near.id, personIn(near)!.e) });
+  };
+  const showPersonRef = useRef(showPerson);
+  showPersonRef.current = showPerson;
+  useEffect(() => {
+    const h = () => showPersonRef.current();
+    document.addEventListener(ABOUT_SENDER, h);
+    return () => document.removeEventListener(ABOUT_SENDER, h);
+  }, []);
+  const toggleAt = (n: number, id: string) => {
+    setStepping(false);
+    setFocusMsg(n);
+    setExpanded((ex) => ({ ...ex, [id]: !ex[id] }));
+  };
   const pick = (what: ListPickerKind) => {
     // A selection belongs to the list; otherwise the picker targets the reader.
     if (useSelection.getState().selectedIds.size > 0 && openListPicker(what)) return;
@@ -451,6 +518,7 @@ export function ThreadView({
             else useSelection.getState().clearKeepFocus();
           },
           archive: () => runThreadMail('archive'),
+          done: () => void markDone('thread'),
           trash: () => runThreadMail('trash'),
           spam: () => runThreadMail('spam'),
           star: () => runThreadMail('star', { starOn: !detail.messages.some((m) => m.isStarred) }),
@@ -459,18 +527,21 @@ export function ThreadView({
           snooze: () => pick('snooze'),
           find: () => setFindOpen(true),
           summarize: () => toggleSummary(),
+          person: () => showPerson(),
           label: () => pick('label'),
           move: () => pick('move'),
           reply: () => {
             if (!replyContext) return;
-            onReply('reply', replyContext);
+            reply('reply');
           },
           draftReply: () => {
-            if (replyContext && aiName) onReply('reply', replyContext, true);
+            if (replyContext && aiName) reply('reply', { write: '' });
           },
+          useReply1: () => choose(0),
+          useReply2: () => choose(1),
+          useReply3: () => choose(2),
           replyAll: () => {
-            if (!replyContext) return;
-            onReply('reply_all', replyContext);
+            reply('reply_all');
           },
           forward: () => {
             if (!replyContext) return;
@@ -560,15 +631,6 @@ export function ThreadView({
               label: translated[m.id] ? 'Show original' : `Translate to ${ownLanguage()}`,
               action: () => setTranslated((t) => ({ ...t, [m.id]: !t[m.id] })),
             },
-            ...(m.isSentByMe
-              ? []
-              : [
-                  {
-                    label: `What’s open with ${(m.from.n ?? m.from.e).split(' ')[0]}?`,
-                    action: () =>
-                      useAsk.getState().ask(`What is still open between me and ${addrText(m.from)}?`),
-                  },
-                ]),
           ]
         : []),
       {
@@ -641,7 +703,10 @@ export function ThreadView({
               Summarize
             </button>
           )}
-          <HeaderActions detail={detail} onReply={(mode) => onReply(mode, replyContext!)} />
+          <HeaderActions
+            detail={detail}
+            onReply={(mode) => (mode === 'forward' ? onReply(mode, replyContext!) : reply(mode as 'reply'))}
+          />
         </div>
         {chips.length > 0 && (
           <div>
@@ -676,25 +741,37 @@ export function ThreadView({
               data-focused={(stepping && focusMsg === i) || undefined}
             >
               <div className="sift-message-top">
-                <button
-                  className="sift-message-head"
-                  onClick={() => {
-                    setStepping(false);
-                    setFocusMsg(i);
-                    setExpanded((e) => ({ ...e, [m.id]: !e[m.id] }));
-                  }}
-                  aria-expanded={open}
-                  data-testid={`msg-${m.id}`}
-                >
-                  <Avatar email={m.from.e} name={m.from.n} size={32} />
-                  <span className="sift-message-from" data-unread={m.isUnread || undefined}>
-                    <span>{m.from.n ?? m.from.e}</span>
-                    {!open && <small>{m.snippet}</small>}
-                  </span>
-                  <time className="num" dateTime={new Date(m.internalDate).toISOString()}>
-                    {formatMessageDate(m.internalDate)}
-                  </time>
-                </button>
+                {open && !isMine(m.from.e) ? (
+                  <div className="sift-message-head">
+                    <PersonName address={m.from} accountId={detail.accountId} messageId={m.id}>
+                      <Avatar email={m.from.e} name={m.from.n} size={32} />
+                      <span>{m.from.n ?? m.from.e}</span>
+                    </PersonName>
+                    <button
+                      className="sift-message-fold"
+                      onClick={() => toggleAt(i, m.id)}
+                      aria-expanded
+                      aria-label={`Collapse the message from ${m.from.n ?? m.from.e}, ${formatMessageDate(m.internalDate)}`}
+                      data-testid={`msg-${m.id}`}
+                    >
+                      <MessageTime at={m.internalDate} />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    className="sift-message-head"
+                    onClick={() => toggleAt(i, m.id)}
+                    aria-expanded={open}
+                    data-testid={`msg-${m.id}`}
+                  >
+                    <Avatar email={m.from.e} name={m.from.n} size={32} />
+                    <span className="sift-message-from" data-unread={m.isUnread || undefined}>
+                      <span>{m.from.n ?? m.from.e}</span>
+                      {!open && <small>{m.snippet}</small>}
+                    </span>
+                    <MessageTime at={m.internalDate} />
+                  </button>
+                )}
                 {open && (
                   <Menu
                     trigger={
@@ -713,6 +790,10 @@ export function ThreadView({
               {open && (
                 <div className="sift-message-body">
                   <MessageMetaBar accountId={detail.accountId} m={m} />
+                  {/* With the body come the parts an invitation is in. */}
+                  {body?.state === 'ready' && (
+                    <InvitationCard accountId={detail.accountId} messageId={m.id} />
+                  )}
                   {m.hasAttachments && (
                     <AttachmentStrip
                       accountId={detail.accountId}
@@ -769,49 +850,47 @@ export function ThreadView({
           );
         })}
         <div className="sift-reply-bar">
-          <Button onClick={() => replyContext && onReply('reply', replyContext)}>Reply</Button>
-          <Button onClick={() => replyContext && onReply('reply_all', replyContext)}>Reply all</Button>
+          <Button onClick={() => reply('reply')}>Reply</Button>
+          <Button onClick={() => reply('reply_all')}>Reply all</Button>
           <Button onClick={() => replyContext && onReply('forward', replyContext)}>Forward</Button>
-          {aiName && (
-            <Button
-              variant="ghost"
-              title={withShortcut('Draft a reply', '⇧r')}
-              onClick={() => replyContext && onReply('reply', replyContext, true)}
-            >
-              Draft a reply
-            </Button>
-          )}
         </div>
+        <ReplyChoices
+          thread={detail}
+          replies={readyReplies}
+          onChoose={(r) => choose(readyReplies.indexOf(r))}
+        />
       </div>
       <FindBar open={findOpen} onClose={() => setFindOpen(false)} />
-      {utility?.kind === 'source' && (
-        <ViewSourceDialog
-          open
-          onClose={() => setUtility(null)}
-          accountId={detail.accountId}
-          messageId={utility.messageId}
-          subject={decodeRfc2047(detail.subject)}
-        />
-      )}
-      {utility?.kind === 'print' &&
-        (() => {
-          const m = detail.messages.find((x) => x.id === utility.messageId);
-          if (!m) return null;
-          const body = bodyFor(m.id);
-          return (
-            <PrintDialog
-              open
-              onClose={() => setUtility(null)}
-              subject={decodeRfc2047(detail.subject)}
-              from={addrText(m.from)}
-              to={m.to.map(addrText).join(', ')}
-              cc={m.cc.map(addrText)}
-              date={m.internalDate}
-              html={body?.html}
-              text={body?.text}
-            />
-          );
-        })()}
+      <Suspense fallback={null}>
+        {utility?.kind === 'source' && (
+          <ViewSourceDialog
+            open
+            onClose={() => setUtility(null)}
+            accountId={detail.accountId}
+            messageId={utility.messageId}
+            subject={decodeRfc2047(detail.subject)}
+          />
+        )}
+        {utility?.kind === 'print' &&
+          (() => {
+            const m = detail.messages.find((x) => x.id === utility.messageId);
+            if (!m) return null;
+            const body = bodyFor(m.id);
+            return (
+              <PrintDialog
+                open
+                onClose={() => setUtility(null)}
+                subject={decodeRfc2047(detail.subject)}
+                from={addrText(m.from)}
+                to={m.to.map(addrText).join(', ')}
+                cc={m.cc.map(addrText)}
+                date={m.internalDate}
+                html={body?.html}
+                text={body?.text}
+              />
+            );
+          })()}
+      </Suspense>
       <ReminderDialog
         target={utility?.kind === 'reminder' ? { accountId: detail.accountId, threadId: detail.id } : null}
         subject={decodeRfc2047(detail.subject)}
@@ -834,6 +913,7 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
   const [labelOpen, setLabelOpen] = useState(false);
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [pickerMode, setPickerMode] = useState<'label' | 'move'>('label');
+  const doneKey = useKeymapStore((s) => s.keymap['list:done']?.[0]);
   useEffect(() => {
     api
       .labels_list(accountId)
@@ -931,6 +1011,9 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
           { label: 'Reply', hint: 'r', action: () => onReply('reply') },
           { label: 'Reply all', hint: 'a', action: () => onReply('reply_all') },
           { label: 'Forward', hint: 'f', action: () => onReply('forward') },
+          ...(canBeDone(detail)
+            ? [{ label: 'Mark as done', hint: doneKey, action: () => void markDone('thread') }]
+            : []),
           // Not-junk and untrash are only offered where they mean something
           // (P8.5): a control that cannot apply to this conversation is absent
           // rather than present and inert.
@@ -1025,6 +1108,17 @@ function BulkBar() {
   );
 }
 
+function MessageTime({ at }: { at: number }) {
+  return (
+    <time className="num" dateTime={new Date(at).toISOString()}>
+      {formatMessageDate(at)}
+    </time>
+  );
+}
+
+/** The recipients that are named without opening the details. */
+const shownRecipients = (m: MessageMeta): Address[] => m.to.slice(0, 2);
+
 function MessageMetaBar({ accountId, m }: { accountId: string; m: ThreadDetail['messages'][number] }) {
   const [open, setOpen] = useState(false);
   // Show the exact address in the summary (not "me"), so it is obvious which
@@ -1046,7 +1140,28 @@ function MessageMetaBar({ accountId, m }: { accountId: string; m: ThreadDetail['
   return (
     <div style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--fg-3)' }}>
       <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span>to {summarize(to)}</span>
+        <span>
+          to{' '}
+          {isMine(m.from.e) && m.to.length > 0 ? (
+            <>
+              {shownRecipients(m).map((a, i) => (
+                <Fragment key={a.e}>
+                  {i > 0 && ', '}
+                  {isMine(a.e) ? (
+                    a.e
+                  ) : (
+                    <PersonName address={a} accountId={accountId} messageId={m.id}>
+                      <span>{a.e}</span>
+                    </PersonName>
+                  )}
+                </Fragment>
+              ))}
+              {m.to.length > 2 && ` +${m.to.length - 2}`}
+            </>
+          ) : (
+            summarize(to)
+          )}
+        </span>
         {cc.length > 0 && <span>· cc {summarize(cc)}</span>}
         {m.listUnsubscribe && <UnsubPill accountId={accountId} messageId={m.id} />}
         <button

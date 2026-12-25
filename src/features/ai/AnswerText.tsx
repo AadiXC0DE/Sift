@@ -7,10 +7,16 @@ export function AnswerText({
   text,
   sources = [],
   onSource,
+  asks: asksTitle = 'Waiting for you',
+  named = false,
 }: {
+  /** Call a source by its sender or file instead of its number. */
+  named?: boolean;
   text: string;
   sources?: AiSource[];
   onSource?: (source: AiSource) => void;
+  /** The heading over what the user has to do. */
+  asks?: string;
 }) {
   const lines = readAnswer(text);
   const of = (kind: AnswerLine['kind']) => lines.filter((l) => l.kind === kind);
@@ -23,15 +29,17 @@ export function AnswerText({
           // A number Sift did not hand out points nowhere, so it is not shown.
           const source = sources.find((s) => s.n === n);
           return source ? (
-            <button
-              key={`${i}-${n}`}
-              className="sift-cite num"
-              title={`${source.from}: ${source.subject}`}
-              aria-label={`Open message ${n}, from ${source.from}`}
-              onClick={() => onSource?.(source)}
-            >
-              {n}
-            </button>
+            <Fragment key={`${i}-${n}`}>
+              {' '}
+              <button
+                className={named ? 'sift-cite' : 'sift-cite num'}
+                title={`${source.from}: ${source.file ?? source.subject}`}
+                aria-label={`Open message ${n}, from ${source.from}${source.file ? `, with ${source.file}` : ''}`}
+                onClick={() => onSource?.(source)}
+              >
+                {named ? (source.file ?? source.from.split(/[\s@]/)[0]) : n}
+              </button>
+            </Fragment>
           ) : null;
         })
       ),
@@ -52,7 +60,7 @@ export function AnswerText({
       )}
       {asks.length > 0 && (
         <>
-          <h3>Waiting for you</h3>
+          <h3>{asksTitle}</h3>
           <ul>
             {asks.map((line, i) => (
               <li key={i}>{show(line.pieces)}</li>

@@ -29,6 +29,12 @@ export function ownSelection(editor: Editor): TextRange | null {
   const { from, to } = editor.state.selection;
   const own = ownRange(editor.state.doc);
   const range = { from: Math.max(from, own.from), to: Math.min(to, own.to) };
+  // Across paragraphs it means all of them: half a sentence can't be rewritten.
+  const [start, end] = [editor.state.doc.resolve(range.from), editor.state.doc.resolve(range.to)];
+  if (range.from < range.to && !start.sameParent(end)) {
+    if (start.parent.isTextblock) range.from = start.start();
+    if (end.parent.isTextblock) range.to = end.end();
+  }
   return range.from < range.to && textIn(editor.state.doc, range) ? range : null;
 }
 

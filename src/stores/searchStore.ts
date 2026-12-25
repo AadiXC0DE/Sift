@@ -16,7 +16,7 @@ import { useAccounts } from './accountsStore';
  * scope change alike.
  */
 
-export type SearchScope = 'local' | 'server';
+export type SearchScope = 'local' | 'server' | 'answer';
 
 /**
  * The mailbox the search started from. Escape has to put the user back exactly
@@ -33,11 +33,14 @@ export interface SearchOrigin {
 
 interface SearchState {
   query: string;
-  /** `local` reads the downloaded window, `server` reads Gmail (P7.2). */
+  /**
+   * `local` reads the downloaded window, `server` reads Gmail (P7.2), and
+   * `answer` shows what a question was answered from.
+   */
   scope: SearchScope;
   /** Bumped per request; a response for an older generation is dropped. */
   generation: number;
-  /** Results of the completed Gmail search (server scope only). */
+  /** Results of the completed request, when the scope is not local. */
   results: ThreadRow[];
   cursor?: string;
   loading: boolean;
@@ -49,8 +52,8 @@ interface SearchState {
   begin: (origin: SearchOrigin) => void;
   /** Enter the local (downloaded mail) scope. */
   startLocal: () => void;
-  /** Enter the Gmail scope and mark the request as in flight. */
-  startServer: () => void;
+  /** Enter the Gmail or the answer scope and mark the request as in flight. */
+  startServer: (scope?: 'server' | 'answer') => void;
   succeed: (generation: number, results: ThreadRow[], cursor?: string) => void;
   fail: (generation: number, message: string) => void;
   /** Leave search, reset the state and hand back the origin to restore. */
@@ -82,12 +85,12 @@ export const useSearch = create<SearchState>((set, get) => ({
       scope: 'local',
       generation: s.generation + 1,
     })),
-  startServer: () =>
+  startServer: (scope = 'server') =>
     set((s) => ({
       ...EMPTY,
       query: s.query,
       origin: s.origin,
-      scope: 'server',
+      scope,
       loading: true,
       generation: s.generation + 1,
     })),
@@ -138,6 +141,39 @@ export function applyLocalSearch(query: string): void {
   useSearch.getState().startLocal();
   useView.getState().setView({ kind: 'search', q });
 }
+
+/** Put a query into the search field from anywhere. */
+function fill(query: string): void {
+  cancelSearchTimer();
+  const { view, accountScope } = useView.getState();
+  const search = useSearch.getState();
+  search.begin({ view, accountScope, anchorKey: null, anchorOffset: 0, focusedKey: null });
+  search.setQuery(query);
+}
+
+/** Search from anywhere, as if it had been typed into the search field. */
+export function searchFor(query: string): void {
+  fill(query);
+  applyLocalSearch(query);
+}
+
+/** Show the search view for a question. Returns the generation its answer needs. */
+export function startAnswer(question: string): number {
+  fill(question);
+  useSearch.getState().startServer('answer');
+  useView.getState().setView({ kind: 'search', q: question });
+  return useSearch.getState().generation;
+}
+
+// Leaving search through mailbox navigation (sidebar, palette, shortcuts)
+// discards the query and its origin: the new mailbox is where the user is, so a
+// later Escape must not yank them back to the pre-search view. Not in the
+// search field, which some views don't show.
+useView.subscribe((now, before) => {
+  if (before.view.kind !== 'search' || now.view.kind === 'search') return;
+  cancelSearchTimer();
+  useSearch.getState().leave();
+});
 
 /** One debounced local request per current query (P7.2). */
 export function scheduleLocalSearch(query: string): void {

@@ -4,7 +4,8 @@
  */
 import mail from '../../src-tauri/assets/demo-mail.json';
 import type { Address, AttachmentMeta } from '../../src/app/ipc/types';
-import { account, FIXED_NOW, label, seedDatabase, type FixtureDb } from './dataset';
+import { demoListMail } from './cleanup';
+import { account, FIXED_NOW, label, seedDatabase, type FixtureDb, type FixtureMessage } from './dataset';
 
 const HOUR = 3_600_000;
 const SYSTEM = ['INBOX', 'STARRED', 'SENT', 'DRAFT', 'ARCHIVE', 'SPAM', 'TRASH'];
@@ -20,7 +21,7 @@ interface DemoMessage {
   labels: string[];
   html: string;
   list?: boolean;
-  attachments?: { name: string; mime: string; size: number }[];
+  attachments?: { name: string; mime: string; size: number; text?: string[] }[];
 }
 
 const person = ([n, e]: string[]): Address => ({ n, e });
@@ -36,7 +37,7 @@ export function demoDatabase(): FixtureDb {
     ...account(a.id, a.email, a.name, a.color, i),
     signature_html: a.signature || null,
   }));
-  const messages = (mail.messages as DemoMessage[]).map((m) => {
+  const messages = (mail.messages as DemoMessage[]).map((m): FixtureMessage => {
     const attachments: AttachmentMeta[] = (m.attachments ?? []).map((a, i) => ({
       id: `${m.id}-a${i}`,
       filename: a.name,
@@ -67,8 +68,12 @@ export function demoDatabase(): FixtureDb {
       bodyState: 'fetched' as const,
       html: m.html,
       text,
+      ...(m.list
+        ? { listUnsubscribe: { url: `https://${m.from[1].split('@')[1]}/leave`, oneClick: true } }
+        : {}),
     };
   });
+  messages.push(...demoListMail());
   db.messages = messages;
   for (const id of new Set(messages.map((m) => m.threadId))) {
     const own = messages.filter((m) => m.threadId === id).sort((a, b) => a.internalDate - b.internalDate);
@@ -88,6 +93,10 @@ export function demoDatabase(): FixtureDb {
       labelIds: [...new Set(own.flatMap((m) => m.labelIds))],
       ...(snooze ? { snoozedUntil: FIXED_NOW + snooze.hours * HOUR } : {}),
       searchText: `${last.subject} ${own.map((m) => `${m.from.n} ${m.text}`).join(' ')}`.toLowerCase(),
+      files: (mail.messages as DemoMessage[])
+        .filter((m) => m.thread === id)
+        .flatMap((m) => m.attachments ?? [])
+        .map((a) => ({ name: a.name, text: (a.text ?? []).join(' ').toLowerCase() })),
     });
   }
   db.threads.sort((a, b) => b.lastMessageAt - a.lastMessageAt);

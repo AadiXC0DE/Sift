@@ -57,7 +57,8 @@ export default defineConfig({
     // 168 page loads pay for it. The build must not run inside this command,
     // or the 60s readiness timeout covers the build too.
     command: process.env.PW_PREVIEW
-      ? 'pnpm exec vite preview --config e2e/vite.e2e.config.ts'
+      ? // Vite allows one preview per folder; a port of its own says a second is meant.
+        `pnpm exec vite preview --config e2e/vite.e2e.config.ts${process.env.SIFT_E2E_PORT ? ' --bypass-lock' : ''}`
       : 'pnpm exec vite --config e2e/vite.e2e.config.ts',
     url: `http://127.0.0.1:${E2E_PORT}${E2E_ENTRY}`,
     reuseExistingServer: true,

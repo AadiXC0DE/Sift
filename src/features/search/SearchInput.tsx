@@ -7,6 +7,8 @@ import {
   type SearchOrigin,
 } from '../../stores/searchStore';
 import { useView } from '../../stores/viewStore';
+import { useAiConnected } from '../ai/aiStore';
+import { askMail, isQuestion } from './answerStore';
 
 /**
  * The search field edits the shared search state only (P7.2). It owns no query
@@ -14,15 +16,20 @@ import { useView } from '../../stores/viewStore';
  * Escape restores the mailbox it was entered from.
  */
 export function SearchInput({
+  wide,
+  onTyping,
   captureOrigin,
   restoreOrigin,
 }: {
+  /** Take the room of the title: a question is longer than a word. */
+  wide?: boolean;
+  onTyping?: (typing: boolean) => void;
   captureOrigin: () => SearchOrigin;
   restoreOrigin: (origin: SearchOrigin) => void;
 }) {
   const q = useSearch((s) => s.query);
+  const connected = useAiConnected();
   const scope = useView((s) => s.accountScope);
-  const viewKind = useView((s) => s.view.kind);
   const inputRef = useRef<HTMLInputElement>(null);
   const restoreRef = useRef(restoreOrigin);
   restoreRef.current = restoreOrigin;
@@ -48,6 +55,7 @@ export function SearchInput({
     const search = useSearch.getState();
     if (!search.query.trim()) return;
     if (search.scope === 'server') startServerSearch();
+    // Other mail is only sent to an AI when Enter is pressed for it.
     else scheduleLocalSearch(search.query);
   }, [scope]);
 
@@ -62,25 +70,13 @@ export function SearchInput({
     }
   };
 
-  // Leaving search through mailbox navigation (sidebar, palette, shortcuts)
-  // discards the query and its origin: the new mailbox is where the user is,
-  // so a later Escape must not yank them back to the pre-search view.
-  const lastKind = useRef(viewKind);
-  useEffect(() => {
-    const prev = lastKind.current;
-    lastKind.current = viewKind;
-    if (prev === 'search' && viewKind !== 'search') {
-      cancelSearchTimer();
-      useSearch.getState().setQuery('');
-      useSearch.getState().leave();
-    }
-  }, [viewKind]);
-
   return (
     <input
       ref={inputRef}
       value={q}
-      placeholder="Search ( / )"
+      placeholder={connected ? 'Search or ask ( / )' : 'Search ( / )'}
+      onFocus={() => onTyping?.(true)}
+      onBlur={() => onTyping?.(false)}
       onChange={(e) => {
         const v = e.target.value;
         if (!v.trim()) {
@@ -95,7 +91,11 @@ export function SearchInput({
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
-          startServerSearch();
+          if (connected && isQuestion(q)) {
+            void askMail(q);
+            // The next question goes over this one.
+            e.currentTarget.select();
+          } else startServerSearch();
           return;
         }
         if (e.key === 'Escape') {
@@ -107,7 +107,7 @@ export function SearchInput({
       style={{
         width: 140,
         minWidth: 72,
-        flexShrink: 1,
+        flex: wide ? '1 1 140px' : '0 1 140px',
         height: 28,
         fontSize: 13,
         border: '1px solid var(--border)',

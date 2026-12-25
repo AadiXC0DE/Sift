@@ -291,6 +291,7 @@ pub async fn unsubscribe_for(
     };
     let outcome = unsubscribe::perform_one_click(&client, &parsed).await;
     if outcome.delivered {
+        crate::cleanup::note_unsubscribed(db, account_id, message_id).await;
         return Ok(UnsubscribeResult {
             method: "one_click".into(),
             done: true,

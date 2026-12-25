@@ -5,6 +5,7 @@ use super::failed;
 use crate::db::Db;
 use crate::errors::SiftError;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -13,6 +14,8 @@ pub enum Provider {
     Chatgpt,
     /// The user's Claude plan, through the Claude Code they installed.
     ClaudeCode,
+    /// The user's ChatGPT plan, through the Codex they installed.
+    Codex,
     Anthropic,
     Openai,
     Gemini,
@@ -25,6 +28,7 @@ impl Provider {
         match self {
             Self::Chatgpt => "ai:chatgpt",
             Self::ClaudeCode => "ai:claude_code",
+            Self::Codex => "ai:codex",
             Self::Anthropic => "ai:anthropic",
             Self::Openai => "ai:openai",
             Self::Gemini => "ai:gemini",
@@ -33,7 +37,7 @@ impl Provider {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AiConfig {
     pub provider: Option<Provider>,
@@ -46,23 +50,87 @@ pub struct AiConfig {
     pub style: String,
     /// Mail accounts whose messages are never sent to a model.
     pub excluded_accounts: Vec<String>,
+    /// Prepare new mail from people before the user looks: a line for the
+    /// list, and replies.
+    #[serde(alias = "readyReplies")]
+    pub prepare_inbox: bool,
+    /// Messages a day that may be prepared.
+    pub prepare_limit: u32,
+    /// When that was turned on: older mail is left alone.
+    pub prepare_since: i64,
+    /// Whose AI it was turned on for. Another one has to be agreed to again.
+    pub prepare_with: Option<Provider>,
+    /// Its address then, for a model of the user's own: another address may be
+    /// somebody else's computer.
+    pub prepare_at: String,
+    /// The same as `prepare_since` for accounts that were kept away from AI
+    /// after that, and are not any more.
+    pub prepare_since_for: BTreeMap<String, i64>,
 }
 
-const KEY: &str = "ai";
+impl Default for AiConfig {
+    fn default() -> Self {
+        Self {
+            provider: None,
+            model: String::new(),
+            base_url: String::new(),
+            account: String::new(),
+            style: String::new(),
+            excluded_accounts: vec![],
+            prepare_inbox: false,
+            prepare_limit: 100,
+            prepare_since: 0,
+            prepare_with: None,
+            prepare_at: String::new(),
+            prepare_since_for: BTreeMap::new(),
+        }
+    }
+}
 
 impl AiConfig {
+    pub const KEY: &str = "ai";
+
+    pub fn parse(stored: &str) -> Self {
+        serde_json::from_str(stored).unwrap_or_default()
+    }
+
+    /// Whether new mail may be sent to the AI that is connected now.
+    pub fn prepares(&self) -> bool {
+        self.prepare_inbox && self.provider.is_some() && self.agreed()
+    }
+
+    /// Whether the AI that is connected is the one it was turned on for.
+    pub fn agreed(&self) -> bool {
+        self.provider == self.prepare_with && self.base_url == self.prepare_at
+    }
+
+    /// Leave out some mail accounts, and only those. One that comes back starts
+    /// with the mail that arrives from now on.
+    pub fn exclude(&mut self, accounts: Vec<String>, now: i64) {
+        for back in &self.excluded_accounts {
+            if !accounts.contains(back) {
+                self.prepare_since_for.insert(back.clone(), now);
+            }
+        }
+        self.excluded_accounts = accounts;
+    }
+
+    /// From when on the mail of an account is prepared.
+    pub fn since(&self, account_id: &str) -> i64 {
+        let own = self.prepare_since_for.get(account_id);
+        own.map_or(self.prepare_since, |at| *at.max(&self.prepare_since))
+    }
+
     pub async fn load(db: &Db) -> Result<Self, SiftError> {
         let stored = db
-            .setting_get_raw(KEY)
+            .setting_get_raw(Self::KEY)
             .await
             .map_err(|e| SiftError::app("db", e.to_string(), false))?;
-        Ok(stored
-            .and_then(|json| serde_json::from_str(&json).ok())
-            .unwrap_or_default())
+        Ok(stored.map(|json| Self::parse(&json)).unwrap_or_default())
     }
 
     pub async fn save(&self, db: &Db) -> Result<(), SiftError> {
-        db.setting_set_raw(KEY, &serde_json::to_string(self).unwrap_or_default())
+        db.setting_set_raw(Self::KEY, &serde_json::to_string(self).unwrap_or_default())
             .await
             .map_err(|e| SiftError::app("db", e.to_string(), false))
     }
@@ -106,6 +174,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_older_switch_for_replies_is_the_same_switch() {
+        let config = AiConfig::parse(r#"{"provider":"codex","model":"m","readyReplies":true}"#);
+        assert!(config.prepare_inbox);
+        assert_eq!(config.prepare_limit, 100);
+        assert!(!config.prepares(), "not before it has a beginning");
+        let again = AiConfig::parse(&serde_json::to_string(&config).unwrap());
+        assert_eq!(again, config);
+        assert!(!AiConfig::parse(r#"{"provider":"codex"}"#).prepare_inbox);
+    }
+
+    #[test]
     fn plain_http_is_only_for_this_computer() {
         assert_eq!(
             check_base_url(" http://localhost:11434/v1/ ").unwrap(),
@@ -120,5 +199,35 @@ mod tests {
         ] {
             assert!(check_base_url(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_same_kind_of_ai_at_another_address_has_to_be_agreed_to_again() {
+        let mut config = AiConfig {
+            provider: Some(Provider::Local),
+            base_url: "http://localhost:11434/v1".into(),
+            prepare_inbox: true,
+            prepare_with: Some(Provider::Local),
+            prepare_at: "http://localhost:11434/v1".into(),
+            ..Default::default()
+        };
+        assert!(config.prepares());
+        config.base_url = "https://models.example/v1".into();
+        assert!(!config.prepares());
+    }
+
+    #[test]
+    fn an_account_that_comes_back_has_its_own_beginning() {
+        let mut config = AiConfig {
+            prepare_since: 100,
+            excluded_accounts: vec!["a".into(), "b".into()],
+            ..Default::default()
+        };
+        config.exclude(vec!["b".into()], 500);
+        assert_eq!([config.since("a"), config.since("b")], [500, 100]);
+        // Turned on again later, for all of them.
+        config.prepare_since = 900;
+        assert_eq!(config.since("a"), 900);
+        assert_eq!(config.excluded_accounts, ["b"]);
     }
 }

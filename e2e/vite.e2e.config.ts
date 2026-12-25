@@ -34,7 +34,7 @@ export default defineConfig({
   },
   server: {
     host: '127.0.0.1',
-    port: 4399,
+    port: Number(process.env.SIFT_E2E_PORT ?? 4399),
     strictPort: true,
     watch: { ignored: ['**/src-tauri/**'] },
   },
@@ -42,14 +42,15 @@ export default defineConfig({
   // page loads do not pay for on-demand transforms 168 times over.
   preview: {
     host: '127.0.0.1',
-    port: 4399,
+    port: Number(process.env.SIFT_E2E_PORT ?? 4399),
     strictPort: true,
   },
   build: {
     // Playwright wipes `test-results/` at the start of every run, so the
     // fixture bundle lives beside it instead. Never next to the production
     // `dist/`, which `emptyOutDir` must not be able to wipe.
-    outDir: '.e2e-build',
+    // Side-by-side work: each checkout or person can keep its own bundle.
+    outDir: process.env.SIFT_E2E_OUT ?? '.e2e-build',
     emptyOutDir: true,
     rollupOptions: { input: path.join(fixtureDir, 'index.e2e.html') },
   },

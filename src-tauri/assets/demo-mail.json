@@ -58,7 +58,13 @@
       "subject": "Re: Offsite in May",
       "labels": ["INBOX", "UNREAD", "IMPORTANT"],
       "html": "<p>Good news: there is a train, and the owner will pick us up from the station.</p><p>With the pickup and one extra room it comes to €12,000. They are holding the dates for us until Friday and need a deposit by then.</p><p>Nora, can you confirm the budget before Friday? I also still need your guest list so I can send them names.</p><p>Priya</p>",
-      "attachments": [{ "name": "farmhouse-offer.pdf", "mime": "application/pdf", "size": 184320 }]
+      "attachments": [{ "name": "farmhouse-offer.pdf", "mime": "application/pdf", "size": 184320, "text": [
+        "Offer for Harbor Studio, 14 to 16 May",
+        "Whole house, eight bedrooms, sleeps fourteen: EUR 8,900",
+        "Meals for two days: EUR 2,150",
+        "Station pickup and one extra room: EUR 950",
+        "Deposit of 30 percent by Friday. Free cancellation until 14 April."
+      ] }]
     },
     {
       "id": "w-contract-1", "thread": "w-contract", "account": "work", "hoursAgo": 3,
@@ -67,7 +73,39 @@
       "subject": "Contract for the second phase",
       "labels": ["INBOX", "UNREAD", "L-brightline"],
       "html": "<p>Hi Nora,</p><p>Here is the signed contract for the second phase. We changed the start date to 2 March and left everything else as we agreed.</p><p>Could you countersign it and send it back this week? Then finance can release the first payment.</p><p>Best,<br>Jonas</p>",
-      "attachments": [{ "name": "brightline-phase-2.pdf", "mime": "application/pdf", "size": 262144 }]
+      "attachments": [{ "name": "brightline-phase-2.pdf", "mime": "application/pdf", "size": 262144, "text": [
+        "Agreement for the second phase",
+        "Brightline and Harbor Studio, starting 2 March",
+        "1. Design and build of the booking screens in twelve weeks.",
+        "2. Fee: EUR 38,000 in three payments. The first is due on signature.",
+        "3. Either side can terminate this agreement with 45 days notice.",
+        "4. Work outside this scope is billed at EUR 110 an hour.",
+        "Signed for Brightline: Jonas Weber"
+      ] }]
+    },
+    {
+      "id": "w-invite-1", "thread": "w-invite", "account": "work", "hoursAgo": 5,
+      "from": ["Priya Raman", "priya@harborstudio.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"], ["Tomás Rey", "tomas@harborstudio.example"], ["Leila Haddad", "leila@harborstudio.example"], ["Samuel Osei", "samuel@harborstudio.example"]],
+      "subject": "Invitation: Offsite planning",
+      "labels": ["INBOX", "UNREAD"],
+      "html": "<p>Let’s go through the rooms, the food and who shares the drive from the station.</p><p>Priya</p>"
+    },
+    {
+      "id": "w-kickoff-1", "thread": "w-kickoff", "account": "work", "hoursAgo": 26,
+      "from": ["Jonas Weber", "jonas@brightline.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Invitation: Kick-off for the second phase",
+      "labels": ["INBOX", "L-brightline"],
+      "html": "<p>Hi Nora,</p><p>Shall we start the second phase together in London?</p><p>Best,<br>Jonas</p>"
+    },
+    {
+      "id": "w-kickoff-2", "thread": "w-kickoff", "account": "work", "hoursAgo": 8,
+      "from": ["Jonas Weber", "jonas@brightline.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Updated invitation: Kick-off for the second phase",
+      "labels": ["INBOX", "UNREAD", "L-brightline"],
+      "html": "<p>Hi Nora,</p><p>Our finance lead can only join a day later, so I moved it. I hope that still works for you.</p><p>Best,<br>Jonas</p>"
     },
     {
       "id": "w-review-1", "thread": "w-review", "account": "work", "hoursAgo": 6,

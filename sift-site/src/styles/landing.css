@@ -317,10 +317,10 @@
   display: none;
   margin: 0;
 }
-.ai:has([value='summary']:checked) [data-task='summary'],
-.ai:has([value='draft']:checked) [data-task='draft'],
+.ai:has([value='calendar']:checked) [data-task='calendar'],
+.ai:has([value='reply']:checked) [data-task='reply'],
 .ai:has([value='ask']:checked) [data-task='ask'],
-.ai:has([value='catch-up']:checked) [data-task='catch-up'] {
+.ai:has([value='do']:checked) [data-task='do'] {
   display: block;
 }
 .ai figcaption {
@@ -332,5 +332,27 @@
   .ai-tabs label {
     padding: 7px 11px;
     font-size: 13.5px;
+  }
+}
+
+/* A whole window is unreadable on a phone: show the part that matters. */
+@media (max-width: 640px) {
+  .shot {
+    position: relative;
+    aspect-ratio: var(--w) / var(--h);
+    overflow: hidden;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+  .shot img {
+    position: absolute;
+    top: calc(-100% * var(--y) / var(--h));
+    left: calc(-100% * var(--x) / var(--w));
+    width: calc(100% * 1280 / var(--w));
+    max-width: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
   }
 }

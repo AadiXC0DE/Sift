@@ -28,6 +28,13 @@ pub(crate) fn thread_row_from(r: &rusqlite::Row<'_>) -> rusqlite::Result<ThreadR
         // Absent from queries that do not join it: a reminder is an
         // indicator, never a column a caller must supply.
         reminder_at: r.get("reminder_at").unwrap_or(None),
+        matched_file: None,
+        // The same goes for what was prepared.
+        line: r.get("prepared_line").unwrap_or(None),
+        waiting: r
+            .get("prepared_waiting")
+            .unwrap_or(false)
+            .then_some(crate::dto::Waiting::You),
         server_only: false,
     })
 }
@@ -205,6 +212,18 @@ impl Db {
                 generation: 0,
             });
         }
+        if q.split == Some(crate::dto::InboxSplit::Waiting) {
+            let mut rows = crate::prepared::waiting(self, &q.account_ids).await?;
+            rows.retain(|r| {
+                (!q.unread_only || r.unread_count > 0) && (!q.has_attachment || r.has_attachments)
+            });
+            return Ok(ThreadsPage {
+                rows,
+                next_cursor: None,
+                total: None,
+                generation: 0,
+            });
+        }
         let (where_c, wparams) = Self::view_where(&q.view);
         // The keyset predicate compares exactly the ORDER BY tuple.
         let (order, keyset) = match sort {
@@ -245,8 +264,9 @@ impl Db {
         };
         let sql = format!(
             "SELECT t.*, (SELECT r.remind_at FROM reminders r WHERE r.account_id=t.account_id \
-                AND r.thread_id=t.id AND r.completed_at IS NULL) AS reminder_at \
-         FROM threads t WHERE t.account_id IN ({placeholders}) AND {where_c}{extra_unread}{extra_att}{extra_split}{keyset_clause} ORDER BY {order} LIMIT ?"
+                AND r.thread_id=t.id AND r.completed_at IS NULL) AS reminder_at, {} \
+         FROM threads t WHERE t.account_id IN ({placeholders}) AND {where_c}{extra_unread}{extra_att}{extra_split}{keyset_clause} ORDER BY {order} LIMIT ?",
+            crate::prepared::ROW_COLUMNS
         );
         let account_ids = q.account_ids.clone();
         let key = cursor.map(|c| c.key);
@@ -318,6 +338,7 @@ impl Db {
             if ids.is_empty() {
                 return Ok(counts);
             }
+            counts.waiting = crate::prepared::count_waiting(c, &ids)?;
             let holes = vec!["?"; ids.len()].join(",");
             let (inbox, _) = Self::view_where(&View::Inbox);
             let mut stmt = c.prepare(&format!(

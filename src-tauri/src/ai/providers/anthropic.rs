@@ -1,7 +1,7 @@
 //! Anthropic's Messages API with the user's own key.
 
 use super::{check, client, offline, read_events, Model};
-use crate::ai::{failed, OnText, Request};
+use crate::ai::{failed, interrupted, unusable, OnText, Request};
 use crate::errors::SiftError;
 use serde_json::{json, Value};
 
@@ -75,12 +75,11 @@ pub async fn run(
     })
     .await?;
     match stop.as_str() {
-        "refusal" => Err(failed("The AI declined this request.", false)),
-        "max_tokens" => Err(failed(
+        "refusal" => Err(unusable("The AI declined this request.")),
+        "max_tokens" => Err(unusable(
             "The answer got too long. Try something more specific.",
-            false,
         )),
-        "" => Err(failed("The AI stopped before finishing. Try again.", true)),
+        "" => Err(interrupted("The AI stopped before finishing. Try again.")),
         _ => Ok(text),
     }
 }

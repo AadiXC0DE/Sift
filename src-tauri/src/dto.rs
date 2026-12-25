@@ -185,6 +185,9 @@ pub enum InboxSplit {
     People,
     Notifications,
     Newsletters,
+    /// Conversations from the other parts that wait for the user, and the
+    /// user's own mail without an answer. See `prepared`.
+    Waiting,
 }
 
 impl InboxSplit {
@@ -193,6 +196,7 @@ impl InboxSplit {
             Self::People => "people",
             Self::Notifications => "notifications",
             Self::Newsletters => "newsletters",
+            Self::Waiting => "waiting",
         }
     }
 }
@@ -203,6 +207,8 @@ pub struct SplitCounts {
     pub people: i64,
     pub notifications: i64,
     pub newsletters: i64,
+    /// Conversations that wait for the user, read or unread.
+    pub waiting: i64,
 }
 
 /// Reusable text the composer inserts with `;name`.
@@ -250,8 +256,39 @@ pub struct ThreadRow {
         default
     )]
     pub reminder_at: Option<i64>,
+    /// Only in search results: the attached file with the words, when the
+    /// messages themselves do not say them.
+    #[serde(
+        rename = "matchedFile",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
+    pub matched_file: Option<String>,
+    /// What is new, in one line, when that was prepared. Shown for the snippet.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub line: Option<String>,
+    /// Who is waited for, when that is known.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub waiting: Option<Waiting>,
     #[serde(default, rename = "serverOnly")]
     pub server_only: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Waiting {
+    /// Somebody waits for the user.
+    You,
+    /// The user waits for somebody.
+    Them,
+}
+
+/// What is ready for an open conversation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Prepared {
+    pub replies: Vec<crate::ai::tasks::ReplyIdea>,
+    /// Whether it still waits for the user.
+    pub waiting: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -614,6 +651,9 @@ pub struct ThreadDetail {
     #[serde(rename = "labelIds")]
     pub label_ids: Vec<String>,
     pub messages: Vec<MessageMeta>,
+    /// Only when it was prepared and nothing newer has arrived.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub prepared: Option<Prepared>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -10,6 +10,7 @@ import { ShortcutList } from '../../keymap/ShortcutList';
 import { platformWords } from '../../lib/platform';
 import { SETTINGS_TABS, useUi } from '../../stores/uiStore';
 import { AiSettings } from '../ai/AiSettings';
+import { CalendarSettings } from '../calendar/CalendarSettings';
 import { StoragePanel } from './StoragePanel';
 import { UpdatesPanel } from '../updates/UpdatesPanel';
 import { NotificationSettings } from '../notifications/NotificationSettings';
@@ -376,6 +377,7 @@ export function SettingsDialog({
             </div>
           )}
           {tab === 'AI' && <AiSettings />}
+          {tab === 'Calendar' && <CalendarSettings />}
           {tab === 'Shortcuts' && <ShortcutList editable />}
           {/*
             Notifications are delivered by the native runtime (P8.4): this

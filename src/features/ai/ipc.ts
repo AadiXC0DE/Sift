@@ -1,9 +1,10 @@
 import { Channel } from '@tauri-apps/api/core';
 import { call } from '../../app/ipc/commands';
+import type { ThreadRef, ThreadRow } from '../../app/ipc/types';
 import type { RuleActionKind, RuleCondition } from '../mail-utilities/ipc';
 
 /** Mirrors `src-tauri/src/ai` and `commands/ai.rs`; the design is in docs/ai.md. */
-export type AiProvider = 'chatgpt' | 'claude_code' | 'anthropic' | 'openai' | 'gemini' | 'local';
+export type AiProvider = 'chatgpt' | 'claude_code' | 'codex' | 'anthropic' | 'openai' | 'gemini' | 'local';
 
 export interface AiStatus {
   provider: AiProvider | null;
@@ -15,7 +16,18 @@ export interface AiStatus {
   style: string;
   /** Mail accounts whose messages are never sent to a model. */
   excludedAccounts: string[];
+  /** Prepare new mail from people: a line for the list, and replies. */
+  prepareInbox: boolean;
+  /** Messages a day that may be prepared. */
+  prepareLimit: number;
+  prepared: {
+    /** Messages prepared today. */
+    used: number;
+    /** Why nothing is prepared at the moment. */
+    paused: string | null;
+  };
   hasClaudeCode: boolean;
+  hasCodex: boolean;
   /** ChatGPT accounts used before, the last one first. */
   chatgptAccounts: string[];
   /** Whether the local model's address really is on this computer. */
@@ -52,14 +64,32 @@ export type AiTask =
       wish: string;
       currentText: string;
     }
+  | { kind: 'act'; accountIds: string[]; wish: string; reading: boolean }
+  | { kind: 'replies'; accountId: string; threadId: string }
+  | {
+      kind: 'continue';
+      accountId: string;
+      threadAccountId?: string;
+      threadId?: string;
+      to: string[];
+      subject: string;
+      currentText: string;
+    }
   | { kind: 'rewrite'; accountId: string; text: string; change: string }
   | { kind: 'ask'; accountIds: string[]; question: string; earlier: Exchange[] }
   | { kind: 'catchUp'; accountIds: string[] }
   | { kind: 'style'; accountIds: string[] }
   | { kind: 'translate'; accountId: string; messageId: string; language: string }
-  | { kind: 'rule'; wish: string; labels: string[] };
+  | { kind: 'rule'; wish: string; labels: string[] }
+  | {
+      kind: 'prepare';
+      accountIds: string[];
+      event: { calendarId: string; uid: string; start: number; timezone: string };
+    }
+  | { kind: 'openWith'; accountIds: string[]; email: string }
+  | { kind: 'noteIdeas'; accountIds: string[]; email: string };
 
-/** A message an answer points to as `[n]`. */
+/** A message, or a file in one, that an answer points to as `[n]`. */
 export interface AiSource {
   n: number;
   accountId: string;
@@ -68,6 +98,8 @@ export interface AiSource {
   from: string;
   subject: string;
   at: number;
+  /** The attachment it is, when it is not the message itself. */
+  file?: string;
 }
 
 export interface CatchUpItem {
@@ -93,20 +125,65 @@ export type AiEvent =
   | { kind: 'searching'; searches: string[] }
   | { kind: 'sources'; sources: AiSource[] };
 
+/** One way to answer: what it does, and the whole message. */
+export interface ReplyIdea {
+  label: string;
+  text: string;
+}
+
+export interface AiStep {
+  what: 'archive' | 'trash' | 'spam' | 'markRead' | 'markUnread' | 'star' | 'unstar' | 'label' | 'snooze';
+  label: string;
+  until: number | null;
+}
+
+/** What a sentence means. `open` is about the conversation being read. */
+export type AiPlan =
+  | {
+      kind: 'act';
+      open: boolean;
+      steps: AiStep[];
+      search: string;
+      targets: ThreadRef[];
+      rows: ThreadRow[];
+      more: boolean;
+    }
+  | { kind: 'write'; open: boolean; to: string; subject: string; say: string }
+  | { kind: 'find'; search: string }
+  | { kind: 'answer' };
+
 export interface AiOutput {
   text: string;
+  plan?: AiPlan;
+  /** For an answer: the conversations it came from. */
+  rows?: ThreadRow[];
+  replies?: ReplyIdea[];
   sources?: AiSource[];
   items?: CatchUpItem[];
   rule?: RuleIdea;
 }
+
+export interface McpStatus {
+  allowed: boolean;
+  program: string;
+  lastUse: { app: string; at: number } | null;
+}
+
+export const mcp = {
+  status: () => call<McpStatus>('mcp_status'),
+  allow: (on: boolean) => call<McpStatus>('mcp_allow', { on }),
+};
 
 export const ai = {
   status: () => call<AiStatus>('ai_status'),
   connect: (id: string, connection: AiConnection) => call<AiStatus>('ai_connect', { id, connection }),
   disconnect: () => call<{ status: AiStatus; confirmed: boolean }>('ai_disconnect'),
   models: () => call<AiModel[]>('ai_models'),
-  update: (preferences: Partial<Pick<AiStatus, 'model' | 'style' | 'excludedAccounts'>>) =>
-    call<AiStatus>('ai_update', { preferences }),
+  update: (
+    preferences: Partial<
+      Pick<AiStatus, 'model' | 'style' | 'excludedAccounts' | 'prepareInbox' | 'prepareLimit'>
+    >,
+  ) => call<AiStatus>('ai_update', { preferences }),
   run: (id: string, task: AiTask, onEvent: (event: AiEvent) => void) => {
     const channel = new Channel<AiEvent>();
     channel.onmessage = onEvent;

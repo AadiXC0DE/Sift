@@ -1,7 +1,7 @@
 //! OpenAI's Responses API: an API key or a ChatGPT plan token.
 
 use super::{check, client, explain, list_models, offline, read_events, Model};
-use crate::ai::{failed, OnText, Request};
+use crate::ai::{interrupted, unusable, OnText, Request};
 use crate::errors::SiftError;
 use serde_json::{json, Value};
 
@@ -32,18 +32,18 @@ pub async fn run(
             }
             Some("response.completed") => done = true,
             Some("response.refusal.delta") => {
-                return Err(failed("The AI declined this request.", false))
+                return Err(unusable("The AI declined this request."))
             }
             Some("response.failed") => {
                 let code = event["response"]["error"]["code"].as_str().unwrap_or("");
                 return Err(match code {
                     "rate_limit_exceeded" => explain(429, code),
                     code if code.starts_with("subscription_") => explain(500, code),
-                    _ => failed("The AI stopped before finishing. Try again.", true),
+                    _ => interrupted("The AI stopped before finishing. Try again."),
                 });
             }
             Some("response.incomplete" | "error") => {
-                return Err(failed("The AI stopped before finishing. Try again.", true))
+                return Err(interrupted("The AI stopped before finishing. Try again."))
             }
             _ => {}
         }
@@ -51,7 +51,7 @@ pub async fn run(
     })
     .await?;
     if !done {
-        return Err(failed("The AI stopped before finishing. Try again.", true));
+        return Err(interrupted("The AI stopped before finishing. Try again."));
     }
     Ok(text)
 }

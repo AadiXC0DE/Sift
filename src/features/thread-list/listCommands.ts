@@ -138,6 +138,8 @@ function leavesView(command: RemovingCommand): boolean {
     case 'archive':
     case 'snooze':
       return kind === 'inbox';
+    case 'done':
+      return useView.getState().view.kind === 'inbox' && 'waiting' in useView.getState().view;
     case 'move':
       return kind === 'inbox' || kind === 'label';
     case 'trash':
@@ -150,7 +152,8 @@ function leavesView(command: RemovingCommand): boolean {
       return kind === 'trash';
   }
 }
-export type RemovingCommand = 'archive' | 'trash' | 'spam' | 'notJunk' | 'untrash' | 'snooze' | 'move';
+export type RemovingCommand =
+  'archive' | 'trash' | 'spam' | 'notJunk' | 'untrash' | 'snooze' | 'move' | 'done';
 const REMOVING = new Set<string>(['archive', 'trash', 'spam', 'notJunk', 'untrash', 'snooze', 'move']);
 
 /**

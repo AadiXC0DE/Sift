@@ -624,6 +624,14 @@ async fn send_chunk(
 
 #[async_trait]
 pub trait Provider: Send + Sync {
+    /// The header fields of stored messages, read again. Messages that are
+    /// not there any more are left out.
+    async fn read_headers(
+        &self,
+        _message_ids: &[String],
+    ) -> Result<Vec<(String, crate::sync::headers::Headers)>, SiftError> {
+        Ok(vec![])
+    }
     fn kind(&self) -> ProviderKind;
 
     /// Sign-in check: email + display name (+ avatar url if known).

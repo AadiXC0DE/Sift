@@ -1,6 +1,6 @@
 [package]
 name = "sift"
-version = "2.0.0"
+version = "2.1.0"
 description = "Fast, quiet email for Gmail"
 license = "MIT"
 edition = "2021"
@@ -30,7 +30,7 @@ r2d2_sqlite = "0.38"
 # Without a native store for the target, keyring silently uses an in-memory mock.
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
 oauth2 = { version = "5", default-features = false }
-mail-parser = "1"
+mail-parser = { version = "1", features = ["full_encoding"] }
 mail-builder = "2"
 ammonia = "4"
 zstd = "0.14"
@@ -54,9 +54,17 @@ lettre = { version = "0.11", default-features = false, features = ["tokio1", "to
 hickory-resolver = { version = "0.26", features = ["tokio"] }
 encoding_rs = "0.8"
 chrono = { version = "0.4", features = ["serde"] }
+# The time zone database for calendars: Windows has none of its own.
+chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
+# Already used by chrono; only it knows the name of the zone on Windows.
+iana-time-zone = "0.1"
 rand = "0.10"
 urlencoding = "2"
+dirs = "7"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# Text of attached PDF, Word and Excel files. See `attachments/text`.
+lopdf = { version = "0.48", default-features = false }
+quick-xml = "0.42"
 [dev-dependencies]
 imap-proto = "0.17"
 wiremock = "0.6"

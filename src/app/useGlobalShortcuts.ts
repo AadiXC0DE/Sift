@@ -1,5 +1,7 @@
+import { useAi } from '../features/ai/aiStore';
 import { useEffect } from 'react';
 import { undoLast } from '../features/actions/dispatch';
+import { prepares, showWaiting } from '../features/prepared/state';
 import { engine } from '../keymap/engine';
 import { activeKeyScopes } from '../keymap/scopes';
 import { useAccounts } from '../stores/accountsStore';
@@ -45,9 +47,14 @@ export function runGlobalAction(action: string): void {
     case 'compose':
       return ui.setCompose({ mode: 'new' });
     case 'ask':
-      return ui.setUtility('ask');
+      // Asking happens in the search field.
+      return useAi.getState().status?.provider ? focusSearch() : ui.openSettings('AI');
     case 'catchUp':
-      return ui.setUtility('catch_up');
+      return prepares() ? showWaiting() : ui.setUtility('catch_up');
+    case 'goCalendar':
+      return ui.setUtility('calendar');
+    case 'cleanUp':
+      return ui.setUtility('clean_up');
     case 'palette':
       return ui.setPalette(true);
     case 'settings':

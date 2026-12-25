@@ -9,55 +9,100 @@
 | Where mail is processed | Their servers, then an AI company | Your computer, then the AI you chose              |
 | Price                   | About $14 to $40 a month          | Free; uses your existing plan, key or local model |
 | Which model             | Theirs                            | ChatGPT, Claude, Gemini or a local one            |
-| Acts by itself          | Increasingly                      | Never. It writes; you send                        |
+| Acts by itself          | Increasingly                      | Never. It writes and proposes; you decide         |
 
 What reviewers and users value most is drafts that sound like them, finding things in old mail, and knowing what needs an answer. What they dislike is generic drafts, triage they cannot see, price, and too many features at once. So every feature here is a verb in the place where that verb already belongs, and shows its work.
 
 ## What it does
 
 1. **Summary.** One key on a long conversation: what it is about, what was decided, what is asked of you.
-2. **Draft.** Say what you want in a few words, or nothing at all. The draft is based on the conversation, on how you wrote to that person before, and on a short note about your style that Sift can write from your sent mail and you can edit. It appears in the composer as ordinary text. Where only you know the answer it leaves a gap, and Sift won't send until you've filled it in.
-3. **Rewrite.** Select text: shorter, clearer, friendlier, or say what to change. Links and lists survive.
-4. **Ask your mail.** A question gets an answer with the messages it came from, one click away.
-5. **Catch up.** Unread mail from people, in the order it needs you, with one line each, and mail you sent that nobody answered.
-6. **Translate.** A message in your language, in its place.
-7. **Rules from a sentence.** It fills in the rule editor. You read it and save it, and from then on it runs without AI.
+2. **Suggest.** A reply is offered in grey where it will stand. Tab takes it, typing goes another way, and it is no part of the message until it is taken. It is based on the conversation, on how you wrote to that person before, and on a short note about your style that Sift can write from your sent mail and you can edit. Where only you know the answer it leaves a gap, and Sift won't send until you've filled it in. Ctrl+→ at the end of a text goes on from there.
+3. **Change.** Select text and say what should change, or pick shorter, clearer, friendlier. The prompt opens above that paragraph, and the text changes in its place. Links and lists survive.
+4. **Ask.** A question typed into the search field gets an answer, and the results below it are the conversations it came from.
+5. **Do.** A sentence in the command palette can archive, delete, label, star, snooze, write or find. The model sees the sentence and the names of your labels, never mail. Sift finds the conversations and shows them before anything changes, and one undo takes back every step.
+6. **Catch up.** Unread mail from people, in the order it needs you, with one line each, and mail you sent that nobody answered.
+7. **Translate.** A message in your language, in its place.
+8. **Rules from a sentence.** It fills in the rule editor. You read it and save it, and from then on it runs without AI.
+9. **Prepare.** On a meeting in your calendar: what it is about, what is open with each person, and what you said you would do. Sift looks up recent mail with the people in it; nothing in the event can choose what is searched. A draft that is about meeting also gets your free times, worked out by Sift, and no event.
+10. **Prepared inbox.** Off until you turn it on. New mail from people then has one line in the list that says what it brings or wants, where its first words were, and its replies are ready when you open it. “Waiting for you” above the list shows only what needs an answer or something done, the longest first, and then your own mail that nobody answered.
 
-Nothing runs in the background. Every request starts with something you did, which keeps plan usage predictable and means no message is sent anywhere just because it arrived.
+Apart from the prepared inbox, nothing runs in the background. Every other request starts with something you did, which keeps plan usage predictable and means no message is sent anywhere just because it arrived.
+
+### The prepared inbox
+
+- **What is read.** New mail in the inbox from people: the last four messages of the conversation, without their files, and up to two short pieces of what you wrote to that person before. Never spam, sent mail, an account you excluded, or mail from before you turned it on, except your 25 newest unread conversations, once. Mailing lists and notifications are recognized by simple rules (an unsubscribe address, a sender such as `no-reply@`) and left out, also in a conversation you once wrote in. An account you add or allow again starts with the mail that arrives from then on, and so does everything after you disconnected the AI.
+- **When.** About 20 seconds after mail arrives, so a burst is one request, with up to ten conversations in each. It stops at the daily limit you set in Settings. Mail from people of the last three weeks that you open without prepared replies is sent then, and counts towards the same limit. A request that never reached the AI doesn't count.
+- **What is kept.** The line, what is needed and the replies, in the database on your computer. The line and the replies no longer apply when a newer message arrives. What waited for you goes on waiting until that message was looked at. They are deleted with the message, the conversation or the account, when you exclude the account, and when you turn it off.
+- **Another AI has to be agreed to again.** Connecting a different one turns it off. So does another address for a local model.
+- **When it fails** the list looks as it always did. Settings says why it is paused; Sift tries again after a minute, then after longer and longer, at most an hour. After a plan limit it waits until the next day.
+- **What the user does ends it.** An answer (not forwarding), archiving, snoozing or “Done” (`d`) takes a conversation out of “Waiting for you”. The model changes nothing by itself.
+
+## Sift for other AI apps
+
+`sift mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on standard input and output, so Claude Code, Codex, Cursor and similar apps on the same computer can use your mail. It is off until you turn it on in Settings, AI, which also shows the command for each app.
+
+- It can search, read a conversation, list what is waiting, list accounts and save a draft. It has no way to send, delete, label or archive.
+- Turning it off works at once, and an account you excluded from AI doesn't exist for it.
+- It opens no port and needs no key. What the other app reads goes to the AI that app uses.
+- That app may have tools of its own, such as running commands, and mail is written by strangers. Sift tells it to treat mail as information, but only that app's own permissions can stop it from doing something foolish. Keep them on.
+- The code is in `src-tauri/src/mcp.rs`. It opens the database beside the running app and never migrates or repairs it. New drafts reach Gmail within half a minute while Sift is running.
 
 ## Connecting
 
-| Choice         | How it works                                                                                  | Rules it follows                                                                                                                                                                                       |
-| -------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ChatGPT plan   | “Continue with ChatGPT” in the browser. Requests go to the Responses API with `store: false`. | OpenAI's [ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source) for open-source apps                                                                                       |
-| Claude plan    | Runs the Claude Code program you installed and signed in to. Sift never sees the sign-in.     | Anthropic does not let apps offer a Claude login or handle its tokens, and allows a person to use their plan in the unmodified program ([terms](https://code.claude.com/docs/en/legal-and-compliance)) |
-| Google AI plan | Runs the Antigravity program (`agy`), unmodified. _Later: not yet tested._                    | Allowed by its [terms](https://antigravity.google/terms); using its tokens elsewhere is not                                                                                                            |
-| API key        | Anthropic, OpenAI or Gemini, kept in the system keychain                                      | Billed to the key's owner                                                                                                                                                                              |
-| Local model    | Any OpenAI-compatible address, such as Ollama or LM Studio                                    | Mail never leaves the computer                                                                                                                                                                         |
+| Choice                   | How it works                                                                                                                                                                               | Rules it follows                                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ChatGPT plan             | “Continue with ChatGPT” in the browser. Requests go to the Responses API with `store: false`.                                                                                              | OpenAI's [ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source) for open-source apps                                                                                       |
+| ChatGPT plan, with Codex | Runs the Codex program you installed and signed in to, through its [interface for other apps](https://github.com/openai/codex/tree/main/codex-rs/app-server). Sift never sees the sign-in. | No second sign-in, and the same plan limits                                                                                                                                                            |
+| Claude plan              | Runs the Claude Code program you installed and signed in to. Sift never sees the sign-in.                                                                                                  | Anthropic does not let apps offer a Claude login or handle its tokens, and allows a person to use their plan in the unmodified program ([terms](https://code.claude.com/docs/en/legal-and-compliance)) |
+| Google AI plan           | Runs the Antigravity program (`agy`), unmodified. _Later: not yet tested._                                                                                                                 | Allowed by its [terms](https://antigravity.google/terms); using its tokens elsewhere is not                                                                                                            |
+| API key                  | Anthropic, OpenAI or Gemini, kept in the system keychain                                                                                                                                   | Billed to the key's owner                                                                                                                                                                              |
+| Local model              | Any OpenAI-compatible address, such as Ollama or LM Studio                                                                                                                                 | Mail never leaves the computer                                                                                                                                                                         |
 
 ## The harness
 
 Mail is written by strangers, so every message may contain instructions aimed at the model. An assistant that can read private mail, reads strangers' text **and** can act or send is the combination behind attacks such as EchoLeak. Sift removes the third part instead of trying to detect bad text:
 
-- **The model has no tools.** No sending, no links opened, no files, no web, no memory it can write. Claude Code runs with its tools, extensions and settings switched off, in an empty folder. A model that is fooled can only return misleading text.
+- **The model has no tools.** No sending, no links opened, no files, no web, no memory it can write. Claude Code runs with its tools, extensions and settings switched off, in an empty folder. Codex runs without commands, files, web, extensions and other agents, and Sift ends it if it tries anything other than writing. A model that is fooled can only return misleading text.
 - **Sift does the searching.** For a question, the first request sees the question, earlier questions, the date and your name and address, but no mail. It returns search words. Sift searches the local database, then a second request sees the question and the results. Text in a message can never choose what is searched next.
 - **Mail is marked as data.** It is passed as JSON, apart from the instructions, and never in the system prompt.
 - **Answers are plain text.** They are never rendered as HTML or Markdown, so an answer cannot load an image or hide a link. Sources are message ids that Sift checks against what it actually sent, not links the model wrote.
+- **Conversations don't mix.** New mail is prepared several conversations at a time, and a stranger's message could ask for something from the others. Sift drops a reply that has a number, an address or a run of words that is only in another conversation, ignores items for conversations it didn't send, and stores nothing but a line of limited length, one of three known words for what is needed, and replies.
 - **You are the last step.** A draft lands in the composer and stays there until you press Send. The model cannot choose recipients or attachments.
 
 Only what a task needs is sent. The full list is on the [privacy page](https://usesift.xyz/privacy). Quoted history, signatures and tracking links are cut first. An account can be excluded completely: its mail is then never sent, and neither are earlier answers made from it.
+
+### People
+
+A click on a name, or `i`, opens what the mail on this computer says about that person: since when, who wrote last, the next meeting, recent conversations and files. That is looked up without AI and sends nothing. The code is in `src-tauri/src/people/`.
+
+- **Your note.** What you write about a person is stored in the database and never synced. It goes to the AI in two cases only: with a draft, a ready reply or a continued sentence to that person, and when you ask for suggestions for the note itself. A draft may follow it but must not show it: the instructions say so, and a text that repeats four words of the note in a row that are nowhere else is thrown away. That also covers a message in which the person asks for it. `judge_prompts_about_people` tries both with a real model.
+- **Suggestions.** Each proposed line comes with the words it rests on. Sift looks for those words in the message and drops the line if they aren't there. Nothing is saved until you take it.
+- **What's open.** Every line needs the number of a message that was really read, or it isn't shown.
+- **Two addresses, one person.** Anybody can write under any name, so a name is never enough. Another address counts only when the person put it in To or Cc themselves, from the address you knew first, in a conversation you took part in.
+
+### Attachments
+
+The text of PDF, Word (.docx), Excel (.xlsx) and plain files is read on this computer, by Sift itself. It makes them searchable, and it is what a summary, a draft or an answer can use.
+
+- **Read here, sent only when asked.** A file is read when it is on this computer. That alone sends nothing. Its text goes to the AI only as part of a summary, a draft or a question the user asked for, under the name of the file and as data, like mail.
+- **Downloads are for the request.** A summary or a question may download files of the messages it is about: at most 5, of 10 MB each and 25 MB together. A draft uses what is already here. Nothing is downloaded in the background.
+- **Mail comes first.** Files only get the room that the messages leave. A long file is cut short; for a question only the parts that match are sent, at most 6,000 characters of a file.
+- **What can't be read is said.** A scan, a password or a file that is too large is named to the model with that reason, so it doesn't guess.
+- **Files are not trusted.** `attachments/text` reads them with limits on size, unpacking, values, pages and time, and remembers a file that ended the app so it isn't tried again.
 
 ## In code
 
 `src-tauri/src/ai/`
 
 - `mod.rs`: one `Request` (instructions, data, optional JSON schema) and one `run`, whatever is behind it.
-- `providers/`: ChatGPT, Claude Code, Anthropic, OpenAI-compatible, Gemini. Each only turns a `Request` into streamed text.
-- `tasks.rs`: what each feature asks for. `mail.rs` is the only place that reads mail for AI.
+- `providers/`: ChatGPT, Codex, Claude Code, Anthropic, OpenAI-compatible, Gemini. Each only turns a `Request` into streamed text.
+- `tasks.rs`: what each feature asks for. `mail.rs` is the only place that reads mail for AI, and `files.rs` the only one that reads attachments.
 - `prompt.rs`: instructions and the shape of the data.
+
+`src-tauri/src/prepared/` decides when new mail is prepared and keeps the result; `ai/tasks/prepare_inbox.rs` asks the model and checks its answer.
 
 The interface streams through a Tauri channel, and closing it cancels the request.
 
 ## Design rules
 
-It should feel like part of the mail app, not a chatbot bolted to it. Actions are verbs in the places where that verb already belongs: “Summarize” in a conversation, “Draft” in the composer, “Ask” in the command palette. No sparkles, no gradients, no assistant name or avatar, no “Hi! How can I help?”. While it works, text appears where it will stay. When it fails, one sentence says why and what to do.
+It should feel like the mail app got better, not like a chatbot was bolted to it. The next step is already where you work, and one key takes it: a reply in the reply, an answer in the search, a line in the list, a prompt at the selected words. There is no page for AI. No sparkles, no gradients, no assistant name or avatar, no “Hi! How can I help?”. While it works, text appears where it will stay. When it fails, one sentence says why and what to do.

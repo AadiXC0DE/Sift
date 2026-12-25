@@ -8,12 +8,13 @@
 
 use super::compile;
 use super::cursor::{self, Cursor, SortKind};
-use super::query::Parsed;
+use super::query::{Node, Parsed};
 use crate::db::threads::thread_row_from;
 use crate::db::Db;
 use crate::dto::ThreadRow;
 use anyhow::{Context, Result};
 use rusqlite::types::Value;
+use std::collections::{HashMap, HashSet};
 
 /// Hard cap on one page of search results.
 pub const MAX_SEARCH_LIMIT: i64 = 100;
@@ -22,6 +23,17 @@ pub const MAX_SEARCH_LIMIT: i64 = 100;
 pub struct SearchPage {
     pub rows: Vec<ThreadRow>,
     pub next_cursor: Option<String>,
+}
+
+fn values(compiled: &compile::Compiled) -> Vec<Value> {
+    compiled
+        .params
+        .iter()
+        .map(|p| match p {
+            compile::Param::Text(value) => Value::Text(value.clone()),
+            compile::Param::Int(value) => Value::Integer(*value),
+        })
+        .collect()
 }
 
 /// Run one page of a local search.
@@ -47,19 +59,13 @@ pub async fn search_page(
         limit + 1,
     )?;
     let query_fingerprint = parsed.fingerprint();
+    let words = node.cloned();
     let scope = scope.to_string();
     db.read(move |conn| {
         let mut statement = conn
             .prepare(&compiled.sql)
             .context("prepare search candidate query")?;
-        let params: Vec<Value> = compiled
-            .params
-            .iter()
-            .map(|p| match p {
-                compile::Param::Text(value) => Value::Text(value.clone()),
-                compile::Param::Int(value) => Value::Integer(*value),
-            })
-            .collect();
+        let params = values(&compiled);
         let mut pairs: Vec<(String, String, i64)> = statement
             .query_map(rusqlite::params_from_iter(params.iter()), |row| {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?))
@@ -81,10 +87,74 @@ pub async fn search_page(
         } else {
             None
         };
-        let rows = hydrate(conn, &pairs)?;
+        let mut rows = hydrate(conn, &pairs)?;
+        if let Some(node) = &words {
+            name_files(conn, node, &mut rows)?;
+        }
         Ok(SearchPage { rows, next_cursor })
     })
     .await
+}
+
+/// Conversations as list rows, in the order given.
+pub async fn rows_of(db: &Db, threads: Vec<(String, String)>) -> Result<Vec<ThreadRow>> {
+    let keys: Vec<_> = threads.into_iter().map(|(a, t)| (a, t, 0)).collect();
+    db.read(move |c| hydrate(c, &keys)).await
+}
+
+/// Say which file it was, for conversations that are only found because of one.
+fn name_files(conn: &rusqlite::Connection, node: &Node, rows: &mut [ThreadRow]) -> Result<()> {
+    type Key = (String, String);
+    let any = "SELECT EXISTS (SELECT 1 FROM attachment_text WHERE state='text')";
+    if rows.is_empty() || !conn.query_row(any, [], |r| r.get::<_, bool>(0))? {
+        return Ok(());
+    }
+    let no_trash = compile::default_mailbox_scope(Some(node));
+    let mut threads: Vec<Key> = rows
+        .iter()
+        .filter(|r| r.has_attachments)
+        .map(|r| (r.account_id.clone(), r.id.clone()))
+        .collect();
+    if threads.is_empty() {
+        return Ok(());
+    }
+    let query = compile::without_files_query(node, &threads, no_trash);
+    let by_mail = conn
+        .prepare(&query.sql)
+        .context("prepare search without files")?
+        .query_map(rusqlite::params_from_iter(values(&query)), |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?
+        .collect::<rusqlite::Result<HashSet<Key>>>()?;
+    threads.retain(|t| !by_mail.contains(t));
+    if threads.is_empty() {
+        return Ok(());
+    }
+    // The file with the most of the words; the newest of equals.
+    let mut found: HashMap<Key, Vec<(String, usize)>> = HashMap::new();
+    for query in compile::file_queries(node, &threads, no_trash) {
+        let mut statement = conn.prepare(&query.sql).context("prepare file names")?;
+        let mut files = statement.query(rusqlite::params_from_iter(values(&query)))?;
+        while let Some(r) = files.next()? {
+            let (key, name): (Key, String) = ((r.get(0)?, r.get(1)?), r.get(2)?);
+            let names = found.entry(key).or_default();
+            match names.iter_mut().find(|(n, _)| *n == name) {
+                Some((_, words)) => *words += 1,
+                None => names.push((name, 1)),
+            }
+        }
+    }
+    for row in rows {
+        let names = found.get(&(row.account_id.clone(), row.id.clone()));
+        row.matched_file = names.and_then(|names| {
+            let most = names.iter().map(|(_, words)| *words).max()?;
+            names
+                .iter()
+                .find(|(_, words)| *words == most)
+                .map(|(n, _)| n.clone())
+        });
+    }
+    Ok(())
 }
 
 /// Count the conversations one query matches. Used by saved-search counts so
@@ -99,14 +169,7 @@ pub async fn search_count(db: &Db, account_ids: &[String], parsed: &Parsed) -> R
         let mut statement = conn
             .prepare(&compiled.sql)
             .context("prepare search count query")?;
-        let params: Vec<Value> = compiled
-            .params
-            .iter()
-            .map(|p| match p {
-                compile::Param::Text(value) => Value::Text(value.clone()),
-                compile::Param::Int(value) => Value::Integer(*value),
-            })
-            .collect();
+        let params = values(&compiled);
         Ok(statement.query_row(rusqlite::params_from_iter(params.iter()), |row| row.get(0))?)
     })
     .await

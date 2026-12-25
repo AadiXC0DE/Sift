@@ -208,6 +208,10 @@ pub async fn drafts_send(
         .drafts_enqueue_send(&prepared, &schedule, archive_after_send.unwrap_or(false))
         .await
         .map_err(db_error)?;
+    // Passing it on to somebody else leaves the sender waiting.
+    if let Some(thread) = draft.thread_id.as_ref().filter(|_| draft.mode != "forward") {
+        crate::prepared::answered(&state, &draft.account_id, thread, handle.op_id).await?;
+    }
     state.kick_outbox(&draft.account_id).await;
     Ok(handle)
 }
@@ -287,6 +291,7 @@ pub async fn send_cancel(state: State<'_, AppState>, op_id: i64) -> Result<Draft
         .map_err(db_error)?;
     match outcome {
         crate::db::drafts::SendCancel::Cancelled(draft) => {
+            crate::prepared::taken_back(&state, op_id).await?;
             state.kick_outbox(&draft.account_id).await;
             Ok(*draft)
         }

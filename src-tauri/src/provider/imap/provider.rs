@@ -1046,6 +1046,41 @@ impl Provider for GmailImapProvider {
             .ok_or_else(|| SiftError::app("fetch", "message did not parse", false))
     }
 
+    async fn read_headers(
+        &self,
+        message_ids: &[String],
+    ) -> Result<Vec<(String, crate::sync::headers::Headers)>, SiftError> {
+        let folders = self.folders_cached().await?;
+        let mut left: std::collections::HashSet<&str> =
+            message_ids.iter().map(String::as_str).collect();
+        let mut found = vec![];
+        for role in PREFERRED_ROLES {
+            let Some(name) = folders.name_for_role(role).filter(|_| !left.is_empty()) else {
+                continue;
+            };
+            let uids: Vec<u32> = self
+                .db
+                .imap_uid_map(&self.account_id, role)
+                .await
+                .map_err(db_err)?
+                .into_iter()
+                .filter(|(_, id)| left.contains(id.as_str()))
+                .map(|(uid, _)| uid as u32)
+                .collect();
+            if uids.is_empty() {
+                continue;
+            }
+            let cancel = tokio_util::sync::CancellationToken::new();
+            let mut worker = self.pool.with_selected_worker(name, true, &cancel).await?;
+            for (id, fields) in message::fetch_headers(worker.conn(), &uids).await? {
+                if left.remove(id.as_str()) {
+                    found.push((id, crate::sync::headers::Headers::read(&fields)));
+                }
+            }
+        }
+        Ok(found)
+    }
+
     async fn fetch_body_backfill(&self, message_id: &str) -> Result<ParsedMessage, SiftError> {
         // Backfill budget: 1 GB/day/account, then pause until local midnight.
         // Foreground fetch_body is never budgeted.

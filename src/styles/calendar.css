@@ -1,0 +1,362 @@
+/* Invitations, the agenda, offering times and Settings → Calendar. */
+
+/* A label and what it says, the labels in one column. */
+.sift-invite dl,
+.sift-agenda-details dl,
+.sift-calendar-settings dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.sift-invite dl > div,
+.sift-agenda-details dl > div,
+.sift-calendar-settings dl > div {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 12px;
+}
+.sift-invite dt,
+.sift-agenda-details dt {
+  color: var(--fg-3);
+}
+.sift-invite dd,
+.sift-agenda-details dd,
+.sift-calendar-settings dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Invitation in a message ------------------------------------------------ */
+.sift-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 560px;
+  padding: 14px 16px;
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: var(--lh-normal);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sift-invite header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.sift-invite h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.sift-invite header > span {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-invite[data-kind='cancel'] header > span {
+  font-weight: 600;
+  color: var(--danger-text);
+}
+.sift-invite[data-kind='cancel'] > p:not([data-quiet]) {
+  text-decoration: line-through;
+}
+.sift-invite p {
+  margin: 0;
+}
+.sift-invite p[data-quiet] {
+  color: var(--fg-3);
+}
+.sift-invite dl {
+  margin-top: 9px;
+}
+.sift-invite footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 11px;
+  color: var(--fg-2);
+}
+.sift-invite footer > div {
+  display: flex;
+  gap: 6px;
+}
+.sift-invite footer .sift-chip-btn {
+  padding: 0 12px;
+}
+.sift-invite footer .sift-chip-btn:disabled {
+  cursor: default;
+}
+.sift-invite footer [role='alert'] {
+  color: var(--danger-text);
+}
+
+/* Agenda, in the list column --------------------------------------------- */
+.sift-agenda .sift-ai-scroll section {
+  padding: 14px 14px 6px 22px;
+}
+.sift-agenda h3 small {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--fg-3);
+}
+.sift-agenda section > p {
+  margin: 4px 0 6px;
+  font-size: 13px;
+  color: var(--fg-3);
+}
+.sift-agenda section > ul {
+  padding: 0;
+  margin: 4px -8px 0;
+  list-style: none;
+}
+.sift-agenda-row {
+  display: grid;
+  grid-template-columns: 58px 8px minmax(0, 1fr);
+  gap: 1px 10px;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r-md);
+}
+.sift-agenda-row:hover {
+  background: var(--bg-row-hover);
+}
+.sift-agenda-row[aria-expanded='true'] {
+  background: var(--bg-row-selected);
+}
+.sift-agenda-row .num {
+  font-size: 12px;
+  color: var(--fg-row-meta);
+  white-space: nowrap;
+}
+.sift-agenda-row i,
+.sift-calendar-settings li i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.sift-agenda-row b,
+.sift-agenda-row small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-agenda-row b {
+  font-weight: 600;
+}
+.sift-agenda-row small {
+  grid-column: 3;
+  font-size: 13px;
+  color: var(--fg-row-meta);
+}
+.sift-agenda-row[data-over] b,
+.sift-agenda-row[data-declined] b {
+  font-weight: 400;
+  color: var(--fg-2);
+}
+.sift-agenda-row[data-declined] b {
+  text-decoration: line-through;
+}
+.sift-agenda-now {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 19px;
+  padding: 0 8px;
+}
+.sift-agenda-now .num {
+  flex-shrink: 0;
+  min-width: 58px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+.sift-agenda-now::after {
+  flex: 1;
+  height: 1px;
+  content: '';
+  background: var(--accent);
+}
+.sift-agenda-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 8px 14px;
+  font-size: 13px;
+  line-height: var(--lh-normal);
+  user-select: text;
+  -webkit-user-select: text;
+}
+/* The labels stand under the times, the values under the titles. */
+.sift-agenda-details dl > div {
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 28px;
+}
+.sift-agenda-details > p {
+  max-height: 200px;
+  padding-left: 86px;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--fg-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sift-agenda-details > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-left: 86px;
+}
+.sift-prepare {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sift-ai-scroll .sift-agenda-details .sift-prepare {
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border);
+}
+.sift-prepare header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sift-prepare h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg-2);
+}
+.sift-prepare .sift-answer {
+  font-size: 13px;
+}
+.sift-prepare footer {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+/* Offering times in the composer ------------------------------------------ */
+.sift-offer form > label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.sift-offer p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.sift-offer ul {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  margin: 0 0 4px;
+  list-style: none;
+}
+.sift-offer li label {
+  min-height: 24px;
+}
+.sift-offer li span:first-of-type {
+  flex-shrink: 0;
+  width: 92px;
+}
+.sift-offer li .num {
+  color: var(--fg-2);
+}
+
+/* Settings ---------------------------------------------------------------- */
+.sift-calendar-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-size: 13px;
+}
+.sift-calendar-settings p {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--fg-2);
+}
+.sift-calendar-settings p[role='alert'],
+.sift-calendar-settings small[role='alert'] {
+  color: var(--danger-text);
+}
+.sift-calendar-settings h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sift-calendar-settings > ul {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.sift-calendar-settings li > div:first-child,
+.sift-calendar-settings form > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sift-calendar-settings li i {
+  flex-shrink: 0;
+}
+.sift-calendar-settings li small {
+  display: block;
+  padding-left: 16px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-calendar-settings li .sift-select {
+  height: 32px;
+}
+.sift-calendar-settings li .sift-confirm {
+  margin-top: 10px;
+}
+.sift-calendar-settings form,
+.sift-calendar-settings section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.sift-calendar-settings form > div .sift-field:nth-child(2) {
+  flex: 0 0 120px;
+  width: 120px;
+}
+.sift-calendar-settings form > div .sift-btn {
+  flex-shrink: 0;
+}
+.sift-calendar-settings dl {
+  line-height: 1.5;
+  color: var(--fg-2);
+}
+.sift-calendar-settings .sift-setting > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sift-calendar-settings .sift-setting > div .sift-select {
+  width: 96px;
+}
+.sift-calendar-settings .sift-setting .sift-chip-btn {
+  width: 34px;
+}

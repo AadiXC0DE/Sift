@@ -37,6 +37,44 @@ describe('P4-T03 row renders', () => {
     expect(container.innerHTML).toMatch(/Hello/);
     expect(container.innerHTML).toMatch(/\+1/);
   });
+  it('names the file a search was found in instead of the first words', () => {
+    const { container } = render(
+      <ThreadRowView
+        hovered={false}
+        row={{ ...base, matchedFile: 'terms.pdf' }}
+        focused={false}
+        selected={false}
+        showStripe={false}
+        onFocus={() => {}}
+        onToggleSelect={() => {}}
+        onOpen={() => {}}
+      />,
+    );
+    expect(container.querySelector('.sift-row-text')?.textContent?.trim()).toBe('Hello');
+    expect(container.querySelector('.sift-row-file')?.textContent).toBe('Found in terms.pdf');
+    expect(container.querySelectorAll('.sift-chip')).toHaveLength(0);
+  });
+  it('says what is new where the first words were, in the name of the row and at the same height', () => {
+    const row = (extra: Partial<ThreadRow>) =>
+      render(
+        <ThreadRowView
+          hovered={false}
+          row={{ ...base, ...extra }}
+          focused={false}
+          selected={false}
+          showStripe={false}
+          onFocus={() => {}}
+          onToggleSelect={() => {}}
+          onOpen={() => {}}
+        />,
+      ).getAllByRole('option');
+    const [plain] = row({});
+    const prepared = row({ line: 'Needs the list by Friday' }).at(-1)!;
+    expect(prepared.textContent).toContain('Needs the list by Friday');
+    expect(prepared.textContent).not.toContain('world');
+    expect(prepared.style.height).toBe(plain.style.height);
+    expect(prepared.dataset.unread).toBe('true');
+  });
   it('keeps a fixed height and does not expand on hover', () => {
     const { container } = render(
       <ThreadRowView

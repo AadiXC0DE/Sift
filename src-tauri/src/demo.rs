@@ -79,6 +79,9 @@ struct DemoAttachment {
     name: String,
     mime: String,
     size: i64,
+    /// What the file says, line by line.
+    #[serde(default)]
+    text: Vec<String>,
 }
 
 /// Fill an empty database. Does nothing when accounts exist.
@@ -144,6 +147,8 @@ pub(crate) async fn seed(db: &Db) -> Result<bool> {
     for m in &demo.messages {
         seed_message(db, &ids[m.account.as_str()], m, now).await?;
     }
+    crate::cleanup::demo::seed(db, &ids, now).await?;
+    crate::calendar::demo::seed(db).await?;
     for s in &demo.snoozed {
         let Some(account) = demo.messages.iter().find(|m| m.thread == s.thread) else {
             continue;
@@ -183,7 +188,12 @@ async fn seed_message(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Resu
         subject: m.subject.clone(),
         snippet: html_to_text(&m.html).chars().take(140).collect(),
         rfc_message_id: Some(format!("<{}@demo.sift>", m.id)),
-        list_unsubscribe: m.list.then(|| format!("<https://{}.example/leave>", m.id)),
+        list_unsubscribe: m.list.then(|| {
+            format!(
+                "<https://{}/leave>",
+                crate::unsubscribe::domain_of(&m.from.1)
+            )
+        }),
         list_unsubscribe_post: m.list,
         list_unsubscribe_post_value: m.list.then(|| "List-Unsubscribe=One-Click".into()),
         size_estimate: Some(4096),
@@ -222,12 +232,16 @@ async fn seed_message(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Resu
             size: a.size,
             content_id: None,
             is_inline: false,
-            data: Some(one_page_pdf(&format!(
-                "{}: a made-up file for the demo",
-                a.name
-            ))),
+            data: Some(if a.text.is_empty() {
+                one_page_pdf(&[format!("{}: a made-up file for the demo", a.name)])
+            } else {
+                one_page_pdf(&a.text)
+            }),
         })
         .await?;
+    }
+    if let Some(invitation) = crate::calendar::demo::invitation(account, &m.id)? {
+        db.attachments_put(invitation).await?;
     }
     for (name, email) in m.to.iter().chain([&m.from]) {
         db.contacts_upsert(account, email, Some(name)).await?;
@@ -241,9 +255,13 @@ async fn seed_message(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Resu
     Ok(())
 }
 
-/// The smallest PDF a viewer will show: one page with one line of text.
-fn one_page_pdf(text: &str) -> Vec<u8> {
-    let page = format!("BT /F1 18 Tf 72 720 Td ({text}) Tj ET");
+/// The smallest PDF a viewer will show: one page with a few lines of text.
+pub(crate) fn one_page_pdf(lines: &[impl AsRef<str>]) -> Vec<u8> {
+    let lines: Vec<String> = lines
+        .iter()
+        .map(|line| format!("({}) Tj T*", line.as_ref()))
+        .collect();
+    let page = format!("BT /F1 14 Tf 22 TL 72 740 Td {} ET", lines.join(" "));
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),

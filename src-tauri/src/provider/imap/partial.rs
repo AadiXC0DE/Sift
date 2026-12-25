@@ -293,7 +293,8 @@ async fn sync_one_folder(
                         .from_name
                         .clone()
                         .unwrap_or_else(|| up.from_email.clone().unwrap_or_default());
-                    let (tid, mid) = (up.thread_id.clone(), up.id.clone());
+                    let (tid, mid, subject) =
+                        (up.thread_id.clone(), up.id.clone(), up.subject.clone());
                     if let Some(bs) = &item.structure {
                         for att in message::attachment_rows(account_id, &mid, bs) {
                             attachments.push(att);
@@ -319,7 +320,7 @@ async fn sync_one_folder(
                             thread_id: tid,
                             message_id: mid.clone(),
                             from,
-                            subject: item.headers.get("subject").cloned().unwrap_or_default(),
+                            subject,
                         });
                     }
                     uid_rows.push((item.uid as i64, mid));

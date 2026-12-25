@@ -22,6 +22,9 @@ vi.mock('../../app/ipc/commands', () => ({
   },
 }));
 
+// Asks for the calendar parts of a message, which has its own tests.
+vi.mock('../calendar/InvitationCard', () => ({ InvitationCard: () => null }));
+
 vi.mock('../actions/dispatch', () => ({
   dispatchAction: (...args: unknown[]) => dispatchAction(...(args as [])),
   undoLast: vi.fn(),

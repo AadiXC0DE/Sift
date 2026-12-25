@@ -111,7 +111,7 @@ fn recipient_addresses(msg: &RuleMessage) -> Vec<String> {
 /// Not `DefaultHasher`: `RandomState` is seeded per process, so an operation
 /// key built from it would differ after a restart and the idempotency the key
 /// exists to provide would silently disappear.
-fn digest(parts: &[&str]) -> String {
+pub(crate) fn digest(parts: &[&str]) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for part in parts {
         for b in part.as_bytes() {

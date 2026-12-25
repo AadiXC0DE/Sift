@@ -19,13 +19,20 @@ test('without a connection AI stays out of the way and explains itself when aske
   await page.locator('[role=option]').first().click();
   await expect(page.getByRole('button', { name: 'Summarize' })).toHaveCount(0);
   await page.keyboard.press('Meta+j');
-  await page.getByRole('button', { name: 'Choose an AI' }).click();
   await expect(page.getByRole('button', { name: 'Continue with ChatGPT' })).toBeVisible();
 
   await page.getByLabel('API key', { exact: true }).fill('wrong');
   await page.getByLabel('API key', { exact: true }).press('Enter');
   await expect(page.getByRole('alert')).toContainText('didn’t accept');
-  await page.getByRole('button', { name: 'Connect', exact: true }).first().click();
+  const connect = (name: string) =>
+    page
+      .locator('section', { has: page.getByRole('heading', { name, exact: true }) })
+      .getByRole('button', { name: 'Connect' })
+      .click();
+  await connect('Codex');
+  await expect(page.getByText('Using Codex')).toBeVisible();
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await connect('Claude');
   await expect(page.getByText('Using Claude Code')).toBeVisible();
   expect(await tasks(page)).toHaveLength(0);
 });
@@ -47,25 +54,45 @@ test('a summary is asked for once and closes', async ({ page }) => {
   await expect(summary).toHaveCount(0);
 });
 
-test('an answer links to the mail it came from', async ({ page }) => {
+test('a question typed into search is answered above the mail it came from', async ({ page }) => {
   await openConnected(page);
-  await page.keyboard.press('Meta+k');
-  await expect(page.getByPlaceholder('Type a command, search or ask…')).toBeFocused();
+  await page.keyboard.press('/');
+  const search = page.getByLabel('Search', { exact: true });
   await page.keyboard.type('which invoices are still open?');
+  await expect(page.getByText('Press Enter to have ChatGPT answer this from your mail')).toBeVisible();
   await page.keyboard.press('Enter');
-  const view = page.locator('.sift-ai-view');
-  await expect(view.locator('.sift-ai-rows button')).toHaveCount(2);
+  const answer = page.getByRole('region', { name: 'Answer' });
+  await expect(answer).toContainText('Two invoices are still open.');
   // The model also cited a ninth message, which was never sent to it.
-  await expect(view.locator('.sift-cite')).toHaveText(['1', '2']);
-  await view.locator('.sift-cite').nth(1).click();
-  await expect(view.locator('.sift-ai-rows button').nth(1)).toHaveAttribute('aria-current', 'true');
+  await expect(answer.locator('.sift-cite')).toHaveCount(2);
+  // What it came from are ordinary conversations.
+  const rows = page.locator('[role=option]');
+  await expect(rows).toHaveCount(2);
+  await answer.locator('.sift-cite').nth(1).click();
   await expect(page.locator('.sift-reader-head h1')).toBeVisible();
 
-  await page.getByLabel('Question').fill('and the smaller one?');
-  await page.getByLabel('Question').press('Enter');
-  await expect(view.locator('article')).toHaveCount(2);
-  const asked = (await tasks(page)).at(-1);
-  expect(asked).toMatchObject({ kind: 'ask', earlier: [{ question: 'which invoices are still open?' }] });
+  // The next question replaces this one and knows about it.
+  await search.fill('and which is the smaller one?');
+  await search.press('Enter');
+  await expect.poll(async () => (await tasks(page)).length).toBe(2);
+  expect((await tasks(page)).at(-1)).toMatchObject({
+    kind: 'ask',
+    earlier: [{ question: 'which invoices are still open?' }],
+  });
+  await search.press('Escape');
+  await expect(answer).toHaveCount(0);
+  await expect(rows.nth(3)).toBeVisible();
+});
+
+test('words are still a search, and operators always are', async ({ page }) => {
+  await openConnected(page);
+  const search = page.getByLabel('Search', { exact: true });
+  for (const words of ['invoice', 'what is:unread from:acme']) {
+    await search.fill(words);
+    await expect(page.getByText('Press Enter to have')).toHaveCount(0);
+  }
+  await search.press('Enter');
+  expect(await tasks(page)).toHaveLength(0);
 });
 
 test('a draft can be stopped, written, changed and undone, and is never sent with a gap', async ({
@@ -76,13 +103,21 @@ test('a draft can be stopped, written, changed and undone, and is never sent wit
   await page.keyboard.press('r');
   const message = page.locator('.sift-editor .ProseMirror');
   await expect(message).toHaveAttribute('contenteditable', 'true');
-  const before = await message.innerText();
+  // The prompt opens in the message, and is no part of it.
+  const text = () =>
+    message.evaluate((el) =>
+      [...el.children]
+        .filter((c) => !c.matches('.sift-prompt'))
+        .map((c) => c.textContent)
+        .join(' | '),
+    );
+  const before = await text();
 
   await page.keyboard.press('Meta+j');
   await page.getByLabel('What to say').fill('yes to friday');
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Stop' }).click();
-  await expect.poll(() => message.innerText()).toBe(before);
+  await expect.poll(text).toBe(before);
 
   await page.getByRole('button', { name: 'Draft', exact: true }).last().click();
   await expect(message).toContainText('Friday works for me. I can be there at [time].');
@@ -123,7 +158,7 @@ test('an error says what to do about it', async ({ page }) => {
     }),
   );
   await page.keyboard.press('Meta+j');
-  await page.keyboard.type('anything');
+  await page.keyboard.type('what is this about?');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toContainText('usage limit');
   await page.getByRole('button', { name: 'Manage usage' }).click();
@@ -184,14 +219,109 @@ test('drafting on a forward leaves the forwarded message alone', async ({ page }
   expect(JSON.stringify(task)).not.toContain('body for blue-01');
 });
 
-test('one key drafts a reply', async ({ page }) => {
+test('Tab takes what is offered in grey, and typing something else hides it', async ({ page }) => {
   await openConnected(page);
   const message = await openReply(page, 'Shift+R');
-  await expect(message).toContainText('Friday works for me');
+  const ghost = message.locator('.sift-ghost');
+  await expect(ghost).toContainText('Friday works for me');
+  await expect(ghost.getByText('Tab')).toBeVisible();
   expect((await tasks(page))[0]).toMatchObject({ kind: 'draft', wish: '' });
+
+  // The same words move through it, others end it.
+  await page.keyboard.type('Hi,');
+  await expect(ghost).toContainText('Friday works for me');
+  await page.keyboard.type(' no');
+  await expect(ghost).toHaveCount(0);
+
+  // ⌘→ goes on from there.
+  await page.keyboard.press('Control+ArrowRight');
+  await expect(ghost).toContainText('and I will bring the signed contract.');
+  await expect(ghost).toContainText('Tab');
+  expect((await tasks(page))[1]).toMatchObject({ kind: 'continue', currentText: 'Hi, no' });
+  await page.keyboard.press('Control+ArrowRight');
+  await expect(ghost).toHaveText(/^ I will bring/);
+  await page.keyboard.press('Tab');
+  await expect(ghost).toHaveCount(0);
+  await expect(message).toContainText('Hi, no and I will bring the signed contract.');
+
+  // In a text of one's own Tab leaves, as it always did.
+  await page.keyboard.press('Tab');
+  await expect(message).not.toBeFocused();
+  expect(await tasks(page)).toHaveLength(2);
 });
 
-test('a message can be read in another language and asked about', async ({ page }) => {
+test('a reply that is still grey is not sent by mistake, and word by word keeps its gaps', async ({
+  page,
+}) => {
+  await openConnected(page);
+  const message = await openReply(page, 'Shift+R');
+  await expect(message.locator('.sift-ghost')).toContainText('Tab');
+  await page.keyboard.press('Meta+Enter');
+  await expect(page.getByText('Press Tab to use the suggestion first')).toBeVisible();
+  const sent = () => page.evaluate(() => window.__siftFixture!.control.callCount('drafts_send'));
+  expect(await sent()).toBe(0);
+  for (let i = 0; i < 30 && (await message.locator('.sift-ghost').count()); i++) {
+    await page.keyboard.press('Control+ArrowRight');
+  }
+  await expect(message).toContainText('I can be there at [time].');
+  await page.keyboard.press('Meta+Enter');
+  await expect(page.getByText('Fill in [time] first')).toBeVisible();
+  expect(await sent()).toBe(0);
+});
+
+test('Escape, then Tab, leaves an empty reply', async ({ page }) => {
+  await openConnected(page);
+  const message = await openReply(page, 'r');
+  await expect(message).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(message.locator('.sift-ghost')).toContainText('Tab');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Tab');
+  await expect(message).not.toBeFocused();
+  expect(await tasks(page)).toHaveLength(1);
+});
+
+test('a suggestion is no part of the message until it is taken', async ({ page }) => {
+  await openConnected(page);
+  const message = await openReply(page, 'Shift+R');
+  await expect(message.locator('.sift-ghost')).toContainText('Tab');
+  await page.keyboard.press('Escape');
+  await expect(message.locator('.sift-ghost')).toHaveCount(0);
+  // Only the suggestion: the message closes with the next one.
+  await expect(message).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(message).toHaveCount(0);
+  const saved = await page.evaluate(() =>
+    JSON.stringify(window.__siftFixture!.control.calls().filter((c) => c.cmd === 'drafts_upsert')),
+  );
+  expect(saved).not.toContain('Friday works for me');
+});
+
+test('replies are ready under the mail once that is turned on', async ({ page }) => {
+  await page.goto('/e2e/fixture/index.e2e.html?ai=1');
+  await page.locator('[role=option]').nth(1).click();
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  const choices = page.getByRole('group', { name: 'Suggested replies' });
+  await expect(choices.getByRole('button')).toHaveCount(3);
+  const message = page.locator('.sift-editor .ProseMirror');
+
+  // Reply offers the first one.
+  await page.keyboard.press('r');
+  await expect(message.locator('.sift-ghost')).toContainText('One thing before I sign');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(message).toHaveCount(0);
+
+  // A number writes that one, and what only the user knows still stops it.
+  await page.keyboard.press('3');
+  await expect(message).toContainText("I can't get to it this week");
+  await expect(message.locator('.sift-ghost')).toHaveCount(0);
+  await page.keyboard.press('Meta+Enter');
+  await expect(page.getByText('Fill in [date] first')).toBeVisible();
+  expect((await tasks(page)).filter((t) => t.kind === 'replies')).toHaveLength(1);
+});
+
+test('a message can be read in another language', async ({ page }) => {
   await openConnected(page);
   await page.locator('[role=option]').nth(1).click();
   await page.locator('[data-testid^="message-actions-"]').first().click();
@@ -200,9 +330,6 @@ test('a message can be read in another language and asked about', async ({ page 
   await expect(translation).toContainText('the translated message');
   await translation.getByRole('button', { name: 'Show original' }).click();
   await expect(translation).toHaveCount(0);
-  await page.locator('[data-testid^="message-actions-"]').first().click();
-  await page.getByRole('menuitem', { name: /What’s open with/ }).click();
-  await expect(page.locator('.sift-ai-view h3').first()).toContainText('still open between me and');
 });
 
 test('Settings: a described style can be undone, and a rule comes from a sentence', async ({ page }) => {
@@ -237,10 +364,95 @@ test('connecting an AI does not start a catch-up by itself', async ({ page }) =>
   await page.keyboard.press('c');
   await page.getByRole('button', { name: 'Choose an AI' }).click();
   await page.getByRole('button', { name: 'Connect', exact: true }).first().click();
-  await expect(page.getByText('Using Claude Code')).toBeVisible();
+  await expect(page.getByText('Using Codex')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   expect(await tasks(page)).toHaveLength(0);
   await page.locator('.sift-ai-view').getByRole('button', { name: 'Catch up' }).click();
   await expect(page.getByRole('heading', { name: 'Waiting for your reply' })).toBeVisible();
+});
+
+test('Settings: other AI apps are off until allowed, then get a command to copy', async ({ page }) => {
+  await page.goto('/e2e/fixture/index.e2e.html');
+  await page.locator('[role=option]').first().waitFor();
+  await page.keyboard.press('Meta+,');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.getByRole('button', { name: 'AI', exact: true }).click();
+  // Nothing is connected in Sift, and accounts can still be kept out.
+  await expect(dialog.getByRole('switch', { name: /^Use AI with/ }).first()).toBeChecked();
+  const allow = dialog.getByRole('switch', { name: 'Let other AI apps use Sift' });
+  await expect(allow).not.toBeChecked();
+  await expect(dialog.getByText('claude mcp add')).toHaveCount(0);
+  await allow.click();
+  await expect(dialog.getByText(/^claude mcp add --scope user sift -- ".*sift\.exe" mcp$/)).toBeVisible();
+  await expect(dialog.getByText(/^Last used by Claude Code/)).toBeVisible();
+  await allow.click();
+  await expect(dialog.getByText('claude mcp add')).toHaveCount(0);
+});
+
+const say = async (page: Page, wish: string) => {
+  await page.keyboard.press('Meta+k');
+  await page.getByPlaceholder('Search, ask, or say what to do').fill(wish);
+  await page.keyboard.press('Enter');
+};
+
+test('a sentence shows what it will change, does it, and one key takes it back', async ({ page }) => {
+  await openConnected(page);
+  const inbox = page.locator('[role=option]');
+  const third = await inbox.nth(2).innerText();
+  await say(page, 'mark old newsletters read and archive them');
+  const rows = page.getByRole('list', { name: 'What will change' }).getByRole('listitem');
+  await expect(rows).toHaveCount(7);
+  await expect(rows.last()).toHaveText('and 1 more');
+  // Seeing it changes nothing. (Opening mail marked it as read before.)
+  const acted = () => page.evaluate(() => window.__siftFixture!.control.callCount('threads_action'));
+  const before = await acted();
+  await page.waitForTimeout(300);
+  expect(await acted()).toBe(before);
+  await expect(
+    page.getByRole('option', { name: /^Mark 7 conversations as read and archive them/ }),
+  ).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Marked 7 conversations as read and archived them')).toBeVisible();
+  await expect.poll(() => inbox.nth(2).innerText()).not.toBe(third);
+  await page.keyboard.press('z');
+  await expect
+    .poll(() => page.evaluate(() => window.__siftFixture!.control.callCount('action_undo')))
+    .toBe(1);
+  await expect.poll(async () => (await inbox.nth(2).innerText()).split('\n')[0]).toBe(third.split('\n')[0]);
+});
+
+test('a sentence can also write, find, ask, or match nothing', async ({ page }) => {
+  await openConnected(page);
+  await say(page, 'archive nothing at all');
+  await expect(page.getByText('No mail matches that')).toBeVisible();
+  // Typing again starts over.
+  await page.getByPlaceholder('Search, ask, or say what to do').fill('settings');
+  await expect(page.getByText('No mail matches that')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  await say(page, 'photos with a file attached');
+  await expect(page.getByLabel('Search', { exact: true })).toHaveValue('has:attachment');
+
+  await say(page, 'who still owes me money');
+  await expect(page.getByRole('region', { name: 'Answer' })).toBeVisible();
+
+  await say(page, 'tell jonas friday works');
+  const message = page.locator('.sift-editor .ProseMirror');
+  await expect(message).toContainText('Friday works for me');
+  await expect(message.locator('.sift-ghost')).toHaveCount(0);
+  await expect(page.getByLabel('Subject')).toHaveValue('Friday');
+  expect((await tasks(page)).at(-1)).toMatchObject({ kind: 'draft', wish: 'Friday works' });
+});
+
+test('what is typed right after opening the command line is never lost', async ({ page }) => {
+  await page.goto('/e2e/fixture/index.e2e.html?ai=1');
+  await page.locator('[role=option]').first().waitFor();
+  // Before its code has loaded, and again once it is there.
+  for (const words of ['settings', 'archive']) {
+    await page.keyboard.press('Meta+k');
+    await page.keyboard.type(words);
+    await expect(page.getByPlaceholder(/^(Search, ask|Type a command)/)).toHaveValue(words);
+    await page.keyboard.press('Escape');
+  }
 });

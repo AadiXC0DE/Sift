@@ -107,6 +107,36 @@ pub async fn fetch_meta(conn: &mut Conn, uids: &[u32]) -> Result<Vec<MetaItem>, 
     Ok(out)
 }
 
+/// The header fields of some messages, by their Gmail id in hex. The id comes
+/// from the server with each row, so a UID that means another message by now
+/// is never taken for the old one.
+pub async fn fetch_headers(
+    conn: &mut Conn,
+    uids: &[u32],
+) -> Result<Vec<(String, HashMap<String, String>)>, SiftError> {
+    if uids.is_empty() {
+        return Ok(vec![]);
+    }
+    let items = FetchItems::new()
+        .uid()
+        .gmail_msgid()
+        .raw("BODY.PEEK[HEADER.FIELDS (FROM TO CC BCC SUBJECT REFERENCES)]".to_string());
+    let rows = conn
+        .uid_fetch_items(&uid_set(uids, uids.len()), &items)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(_, attrs)| {
+            let id = super::proto::gmail_meta(&attrs).msgid?;
+            let fields = attrs.iter().find_map(|a| match a {
+                FetchAttr::HeaderFields(b) => Some(super::proto::parse_header_fields(b)),
+                _ => None,
+            })?;
+            Some((format!("{id:x}"), fields))
+        })
+        .collect())
+}
+
 /// Map Gmail labels + IMAP flags to local label ids and derived flags.
 /// System `\`-labels become REST ids (sidebar/queries unchanged); anything
 /// else passes through verbatim (UTF-8 preserved).
@@ -166,8 +196,7 @@ pub fn meta_to_upsert(
         }
     }
     let get = |n: &str| item.headers.get(n).cloned().unwrap_or_default();
-    let from_raw = get("from");
-    let parsed = crate::provider::gmail::mime::parse_addrs(&from_raw);
+    let headers = crate::sync::headers::Headers::read(&item.headers);
     let list_unsub_post_value = {
         let raw = get("list-unsubscribe-post");
         if raw.is_empty() {
@@ -184,11 +213,11 @@ pub fn meta_to_upsert(
         thread_id: format!("{thrid:x}"),
         history_id: None,
         internal_date: super::proto::parse_internaldate(&item.internaldate).unwrap_or(0),
-        from_name: parsed.first().and_then(|(n, _)| n.clone()),
-        from_email: parsed.first().map(|(_, e)| e.clone()),
-        to_json: serde_json::to_string(&parsed).unwrap_or("[]".into()),
-        cc_json: "[]".into(),
-        bcc_json: "[]".into(),
+        from_name: headers.from_name,
+        from_email: headers.from_email,
+        to_json: headers.to_json,
+        cc_json: headers.cc_json,
+        bcc_json: headers.bcc_json,
         reply_to: {
             let r = get("reply-to");
             if r.is_empty() {
@@ -197,7 +226,7 @@ pub fn meta_to_upsert(
                 Some(r)
             }
         },
-        subject: crate::provider::gmail::mime::decode_rfc2047(&get("subject")),
+        subject: headers.subject,
         snippet,
         rfc_message_id: {
             let r = get("message-id");
@@ -215,7 +244,7 @@ pub fn meta_to_upsert(
                 Some(r)
             }
         },
-        references_json: "[]".into(),
+        references_json: headers.references_json,
         list_unsubscribe: {
             let r = get("list-unsubscribe");
             if r.is_empty() {
