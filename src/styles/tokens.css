@@ -42,9 +42,17 @@
   --fg-disabled: var(--n5);
   --fg-on-accent: #fff;
   --accent: #2f6df6;
-  --accent-hover: var(--accent);
+  /* `--accent` is for marks and fills without text. White text sits on
+     `--accent-strong`, and accent-coloured text uses `--accent-text`; both are
+     kept above 4.5:1 for every accent by scripts/check-contrast.ts. */
+  --accent-strong: var(--accent);
+  --accent-text: var(--accent);
+  --accent-hover: var(--accent-strong);
+  --warning-text: #8a5200;
   --accent-soft: var(--n2);
   --danger: #d93b3b;
+  --danger-strong: #c93030;
+  --danger-text: #b82626;
   --warning: #d98a1f;
   --success: #2c9a5a;
   --unread-dot: var(--accent);
@@ -91,7 +99,6 @@
   --d-toast: 320ms;
   --sidebar-w: 220px;
   --list-w: 380px;
-  --row-h: 40px;
   --toolbar-h: 44px;
   /* macOS draws its window buttons over the page, so the columns leave this
      band free there (see the rule below). Other desktops have a real title bar. */
@@ -104,9 +111,15 @@
    :root above: a real themed colour instead of a value that fails to compute. */
 @supports (color: color-mix(in oklab, red, blue)) {
   :root {
-    --bg-row-selected: color-mix(in oklab, var(--accent) 10%, var(--n0));
-    --bg-row-focus: color-mix(in oklab, var(--accent) 16%, var(--n0));
-    --accent-hover: color-mix(in oklab, var(--accent) 88%, black);
+    --bg-row-selected: color-mix(in oklab, var(--accent) 7%, var(--n0));
+    --bg-row-focus: color-mix(in oklab, var(--accent) 12%, var(--n0));
+    --accent-strong: color-mix(in oklab, var(--accent) var(--accent-ink, 100%), black);
+    --accent-text: color-mix(
+      in oklab,
+      var(--accent) var(--accent-text-ink, var(--accent-ink, 100%)),
+      var(--accent-toward, black)
+    );
+    --accent-hover: color-mix(in oklab, var(--accent-strong) 90%, black);
     --accent-soft: color-mix(in oklab, var(--accent) 12%, var(--n0));
   }
 }
@@ -123,7 +136,14 @@
   --n8: #d3d3ce;
   --n9: #ececea;
   --n10: #ffffff;
-  --fg-on-accent: #fff;
+  /* On dark surfaces accent text gets lighter instead of darker. */
+  /* Raised surfaces are lighter than the page, since shadows barely show. */
+  --bg-elevated: var(--n2);
+  --bg-raised: var(--n3);
+  --accent-toward: white;
+  --accent-text-ink: var(--accent-tint, 68%);
+  --warning-text: #e5a54b;
+  --danger-text: #f28b82;
   --shadow-popover:
     0 0 0 1px rgb(255 255 255 / 0.08), 0 4px 12px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.4);
   --shadow-dialog:
@@ -139,35 +159,39 @@
   --font-ui: 'Geist Variable', var(--font-system);
 }
 :root[data-density='compact'] {
-  --row-h: 32px;
   --fs-md: 12.5px;
-}
-:root[data-density='comfortable'] {
-  --row-h: 48px;
 }
 :root[data-accent='indigo'] {
   --accent: #5b5bd6;
+  --accent-ink: 100%;
 }
 :root[data-accent='violet'] {
   --accent: #7c5cdb;
+  --accent-ink: 93%;
 }
 :root[data-accent='rose'] {
   --accent: #d6456d;
+  --accent-ink: 87%;
 }
 :root[data-accent='orange'] {
   --accent: #e0742a;
+  --accent-ink: 76%;
 }
 :root[data-accent='green'] {
   --accent: #2c9a5a;
+  --accent-ink: 80%;
 }
 :root[data-accent='teal'] {
   --accent: #1f9a94;
+  --accent-ink: 78%;
 }
 :root[data-accent='graphite'] {
   --accent: #55554f;
+  --accent-tint: 38%;
 }
 :root[data-accent='blue'] {
   --accent: #2f6df6;
+  --accent-ink: 90%;
 }
 /* Static swatch colors for the Appearance picker (independent of selection). */
 :root {

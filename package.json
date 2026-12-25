@@ -12,7 +12,7 @@
     "build:tauri": "tauri build",
     "check:bundle": "bash scripts/check-bundle.sh",
     "preview": "vite preview",
-    "lint": "eslint src e2e --max-warnings 0 && tsc --noEmit && prettier --check src e2e && tsx scripts/check-dto-sync.ts && tsx scripts/check-colors.ts",
+    "lint": "eslint src e2e scripts --max-warnings 0 && tsc --noEmit && prettier --check src e2e && tsx scripts/check-dto-sync.ts && tsx scripts/check-colors.ts && tsx scripts/check-contrast.ts",
     "lint:fix": "eslint src e2e --fix && prettier --write src e2e",
     "test": "vitest run",
     "test:watch": "vitest",
