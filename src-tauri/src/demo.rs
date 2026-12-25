@@ -222,7 +222,10 @@ async fn seed_message(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Resu
             size: a.size,
             content_id: None,
             is_inline: false,
-            data: Some(b"%PDF-1.4 demo".to_vec()),
+            data: Some(one_page_pdf(&format!(
+                "{}: a made-up file for the demo",
+                a.name
+            ))),
         })
         .await?;
     }
@@ -236,6 +239,30 @@ async fn seed_message(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Resu
         .await?
         .is_some());
     Ok(())
+}
+
+/// The smallest PDF a viewer will show: one page with one line of text.
+fn one_page_pdf(text: &str) -> Vec<u8> {
+    let page = format!("BT /F1 18 Tf 72 720 Td ({text}) Tj ET");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{page}\nendstream", page.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+    ];
+    let mut out = String::from("%PDF-1.4\n");
+    let mut table = String::from("0000000000 65535 f \n");
+    for (i, object) in objects.iter().enumerate() {
+        table.push_str(&format!("{:010} 00000 n \n", out.len()));
+        out.push_str(&format!("{} 0 obj\n{object}\nendobj\n", i + 1));
+    }
+    let start = out.len();
+    let size = objects.len() + 1;
+    out.push_str(&format!(
+        "xref\n0 {size}\n{table}trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n"
+    ));
+    out.into_bytes()
 }
 
 #[cfg(test)]

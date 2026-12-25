@@ -279,13 +279,18 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
                     let state = app.state::<AppState>();
                     let message = crate::dto::MessageRef::new(aid, mid);
                     // Ownership: the message must exist in this account.
-                    let exists = state
+                    state
                         .db
                         .message_thread(&message)
                         .await
                         .map_err(|e| e.to_string())?
                         .ok_or_else(|| "no message".to_string())?;
-                    let _ = exists;
+                    // A file that is already here needs no connection or sign-in.
+                    if let Ok(Some(stored)) =
+                        crate::attachments::stored_bytes(&state.db, &message, &part).await
+                    {
+                        return Ok(stored);
+                    }
                     let provider = state
                         .provider_for(&message.account_id)
                         .await
@@ -296,7 +301,11 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
                 });
             match out {
                 Ok((bytes, mime)) => respond(200, &mime, bytes),
-                Err(_) => respond(404, "text/plain", b"not found".to_vec()),
+                Err(_) => respond(
+                    404,
+                    "text/plain; charset=utf-8",
+                    "This file couldn’t be loaded. Check your connection and open it again.".into(),
+                ),
             }
         })
         .invoke_handler(tauri::generate_handler![

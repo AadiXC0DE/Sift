@@ -608,12 +608,11 @@ fn bad_key(s: &str) -> bool {
 
 /// Bytes for the `sift-att://` scheme and the inline-image path. The incoming
 /// key only selects a row; the network locator is the row's own.
-pub async fn resolve_bytes(
+pub async fn stored_bytes(
     db: &Db,
-    provider: &dyn crate::provider::Provider,
     message: &crate::dto::MessageRef,
     key: &str,
-) -> Result<(Vec<u8>, String), SiftError> {
+) -> Result<Option<(Vec<u8>, String)>, SiftError> {
     if bad_key(&message.account_id) || bad_key(&message.message_id) || bad_key(key) {
         return Err(locator_invalid("invalid attachment id"));
     }
@@ -624,14 +623,30 @@ pub async fn resolve_bytes(
         .ok_or_else(|| SiftError::NotFound("attachment".into()))?;
     // A file being read for a preview is in use: eviction skips it (P10.4).
     let _lease = crate::attachments::in_use::acquire(&rec.account_id, &rec.id);
-    if let Some(data) = rec.data.as_ref() {
-        return Ok((data.clone(), rec.mime));
+    if let Some(data) = rec.data {
+        return Ok(Some((data, rec.mime)));
     }
-    if let Some(path) = rec.local_path.as_deref().filter(|p| !p.is_empty()) {
-        if let Ok(bytes) = tokio::fs::read(path).await {
-            return Ok((bytes, rec.mime));
-        }
+    let Some(path) = rec.local_path.as_deref().filter(|p| !p.is_empty()) else {
+        return Ok(None);
+    };
+    Ok(tokio::fs::read(path).await.ok().map(|b| (b, rec.mime)))
+}
+
+/// The same, downloading them when they are not here yet.
+pub async fn resolve_bytes(
+    db: &Db,
+    provider: &dyn crate::provider::Provider,
+    message: &crate::dto::MessageRef,
+    key: &str,
+) -> Result<(Vec<u8>, String), SiftError> {
+    if let Some(stored) = stored_bytes(db, message, key).await? {
+        return Ok(stored);
     }
+    let rec = db
+        .attachment_resolve(message, key)
+        .await
+        .map_err(|e| SiftError::app("db", e.to_string(), false))?
+        .ok_or_else(|| SiftError::NotFound("attachment".into()))?;
     let locator = rec.locator_for(provider.kind()).ok_or_else(|| {
         locator_invalid(format!("attachment {} has no transport locator", rec.id))
     })?;

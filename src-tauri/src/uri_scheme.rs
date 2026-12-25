@@ -75,6 +75,18 @@ mod tests {
         assert!(resolve_attachment(&db, &c, &r, "nope").await.is_err());
     }
 
+    /// Offline or signed out, a downloaded file still opens.
+    #[tokio::test]
+    async fn stored_files_need_no_provider() {
+        let (db, aid, _dir) = db_with_inline(None).await;
+        let r = MessageRef::new(aid, "m1");
+        let stored = crate::attachments::stored_bytes(&db, &r, "2").await;
+        assert_eq!(stored.unwrap().unwrap().0, vec![1, 2, 3]);
+        assert!(crate::attachments::stored_bytes(&db, &r, "../x")
+            .await
+            .is_err());
+    }
+
     /// P2.1: a CID key resolves to the row's numeric section. Nothing here
     /// reaches the network (`data` is cached), and the resolver never treats
     /// the CID as a locator.

@@ -19,7 +19,7 @@ pub mod quarantine;
 pub mod service;
 
 pub use service::{
-    cancel, copy_to, ensure_local, open, owned_record, resolve_bytes, save_all_into,
+    cancel, copy_to, ensure_local, open, owned_record, resolve_bytes, save_all_into, stored_bytes,
     unique_destination, AttachmentRuntime, AttachmentTransport, ProviderTransport, TransportSource,
 };
 
