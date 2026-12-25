@@ -49,6 +49,8 @@ pub struct AiConfig {
     pub style: String,
     /// Mail accounts whose messages are never sent to a model.
     pub excluded_accounts: Vec<String>,
+    /// Have replies ready when the user opens mail from a person.
+    pub ready_replies: bool,
 }
 
 const KEY: &str = "ai";

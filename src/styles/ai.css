@@ -435,3 +435,136 @@
 .sift-rule-wish .sift-btn {
   flex-shrink: 0;
 }
+
+/* Replies that are ready --------------------------------------------------- */
+.sift-ghost {
+  color: var(--fg-3);
+  pointer-events: none;
+  user-select: none;
+  white-space: pre-wrap;
+}
+.sift-ghost-p {
+  display: block;
+  margin-top: 8px;
+}
+.sift-ghost kbd {
+  margin-left: 6px;
+  padding: 1px 5px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+}
+.sift-ghost kbd[data-waiting='true'] {
+  margin-left: 2px;
+  padding: 0;
+  border: none;
+  animation: sift-breathe 1.2s ease-in-out infinite;
+}
+@keyframes sift-breathe {
+  50% {
+    opacity: 0.3;
+  }
+}
+.sift-reply-choices,
+.sift-reply-offer {
+  padding: 12px 0 0 44px;
+}
+.sift-reply-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  animation: sift-arrive 160ms ease-out;
+}
+.sift-reply-choices button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.sift-reply-choices button:hover {
+  color: var(--fg);
+}
+.sift-reply-offer {
+  margin: 0;
+  max-width: 60ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fg-2);
+}
+.sift-reply-offer .sift-link {
+  margin-right: 12px;
+}
+@keyframes sift-arrive {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sift-ghost kbd,
+  .sift-reply-choices {
+    animation: none;
+  }
+}
+@media (max-width: 900px) {
+  .sift-reply-choices,
+  .sift-reply-offer {
+    padding-left: 0;
+  }
+}
+
+/* Doing what a sentence says ----------------------------------------------- */
+.sift-palette-item > small {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-wish {
+  margin: 0;
+  padding: 10px;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.sift-wish-rows {
+  max-height: 280px;
+  margin: 0 0 6px;
+  padding: 0 0 6px;
+  overflow-y: auto;
+  list-style: none;
+  border-bottom: 1px solid var(--border);
+}
+.sift-wish-rows li {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: baseline;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.sift-wish-rows b,
+.sift-wish-rows span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-wish-rows b {
+  font-weight: 500;
+}
+.sift-wish-rows span {
+  color: var(--fg-2);
+}
+.sift-wish-rows time,
+.sift-wish-rows .sift-wish-more {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-wish-do {
+  font-weight: 600;
+}

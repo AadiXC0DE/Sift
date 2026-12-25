@@ -353,6 +353,21 @@ function Connected({ status }: { status: AiStatus }) {
         </select>
       </label>
 
+      <div className="sift-setting">
+        <span className="sift-ai-style">
+          Have replies ready
+          <small>
+            When you open mail from a person, Sift sends that conversation and offers replies. At most 50 a
+            day.
+          </small>
+        </span>
+        <Switch
+          checked={status.readyReplies}
+          ariaLabel="Have replies ready"
+          onChange={(on) => void update({ readyReplies: on })}
+        />
+      </div>
+
       <label className="sift-ai-style">
         How you write
         <small>Used for drafts, next to your earlier mail to the same person.</small>

@@ -1,9 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { Command as Cmdk } from 'cmdk';
 import { useKeymapStore } from '../../keymap/keymapStore';
+import { searchFor } from '../../stores/searchStore';
 import { useView } from '../../stores/viewStore';
+import { takeTyped } from '../../lib/typeAhead';
 import { useAsk } from '../ai/AskView';
-import { useAiConnected } from '../ai/aiStore';
+import { aiName, useAi } from '../ai/aiStore';
+import { useAiRun } from '../ai/useAiRun';
+import { useAccounts } from '../../stores/accountsStore';
+import { WishPlan } from './WishPlan';
+import { perform, write, type Change } from './wish';
 import { Kbd } from '../../ui/Kbd';
 import { filterCommands, type Command } from './registry';
 // Registers the mail actions; the palette must offer them whoever opened it.
@@ -13,6 +19,7 @@ const MAX_RESULTS = 40;
 
 export function Palette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
+  useLayoutEffect(() => setQ((text) => takeTyped() + text), []);
   const keymap = useKeymapStore((s) => s.keymap);
   const query = q.trim();
   const results = useMemo(() => filterCommands(query).slice(0, MAX_RESULTS), [query]);
@@ -24,16 +31,40 @@ export function Palette({ onClose }: { onClose: () => void }) {
     return [...groups].map(([name, commands]) => ({ name, commands }));
   }, [query, results]);
 
-  const canAsk = useAiConnected();
-  // A question reads like one; two words are more likely a command or a search.
-  const isQuestion = query.endsWith('?') || query.split(/\s+/).length > 3;
-  const askItem = canAsk && query && (
-    <Cmdk.Item
-      value="ask-mail"
-      className="sift-palette-item"
-      onSelect={() => run(() => useAsk.getState().ask(query))}
-    >
-      <span>Ask your mail “{query}”</span>
+  const provider = useAi((s) => s.status?.provider);
+  // Two words are more likely a command or a search; a sentence is a wish.
+  const isSentence = query.endsWith('?') || query.split(/\s+/).length > 2;
+  const wish = useAiRun();
+  const [change, setChange] = useState<Change | null>(null);
+  const [active, setActive] = useState('');
+  const understand = async () => {
+    // A question needs no working out.
+    if (query.endsWith('?')) return run(() => useAsk.getState().ask(query));
+    const { accounts, included } = useAccounts.getState();
+    const { accountScope, openThread } = useView.getState();
+    const accountIds =
+      accountScope === 'all'
+        ? accounts.filter((a) => included[a.id] !== false).map((a) => a.id)
+        : [accountScope];
+    const output = await wish.start({ kind: 'act', accountIds, wish: query, reading: openThread != null });
+    const plan = output?.plan;
+    if (!plan) return;
+    if (plan.kind === 'answer') run(() => useAsk.getState().ask(query));
+    else if (plan.kind === 'find') run(() => searchFor(plan.search));
+    else if (plan.kind === 'write') run(() => write(plan, accountIds));
+    // “This” is in front of the user, and one key takes it back.
+    else if (plan.open) run(() => perform(plan));
+    else setChange(plan);
+  };
+  const type = (text: string) => {
+    setQ(text);
+    setChange(null);
+    wish.reset();
+  };
+  const wishItem = provider && query && (
+    <Cmdk.Item value="wish" className="sift-palette-item" onSelect={() => void understand()}>
+      <span>{query}</span>
+      <small>with {aiName(provider)}</small>
     </Cmdk.Item>
   );
 
@@ -55,6 +86,9 @@ export function Palette({ onClose }: { onClose: () => void }) {
           label="Command palette"
           shouldFilter={false}
           loop
+          // Enter has to mean what is on screen now, not the line it replaced.
+          value={change ? 'do-it' : active}
+          onValueChange={setActive}
           onKeyDown={(e) => {
             // The key that opened the palette also closes it.
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -66,40 +100,51 @@ export function Palette({ onClose }: { onClose: () => void }) {
           <Cmdk.Input
             autoFocus
             value={q}
-            onValueChange={setQ}
-            placeholder={canAsk ? 'Type a command, search or ask…' : 'Type a command or search mail…'}
+            onValueChange={type}
+            placeholder={provider ? 'Search, ask, or say what to do' : 'Type a command or search mail…'}
           />
           <Cmdk.List className="sift-palette-list">
-            {isQuestion && askItem}
-            {sections.map(({ name, commands }) => (
-              <React.Fragment key={name ?? 'results'}>
-                {name && <div className="sift-palette-section">{name}</div>}
-                {commands.map((c) => {
-                  const key = c.binding && keymap[c.binding]?.[0];
-                  return (
-                    <Cmdk.Item
-                      key={c.id}
-                      value={c.id}
-                      className="sift-palette-item"
-                      onSelect={() => run(c.run)}
-                    >
-                      <span>{name || c.section === 'App' ? c.title : `${c.section}: ${c.title}`}</span>
-                      {key && <Kbd>{key}</Kbd>}
-                    </Cmdk.Item>
-                  );
-                })}
-              </React.Fragment>
-            ))}
-            {query && (
-              <Cmdk.Item
-                value="search-mail"
-                className="sift-palette-item"
-                onSelect={() => run(() => useView.getState().setView({ kind: 'search', q: query }))}
-              >
-                <span>Search mail for “{query}”</span>
-              </Cmdk.Item>
+            {wish.state !== 'idle' ? (
+              <WishPlan
+                run={wish}
+                change={change}
+                onRetry={() => void understand()}
+                onDo={() => change && run(() => perform(change))}
+              />
+            ) : (
+              <>
+                {isSentence && wishItem}
+                {sections.map(({ name, commands }) => (
+                  <React.Fragment key={name ?? 'results'}>
+                    {name && <div className="sift-palette-section">{name}</div>}
+                    {commands.map((c) => {
+                      const key = c.binding && keymap[c.binding]?.[0];
+                      return (
+                        <Cmdk.Item
+                          key={c.id}
+                          value={c.id}
+                          className="sift-palette-item"
+                          onSelect={() => run(c.run)}
+                        >
+                          <span>{name || c.section === 'App' ? c.title : `${c.section}: ${c.title}`}</span>
+                          {key && <Kbd>{key}</Kbd>}
+                        </Cmdk.Item>
+                      );
+                    })}
+                  </React.Fragment>
+                ))}
+                {query && (
+                  <Cmdk.Item
+                    value="search-mail"
+                    className="sift-palette-item"
+                    onSelect={() => run(() => searchFor(query))}
+                  >
+                    <span>Search mail for “{query}”</span>
+                  </Cmdk.Item>
+                )}
+                {!isSentence && wishItem}
+              </>
             )}
-            {!isQuestion && askItem}
           </Cmdk.List>
         </Cmdk>
       </div>

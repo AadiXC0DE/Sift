@@ -4,6 +4,10 @@ import { findPlaceholders } from '../ai/answer';
 import { findText } from './ownText';
 import { formatBytes } from '../../lib/bytes';
 import { WriteBar } from './WriteBar';
+import { Ghosts, ghostText, showGhost } from './ghost';
+import { useGhost } from './useGhost';
+import { LiveRange, ownRange } from './ownText';
+import { AiError } from '../ai/AiError';
 import { OfferTimes } from '../calendar/OfferTimes';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
 import { SnippetMenu } from '../snippets/SnippetMenu';
@@ -88,7 +92,9 @@ export function ComposerSheet({
   thread,
   draftId,
   prefill,
-  write = false,
+  write,
+  suggested,
+  chosen,
   offer = false,
   onClose,
 }: ComposeRequest & { onClose: () => void }) {
@@ -233,10 +239,13 @@ export function ComposerSheet({
 
   /** The message as it was before the AI began to write over it. */
   const heldHtml = useRef<string | null>(null);
+  const placeholder = useRef('Write…');
+  const ghostKey = useRef<(event: KeyboardEvent) => boolean>(() => false);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: false, link: { openOnClick: false } }),
-      Placeholder.configure({ placeholder: 'Write…' }),
+      Placeholder.configure({ placeholder: () => placeholder.current }),
+      Ghosts.configure({ onKey: (e) => ghostKey.current(e) }),
       SignatureBlock,
       QuoteBlock,
       ForwardBlock,
@@ -734,7 +743,7 @@ export function ComposerSheet({
   const threadAccount = thread?.accountId;
   const mayRead = useAiFor(threadAccount ?? from);
   const aiName = useAiFor(from) && mayRead;
-  const [writeOpen, setWriteOpen] = useState(write);
+  const [writeOpen, setWriteOpen] = useState(false);
   /** Gaps the AI left for the user, such as `[date]`. */
   const gaps = useRef<string[]>([]);
   const canWrite = aiName != null && bodyReady;
@@ -753,6 +762,56 @@ export function ComposerSheet({
   useEffect(() => {
     setLayer('offer', offerOpen, () => setOfferOpen(false));
   }, [offerOpen, setLayer]);
+
+  const replying = activeMode === 'reply' || activeMode === 'reply_all';
+  const draftContext = () => ({
+    accountId: from,
+    threadAccountId: threadAccount,
+    // A forward goes to somebody new: the conversation is not theirs.
+    threadId: activeMode === 'forward' ? undefined : idFields.current.threadId,
+    to: recipientRef.current.to.map((a) => a.e),
+    subject: subjectRef.current,
+  });
+  const written = (text: string) => {
+    gaps.current = [...new Set([...gaps.current, ...findPlaceholders(text)])];
+    markChanged();
+  };
+  const ghost = useGhost({
+    editor,
+    enabled: canWrite && !stopWriting && !writeOpen && !plainText,
+    replying,
+    context: draftContext,
+    onWritten: written,
+  });
+  placeholder.current = canWrite && replying ? 'Write, or press Tab for a suggestion' : 'Write…';
+  ghostKey.current = ghost.onKey;
+  const offered = editor ? ghostText(editor) : '';
+  useEffect(() => {
+    setLayer('ghost', offered !== '' || ghost.asking, ghost.dismiss);
+  }, [offered, ghost.asking, ghost.dismiss, setLayer]);
+  // What the reader opened this with, once there is a message to put it in.
+  const began = useRef(false);
+  useEffect(() => {
+    if (!editor || !bodyReady || began.current || draftId) return;
+    if (chosen) {
+      began.current = true;
+      // After the focus that a ready body gets.
+      setTimeout(() => {
+        if (editor.isDestroyed) return;
+        new LiveRange(editor, ownRange(editor.state.doc)).finish(chosen);
+        written(chosen);
+      }, 0);
+    } else if (canWrite && (suggested || write !== undefined)) {
+      began.current = true;
+      setTimeout(() => {
+        if (editor.isDestroyed) return;
+        if (suggested) showGhost(editor, suggested);
+        else ghost.ask(write);
+      }, 0);
+    }
+    // Once, when the message can be written.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor, bodyReady, canWrite]);
 
   // ---- sending -----------------------------------------------------------
 
@@ -1337,20 +1396,9 @@ export function ComposerSheet({
         {writeOpen && editor && canWrite && (
           <WriteBar
             editor={editor}
-            replying={activeMode === 'reply' || activeMode === 'reply_all'}
-            context={() => ({
-              accountId: from,
-              threadAccountId: threadAccount,
-              // A forward goes to somebody new: the conversation is not theirs.
-              threadId: activeMode === 'forward' ? undefined : idFields.current.threadId,
-              to: recipientRef.current.to.map((a) => a.e),
-              subject: subjectRef.current,
-            })}
-            start={write}
-            onDone={(text) => {
-              gaps.current = [...new Set([...gaps.current, ...findPlaceholders(text)])];
-              markChanged();
-            }}
+            replying={replying}
+            context={draftContext}
+            onDone={written}
             onBusy={setWriting}
             onClose={() => {
               setWriteOpen(false);
@@ -1431,6 +1479,10 @@ export function ComposerSheet({
             </div>
           )}
           <EditorContent editor={editor} className="sift-editor" />
+          <span role="status" className="sr-only">
+            {offered && !ghost.asking ? 'A suggestion is ready. Press Tab to use it.' : ''}
+          </span>
+          {ghost.error && <AiError error={ghost.error} onRetry={() => void ghost.ask()} />}
           {editor && !locked && (
             <SnippetMenu
               editor={editor}

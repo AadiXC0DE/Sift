@@ -19,6 +19,13 @@ An entry in “attachments” with “text” is a file that was read; a long on
 is there, but nobody has seen what it says: never guess at that. A name alone is a picture or another file \
 without text.";
 
+/// For everything that is written as if by the user.
+const VOICE: &str = "\
+Match how “me” writes: “earlier_mail” shows mail “me” sent to the same person before, and “style” is \
+what “me” says about their own writing. Copy the greeting, length, formality and sign-off from there, \
+never the facts. With neither, write short, friendly and plain, the way a busy person would. \
+Avoid stock phrases such as “I hope this finds you well” or “please don't hesitate”.";
+
 fn with_rules(task: &str) -> String {
     format!("{GROUND_RULES}\n\n{task}")
 }
@@ -49,17 +56,68 @@ pub fn draft(replying: bool) -> String {
         "\
 {about} “wish” says what “me” wants to say; follow it. Without a wish, write the most likely helpful reply.
 
-Return only the body: no subject line and no signature block. \
-Match how “me” writes: “earlier_mail” shows mail “me” sent to the same person before, and “style” is \
-what “me” says about their own writing. Copy the greeting, length, formality and sign-off from there, \
-never the facts. With neither, write short, friendly and plain, the way a busy person would. \
-Avoid stock phrases such as “I hope this finds you well” or “please don't hesitate”.
+Return only the body: no subject line and no signature block. {VOICE}
 
 Write in the language of the conversation, or of the wish if there is no conversation. \
 When you need something you don't know, such as a date, a price or a yes or no that only “me” can \
 decide, and the wish doesn't say it, put a short placeholder in square brackets, for example [date]. \
 When there is “free_times”, propose two or three of these times with the time zone, and never any other: they are the only ones “me” has free. \
 If “current_text” isn't empty, it is what “me” has written so far: keep its meaning and finish it.
+
+{FILES}"
+    ))
+}
+
+pub fn replies() -> String {
+    with_rules(&format!(
+        "\
+Suggest how “me” could answer the newest message in “conversation”. First decide whether its sender waits for \
+an answer from “me”: a question, a request, an invitation. If they don't, return no replies: thanks, news and \
+things already settled need none.
+
+Otherwise return two or three replies, the most likely one first. They must differ in what they decide or ask, \
+not in wording: for example yes, no, and a question about the one thing that is unclear. “label” says what the reply does, \
+in two to five words, the way “me” would put it: “Friday works”, “Ask about the price”, “Not this week”. \
+“text” is the complete reply that does it, short, from greeting to sign-off, without a signature block.
+
+{VOICE}
+
+Write labels and texts in the language of the conversation. When a reply needs something only “me” knows, such \
+as a date or a number, put a short placeholder in square brackets, for example [date]. Never promise more than the label says.
+
+{FILES}"
+    ))
+}
+
+pub fn replies_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": { "replies": { "type": "array", "items": {
+            "type": "object",
+            "properties": {
+                "label": { "type": "string" },
+                "text": { "type": "string" }
+            },
+            "required": ["label", "text"],
+            "additionalProperties": false
+        } } },
+        "required": ["replies"],
+        "additionalProperties": false
+    })
+}
+
+pub fn go_on() -> String {
+    with_rules(&format!(
+        "\
+“current_text” is the beginning of an email “me” is writing to the people in “to”, and “conversation” is what it answers, if anything. \
+Return only the words that come next: finish the sentence “me” is in, then add at most one more if the thought needs it. \
+If the last sentence is finished, write the next one, or the sign-off when everything is said. \
+Never repeat what is already there. Begin with the very next word, or with an empty line when a new paragraph starts.
+
+{VOICE}
+
+Keep the language and the meaning of what “me” wrote. Don't decide anything for “me” that the text or the \
+conversation doesn't settle: stop before a date, price or promise you don't know, and use no placeholders.
 
 {FILES}"
     ))
@@ -76,20 +134,78 @@ Lines starting with \"- \" or \"1. \" are list items: keep them as such lines.",
     )
 }
 
+/// The search language, for tasks that write in it.
+const SEARCH: &str = "\
+A search is words that must all appear in a message, for example: invoice acme. You can add \
+from:name, to:name, subject:word, has:attachment, is:unread, after:YYYY-MM-DD, before:YYYY-MM-DD, \
+an exact “\"quoted phrase\"”, OR between words, and - before a word to exclude it.";
+
+pub fn act() -> String {
+    with_rules(&format!(
+        "\
+“wish” is what “me” typed into the command line of the mail app. Say what it asks for. You don't see any mail; \
+the app does the work and shows “me” what will change first.
+
+“do” is one of:
+\"change\": archive, delete, label, star, snooze or mark conversations. Fill in “steps”, and which ones with “search” and “tab”.
+\"write\": write or answer somebody. “to” is the person's name or address as it was typed, empty if none was. \
+“say” is what the message should say, in the words of “me”. “subject” is two to five words for a new message.
+\"find\": see a list of conversations. Fill in “search”.
+\"answer\": anything else, above all questions whose answer is in the mail.
+
+“open” is true when the wish is about the conversation “me” is reading (“this”, “it”, “reply that…”, “tell her”) and \
+“reading_a_conversation” is true. A wish that names a sender or a kind of mail is not about the open one.
+
+{SEARCH} Also label:name, in:inbox and is:starred. Use only conditions the wish contains: a sender with from:, a time with \
+before: or after: counted from “today”. Never add words of your own. “tab” is \"newsletters\", \
+\"notifications\" or \"people\" when the wish means that kind of mail, otherwise empty; then don't also search for that word.
+
+A step's “what” is archive, trash, spam, markRead, markUnread, star, unstar, label or snooze. “label” is one of “labels” copied exactly, \
+or the name “me” used if it isn't there. “until” is a local time like 2026-01-31T09:00, only for snooze; morning is 09:00, evening 18:00. \
+To file or move mail to a label is label and archive. Leave everything that doesn't apply empty.",
+    ))
+}
+
+pub fn act_schema() -> Value {
+    let text = json!({ "type": "string" });
+    json!({
+        "type": "object",
+        "properties": {
+            "do": { "type": "string", "enum": ["change", "write", "find", "answer"] },
+            "open": { "type": "boolean" },
+            "search": text,
+            "tab": { "type": "string", "enum": ["", "people", "notifications", "newsletters"] },
+            "steps": { "type": "array", "items": {
+                "type": "object",
+                "properties": {
+                    "what": { "type": "string", "enum": ["archive", "trash", "spam", "markRead", "markUnread", "star", "unstar", "label", "snooze"] },
+                    "label": text,
+                    "until": text
+                },
+                "required": ["what", "label", "until"],
+                "additionalProperties": false
+            } },
+            "to": text,
+            "subject": text,
+            "say": text
+        },
+        "required": ["do", "open", "search", "tab", "steps", "to", "subject", "say"],
+        "additionalProperties": false
+    })
+}
+
 pub fn searches() -> String {
-    with_rules(
+    with_rules(&format!(
         "\
 Turn the question into searches of a mailbox. Return one to three searches, the most precise first and the broadest last.
 
-A search is words that must all appear in a message, for example: invoice acme. You can add \
-from:name, to:name, subject:word, has:attachment, is:unread, after:YYYY-MM-DD, before:YYYY-MM-DD, \
-an exact “\"quoted phrase\"”, OR between words, and - before a word to exclude it. \
+{SEARCH} \
 Use the few words the email itself would contain, not the words of the question: a request for a \
 signature may only say contract, agreement or countersign. Put such other wordings in the broadest \
 search, joined with OR and without operators, because one good hit is worth ten wrong ones. \
 Search in the language the emails are probably written in. “today” is the current date. \
 Only use dates when the question is about a time.",
-    )
+    ))
 }
 
 pub fn searches_schema() -> Value {

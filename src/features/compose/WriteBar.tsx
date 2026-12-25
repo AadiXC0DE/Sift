@@ -26,15 +26,12 @@ export function WriteBar({
   editor,
   replying,
   context,
-  start = false,
   onDone,
   onBusy,
   onClose,
 }: {
   editor: Editor;
   replying: boolean;
-  /** Write a suggested reply right away. */
-  start?: boolean;
   context: () => DraftContext;
   /** Writing is over: with this text, or with none and the old text back. */
   onDone: (text: string) => void;
@@ -131,15 +128,6 @@ export function WriteBar({
     if (!text) return;
     void perform({ kind: 'rewrite', accountId: context().accountId, text, change }, range);
   };
-
-  const began = useRef(false);
-  useEffect(() => {
-    if (!start || began.current) return;
-    began.current = true;
-    draft();
-    // Once, when the bar opens for a suggested reply.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [start]);
 
   return (
     <div className="sift-write" role="group" aria-label={rewriting ? 'Rewrite' : 'Draft'}>

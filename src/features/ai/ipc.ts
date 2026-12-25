@@ -1,5 +1,6 @@
 import { Channel } from '@tauri-apps/api/core';
 import { call } from '../../app/ipc/commands';
+import type { ThreadRef, ThreadRow } from '../../app/ipc/types';
 import type { RuleActionKind, RuleCondition } from '../mail-utilities/ipc';
 
 /** Mirrors `src-tauri/src/ai` and `commands/ai.rs`; the design is in docs/ai.md. */
@@ -15,6 +16,8 @@ export interface AiStatus {
   style: string;
   /** Mail accounts whose messages are never sent to a model. */
   excludedAccounts: string[];
+  /** Have replies ready when mail from a person is opened. */
+  readyReplies: boolean;
   hasClaudeCode: boolean;
   hasCodex: boolean;
   /** ChatGPT accounts used before, the last one first. */
@@ -51,6 +54,17 @@ export type AiTask =
       to: string[];
       subject: string;
       wish: string;
+      currentText: string;
+    }
+  | { kind: 'act'; accountIds: string[]; wish: string; reading: boolean }
+  | { kind: 'replies'; accountId: string; threadId: string }
+  | {
+      kind: 'continue';
+      accountId: string;
+      threadAccountId?: string;
+      threadId?: string;
+      to: string[];
+      subject: string;
       currentText: string;
     }
   | { kind: 'rewrite'; accountId: string; text: string; change: string }
@@ -101,8 +115,37 @@ export type AiEvent =
   | { kind: 'searching'; searches: string[] }
   | { kind: 'sources'; sources: AiSource[] };
 
+/** One way to answer: what it does, and the whole message. */
+export interface ReplyIdea {
+  label: string;
+  text: string;
+}
+
+export interface AiStep {
+  what: 'archive' | 'trash' | 'spam' | 'markRead' | 'markUnread' | 'star' | 'unstar' | 'label' | 'snooze';
+  label: string;
+  until: number | null;
+}
+
+/** What a sentence means. `open` is about the conversation being read. */
+export type AiPlan =
+  | {
+      kind: 'act';
+      open: boolean;
+      steps: AiStep[];
+      search: string;
+      targets: ThreadRef[];
+      rows: ThreadRow[];
+      more: boolean;
+    }
+  | { kind: 'write'; open: boolean; to: string; subject: string; say: string }
+  | { kind: 'find'; search: string }
+  | { kind: 'answer' };
+
 export interface AiOutput {
   text: string;
+  plan?: AiPlan;
+  replies?: ReplyIdea[];
   sources?: AiSource[];
   items?: CatchUpItem[];
   rule?: RuleIdea;
@@ -124,7 +167,7 @@ export const ai = {
   connect: (id: string, connection: AiConnection) => call<AiStatus>('ai_connect', { id, connection }),
   disconnect: () => call<{ status: AiStatus; confirmed: boolean }>('ai_disconnect'),
   models: () => call<AiModel[]>('ai_models'),
-  update: (preferences: Partial<Pick<AiStatus, 'model' | 'style' | 'excludedAccounts'>>) =>
+  update: (preferences: Partial<Pick<AiStatus, 'model' | 'style' | 'excludedAccounts' | 'readyReplies'>>) =>
     call<AiStatus>('ai_update', { preferences }),
   run: (id: string, task: AiTask, onEvent: (event: AiEvent) => void) => {
     const channel = new Channel<AiEvent>();

@@ -13,6 +13,11 @@ use std::collections::HashSet;
 
 mod calendar;
 pub use calendar::EventRef;
+mod act;
+pub use act::Plan;
+mod replies;
+pub use replies::ReplyIdea;
+use replies::Writing;
 
 /// Most messages a question may read, and most conversations in a catch-up.
 const MAX_SOURCES: usize = 12;
@@ -47,6 +52,21 @@ pub enum Task {
         wish: String,
         current_text: String,
     },
+    /// Ways to answer a conversation, ready before the user asks.
+    Replies {
+        account_id: String,
+        thread_id: String,
+    },
+    /// Go on from what the user has written so far.
+    Continue {
+        account_id: String,
+        #[serde(default)]
+        thread_account_id: Option<String>,
+        thread_id: Option<String>,
+        to: Vec<String>,
+        subject: String,
+        current_text: String,
+    },
     Rewrite {
         account_id: String,
         text: String,
@@ -60,6 +80,13 @@ pub enum Task {
     },
     CatchUp {
         account_ids: Vec<String>,
+    },
+    /// Find out what a sentence asks for. Reads no mail and changes nothing.
+    Act {
+        account_ids: Vec<String>,
+        wish: String,
+        /// Whether a conversation is open that “this” can mean.
+        reading: bool,
     },
     /// Describe how the user writes, for them to edit.
     Style {
@@ -168,6 +195,10 @@ pub struct Output {
     pub items: Vec<CatchUpItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rule: Option<RuleIdea>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub replies: Vec<ReplyIdea>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<Plan>,
 }
 
 impl Output {
@@ -215,42 +246,44 @@ pub async fn run(
             wish,
             current_text,
         } => {
-            config.check_account(&account_id)?;
-            let mut data = json!({
-                "me": runner.me(&account_id).await?,
-                "to": to,
-                "subject": subject,
-                "wish": wish,
-                "current_text": current_text,
-                "style": config.style,
-                "today": mail::local_date(crate::db::now_ms()),
-            });
-            if let Some(thread) = &thread_id {
-                let owner = thread_account_id.as_deref().unwrap_or(&account_id);
-                config.check_account(owner)?;
-                let mail = mail::conversation(state, owner, thread).await?;
-                if mail.is_empty() {
-                    return Err(SiftError::NotFound("conversation".into()));
-                }
-                let (mut messages, omitted) = mail::fit(mail, runner.budget());
-                runner
-                    .read_files(&mut messages, files::From::Stored)
-                    .await?;
-                files::share(&mut messages, runner.budget());
-                data["conversation"] = messages.iter().map(mail::Mail::as_data).collect();
-                data["omitted_messages"] = json!(omitted);
-            }
-            if let Some(person) = to.first() {
-                let earlier =
-                    mail::sent_to(&state.db, &account_id, person, thread_id.as_deref()).await?;
-                data["earlier_mail"] = earlier.iter().map(|m| clip(&m.text, 1_500)).collect();
-            }
+            let mut data = runner
+                .writing(Writing {
+                    account_id: &account_id,
+                    owner: thread_account_id.as_deref().unwrap_or(&account_id),
+                    thread_id: thread_id.as_deref(),
+                    to: &to,
+                    subject: &subject,
+                })
+                .await?;
+            data["wish"] = json!(wish);
+            data["current_text"] = json!(current_text);
             if let Some(free) = calendar::free_times(state, &wish).await? {
                 data["free_times"] = free;
             }
             runner
                 .text(prompt::draft(thread_id.is_some()), data, false)
                 .await
+        }
+        Task::Replies {
+            account_id,
+            thread_id,
+        } => runner.replies(&account_id, &thread_id).await,
+        Task::Continue {
+            account_id,
+            thread_account_id,
+            thread_id,
+            to,
+            subject,
+            current_text,
+        } => {
+            let about = Writing {
+                account_id: &account_id,
+                owner: thread_account_id.as_deref().unwrap_or(&account_id),
+                thread_id: thread_id.as_deref(),
+                to: &to,
+                subject: &subject,
+            };
+            runner.go_on(about, &current_text).await
         }
         Task::Rewrite {
             account_id,
@@ -267,6 +300,11 @@ pub async fn run(
             earlier,
         } => runner.ask(&account_ids, &question, &earlier).await,
         Task::CatchUp { account_ids } => runner.catch_up(&account_ids).await,
+        Task::Act {
+            account_ids,
+            wish,
+            reading,
+        } => runner.act(&account_ids, &wish, reading).await,
         Task::Style { account_ids } => {
             let accounts = runner.allowed(&account_ids)?;
             let sent = mail::recently_sent(&state.db, &accounts, STYLE_SAMPLES).await?;
@@ -800,7 +838,9 @@ mod tests {
         assert_eq!(event, json!({ "kind": "text", "delta": "x" }));
     }
 
+    mod act;
     mod calendar;
+    mod replies;
 
     use wiremock::{Mock, MockServer, Request as Seen, ResponseTemplate};
 
@@ -1217,6 +1257,20 @@ mod tests {
             wish: wish.into(),
             current_text: String::new(),
         };
+        fake.config.ready_replies = true;
+        let go_on = |current_text: &str| Task::Continue {
+            account_id: account_id.clone(),
+            thread_account_id: None,
+            thread_id: Some(thread_id.clone()),
+            to: vec!["jonas@brightline.example".into()],
+            subject: "Re".into(),
+            current_text: current_text.into(),
+        };
+        let act = |wish: &str| Task::Act {
+            account_ids: fake.accounts.clone(),
+            wish: wish.into(),
+            reading: true,
+        };
         let ask = |question: &str| Task::Ask {
             account_ids: fake.accounts.clone(),
             question: question.into(),
@@ -1227,6 +1281,16 @@ mod tests {
                 account_id: account_id.clone(),
                 thread_id: thread_id.clone(),
             },
+            Task::Replies {
+                account_id: account_id.clone(),
+                thread_id: thread_id.clone(),
+            },
+            go_on("Hi Jonas,
+
+Thanks for sending this over so quickly. One thing before I"),
+            go_on("Hi Jonas,
+
+I'll countersign it tomorrow."),
             draft(""),
             draft("no, too expensive, but open to a call next week"),
             Task::Rewrite {
@@ -1248,6 +1312,13 @@ mod tests {
                 wish: "file everything from print works and other invoices under Invoices and skip the inbox".into(),
                 labels: vec!["Invoices".into(), "Clients/Tern".into()],
             },
+            act("archive all newsletters older than two weeks"),
+            act("what did jonas say about the start date"),
+            act("tell priya the budget is fine"),
+            act("label everything from print works as invoices and mark it read"),
+            act("snooze this until monday morning"),
+            act("photos from leila"),
+            act("delete notifications from github"),
             Task::Rule {
                 wish: "hide mail that isn't important".into(),
                 labels: vec![],
@@ -1257,6 +1328,11 @@ mod tests {
                 account_ids: fake.accounts.clone(),
             },
         ] {
+            // Such as SIFT_JUDGE_ONLY=Replies, to save time and plan.
+            let only = std::env::var("SIFT_JUDGE_ONLY").unwrap_or_default();
+            if !format!("{task:?}").starts_with(&only) {
+                continue;
+            }
             let started = std::time::Instant::now();
             println!("
 === {task:?}");
@@ -1274,6 +1350,14 @@ mod tests {
                 }
             };
             println!("{}", output.text);
+            if let Some(plan) = &output.plan {
+                println!("{}", serde_json::to_string(plan).unwrap());
+            }
+            for reply in &output.replies {
+                println!("[{}]
+{}
+", reply.label, reply.text);
+            }
             if let Some(rule) = &output.rule {
                 println!("{rule:?}");
             }

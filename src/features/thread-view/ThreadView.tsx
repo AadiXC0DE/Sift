@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import type { MessageBody, ThreadDetail, Address, ActionKind, MessageMeta } from '../../app/ipc/types';
-import type { ComposeContext } from '../compose/replyContext';
+import type { ComposeContext, ComposeRequest } from '../compose/replyContext';
 import { useView } from '../../stores/viewStore';
 import { useSelection } from '../../stores/selectionStore';
 import { useSettings } from '../../stores/settingsStore';
@@ -34,6 +34,7 @@ import { hasBlockingSurface } from '../../ui/overlayStack';
 import { unsubscribe } from './unsubscribe';
 import { SUMMARIZE, useAiFor } from '../ai/aiStore';
 import { useAsk } from '../ai/AskView';
+import { ReplyChoices, useReadyReplies } from '../ai/ReplyChoices';
 import { Translation, ownLanguage } from '../ai/Translation';
 import { Summary, hasSummary, summaryKey } from '../ai/Summary';
 import { InvitationCard } from '../calendar/InvitationCard';
@@ -99,7 +100,11 @@ export function ThreadView({
   onReply,
   obscured = false,
 }: {
-  onReply: (mode: string, context: ComposeContext, write?: boolean) => void;
+  onReply: (
+    mode: string,
+    context: ComposeContext,
+    start?: Pick<ComposeRequest, 'write' | 'suggested' | 'chosen'>,
+  ) => void;
   /** A modal overlay (compose, palette, settings) covers the reader. */
   obscured?: boolean;
 }) {
@@ -399,6 +404,20 @@ export function ThreadView({
         messageId: detail.messages[focusMsg]?.id,
       }
     : null;
+  const readyReplies = useReadyReplies(detail, obscured);
+  /** A ready reply answers the newest message, so it is offered only there. */
+  const answersNewest = detail != null && focusMsg === detail.messages.length - 1;
+  const reply = (mode: 'reply' | 'reply_all', start?: { write: string }) => {
+    if (!replyContext) return;
+    const suggested = start || !answersNewest ? undefined : readyReplies[0]?.text;
+    onReply(mode, replyContext, { suggested, ...start });
+  };
+  const choose = (n: number) => {
+    const chosen = readyReplies[n]?.text;
+    if (chosen && detail) {
+      onReply('reply', { ...replyContext!, messageId: detail.messages.at(-1)?.id }, { chosen });
+    }
+  };
   const summaryOpen =
     detail != null && (summaryFor === summaryKey(detail) || (summaryFor === null && hasSummary(detail)));
   const toggleSummary = () => {
@@ -464,14 +483,16 @@ export function ThreadView({
           move: () => pick('move'),
           reply: () => {
             if (!replyContext) return;
-            onReply('reply', replyContext);
+            reply('reply');
           },
           draftReply: () => {
-            if (replyContext && aiName) onReply('reply', replyContext, true);
+            if (replyContext && aiName) reply('reply', { write: '' });
           },
+          useReply1: () => choose(0),
+          useReply2: () => choose(1),
+          useReply3: () => choose(2),
           replyAll: () => {
-            if (!replyContext) return;
-            onReply('reply_all', replyContext);
+            reply('reply_all');
           },
           forward: () => {
             if (!replyContext) return;
@@ -642,7 +663,10 @@ export function ThreadView({
               Summarize
             </button>
           )}
-          <HeaderActions detail={detail} onReply={(mode) => onReply(mode, replyContext!)} />
+          <HeaderActions
+            detail={detail}
+            onReply={(mode) => (mode === 'forward' ? onReply(mode, replyContext!) : reply(mode as 'reply'))}
+          />
         </div>
         {chips.length > 0 && (
           <div>
@@ -774,19 +798,15 @@ export function ThreadView({
           );
         })}
         <div className="sift-reply-bar">
-          <Button onClick={() => replyContext && onReply('reply', replyContext)}>Reply</Button>
-          <Button onClick={() => replyContext && onReply('reply_all', replyContext)}>Reply all</Button>
+          <Button onClick={() => reply('reply')}>Reply</Button>
+          <Button onClick={() => reply('reply_all')}>Reply all</Button>
           <Button onClick={() => replyContext && onReply('forward', replyContext)}>Forward</Button>
-          {aiName && (
-            <Button
-              variant="ghost"
-              title={withShortcut('Draft a reply', '⇧r')}
-              onClick={() => replyContext && onReply('reply', replyContext, true)}
-            >
-              Draft a reply
-            </Button>
-          )}
         </div>
+        <ReplyChoices
+          thread={detail}
+          replies={readyReplies}
+          onChoose={(r) => choose(readyReplies.indexOf(r))}
+        />
       </div>
       <FindBar open={findOpen} onClose={() => setFindOpen(false)} />
       {utility?.kind === 'source' && (

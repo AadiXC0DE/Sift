@@ -30,6 +30,13 @@ pub struct Mail {
 }
 
 impl Mail {
+    /// The sender's address without the name.
+    pub fn address(&self) -> &str {
+        let from = self.from.as_str();
+        from.rsplit_once('<')
+            .map_or(from, |(_, email)| email.trim_end_matches('>'))
+    }
+
     /// How a message looks to a model.
     pub fn as_data(&self) -> Value {
         let mut data = json!({

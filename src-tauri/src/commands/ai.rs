@@ -236,6 +236,7 @@ pub struct Preferences {
     model: Option<String>,
     style: Option<String>,
     excluded_accounts: Option<Vec<String>>,
+    ready_replies: Option<bool>,
 }
 
 #[tauri::command]
@@ -254,6 +255,9 @@ pub async fn ai_update(
     }
     if let Some(excluded) = preferences.excluded_accounts {
         config.excluded_accounts = excluded;
+    }
+    if let Some(ready) = preferences.ready_replies {
+        config.ready_replies = ready;
     }
     config.save(&state.db).await?;
     status(&state, config).await

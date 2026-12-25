@@ -20,8 +20,12 @@ export interface ComposeRequest {
   draftId?: string;
   /** Fields a `mailto:` link or another feature asked for. Never auto-sent. */
   prefill?: ComposePrefill;
-  /** Open with a suggested reply being written. Never sent by itself. */
-  write?: boolean;
+  /** What to say, to be written out right away. Empty offers a suggested reply. */
+  write?: string;
+  /** A reply that is ready, offered in grey. */
+  suggested?: string;
+  /** A reply the user chose, written into the message. Never sent by itself. */
+  chosen?: string;
   /** Open with free times from the calendar, ready to insert. */
   offer?: boolean;
 }

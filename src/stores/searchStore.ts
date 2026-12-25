@@ -139,6 +139,16 @@ export function applyLocalSearch(query: string): void {
   useView.getState().setView({ kind: 'search', q });
 }
 
+/** Search from anywhere, as if it had been typed into the search field. */
+export function searchFor(query: string): void {
+  cancelSearchTimer();
+  const { view, accountScope } = useView.getState();
+  const search = useSearch.getState();
+  search.begin({ view, accountScope, anchorKey: null, anchorOffset: 0, focusedKey: null });
+  search.setQuery(query);
+  applyLocalSearch(query);
+}
+
 /** One debounced local request per current query (P7.2). */
 export function scheduleLocalSearch(query: string): void {
   cancelSearchTimer();

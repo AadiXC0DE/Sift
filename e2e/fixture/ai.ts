@@ -2,6 +2,8 @@
 import type { ThreadRow } from '../../src/app/ipc/types';
 import type {
   AiConnection,
+  AiPlan,
+  AiStep,
   CatchUpItem,
   AiEvent,
   AiOutput,
@@ -23,6 +25,7 @@ let status: AiStatus = {
   excludedAccounts: [],
   hasClaudeCode: true,
   hasCodex: true,
+  readyReplies: params.has('ready'),
   chatgptAccounts: [],
   onThisComputer: false,
 };
@@ -97,6 +100,43 @@ const DEMO_SUMMARY = `Priya has found a farmhouse outside Lisbon for the team of
 const DEMO_ANSWER =
   'The Brightline contract for the second phase needs your countersignature. Jonas Weber sent it today as brightline-phase-2.pdf and asked you to sign and return it this week so finance can release the first payment [1]. He changed the start date to 2 March and says everything else is as agreed [1].';
 
+/** Reads a few sentences the way `act` in the backend answers them. */
+function plan(wish: string, rows: ThreadRow[]): AiPlan {
+  if (/^tell/.test(wish)) {
+    return { kind: 'write', open: false, to: 'jonas', subject: 'Friday', say: 'Friday works' };
+  }
+  if (/^photos/.test(wish)) return { kind: 'find', search: 'has:attachment' };
+  if (/^(what|who)/.test(wish)) return { kind: 'answer' };
+  const steps: AiStep[] = [{ what: /delete/.test(wish) ? 'trash' : 'archive', label: '', until: null }];
+  if (/read/.test(wish)) steps.unshift({ what: 'markRead', label: '', until: null });
+  const found = /nothing/.test(wish) ? [] : rows.filter((r) => r.labelIds.includes('INBOX')).slice(2, 9);
+  return {
+    kind: 'act',
+    open: / this /.test(wish),
+    steps,
+    search: 'before:2026-01-01',
+    targets: found.map((r) => ({ accountId: r.accountId, threadId: r.id })),
+    rows: found.slice(0, 6),
+    more: false,
+  };
+}
+
+/** Claude's own replies to Jonas in the demo mailbox, from `judge_prompts`. */
+const REPLIES = [
+  {
+    label: 'Ask about twelve weeks',
+    text: "Hi Jonas,\n\nThanks for sending it. One thing before I sign: the contract says twelve weeks for the design and build, but we agreed six weeks when we spoke. Is twelve intended, or should it be six? Once that's clear I'll countersign and send it straight back.\n\nNora",
+  },
+  {
+    label: 'Countersign and send back',
+    text: "Hi Jonas,\n\nThanks, I'll countersign it and send it back by [day].\n\nNora",
+  },
+  {
+    label: 'Need more time',
+    text: "Hi Jonas,\n\nThanks for sending it. I can't get to it this week. I'll review it and send it back by [date].\n\nNora",
+  },
+];
+
 export function aiCommands(threads: () => ThreadRow[]) {
   let allowed = false;
   const mcpStatus = () => ({
@@ -170,6 +210,12 @@ export function aiCommands(threads: () => ThreadRow[]) {
           return {
             text: await write(id, 'Hi,\n\nFriday works for me. I can be there at [time].\n\nThanks', onEvent),
           };
+        case 'act':
+          return { text: '', plan: plan(task.wish, threads()) };
+        case 'replies':
+          return { text: '', replies: REPLIES };
+        case 'continue':
+          return { text: await write(id, 'and I will bring the signed contract.', onEvent) };
         case 'style':
           return {
             text: await write(

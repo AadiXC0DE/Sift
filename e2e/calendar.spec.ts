@@ -147,7 +147,7 @@ test('free times go into an answer as text', async ({ page }) => {
   await open(page);
   await page.locator('[data-testid="row-w-contract"]').click();
   await page.keyboard.press('Meta+k');
-  await expect(page.getByPlaceholder(/Type a command/)).toBeFocused();
+  await expect(page.getByPlaceholder(/^Search, ask/)).toBeFocused();
   await page.keyboard.type('offer times');
   await page.keyboard.press('Enter');
   const bar = page.getByRole('group', { name: 'Offer times' });

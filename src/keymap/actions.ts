@@ -31,7 +31,10 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'global', action: 'undo', title: 'Undo', section: 'Conversations' },
 
   { scope: 'thread', action: 'reply', title: 'Reply', section: 'Reading' },
-  { scope: 'thread', action: 'draftReply', title: 'Draft a reply with AI', section: 'Reading' },
+  { scope: 'thread', action: 'draftReply', title: 'Suggest a reply', section: 'Reading' },
+  { scope: 'thread', action: 'useReply1', title: 'Use the first suggested reply', section: 'Reading' },
+  { scope: 'thread', action: 'useReply2', title: 'Use the second suggested reply', section: 'Reading' },
+  { scope: 'thread', action: 'useReply3', title: 'Use the third suggested reply', section: 'Reading' },
   { scope: 'thread', action: 'replyAll', title: 'Reply all', section: 'Reading' },
   { scope: 'thread', action: 'forward', title: 'Forward', section: 'Reading' },
   { scope: 'thread', action: 'nextMsg', title: 'Next message', section: 'Reading' },
@@ -50,8 +53,8 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'global', action: 'goArchive', title: 'Archive', section: 'Go to' },
   { scope: 'global', action: 'goAllMail', title: 'All Mail', section: 'Go to' },
   { scope: 'global', action: 'catchUp', title: 'Catch up', section: 'Go to' },
-  { scope: 'global', action: 'goCalendar', title: 'Calendar', section: 'Go to' },
   { scope: 'global', action: 'cleanUp', title: 'Clean up', section: 'Go to' },
+  { scope: 'global', action: 'goCalendar', title: 'Calendar', section: 'Go to' },
   { scope: 'global', action: 'accountAll', title: 'All accounts', section: 'Go to' },
   ...Array.from({ length: 9 }, (_, i) => ({
     scope: 'global' as const,

@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Sidebar } from '../features/sidebar/Sidebar';
 import { ThreadList } from '../features/thread-list/ThreadList';
 import { ThreadView } from '../features/thread-view/ThreadView';
@@ -15,6 +15,8 @@ import { RemindersView } from '../features/reminders/RemindersView';
 import { useReminders } from '../features/reminders/remindersStore';
 import { useNotificationBridge } from '../features/notifications/bridge';
 import { onIdle } from '../lib/idle';
+import { lazyNow } from '../lib/lazyNow';
+import { KeepTyping } from '../lib/typeAhead';
 import { useAccounts } from '../stores/accountsStore';
 import { useSettings } from '../stores/settingsStore';
 import { anyOverlayOpen, readsBeside, useUi } from '../stores/uiStore';
@@ -30,13 +32,11 @@ import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { usePaneGeometry } from './usePaneGeometry';
 
 // Not needed for the first paint, so each stays out of the startup bundle.
-const Palette = React.lazy(() => import('../features/palette/Palette').then((m) => ({ default: m.Palette })));
+const Palette = lazyNow(() => import('../features/palette/Palette').then((m) => m.Palette));
 const CleanUpView = React.lazy(() =>
   import('../features/cleanup/CleanUpView').then((m) => ({ default: m.CleanUpView })),
 );
-const ComposerSheet = React.lazy(() =>
-  import('../features/compose/ComposerSheet').then((m) => ({ default: m.ComposerSheet })),
-);
+const ComposerSheet = lazyNow(() => import('../features/compose/ComposerSheet').then((m) => m.ComposerSheet));
 const SettingsDialog = React.lazy(() =>
   import('../features/settings/SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
 );
@@ -127,12 +127,12 @@ export function App() {
                   <AskView accountIds={scopedIds} onClose={() => setUtility(null)} />
                 ) : utility === 'catch_up' ? (
                   <CatchUpView accountIds={scopedIds} onClose={() => setUtility(null)} />
+                ) : utility === 'calendar' ? (
+                  <AgendaView accountIds={scopedIds} onClose={() => setUtility(null)} />
                 ) : utility === 'clean_up' ? (
                   <Suspense fallback={null}>
                     <CleanUpView accountIds={scopedIds} onClose={() => setUtility(null)} />
                   </Suspense>
-                ) : utility === 'calendar' ? (
-                  <AgendaView accountIds={scopedIds} onClose={() => setUtility(null)} />
                 ) : utility === 'reminders' ? (
                   <RemindersView accountIds={scopedIds} onOpenThread={openInScope} />
                 ) : (
@@ -152,7 +152,7 @@ export function App() {
                 >
                   <ThreadView
                     obscured={overlayOpen}
-                    onReply={(mode, thread, write) => setCompose({ mode, thread, write })}
+                    onReply={(mode, thread, start) => setCompose({ mode, thread, ...start })}
                   />
                 </ErrorBoundary>
               </div>
@@ -179,8 +179,8 @@ function usePrefetchedOverlays(): void {
     if (!ready || done.current) return;
     done.current = true;
     return onIdle(() => {
-      void import('../features/palette/Palette');
-      void import('../features/compose/ComposerSheet');
+      Palette.preload();
+      ComposerSheet.preload();
       void useAi.getState().load();
       void useCalendar.getState().load();
     });
@@ -191,7 +191,8 @@ function usePrefetchedOverlays(): void {
 function useSurface(open: boolean, close: () => void): void {
   const latest = useRef(close);
   latest.current = close;
-  useEffect(() => {
+  // Before the effects of what is inside, which puts its own surface on top.
+  useLayoutEffect(() => {
     if (!open) return;
     return pushSurface({ kind: 'managed', close: () => latest.current() });
   }, [open]);
@@ -220,7 +221,7 @@ function Overlays() {
   return (
     <>
       <Onboarding force={addAccount} onClose={() => ui.setAddAccount(false)} />
-      <Suspense fallback={null}>
+      <Suspense fallback={<KeepTyping />}>
         {palette && (
           <ErrorBoundary what="The command palette" onClose={() => ui.setPalette(false)}>
             <Palette onClose={() => ui.setPalette(false)} />
@@ -236,6 +237,8 @@ function Overlays() {
               draftId={compose.draftId}
               prefill={compose.prefill}
               write={compose.write}
+              suggested={compose.suggested}
+              chosen={compose.chosen}
               offer={compose.offer}
               onClose={() => ui.setCompose(null)}
             />
