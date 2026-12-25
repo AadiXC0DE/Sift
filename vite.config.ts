@@ -31,7 +31,7 @@ export default defineConfig({
       ignored: ['**/src-tauri/**', '**/playwright-report/**', '**/test-results/**', '**/.e2e-build/**'],
     },
   },
-  envPrefix: ['VITE_', 'TAURI_ENV_*'],
+  envPrefix: ['VITE_', 'TAURI_ENV_'],
   build: {
     target: buildTarget,
     minify: !isTauri ? 'esbuild' : true,

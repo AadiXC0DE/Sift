@@ -386,7 +386,8 @@
   flex-direction: column;
   width: 720px;
   max-width: 94vw;
-  height: 70vh;
+  /* Room to write in a short window too. */
+  height: min(92vh, max(70vh, 640px));
   color: var(--fg);
   background: var(--bg-elevated);
   border-radius: var(--r-lg) var(--r-lg) 0 0;

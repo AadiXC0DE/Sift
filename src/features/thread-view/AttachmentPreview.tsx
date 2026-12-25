@@ -1,3 +1,4 @@
+import { platform } from '../../lib/platform';
 import React, { useState } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import type { AttachmentMeta } from '../../app/ipc/types';
@@ -119,8 +120,7 @@ export function previewKind(mime: string): 'image' | 'pdf' | null {
 export function attachmentUrl(accountId: string, messageId: string, attachmentId: string): string {
   // WebView2 cannot load custom schemes, so Tauri serves them there as
   // http://<scheme>.<host>. One fixed host lets the content policy allow it.
-  const base =
-    import.meta.env.TAURI_ENV_PLATFORM === 'windows' ? 'http://sift-att.localhost/' : 'sift-att://';
+  const base = platform() === 'windows' ? 'http://sift-att.localhost/' : 'sift-att://';
   return `${base}${accountId}/${messageId}/${attachmentId}`;
 }
 
