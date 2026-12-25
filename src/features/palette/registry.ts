@@ -169,3 +169,13 @@ registerCommandProvider(() =>
       },
     })),
 );
+registerCommand({
+  id: 'toggle-split',
+  title: 'Split or unsplit the inbox',
+  section: 'App',
+  when: () => true,
+  run: () => {
+    const { settings, set } = useSettings.getState();
+    return set({ splitInbox: !settings.splitInbox });
+  },
+});

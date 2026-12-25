@@ -29,6 +29,8 @@ import type {
   ThreadsQuery,
   SearchPage,
   SavedSearch,
+  Snippet,
+  SplitCounts,
   SavedSearchCount,
   SavedSearchInput,
   SetupProgress,
@@ -89,6 +91,9 @@ export const api = {
   labels_create: (account_id: string, name: string) =>
     call<Label>('labels_create', { accountId: account_id, name }),
   threads_query: (q: ThreadsQuery) => call<ThreadsPage>('threads_query', { query: q }),
+  split_counts: (accountIds: string[]) => call<SplitCounts>('split_counts', { accountIds }),
+  snippets_get: () => call<Snippet[]>('snippets_get'),
+  snippets_set: (snippets: Snippet[]) => call<Snippet[]>('snippets_set', { snippets }),
   thread_get: (account_id: string, thread_id: string) =>
     call<ThreadDetail>('thread_get', { accountId: account_id, threadId: thread_id }),
   message_body: (account_id: string, message_id: string) =>

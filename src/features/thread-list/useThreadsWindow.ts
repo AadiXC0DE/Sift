@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import { on } from '../../app/ipc/events';
-import type { ThreadRow, ThreadsQuery, View } from '../../app/ipc/types';
+import type { InboxSplit, ThreadRow, ThreadsQuery, View } from '../../app/ipc/types';
 import { useAccounts } from '../../stores/accountsStore';
 import { useSelection } from '../../stores/selectionStore';
 import { useView } from '../../stores/viewStore';
@@ -43,7 +43,7 @@ function errorMessage(e: unknown): string {
  */
 export function useThreadsWindow(
   view: View,
-  opts?: { unreadOnly?: boolean; hasAttachment?: boolean; paused?: boolean },
+  opts?: { unreadOnly?: boolean; hasAttachment?: boolean; split?: InboxSplit | null; paused?: boolean },
 ): ThreadsWindowResult {
   const scope = useView((s) => s.accountScope);
   const accounts = useAccounts((s) => s.accounts);
@@ -56,6 +56,7 @@ export function useThreadsWindow(
 
   const unreadOnly = !!opts?.unreadOnly;
   const hasAttachment = !!opts?.hasAttachment;
+  const split = opts?.split ?? null;
   // Paused while another result source (a completed Gmail search) owns the
   // list: the window neither fetches nor refreshes underneath it (P7.2).
   const paused = !!opts?.paused;
@@ -63,8 +64,8 @@ export function useThreadsWindow(
   // by last message, so it is carried through the key only.
   const sortMode = 'lastMessageAt';
   const queryKey = useMemo(
-    () => JSON.stringify({ accountIds, view, unreadOnly, hasAttachment, sortMode }),
-    [accountIds, view, unreadOnly, hasAttachment, sortMode],
+    () => JSON.stringify({ accountIds, view, unreadOnly, hasAttachment, split, sortMode }),
+    [accountIds, view, unreadOnly, hasAttachment, split, sortMode],
   );
 
   const [state, setState] = useState<ThreadsWindow>({
@@ -82,8 +83,8 @@ export function useThreadsWindow(
   const keyRef = useRef(queryKey);
   const viewRef = useRef(view);
   viewRef.current = view;
-  const filtersRef = useRef({ unreadOnly, hasAttachment });
-  filtersRef.current = { unreadOnly, hasAttachment };
+  const filtersRef = useRef({ unreadOnly, hasAttachment, split });
+  filtersRef.current = { unreadOnly, hasAttachment, split };
   const accountIdsRef = useRef(accountIds);
   accountIdsRef.current = accountIds;
   const stateRef = useRef(state);
@@ -100,6 +101,7 @@ export function useThreadsWindow(
       limit,
       unread_only: filters.unreadOnly,
       has_attachment: filters.hasAttachment,
+      split: filters.split,
     };
   }, []);
 

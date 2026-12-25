@@ -344,3 +344,105 @@
   pointer-events: none;
   content: attr(data-placeholder);
 }
+
+/* Split inbox and snippets ------------------------------------------------ */
+.sift-splits {
+  display: flex;
+  flex-shrink: 0;
+  gap: 18px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.sift-splits button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--fg-2);
+  cursor: pointer;
+  border: none;
+  border-bottom: 2px solid transparent;
+}
+.sift-splits button:hover {
+  color: var(--fg);
+}
+.sift-splits button[aria-pressed='true'] {
+  font-weight: 600;
+  color: var(--fg);
+  border-bottom-color: var(--accent);
+}
+.sift-splits .num {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--fg-3);
+}
+.sift-snippets {
+  position: fixed;
+  z-index: 70;
+  width: 320px;
+  padding: 4px;
+  background: var(--bg-elevated);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-popover);
+}
+.sift-snippets span,
+.sift-snippet-row span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+.sift-snippet-row {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 0;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  border-bottom: 1px solid var(--border);
+}
+.sift-snippet-row:hover b {
+  text-decoration: underline;
+}
+.sift-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+}
+.sift-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sift-form textarea {
+  height: auto;
+  padding: 8px 10px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.sift-form p {
+  margin: 0;
+  color: var(--fg-3);
+}
+.sift-form p[role='alert'] {
+  color: var(--danger-text);
+}
+.sift-form > div {
+  display: flex;
+  gap: 8px;
+}
+.sift-form > div > span {
+  flex: 1;
+}
+.sift-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}

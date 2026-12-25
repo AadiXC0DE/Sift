@@ -33,8 +33,9 @@ import { api } from '../../app/ipc/commands';
 import { Popover } from '../../ui/Popover';
 import { hasBlockingSurface } from '../../ui/overlayStack';
 import { LabelPicker } from '../actions/LabelPicker';
+import { SplitTabs } from './SplitTabs';
 import { EmptyTrashButton } from './EmptyTrashButton';
-import type { Label } from '../../app/ipc/types';
+import type { InboxSplit, Label } from '../../app/ipc/types';
 import { useKeymap } from '../../keymap/engine';
 import { Paperclip, Sun } from 'lucide-react';
 import { toast } from 'sonner';
@@ -53,6 +54,8 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   const setOpenThread = useView((s) => s.setOpenThread);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [hasAtt, setHasAtt] = useState(false);
+  const splitOn = useSettings((s) => s.settings.splitInbox) && view.kind === 'inbox';
+  const [split, setSplit] = useState<InboxSplit>('people');
   const [pickerHost, setPickerHost] = useState<null | { kind: ListPickerKind; groups: TargetGroup[] }>(null);
   const [hostLabels, setHostLabels] = useState<Label[]>([]);
   const [labelName, setLabelName] = useState<string | null>(null);
@@ -78,6 +81,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   }: ThreadsWindowResult = useThreadsWindow(view, {
     unreadOnly,
     hasAttachment: hasAtt,
+    split: splitOn ? split : null,
     paused: gmailSearchActive || view.kind === 'drafts',
   });
 
@@ -123,6 +127,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   // One account in view → the marker carries no information.
   const showStripe = scope === 'all' && includedAccounts.length > 1;
   const scopedIds = scope === 'all' ? accounts.map((a) => a.id) : [scope];
+  const includedScope = scope === 'all' ? includedAccounts.map((a) => a.id) : [scope];
   // Row chips and the reader show label names, indexed per account (P3.6).
   // The index is fetched once per account and refreshed when labels change.
   const scopedKey = scopedIds.join(',');
@@ -590,6 +595,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
         </button>
         {view.kind === 'trash' && <EmptyTrashButton accountIds={scopedIds} />}
       </div>
+      {splitOn && <SplitTabs accountIds={includedScope} value={split} onChange={setSplit} />}
       {rows.length > 0 && <SyncInlineBar progress={progress} />}
       {error && rows.length > 0 && (
         <div
@@ -647,7 +653,11 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
             ) : view.kind === 'inbox' ? (
               <div style={{ animation: 'sift-fade 400ms var(--ease-out)' }}>
                 <style>{'@keyframes sift-fade { from { opacity: 0; } }'}</style>
-                <EmptyState icon={<Sun size={24} />} line="You're all caught up." sub={emptySub} />
+                <EmptyState
+                  icon={<Sun size={24} />}
+                  line={splitOn ? 'Nothing left in this split.' : "You're all caught up."}
+                  sub={emptySub}
+                />
               </div>
             ) : (
               <EmptyState

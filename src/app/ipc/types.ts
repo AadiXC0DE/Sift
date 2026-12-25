@@ -126,6 +126,16 @@ export interface ThreadsQuery {
   limit: number;
   unread_only?: boolean;
   has_attachment?: boolean;
+  /** One part of the split inbox; absent shows every conversation. */
+  split?: InboxSplit | null;
+}
+export type InboxSplit = 'people' | 'notifications' | 'newsletters';
+/** Unread inbox conversations in each split. */
+export type SplitCounts = Record<InboxSplit, number>;
+/** Reusable text the composer inserts with `;name`. */
+export interface Snippet {
+  name: string;
+  body: string;
 }
 export interface Address {
   n?: string;
