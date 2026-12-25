@@ -20,6 +20,8 @@ import { aiCommands, aiControl, aiStatus } from './ai';
 import { preparedControl, preparedInbox } from './prepared';
 import { calendarCommands, calendarControl } from './calendar';
 import { cleanupCommands } from './cleanup';
+import { peopleCommands } from './people';
+import type { AgendaEvent } from '../../src/features/calendar/ipc';
 import { demoDatabase } from './demo';
 import type {
   Account,
@@ -967,6 +969,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
     state: (opId) => database().outbox.find((o) => o.op_id === opId)?.state,
   }),
   ...cleanupCommands(database),
+  ...peopleCommands(database, (range) => handlers.calendar_agenda(range) as AgendaEvent[]),
   accounts_list: () => database().accounts,
   accounts_add_google: (args) => {
     const loginHint = typeof args.loginHint === 'string' ? args.loginHint : 'demo@example.test';

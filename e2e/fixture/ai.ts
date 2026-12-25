@@ -58,6 +58,12 @@ const PREPARE = `Mei wants to walk through the booking screens and settle her th
 - Leila: her photos for the case study are ready to use [2]
 * Send Mei the changed screens before you meet [1]`;
 
+const OPEN_WITH = `* Countersign the contract for the second phase and send it back this week, so the first payment can be released [1]
+* Say whether the new kick-off time works, a day later than planned [2]`;
+
+const NOTE_IDEAS = `Second phase starts 2 March 2026, for six weeks
+Review every second Thursday`;
+
 type Line = Pick<CatchUpItem, 'line' | 'needs'>;
 
 const CATCH_UP: Line[] = [
@@ -269,6 +275,24 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
           await pause(300);
           return { text: await write(id, PREPARE, onEvent), sources };
         }
+        case 'openWith': {
+          const own = ['w-contract', 'w-kickoff'].flatMap((t) => threads().filter((x) => x.id === t));
+          const sources = (own.length ? own : threads().slice(0, 2)).map((t, i) => ({
+            n: i + 1,
+            accountId: t.accountId,
+            threadId: t.id,
+            messageId: t.id === 'w-kickoff' ? 'w-kickoff-2' : `${t.id}-1`,
+            from: t.participants[0]?.n ?? 'Someone',
+            subject: t.subject,
+            at: t.lastMessageAt,
+          }));
+          onEvent.onmessage({ kind: 'sources', sources });
+          await pause(200);
+          return { text: await write(id, OPEN_WITH, onEvent), sources };
+        }
+        case 'noteIdeas':
+          await pause(400);
+          return { text: NOTE_IDEAS };
         case 'rewrite':
           return { text: await write(id, 'Friday works.', onEvent) };
         case 'ask': {

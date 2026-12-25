@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { X } from 'lucide-react';
 import { api } from '../../app/ipc/commands';
@@ -14,6 +14,7 @@ import {
   clock,
   clockRange,
   dayHeading,
+  dayKey,
   guestText,
   nowIndex,
   startOfDay,
@@ -30,6 +31,20 @@ const useOpenEvent = create<{ key: string | null; preparing: boolean }>(() => ({
   key: null,
   preparing: false,
 }));
+
+type Shown = Pick<AgendaEvent, 'calendarId' | 'uid' | 'start' | 'firstDay' | 'lastDay'>;
+const todayKey = () => dayKey(new Date());
+
+/** Whether the agenda goes far enough to show an event. */
+export const inAgenda = (e: Shown): boolean =>
+  e.lastDay >= todayKey() && e.firstDay < dayKey(new Date(startOfDay(Date.now(), DAYS)));
+
+/** Open the agenda at an event. */
+export function showEvent(e: Shown): void {
+  const day = e.firstDay > todayKey() ? e.firstDay : todayKey();
+  useOpenEvent.setState({ key: rowKey(e, day), preparing: false });
+  useUi.getState().setUtility('calendar');
+}
 
 /** Today and the week after it, from the calendars the user added. */
 export function AgendaView({ accountIds, onClose }: { accountIds: string[]; onClose: () => void }) {
@@ -132,7 +147,8 @@ export function AgendaView({ accountIds, onClose }: { accountIds: string[]; onCl
 }
 
 /** An event over several days has a row on each of them. */
-const rowKey = (e: AgendaEvent, day: string) => `${e.calendarId}/${e.uid}/${e.start}/${day}`;
+const rowKey = (e: Pick<AgendaEvent, 'calendarId' | 'uid' | 'start'>, day: string) =>
+  `${e.calendarId}/${e.uid}/${e.start}/${day}`;
 
 function NowLine({ now }: { now: number }) {
   return (
@@ -156,6 +172,11 @@ function Row({
   const color = useCalendar((s) => s.status?.calendars.find((c) => c.id === e.calendarId)?.color ?? 'blue');
   const key = rowKey(e, day);
   const open = useOpenEvent((s) => s.key === key);
+  const row = useRef<HTMLLIElement>(null);
+  // One that was opened from elsewhere can be further down.
+  useEffect(() => {
+    if (useOpenEvent.getState().key === key) row.current?.scrollIntoView({ block: 'nearest' });
+  }, [key]);
   const standing =
     e.answer === 'declined'
       ? 'You declined'
@@ -168,7 +189,7 @@ function Row({
   // The standing first: a long place is cut at its end.
   const note = [standing, place || e.join?.service].filter(Boolean).join(' · ');
   return (
-    <li>
+    <li ref={row}>
       <button
         className="sift-agenda-row"
         aria-expanded={open}

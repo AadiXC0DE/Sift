@@ -39,6 +39,7 @@ export const siftKeymap: Keymap = {
   'thread:archivePrev': ['['],
   'thread:find': ['⌘f'],
   'thread:summarize': ['m'],
+  'thread:person': ['i'],
   'global:goInbox': ['g i'],
   'global:goStarred': ['g s'],
   'global:goSnoozed': ['g h'],

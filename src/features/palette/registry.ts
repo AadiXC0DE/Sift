@@ -1,6 +1,7 @@
 import { api } from '../../app/ipc/commands';
 import { runGlobalAction } from '../../app/useGlobalShortcuts';
 import { SUMMARIZE, useAi } from '../ai/aiStore';
+import { ABOUT_SENDER } from '../people/personStore';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
 import { prepares, showWaiting } from '../prepared/state';
 import { useAccounts } from '../../stores/accountsStore';
