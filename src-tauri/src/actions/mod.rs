@@ -528,27 +528,25 @@ pub async fn undo_gesture(
         if prior.messages.is_empty() {
             continue;
         }
-        let compensation = compensation_payload(db, &op.account_id, &prior).await?;
-        let Some((payload, inverse_previous)) = compensation else {
-            continue;
-        };
-        let queued = NewOp {
-            account_id: op.account_id.clone(),
-            kind: "modify_labels".into(),
-            payload,
-            not_before: 0,
-            previous_state_json: inverse_previous,
-            depends_on_op_id: Some(op.id),
-            summary_action: Some("Undoing".into()),
-            ..Default::default()
-        };
-        let id = db
-            .outbox_enqueue_label_diff(&queued)
-            .await
-            .map_err(db_error)?
-            .id;
-        if let Some(row) = db.outbox_get(id).await.map_err(db_error)? {
-            operations.push(row);
+        for (payload, inverse_previous) in compensations(db, &op.account_id, &prior).await? {
+            let queued = NewOp {
+                account_id: op.account_id.clone(),
+                kind: "modify_labels".into(),
+                payload,
+                not_before: 0,
+                previous_state_json: inverse_previous,
+                depends_on_op_id: Some(op.id),
+                summary_action: Some("Undoing".into()),
+                ..Default::default()
+            };
+            let id = db
+                .outbox_enqueue_label_diff(&queued)
+                .await
+                .map_err(db_error)?
+                .id;
+            if let Some(row) = db.outbox_get(id).await.map_err(db_error)? {
+                operations.push(row);
+            }
         }
     }
 
@@ -566,30 +564,34 @@ pub async fn undo_gesture(
             });
             continue;
         }
-        let compensation = compensation_payload(db, &op.account_id, &prior).await?;
-        let Some((payload, inverse_previous)) = compensation else {
-            continue; // nothing left to undo: the state already matches
-        };
-        let queued = NewOp {
-            account_id: op.account_id.clone(),
-            kind: "modify_labels".into(),
-            payload: payload.clone(),
-            not_before: 0,
-            previous_state_json: inverse_previous,
-            summary_action: Some("Undoing".into()),
-            ..Default::default()
-        };
+        // Empty when nothing is left to undo: the state already matches.
+        let undoing = compensations(db, &op.account_id, &prior).await?;
         let account = op.account_id.clone();
         let result = db
             .write_tx(move |tx| {
-                apply_payload_locally(tx, &account, &payload)?;
-                Ok(crate::db::outbox::insert_op(tx, &queued)?.id)
+                let mut ids = vec![];
+                for (payload, inverse_previous) in undoing {
+                    apply_payload_locally(tx, &account, &payload)?;
+                    let queued = NewOp {
+                        account_id: account.clone(),
+                        kind: "modify_labels".into(),
+                        payload,
+                        not_before: 0,
+                        previous_state_json: inverse_previous,
+                        summary_action: Some("Undoing".into()),
+                        ..Default::default()
+                    };
+                    ids.push(crate::db::outbox::insert_op(tx, &queued)?.id);
+                }
+                Ok(ids)
             })
             .await;
         match result {
-            Ok(id) => {
-                if let Some(row) = db.outbox_get(id).await.map_err(db_error)? {
-                    operations.push(row);
+            Ok(ids) => {
+                for id in ids {
+                    if let Some(row) = db.outbox_get(id).await.map_err(db_error)? {
+                        operations.push(row);
+                    }
                 }
             }
             Err(e) => failures.push(GestureFailure {
@@ -701,21 +703,21 @@ fn thread_of(
         .ok())
 }
 
-/// The inverse diff for one operation, computed against the *current* state:
+/// The inverse diffs for one operation, computed against the *current* state:
 /// only the labels the gesture actually touched are considered, so a change
-/// another client made in the meantime survives (P6.3).
-async fn compensation_payload(
+/// another client made in the meantime survives (P6.3). Messages that need
+/// different labels back get a diff each: one for all of them would put mail
+/// that was archived into the inbox.
+async fn compensations(
     db: &Db,
     account_id: &str,
     prior: &PreviousState,
-) -> Result<Option<(String, Option<String>)>, SiftError> {
+) -> Result<Vec<(String, Option<String>)>, SiftError> {
     let account = account_id.to_string();
     let prior = prior.clone();
     db.read(move |c| {
-        let mut ids: Vec<String> = vec![];
-        let mut add: Vec<String> = vec![];
-        let mut remove: Vec<String> = vec![];
-        let mut applied: Vec<PriorMessage> = vec![];
+        type Diff = (Vec<String>, Vec<String>);
+        let mut groups: std::collections::BTreeMap<Diff, Vec<PriorMessage>> = Default::default();
         for msg in &prior.messages {
             let raw: Option<String> = c
                 .query_row(
@@ -726,43 +728,41 @@ async fn compensation_payload(
                 .ok();
             let Some(raw) = raw else { continue };
             let current: Vec<String> = serde_json::from_str(&raw).unwrap_or_default();
-            let mut changed = false;
+            let (mut add, mut remove) = (vec![], vec![]);
             for label in &prior.touched {
                 let had = msg.labels.iter().any(|l| l == label);
                 let has = current.iter().any(|l| l == label);
                 if had && !has {
-                    changed = true;
-                    if !add.contains(label) {
-                        add.push(label.clone());
-                    }
+                    add.push(label.clone());
                 } else if !had && has {
-                    changed = true;
-                    if !remove.contains(label) {
-                        remove.push(label.clone());
-                    }
+                    remove.push(label.clone());
                 }
             }
-            if changed {
-                ids.push(msg.id.clone());
-                // The inverse's own previous state is the *current* one, so the
-                // compensation is itself accurately undoable.
-                applied.push(PriorMessage {
-                    id: msg.id.clone(),
-                    labels: current,
-                    unread: false,
-                    starred: false,
-                });
+            if add.is_empty() && remove.is_empty() {
+                continue;
             }
+            // The inverse's own previous state is the *current* one, so the
+            // compensation is itself accurately undoable.
+            groups.entry((add, remove)).or_default().push(PriorMessage {
+                id: msg.id.clone(),
+                labels: current,
+                unread: false,
+                starred: false,
+            });
         }
-        if ids.is_empty() {
-            return Ok(None);
-        }
-        let payload = serde_json::json!({"ids": ids, "add": add, "remove": remove}).to_string();
-        let previous = PreviousState {
-            touched: prior.touched.clone(),
-            messages: applied,
-        };
-        Ok(Some((payload, previous.to_json())))
+        Ok(groups
+            .into_iter()
+            .map(|((add, remove), messages)| {
+                let ids: Vec<&String> = messages.iter().map(|m| &m.id).collect();
+                let payload =
+                    serde_json::json!({"ids": ids, "add": add, "remove": remove}).to_string();
+                let previous = PreviousState {
+                    touched: prior.touched.clone(),
+                    messages,
+                };
+                (payload, previous.to_json())
+            })
+            .collect())
     })
     .await
     .map_err(db_error)
@@ -1176,6 +1176,42 @@ mod tests {
         assert_eq!(labels().await.unwrap(), ["L1", "TRASH", "UNREAD"]);
         undo_gesture(&db, "g1").await.unwrap();
         assert_eq!(labels().await.unwrap(), ["INBOX", "UNREAD"]);
+    }
+
+    /// After Gmail has applied it too, each message gets back what it had.
+    #[tokio::test]
+    async fn undoing_a_finished_trash_keeps_archived_mail_archived() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path()).unwrap();
+        let acc = db.new_account("a@x.com", None, None).await.unwrap();
+        seed(&db, &acc.id, "t1", &[("m1", true), ("m2", false)]).await;
+        let targets = [GestureTarget {
+            account_id: acc.id.clone(),
+            thread_id: "t1".into(),
+        }];
+        apply_gesture(&db, "g1", &targets, &ActionKind::Trash)
+            .await
+            .unwrap();
+        db.write(|c| {
+            c.execute("UPDATE outbox_ops SET state='done'", [])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let (operations, failures) = undo_gesture(&db, "g1").await.unwrap();
+        assert!(failures.is_empty());
+        assert_eq!(operations.len(), 2, "Gmail is told the same");
+        let labels = db
+            .read(|c| {
+                let mut s = c.prepare("SELECT id, label_ids FROM messages ORDER BY id")?;
+                let rows = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                Ok(rows.collect::<rusqlite::Result<Vec<(String, String)>>>()?)
+            })
+            .await
+            .unwrap();
+        assert!(labels[0].1.contains("INBOX"), "{labels:?}");
+        assert!(!labels[1].1.contains("INBOX"), "{labels:?}");
+        assert!(!labels.iter().any(|(_, l)| l.contains("TRASH")), "{labels:?}");
     }
 
     #[tokio::test]

@@ -45,17 +45,24 @@ pub async fn cleanup_mark(
     cleanup::mark(&state.db, &account_id, &message_id, unsubscribed).await
 }
 
+#[derive(serde::Serialize)]
+pub struct ArchiveRule {
+    rule: MailRule,
+    /// As it was, when there was one: what undo brings back.
+    before: Option<MailRule>,
+}
+
 #[tauri::command]
 pub async fn cleanup_archive_from_now_on(
     app: AppHandle,
     state: State<'_, AppState>,
     account_id: String,
     message_id: String,
-) -> Result<MailRule, SiftError> {
-    let rule = cleanup::archive_from_now_on(&state.db, &account_id, &message_id).await?;
+) -> Result<ArchiveRule, SiftError> {
+    let (rule, before) = cleanup::archive_from_now_on(&state.db, &account_id, &message_id).await?;
     let _ = app.emit(
         "rules:state",
         serde_json::json!({ "account_id": account_id }),
     );
-    Ok(rule)
+    Ok(ArchiveRule { rule, before })
 }

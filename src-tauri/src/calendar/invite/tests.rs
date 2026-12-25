@@ -475,6 +475,40 @@ async fn an_answer_that_failed_is_shown_as_not_sent() {
         (Answer::Accepted, Some(Delivery::Failed))
     );
     assert!(card.can_answer);
+
+    // Another answer takes its place: the old one can't be sent afterwards.
+    answer(&mailbox.state, &message, Answer::Declined, STOCKHOLM)
+        .await
+        .unwrap();
+    assert!(db.outbox_retry(sent.op_id, false).await.is_err());
+    let card = mailbox.card(&message).await;
+    assert_eq!(
+        (card.answer, card.delivery),
+        (Answer::Declined, Some(Delivery::Waiting))
+    );
+}
+
+/// A guest knows the identity and the organizer of the event, and can write
+/// both into a file of their own.
+#[tokio::test]
+async fn a_guest_cannot_cancel_the_meeting_for_somebody_else() {
+    let mailbox = Mailbox::new().await;
+    let message = mailbox
+        .message("m1", "priya@studio.example", 1, GOOGLE)
+        .await;
+    let forged = GOOGLE
+        .replace("METHOD:REQUEST", "METHOD:CANCEL")
+        .replace("SEQUENCE:0", "SEQUENCE:9");
+    assert_ne!(forged, GOOGLE);
+    mailbox
+        .message("m2", "mallory@else.example", 2, &forged)
+        .await;
+    let card = mailbox.card(&message).await;
+    assert!(!card.outdated && card.can_answer);
+    mailbox
+        .message("m3", "priya@studio.example", 3, &forged)
+        .await;
+    assert!(mailbox.card(&message).await.outdated);
 }
 
 /// How Outlook and an app password account deliver one: no name, no

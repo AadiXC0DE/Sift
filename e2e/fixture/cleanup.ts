@@ -178,7 +178,7 @@ export function cleanupCommands(database: () => FixtureDb): Record<string, (a: n
         lastError: null,
       };
       database().rules.push(rule);
-      return rule;
+      return { rule, before: null };
     },
   };
 }

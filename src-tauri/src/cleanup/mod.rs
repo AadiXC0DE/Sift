@@ -653,12 +653,14 @@ fn rule_id(account_id: &str, key: &str) -> String {
     format!("cleanup-{}", crate::rules::digest(&[account_id, key]))
 }
 
-/// Archive what this sender sends from now on, with an ordinary rule.
+/// Archive what this sender sends from now on, with an ordinary rule. Returns
+/// it with the one that was there before: the user may have changed or turned
+/// that off, so it is only turned on again.
 pub async fn archive_from_now_on(
     db: &Db,
     account_id: &str,
     message_id: &str,
-) -> Result<MailRule, SiftError> {
+) -> Result<(MailRule, Option<MailRule>), SiftError> {
     let (source, name) = sender_of(db, account_id, message_id)
         .await?
         .ok_or_else(unknown_sender)?;
@@ -667,9 +669,19 @@ pub async fn archive_from_now_on(
     } else {
         "sender"
     };
+    let id = rule_id(account_id, &source.key);
+    if let Some(before) = db.rule_get(account_id, &id).await.map_err(db_error)? {
+        let on = MailRule {
+            enabled: true,
+            last_error: None,
+            ..before.clone()
+        };
+        let on = db.rule_upsert(on, None).await.map_err(db_error)?;
+        return Ok((on, Some(before)));
+    }
     let rule = MailRule {
         account_id: account_id.to_string(),
-        id: rule_id(account_id, &source.key),
+        id,
         name: format!("Archive mail from {name}"),
         enabled: true,
         match_mode: "all".into(),
@@ -680,7 +692,8 @@ pub async fn archive_from_now_on(
         last_error: None,
     };
     crate::db::rules::validate(&rule).map_err(|m| SiftError::app("rule_invalid", m, false))?;
-    db.rule_upsert(rule, None).await.map_err(db_error)
+    let rule = db.rule_upsert(rule, None).await.map_err(db_error)?;
+    Ok((rule, None))
 }
 
 #[cfg(test)]

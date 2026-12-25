@@ -1,9 +1,9 @@
 import { toast } from 'sonner';
 import { api } from '../../app/ipc/commands';
-import type { ActionKind, Address, GestureTarget } from '../../app/ipc/types';
+import type { ActionKind, Address, Contact, GestureTarget } from '../../app/ipc/types';
 import { formatInZone, timezoneName } from '../mail-utilities/time';
 import { readSiftError } from '../../lib/siftError';
-import { useLabels } from '../../stores/labelsStore';
+import { useAccounts } from '../../stores/accountsStore';
 import { useSettings } from '../../stores/settingsStore';
 import { useUi } from '../../stores/uiStore';
 import { useView } from '../../stores/viewStore';
@@ -57,22 +57,26 @@ export async function perform(change: Change): Promise<void> {
   const targets: GestureTarget[] = change.open ? (open ? [open] : []) : change.targets;
   if (!targets.length) return;
   const gestureId = crypto.randomUUID();
-  const act = (on: GestureTarget[], action: ActionKind) =>
-    api.threads_action({ gestureId, targets: on, action });
+  const failed: string[] = [];
+  const act = async (on: GestureTarget[], action: ActionKind) => {
+    const { failures } = await api.threads_action({ gestureId, targets: on, action });
+    failed.push(...(failures ?? []).map((f) => f.message));
+  };
   let began = false;
   try {
+    const labels = await labelsFor(change.steps, targets);
     for (const step of change.steps) {
       if (step.what === 'snooze') await api.snooze_set({ gestureId, targets, wakeAt: step.until! });
       else if (step.what === 'label') {
-        // The same name is another label in each account.
-        const labels = Object.values(useLabels.getState().labels);
-        for (const accountId of new Set(targets.map((t) => t.accountId))) {
-          const label = labels.find((l) => l.account_id === accountId && l.name === step.label);
-          const there = targets.filter((t) => t.accountId === accountId);
-          if (label) await act(there, { kind: 'addLabel', labelId: label.id });
+        for (const [accountId, labelId] of labels) {
+          await act(
+            targets.filter((t) => t.accountId === accountId),
+            { kind: 'addLabel', labelId },
+          );
         }
       } else await act(targets, ACTIONS[step.what]!);
       began = true;
+      if (failed.length) throw { code: 'db', message: failed[0], retryable: false };
     }
   } catch (e) {
     toast.error(readSiftError(e).message);
@@ -86,6 +90,30 @@ export async function perform(change: Change): Promise<void> {
     action: { label: 'Undo (z)', onClick: () => void undoGesture(gestureId) },
     duration: useSettings.getState().settings.undoToastDuration * 1000 || 8000,
   });
+}
+
+/**
+ * The label of a step in each account: the same name is another label there.
+ * Checked before anything changes, so nothing is archived without its label.
+ */
+async function labelsFor(steps: AiStep[], targets: GestureTarget[]): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  const name = steps.find((s) => s.what === 'label')?.label;
+  if (!name) return found;
+  for (const accountId of new Set(targets.map((t) => t.accountId))) {
+    const labels = await api.labels_list(accountId);
+    const label = labels.find((l) => l.kind === 'user' && l.name.toLowerCase() === name.toLowerCase());
+    if (!label) {
+      const email = useAccounts.getState().accounts.find((a) => a.id === accountId)?.email;
+      throw {
+        code: 'no_label',
+        message: `Nothing was changed: ${email} has no label “${name}”. Make it there first.`,
+        retryable: false,
+      };
+    }
+    found.set(accountId, label.id);
+  }
+  return found;
 }
 
 /** Open the composer with the message being written. The user sends it. */
@@ -105,8 +133,27 @@ export async function write(message: Message, accountIds: string[]): Promise<voi
     },
     write: message.say,
   });
-  if (message.to && !person) toast(`No address found for “${message.to}”. Add it yourself.`);
+  if (message.to && !person) toast(`Who is “${message.to}”? Choose the address yourself.`);
 }
+
+/** What people are called: “ann” is Ann Lee and ann@…, but not Joanna. */
+export function pickPerson<T extends Contact>(name: string, contacts: T[]): T | null {
+  const wanted = words(name);
+  const said = (c: Contact) => {
+    const all = [...words(c.name ?? ''), ...words(c.email.split('@')[0])];
+    return wanted.length > 0 && wanted.every((w) => all.includes(w));
+  };
+  const matching = contacts.filter(said).sort((a, b) => b.useCount - a.useCount);
+  // Several addresses of one person are fine, several people are not.
+  const people = new Set(matching.map((c) => (c.name || c.email).trim().toLowerCase()));
+  return people.size === 1 ? matching[0] : null;
+}
+
+const words = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
 
 async function findPerson(
   name: string,
@@ -115,15 +162,15 @@ async function findPerson(
   if (isValidEmail(name)) return { address: name };
   const found = await Promise.all(
     accountIds.map(async (accountId) => {
-      const [best] = await api.contacts_suggest(accountId, name, 1).catch(() => []);
-      return best && { accountId, best };
+      const contacts = await api.contacts_suggest(accountId, name, 20).catch(() => []);
+      return contacts.map((c) => ({ ...c, accountId }));
     }),
   );
-  // The account the user writes to this person from.
-  const [first] = found.filter((f) => !!f).sort((a, b) => b.best.useCount - a.best.useCount);
-  if (!first) return null;
-  const { name: full, email } = first.best;
-  return { accountId: first.accountId, address: full ? `"${full.replace(/"/g, '')}" <${email}>` : email };
+  // The account the user writes to this person from most.
+  const person = pickPerson(name, found.flat());
+  if (!person) return null;
+  const { accountId, name: full, email } = person;
+  return { accountId, address: full ? `"${full.replace(/"/g, '')}" <${email}>` : email };
 }
 
 export const senderOf = (people: Address[]): string => people[0]?.n || people[0]?.e || 'Unknown';

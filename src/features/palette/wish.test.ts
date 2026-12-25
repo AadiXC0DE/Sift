@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AiStep } from '../ai/ipc';
-import { describeChange } from './wish';
+import { describeChange, pickPerson } from './wish';
 
 const step = (what: AiStep['what'], label = '', until: number | null = null): AiStep => ({
   what,
@@ -19,5 +19,22 @@ describe('what will change, in words', () => {
     );
     expect(describeChange([step('trash')], 2)).toBe('Move 2 conversations to Trash');
     expect(describeChange([step('snooze', '', Date.now())], 1)).toMatch(/^Snooze the conversation until .+/);
+  });
+});
+
+describe('who a name means', () => {
+  const contact = (name: string, email: string, useCount = 1) => ({ name, email, useCount, lastUsedAt: 0 });
+  it('is one person with exactly that name, or nobody', () => {
+    const joanna = contact('Joanna Smith', 'joanna@x.example', 90);
+    const hannah = contact('', 'hannah@x.example', 80);
+    const ann = contact('Ann Lee', 'ann.lee@x.example', 1);
+    const annAtHome = contact('Ann Lee', 'lee@home.example', 5);
+    expect(pickPerson('ann', [joanna, hannah])).toBeNull();
+    expect(pickPerson('Ann', [joanna, hannah, ann, annAtHome])).toBe(annAtHome);
+    expect(pickPerson('ann', [ann, contact('Ann Berg', 'berg@x.example')])).toBeNull();
+    expect(pickPerson('ann berg', [ann, contact('Ann Berg', 'berg@x.example')])?.email).toBe(
+      'berg@x.example',
+    );
+    expect(pickPerson('hannah', [hannah])).toBe(hannah);
   });
 });

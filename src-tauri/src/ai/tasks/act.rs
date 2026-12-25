@@ -6,7 +6,7 @@
 use super::*;
 use crate::dto::ThreadRow;
 use crate::search::cursor::{self, SortKind};
-use crate::search::query::{Node, Parsed, Pred};
+use crate::search::query::{Mailbox, Node, Parsed, Pred};
 use chrono::TimeZone;
 
 /// More than this in one go is a different kind of job.
@@ -167,11 +167,9 @@ impl Runner<'_> {
             if parsed.is_fatal() || (parsed.ast.is_none() && meaning.tab.is_empty()) {
                 return Err(unclear());
             }
-            (rows, more) = self.matching(accounts, &parsed, &meaning.tab).await?;
-            // Archiving what is archived already would only make the number look big.
-            if steps.iter().all(|s| s.what == "archive") {
-                rows.retain(|r| r.label_ids.iter().any(|l| l == "INBOX"));
-            }
+            (rows, more) = self
+                .matching(accounts, parsed, &meaning.tab, &steps)
+                .await?;
             targets = rows
                 .iter()
                 .map(|r| Target {
@@ -191,12 +189,14 @@ impl Runner<'_> {
         })
     }
 
-    /// Every conversation a search and a tab of the inbox have in common.
+    /// Every conversation a search and a tab of the inbox have in common and
+    /// that the steps would change.
     async fn matching(
         &self,
         accounts: &[String],
-        parsed: &Parsed,
+        mut parsed: Parsed,
         tab: &str,
+        steps: &[Step],
     ) -> Result<(Vec<ThreadRow>, bool), SiftError> {
         let db_error = |e: anyhow::Error| SiftError::app("db", e.to_string(), false);
         let db = &self.state.db;
@@ -222,17 +222,29 @@ impl Runner<'_> {
         let mut found = Vec::new();
         let mut after = None;
         // A tab on its own still needs something to page through.
-        let parsed = match parsed.ast {
-            Some(_) => parsed.clone(),
-            None => query::parse("in:inbox"),
-        };
+        if parsed.ast.is_none() {
+            parsed = query::parse("in:inbox");
+        }
+        // One step that can only change some mail: look at no other.
+        if let ([step], Some(node)) = (steps, &parsed.ast) {
+            let only = match step.what.as_str() {
+                "archive" => Some(Pred::In(Mailbox::Inbox)),
+                "markRead" => Some(Pred::IsUnread(true)),
+                "unstar" => Some(Pred::IsStarred(true)),
+                _ => None,
+            };
+            if let Some(only) = only {
+                parsed.ast = Some(Node::And(vec![node.clone(), Node::Pred(only)]));
+            }
+        }
         loop {
             let page = search_page(db, accounts, &parsed, after.as_ref(), "act", 100)
                 .await
                 .map_err(db_error)?;
             found.extend(page.rows.into_iter().filter(|r| {
                 // “Older than May” is about the conversation, not one message in it.
-                before.is_none_or(|ts| r.last_message_at < ts)
+                steps.iter().any(|s| changes(&s.what, r))
+                    && before.is_none_or(|ts| r.last_message_at < ts)
                     && in_tab
                         .as_ref()
                         .is_none_or(|t| t.contains(&(r.account_id.clone(), r.id.clone())))
@@ -247,6 +259,19 @@ impl Runner<'_> {
             let query = parsed.fingerprint();
             after = Some(cursor::expect(&next, SortKind::Search, "act", &query)?);
         }
+    }
+}
+
+/// Whether a step does anything to a conversation. Archiving what is archived
+/// would only make the number look big.
+fn changes(step: &str, r: &ThreadRow) -> bool {
+    match step {
+        "archive" => r.label_ids.iter().any(|l| l == "INBOX"),
+        "markRead" => r.unread_count > 0,
+        "markUnread" => r.unread_count == 0,
+        "star" => !r.is_starred,
+        "unstar" => r.is_starred,
+        _ => true,
     }
 }
 

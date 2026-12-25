@@ -324,15 +324,27 @@ async fn a_rule_archives_what_a_sender_sends_from_now_on() {
         },
     ])
     .await;
-    let rule = archive_from_now_on(&b.db, &b.account, "1").await.unwrap();
+    let (rule, before) = archive_from_now_on(&b.db, &b.account, "1").await.unwrap();
+    assert!(before.is_none());
     assert_eq!(rule.name, "Archive mail from Shop");
     let next = b.db.rule_message(&b.account, "1").await.unwrap().unwrap();
     assert!(crate::rules::matches(&rule, &next));
     assert!(b.one("news@shop.example").await.archived_by_rule);
 
     // Asking twice keeps one rule; a list is matched by its own address.
-    archive_from_now_on(&b.db, &b.account, "1").await.unwrap();
-    let rule = archive_from_now_on(&b.db, &b.account, "2").await.unwrap();
+    let changed = crate::dto::MailRule {
+        name: "Mine".into(),
+        enabled: false,
+        ..rule
+    };
+    b.db.rule_upsert(changed, None).await.unwrap();
+    let (rule, before) = archive_from_now_on(&b.db, &b.account, "1").await.unwrap();
+    assert!(
+        rule.enabled && rule.name == "Mine",
+        "what the user changed stays"
+    );
+    assert!(!before.unwrap().enabled);
+    let (rule, _) = archive_from_now_on(&b.db, &b.account, "2").await.unwrap();
     assert_eq!(b.db.rules_list(&b.account).await.unwrap().len(), 2);
     assert_eq!(rule.name, "Archive mail from sailors");
     let next = b.db.rule_message(&b.account, "2").await.unwrap().unwrap();

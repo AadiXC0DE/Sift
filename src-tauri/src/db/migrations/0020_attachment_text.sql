@@ -8,8 +8,9 @@ CREATE TABLE attachment_text (
   attachment_id TEXT NOT NULL,
   message_id    TEXT NOT NULL,
   -- 'text', or why there is none: 'empty' (a scan), 'locked' (a password),
-  -- 'too_large', 'failed'. 'reading' while it is being read; one that is left
-  -- over from an earlier start ended the app, and counts as failed.
+  -- 'too_large', 'failed'. 'reading' while it is being read, and 'retrying'
+  -- the second time: one that is left over then counts as failed. 'skipped'
+  -- for a picture and other files that have no text.
   state         TEXT NOT NULL,
   reader        INTEGER NOT NULL,
   read_at       INTEGER NOT NULL,

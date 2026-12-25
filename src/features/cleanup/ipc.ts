@@ -49,5 +49,8 @@ export const cleanup = {
   mark: (accountId: string, messageId: string, unsubscribed: boolean) =>
     call<void>('cleanup_mark', { accountId, messageId, unsubscribed }),
   archiveFromNowOn: (accountId: string, messageId: string) =>
-    call<MailRule>('cleanup_archive_from_now_on', { accountId, messageId }),
+    call<{ rule: MailRule; before: MailRule | null }>('cleanup_archive_from_now_on', {
+      accountId,
+      messageId,
+    }),
 };

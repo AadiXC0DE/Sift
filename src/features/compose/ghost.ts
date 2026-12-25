@@ -152,12 +152,17 @@ export function acceptGhost(editor: Editor): string {
   return text;
 }
 
-/** Write only the next word. */
-export function acceptWord(editor: Editor): boolean {
+/** Write only the next word. Returns what was on offer. */
+export function acceptWord(editor: Editor): string {
   const text = ghostText(editor);
-  if (!text) return false;
   const gap = /^\n+/.exec(text)?.[0];
-  if (gap) return gap.length > 1 ? editor.commands.splitBlock() : editor.commands.setHardBreak();
-  const word = /^[^\S\n]*[^\s]+/.exec(text)?.[0] ?? text;
-  return editor.commands.insertContent({ type: 'text', text: word });
+  if (gap) {
+    if (gap.length > 1) editor.commands.splitBlock();
+    else editor.commands.setHardBreak();
+  } else if (text) {
+    // What the user has to fill in is one word, however many it has.
+    const word = /^[^\S\n]*(?:\[[^\]\n]*\]|\S+)/.exec(text)?.[0] ?? text;
+    editor.commands.insertContent({ type: 'text', text: word });
+  }
+  return text;
 }

@@ -222,6 +222,29 @@ pub async fn remember_answer(db: &Db, a: NewAnswer) -> Result<(), SiftError> {
     .map_err(db_error)
 }
 
+/// Give up a message that could not be sent. Returns the draft it was made from.
+pub async fn drop_failed(db: &Db, op_id: i64) -> Result<Option<String>, SiftError> {
+    db.write(move |c| {
+        let changed = c.execute(
+            "UPDATE outbox_ops SET state='cancelled', failure_code='undone', operation_key=NULL
+             WHERE id=? AND state='failed'",
+            params![op_id],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        let payload: String = c.query_row(
+            "SELECT payload FROM outbox_ops WHERE id=?",
+            params![op_id],
+            |r| r.get(0),
+        )?;
+        let payload: serde_json::Value = serde_json::from_str(&payload).unwrap_or_default();
+        Ok(payload["localId"].as_str().map(String::from))
+    })
+    .await
+    .map_err(db_error)
+}
+
 /// The last answer to an event. Its message may still be waiting, or may have
 /// failed; one that was sent long ago is no longer in the outbox at all.
 pub async fn answer(

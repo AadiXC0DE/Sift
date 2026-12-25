@@ -296,6 +296,11 @@ pub async fn read_new_files(db: &Db) -> anyhow::Result<usize> {
         after = last.row;
         for file in batch {
             let Some(kind) = kind(file.filename.as_deref(), &file.mime) else {
+                let key = AttachmentRefKey {
+                    account_id: file.account_id,
+                    attachment_id: file.id,
+                };
+                db.attachment_text_skip(&key).await?;
                 continue;
             };
             let message = MessageRef::new(file.account_id, file.message_id);

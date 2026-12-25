@@ -4,7 +4,7 @@ import { findPlaceholders } from '../ai/answer';
 import { findText } from './ownText';
 import { formatBytes } from '../../lib/bytes';
 import { WriteBar } from './WriteBar';
-import { Ghosts, ghostText, showGhost } from './ghost';
+import { Ghosts, ghostText, hasGhost, showGhost, typed } from './ghost';
 import { useGhost } from './useGhost';
 import { LiveRange, ownRange } from './ownText';
 import { AiError } from '../ai/AiError';
@@ -922,6 +922,22 @@ export function ComposerSheet({
       toast.error('Add a recipient');
       return;
     }
+    // Grey text looks like a reply, but it is not in the message.
+    if (editor && hasGhost(editor) && !typed(editor.state.doc)) {
+      toast.warning(
+        ghost.asking ? 'The reply is still being written' : 'Press Tab to use the suggestion first',
+        {
+          action: {
+            label: 'Send without it',
+            onClick: () => {
+              ghost.dismiss();
+              void sendRef.current(archive, schedule);
+            },
+          },
+        },
+      );
+      return;
+    }
     const gap =
       editor && gaps.current.map((g) => ({ g, at: findText(editor.state.doc, g) })).find((x) => x.at);
     if (editor && gap?.at) {
@@ -1480,7 +1496,11 @@ export function ComposerSheet({
           )}
           <EditorContent editor={editor} className="sift-editor" />
           <span role="status" className="sr-only">
-            {offered && !ghost.asking ? 'A suggestion is ready. Press Tab to use it.' : ''}
+            {ghost.asking
+              ? 'Writing a suggestion. Escape stops it.'
+              : offered
+                ? 'A suggestion is ready. Tab uses it. Escape, then Tab, moves on without it.'
+                : ''}
           </span>
           {ghost.error && <AiError error={ghost.error} onRetry={() => void ghost.ask()} />}
           {editor && !locked && (

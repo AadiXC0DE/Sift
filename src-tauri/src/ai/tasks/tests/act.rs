@@ -68,6 +68,32 @@ async fn a_tab_and_a_date_narrow_it_and_nothing_means_everything() {
     assert!(all.contains("which mail"), "{all}");
 }
 
+/// Old inbox mail is found behind any number of newer, archived ones.
+#[tokio::test]
+async fn archived_mail_does_not_use_up_the_limit() {
+    let answer = change("from:shop", "", json!([{ "what": "archive" }]));
+    let fake = fake(&[&answer]).await;
+    let db = &fake.state.db;
+    for i in 0..620 {
+        let inbox = i < 5;
+        db.messages_upsert(crate::db::messages::MsgUpsert {
+            id: format!("s{i}"),
+            account_id: fake.accounts[0].clone(),
+            thread_id: format!("s{i}"),
+            internal_date: 1_000 + i,
+            subject: "Offer".into(),
+            from_email: Some("news@shop.example".into()),
+            label_ids: if inbox { vec!["INBOX".into()] } else { vec![] },
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    }
+    let plan = fake.act("archive everything from shop", false).await.unwrap();
+    assert_eq!(plan["targets"].as_array().unwrap().len(), 5);
+    assert_eq!(plan["more"], false);
+}
+
 #[tokio::test]
 async fn only_known_steps_labels_and_times_are_accepted() {
     let step = |s: serde_json::Value| change("from:jonas", "", json!([s]));

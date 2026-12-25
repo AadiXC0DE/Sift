@@ -15,8 +15,9 @@ import {
 import type { DraftContext } from './WriteBar';
 
 /**
- * Tab, in a message: take what is offered in grey, or ask for it. An empty
- * reply gets a whole suggestion, anything else gets its next words.
+ * Text on offer in a message. Tab takes it, and in an empty reply asks for it.
+ * ⌘→ takes one word, and at the end of a text asks for what comes next.
+ * Otherwise Tab moves on, as it does everywhere: people send with Tab, Enter.
  */
 export function useGhost({
   editor,
@@ -36,10 +37,13 @@ export function useGhost({
   const latest = useRef({ enabled, replying, context, onWritten });
   latest.current = { enabled, replying, context, onWritten };
   const asking = useRef(false);
+  /** Escape was the answer to an offer, so Tab leaves this message now. */
+  const declined = useRef(false);
   const { start, reset } = run;
 
   const dismiss = useCallback(() => {
     asking.current = false;
+    declined.current = true;
     reset();
     if (editor && !editor.isDestroyed) hideGhost(editor);
   }, [editor, reset]);
@@ -97,16 +101,23 @@ export function useGhost({
   const onKey = (e: KeyboardEvent): boolean => {
     if (!editor || !enabled || e.isComposing || e.altKey) return false;
     const command = e.metaKey || e.ctrlKey;
-    if (e.key === 'ArrowRight' && command && !asking.current) {
-      if (!acceptWord(editor)) return false;
-      onWritten('');
-    } else if (e.key === 'Tab' && !e.shiftKey && !command) {
+    if (e.key === 'ArrowRight' && command && !e.shiftKey) {
       if (asking.current) return true;
-      if (ghostText(editor)) onWritten(acceptGhost(editor));
-      // In a list Tab indents, and in the middle of a text it moves on.
-      else return atEnd(editor.state) && !editor.isActive('listItem') && ask();
-    } else return false;
-    return true;
+      const offered = acceptWord(editor);
+      if (!offered) return atEnd(editor.state) && typed(editor.state.doc) !== '' && ask();
+      // All of it: what the user still has to fill in can be further on.
+      onWritten(offered);
+      return true;
+    }
+    if (e.key === 'Tab' && !e.shiftKey && !command) {
+      if (asking.current) return true;
+      if (ghostText(editor)) {
+        onWritten(acceptGhost(editor));
+        return true;
+      }
+      return !declined.current && !typed(editor.state.doc) && ask();
+    }
+    return false;
   };
 
   return { ask, dismiss, onKey, error: run.error, asking: run.state === 'running' };

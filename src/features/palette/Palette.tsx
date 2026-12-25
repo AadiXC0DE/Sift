@@ -33,7 +33,8 @@ export function Palette({ onClose }: { onClose: () => void }) {
 
   const provider = useAi((s) => s.status?.provider);
   // Two words are more likely a command or a search; a sentence is a wish.
-  const isSentence = query.endsWith('?') || query.split(/\s+/).length > 2;
+  const isCommand = results.some((c) => c.title.toLowerCase().startsWith(query.toLowerCase()));
+  const isSentence = !isCommand && (query.endsWith('?') || query.split(/\s+/).length > 2);
   const wish = useAiRun();
   const [change, setChange] = useState<Change | null>(null);
   const [active, setActive] = useState('');

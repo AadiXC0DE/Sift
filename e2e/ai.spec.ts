@@ -225,15 +225,52 @@ test('Tab takes what is offered in grey, and typing something else hides it', as
   await page.keyboard.type(' no');
   await expect(ghost).toHaveCount(0);
 
-  // Tab goes on from there.
-  await page.keyboard.press('Tab');
+  // ⌘→ goes on from there.
+  await page.keyboard.press('Control+ArrowRight');
   await expect(ghost).toContainText('and I will bring the signed contract.');
+  await expect(ghost).toContainText('Tab');
   expect((await tasks(page))[1]).toMatchObject({ kind: 'continue', currentText: 'Hi, no' });
   await page.keyboard.press('Control+ArrowRight');
   await expect(ghost).toHaveText(/^ I will bring/);
   await page.keyboard.press('Tab');
   await expect(ghost).toHaveCount(0);
   await expect(message).toContainText('Hi, no and I will bring the signed contract.');
+
+  // In a text of one's own Tab leaves, as it always did.
+  await page.keyboard.press('Tab');
+  await expect(message).not.toBeFocused();
+  expect(await tasks(page)).toHaveLength(2);
+});
+
+test('a reply that is still grey is not sent by mistake, and word by word keeps its gaps', async ({
+  page,
+}) => {
+  await openConnected(page);
+  const message = await openReply(page, 'Shift+R');
+  await expect(message.locator('.sift-ghost')).toContainText('Tab');
+  await page.keyboard.press('Meta+Enter');
+  await expect(page.getByText('Press Tab to use the suggestion first')).toBeVisible();
+  const sent = () => page.evaluate(() => window.__siftFixture!.control.callCount('drafts_send'));
+  expect(await sent()).toBe(0);
+  for (let i = 0; i < 30 && (await message.locator('.sift-ghost').count()); i++) {
+    await page.keyboard.press('Control+ArrowRight');
+  }
+  await expect(message).toContainText('I can be there at [time].');
+  await page.keyboard.press('Meta+Enter');
+  await expect(page.getByText('Fill in [time] first')).toBeVisible();
+  expect(await sent()).toBe(0);
+});
+
+test('Escape, then Tab, leaves an empty reply', async ({ page }) => {
+  await openConnected(page);
+  const message = await openReply(page, 'r');
+  await expect(message).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(message.locator('.sift-ghost')).toContainText('Tab');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Tab');
+  await expect(message).not.toBeFocused();
+  expect(await tasks(page)).toHaveLength(1);
 });
 
 test('a suggestion is no part of the message until it is taken', async ({ page }) => {

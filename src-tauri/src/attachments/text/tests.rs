@@ -525,7 +525,7 @@ async fn the_words_go_with_the_message_the_account_or_the_file() {
 }
 
 #[tokio::test]
-async fn a_file_that_ended_the_app_is_not_tried_again() {
+async fn a_file_that_ended_the_app_twice_is_not_tried_again() {
     let m = mailbox().await;
     m.message("m1", "t1", "x").await;
     m.attach("m1", "a.txt", Some(b"hello")).await;
@@ -539,9 +539,16 @@ async fn a_file_that_ended_the_app_is_not_tried_again() {
         files.unwrap().remove(0).outcome
     };
     assert_eq!(state().await, None, "being read right now");
-    m.db.write(|c| Ok(c.execute("UPDATE attachment_text SET read_at=1", [])?))
-        .await
-        .unwrap();
+    let restart = || {
+        m.db.write(|c| Ok(c.execute("UPDATE attachment_text SET read_at=1", [])?))
+    };
+    restart().await.unwrap();
+    // Closing Sift at that moment looks the same, so it gets one more try.
+    assert_eq!(state().await, None);
+    let again = m.db.attachment_texts_missing(0, 9).await.unwrap();
+    assert_eq!(again.len(), 1);
+    m.db.attachment_text_begin(&key).await.unwrap();
+    restart().await.unwrap();
     assert_eq!(read_new_files(&m.db).await.unwrap(), 0);
     assert_eq!(state().await, Some(Outcome::Failed));
 }

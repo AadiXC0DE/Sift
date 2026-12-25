@@ -250,11 +250,12 @@ export async function archiveFromNowOn(s: Sender): Promise<void> {
   if (!s.messageId) return;
   const id = idOf(s);
   try {
-    const rule = await cleanup.archiveFromNowOn(s.accountId, s.messageId);
+    const { rule, before } = await cleanup.archiveFromNowOn(s.accountId, s.messageId);
     patchRow(id, { archivedByRule: true });
     const takeBack = async () => {
-      await utilities.rules_delete({ accountId: s.accountId, ruleId: rule.id });
-      patchRow(id, { archivedByRule: false });
+      if (before) await utilities.rules_upsert({ rule: before });
+      else await utilities.rules_delete({ accountId: s.accountId, ruleId: rule.id });
+      patchRow(id, { archivedByRule: before?.enabled ?? false });
     };
     toast('New mail from this sender will be archived', {
       description: 'It is a rule. You can change it in Settings.',

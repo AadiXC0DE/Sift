@@ -379,6 +379,19 @@ pub async fn free_time(
     if calendars.is_empty() {
         return Ok(None);
     }
+    let old = crate::db::now_ms() - 26 * 3_600_000;
+    let stuck = |r: &CalendarRow| r.error.is_some() && r.fetched_at.is_none_or(|t| t < old);
+    if let Some((row, _)) = calendars.iter().find(|(r, _)| stuck(r)) {
+        // Better none than hours that were taken since.
+        return Err(SiftError::app(
+            "calendar_old",
+            format!(
+                "The calendar “{}” no longer updates, so the free times could be wrong. Check it in Settings, under Calendar.",
+                row.name
+            ),
+            false,
+        ));
+    }
     let mut hours = store::hours(db).await?;
     if let Some(length) = length {
         hours.length = length.clamp(5, 8 * 60);
@@ -552,6 +565,28 @@ mod tests {
         for name in ["cookie", "referer", "authorization", "from"] {
             assert!(!request.headers.contains_key(name));
         }
+    }
+
+    #[tokio::test]
+    async fn a_calendar_that_stopped_updating_offers_no_times() {
+        let s = setup().await;
+        let id = s.added().await;
+        store::checked(&s.db, &id, Some("gone".into()))
+            .await
+            .unwrap();
+        let free = || free_time(&s.db, None, Tz::UTC);
+        assert!(free().await.unwrap().is_some(), "an hour offline is fine");
+        s.db.write(|c| {
+            c.execute("UPDATE calendars SET fetched_at=1", [])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        assert!(free()
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("no longer updates"));
     }
 
     #[tokio::test]

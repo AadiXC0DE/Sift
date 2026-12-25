@@ -296,7 +296,7 @@ async fn related(
     from: &str,
     title: &str,
     uid: &str,
-) -> Result<Vec<Invite>, SiftError> {
+) -> Result<Vec<(String, Invite)>, SiftError> {
     if uid.is_empty() {
         return Ok(vec![]);
     }
@@ -314,25 +314,27 @@ async fn related(
         message.message_id.clone(),
         from.to_string(),
     );
-    let files: Vec<Vec<u8>> = db
+    let files: Vec<(String, Vec<u8>)> = db
         .read(move |c| {
             let mut s = c.prepare(&format!(
-                "SELECT a.data_z FROM messages m JOIN attachments a ON a.account_id=m.account_id AND a.message_id=m.id
+                "SELECT coalesce(m.from_email,''), a.data_z FROM messages m JOIN attachments a ON a.account_id=m.account_id AND a.message_id=m.id
                  WHERE m.account_id=?1 AND m.id<>?2 AND m.is_draft=0 AND a.data_z IS NOT NULL
                    AND (lower(a.mime) LIKE 'text/calendar%' OR lower(a.mime)='application/ics' OR lower(a.filename) LIKE '%.ics')
                    AND (m.from_email=?3 OR m.subject LIKE ?4 ESCAPE '\\')
                  ORDER BY m.internal_date DESC LIMIT {MAX_RELATED}"
             ))?;
-            let rows = s.query_map(params![account, id, from, like], |r| r.get(0))?;
+            let rows = s.query_map(params![account, id, from, like], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
             Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
         })
         .await
         .map_err(db_error)?;
     Ok(files
-        .iter()
-        .filter_map(|z| zstd::decode_all(z.as_slice()).ok())
-        .filter_map(|bytes| Invite::read(&bytes))
-        .filter(|i| i.event.uid == uid)
+        .into_iter()
+        .filter_map(|(from, z)| Some((from, zstd::decode_all(z.as_slice()).ok()?)))
+        .filter_map(|(from, bytes)| Some((from, Invite::read(&bytes)?)))
+        .filter(|(_, i)| i.event.uid == uid)
         .collect())
 }
 
@@ -349,11 +351,21 @@ async fn look(
         return Ok(None);
     };
     let event = &invite.event;
-    let mut related = related(&state.db, message, &reader.from, &event.title, &event.uid).await?;
     // Only the organizer can change it: a guest who knows its identity, or
     // anybody it was passed on to, must not be able to silence the real one.
+    // A file can claim any organizer, so who sent it counts as well: calendars
+    // write from the organizer's address or from one of their own.
     let organizer = |e: &Event| e.organizer.clone().unwrap_or_default().email.to_lowercase();
-    related.retain(|i| organizer(&i.event) == organizer(event));
+    let theirs = organizer(event);
+    let related: Vec<Invite> = related(&state.db, message, &reader.from, &event.title, &event.uid)
+        .await?
+        .into_iter()
+        .filter(|(from, i)| {
+            let from = from.to_lowercase();
+            organizer(&i.event) == theirs && (from == theirs || from == reader.from.to_lowercase())
+        })
+        .map(|(_, i)| i)
+        .collect();
     let given = match reader.invited(event) {
         Some((account, _)) => {
             store::answer(&state.db, &account.id, &event.uid, &invite.occurrence()).await?
@@ -611,8 +623,17 @@ pub async fn answer(
     if let Some(given) =
         store::answer(&state.db, &account.id, &invite.event.uid, &occurrence).await?
     {
-        if given.delivery == Some(Delivery::Waiting) {
-            take_back(state, given.op_id).await?;
+        match given.delivery {
+            Some(Delivery::Waiting) => {
+                take_back(state, given.op_id).await?;
+            }
+            // Trying that one again later would send the old answer last.
+            Some(Delivery::Failed) => {
+                if let Some(draft) = store::drop_failed(&state.db, given.op_id).await? {
+                    forget_draft(state, &draft).await?;
+                }
+            }
+            None => {}
         }
     }
 
@@ -722,15 +743,16 @@ pub async fn take_back(state: &AppState, op_id: i64) -> Result<bool, SiftError> 
     let Some(draft) = cancelled else {
         return Ok(false);
     };
-    state
-        .db
-        .drafts_delete(&draft.local_id)
-        .await
-        .map_err(db_error)?;
-    let dir = outgoing::draft_send_dir(&state.data_dir, &draft.local_id);
-    let _ = tokio::fs::remove_dir_all(dir).await;
+    forget_draft(state, &draft.local_id).await?;
     state.kick_outbox(&draft.account_id).await;
     Ok(true)
+}
+
+async fn forget_draft(state: &AppState, local_id: &str) -> Result<(), SiftError> {
+    state.db.drafts_delete(local_id).await.map_err(db_error)?;
+    let dir = outgoing::draft_send_dir(&state.data_dir, local_id);
+    let _ = tokio::fs::remove_dir_all(dir).await;
+    Ok(())
 }
 
 struct Outgoing<'a> {

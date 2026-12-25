@@ -5,7 +5,7 @@ use super::{now_ms, Db};
 use crate::attachments::text::{Outcome, READER_VERSION};
 use crate::dto::AttachmentRefKey;
 use anyhow::{Context, Result};
-use rusqlite::{params, params_from_iter, Connection};
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use std::sync::LazyLock;
 
 /// A file on this computer that has not been read.
@@ -34,7 +34,8 @@ pub struct AttachedFile {
 }
 
 /// When this run of the app started reading. Anything older that still says
-/// `reading` was not finished, because the app ended with it.
+/// `reading` was not finished, because the app ended with it. That can be a
+/// normal quit, so it gets one more try: `retrying`.
 static SINCE: LazyLock<i64> = LazyLock::new(now_ms);
 
 fn state(outcome: &Outcome) -> &'static str {
@@ -53,7 +54,8 @@ fn outcome(state: &str, text: Option<Vec<u8>>, read_at: i64) -> Option<Outcome> 
         "empty" => Outcome::Empty,
         "locked" => Outcome::Locked,
         "too_large" => Outcome::TooLarge,
-        "reading" if read_at >= *SINCE => return None,
+        "reading" | "skipped" => return None,
+        "retrying" if read_at >= *SINCE => return None,
         _ => Outcome::Failed,
     })
 }
@@ -93,10 +95,11 @@ impl Db {
                  FROM attachments a INDEXED BY attachments_local_idx
                  WHERE a.cache_state IN ('ready','unverified') AND a.rowid>?1
                    AND NOT EXISTS (SELECT 1 FROM attachment_text x
-                     WHERE x.account_id=a.account_id AND x.attachment_id=a.id AND x.reader=?2)
+                     WHERE x.account_id=a.account_id AND x.attachment_id=a.id AND x.reader=?2
+                       AND NOT (x.state='reading' AND x.read_at<?4))
                  ORDER BY a.rowid LIMIT ?3",
             )?;
-            let rows = s.query_map(params![after, READER_VERSION, limit], |r| {
+            let rows = s.query_map(params![after, READER_VERSION, limit, *SINCE], |r| {
                 Ok(Unread {
                     row: r.get(0)?,
                     account_id: r.get(1)?,
@@ -114,7 +117,24 @@ impl Db {
     pub async fn attachment_text_begin(&self, key: &AttachmentRefKey) -> Result<()> {
         LazyLock::force(&SINCE);
         let key = key.clone();
-        self.write(move |c| put(c, &key, "reading", None)).await
+        self.write(move |c| {
+            let before: Option<String> = c
+                .query_row(
+                    "SELECT state FROM attachment_text WHERE account_id=? AND attachment_id=?",
+                    params![key.account_id, key.attachment_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let again = before.as_deref() == Some("reading");
+            put(c, &key, if again { "retrying" } else { "reading" }, None)
+        })
+        .await
+    }
+
+    /// A picture or another file without text: not looked at again.
+    pub async fn attachment_text_skip(&self, key: &AttachmentRefKey) -> Result<()> {
+        let key = key.clone();
+        self.write(move |c| put(c, &key, "skipped", None)).await
     }
 
     pub async fn attachment_text_put(&self, key: &AttachmentRefKey, read: &Outcome) -> Result<()> {
