@@ -250,6 +250,14 @@ pub struct ThreadRow {
         default
     )]
     pub reminder_at: Option<i64>,
+    /// Only in search results: the attached file with the words, when the
+    /// messages themselves do not say them.
+    #[serde(
+        rename = "matchedFile",
+        skip_serializing_if = "Option::is_none",
+        default
+    )]
+    pub matched_file: Option<String>,
     #[serde(default, rename = "serverOnly")]
     pub server_only: bool,
 }

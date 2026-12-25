@@ -257,6 +257,13 @@ pub async fn clear_attachment_cache(db: &Db, data_dir: &Path) -> Result<StorageU
                 rusqlite::params![account_id, id],
             )?;
         }
+        // What the files say goes with them.
+        tx.execute(
+            "DELETE FROM attachment_text WHERE EXISTS (SELECT 1 FROM attachments a
+               WHERE a.account_id=attachment_text.account_id AND a.id=attachment_text.attachment_id
+                 AND a.pinned_at IS NULL)",
+            [],
+        )?;
         // Rows without a file on disk (or never downloaded) are reset too: the
         // action is "clear the downloaded cache", not "clear some of it".
         tx.execute(

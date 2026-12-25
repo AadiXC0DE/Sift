@@ -62,6 +62,9 @@ rand = "0.10"
 urlencoding = "2"
 dirs = "7"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# Text of attached PDF, Word and Excel files. See `attachments/text`.
+lopdf = { version = "0.48", default-features = false }
+quick-xml = "0.42"
 [dev-dependencies]
 imap-proto = "0.17"
 wiremock = "0.6"

@@ -28,6 +28,7 @@ pub(crate) fn thread_row_from(r: &rusqlite::Row<'_>) -> rusqlite::Result<ThreadR
         // Absent from queries that do not join it: a reminder is an
         // indicator, never a column a caller must supply.
         reminder_at: r.get("reminder_at").unwrap_or(None),
+        matched_file: None,
         server_only: false,
     })
 }

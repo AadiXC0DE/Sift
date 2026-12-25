@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub mod accounts;
+pub mod attachment_text;
 pub mod attachments;
 pub mod bodies;
 pub mod contacts;
@@ -100,6 +101,10 @@ static MIGRATIONS: &[(&str, &str)] = &[
     (
         "0019_calendar",
         include_str!("migrations/0019_calendar.sql"),
+    ),
+    (
+        "0020_attachment_text",
+        include_str!("migrations/0020_attachment_text.sql"),
     ),
 ];
 

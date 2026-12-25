@@ -205,6 +205,9 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
                 }
                 crate::retention::run_retention_loop(prune_app).await;
             });
+            // Words in attached files that are on this computer, for search.
+            let files = app.state::<AppState>().db.clone();
+            tauri::async_runtime::spawn(crate::attachments::text::run_reader(files));
             // P8.4: the badge is computed once at startup from the same query
             // the sidebar uses, so the first number the OS shows is the real
             // one even before any event arrives.

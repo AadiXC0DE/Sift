@@ -138,6 +138,9 @@ pub(crate) fn attachments_put_conn(c: &rusqlite::Connection, a: &AttPut) -> Resu
             CACHE_VERSION,
         ],
     )?;
+    if a.data.is_some() {
+        crate::attachments::text::file_arrived();
+    }
     Ok(())
 }
 
@@ -275,6 +278,7 @@ impl Db {
                     key
                 ],
             )?;
+            crate::attachments::text::file_arrived();
             Ok(())
         })
         .await
@@ -300,6 +304,7 @@ impl Db {
                    last_accessed_at=?3, cache_version=?4 WHERE account_id=?5 AND id=?6",
                 params![path, size, super::now_ms(), CACHE_VERSION, aid, id],
             )?;
+            crate::attachments::text::file_arrived();
             Ok(())
         })
         .await
