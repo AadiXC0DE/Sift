@@ -580,7 +580,10 @@ mod tests {
         println!("changed since: {}", refresh(&s.db).await.unwrap());
         let now = crate::db::now_ms();
         let user = super::super::system_zone();
-        for e in agenda(&s.db, now, now + 60 * 86_400_000, user).await.unwrap() {
+        for e in agenda(&s.db, now, now + 60 * 86_400_000, user)
+            .await
+            .unwrap()
+        {
             println!("{} {} {:?}", e.when.first_day, e.title, e.repeats);
         }
     }

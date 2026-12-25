@@ -349,7 +349,11 @@ async fn look(
         return Ok(None);
     };
     let event = &invite.event;
-    let related = related(&state.db, message, &reader.from, &event.title, &event.uid).await?;
+    let mut related = related(&state.db, message, &reader.from, &event.title, &event.uid).await?;
+    // Only the organizer can change it: a guest who knows its identity, or
+    // anybody it was passed on to, must not be able to silence the real one.
+    let organizer = |e: &Event| e.organizer.clone().unwrap_or_default().email.to_lowercase();
+    related.retain(|i| organizer(&i.event) == organizer(event));
     let given = match reader.invited(event) {
         Some((account, _)) => {
             store::answer(&state.db, &account.id, &event.uid, &invite.occurrence()).await?

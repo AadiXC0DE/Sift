@@ -13,10 +13,14 @@ export const startOfDay = (ms: number, plus = 0): number => {
 
 const CLOCK: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
 export const clock = (ms: number): string => new Date(ms).toLocaleTimeString(undefined, CLOCK);
-export const clockRange = (start: number, end: number): string =>
-  end > start
-    ? new Intl.DateTimeFormat(undefined, CLOCK).formatRange(new Date(start), new Date(end))
-    : clock(start);
+/** `9:30–10:15`, or `3:00 – 4:00 PM` where the day has two halves. */
+export function clockRange(start: number, end: number): string {
+  if (end <= start) return clock(start);
+  const format = new Intl.DateTimeFormat(undefined, CLOCK);
+  // With 24 hours a range would write 09:30 where a single time is 9:30.
+  if (!format.resolvedOptions().hour12) return `${clock(start)}–${clock(end)}`;
+  return format.formatRange(new Date(start), new Date(end));
+}
 
 function dayName(day: string, now: number, length: 'long' | 'short' = 'long'): string {
   const date = dateOf(day);

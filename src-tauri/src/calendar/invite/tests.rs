@@ -301,6 +301,26 @@ async fn a_change_says_what_was_before_and_makes_the_old_card_silent() {
 }
 
 #[tokio::test]
+async fn a_stranger_cannot_replace_an_invitation() {
+    let mailbox = Mailbox::new().await;
+    let real = mailbox
+        .message("m1", "priya@studio.example", 1, GOOGLE)
+        .await;
+    let forged = GOOGLE
+        .replace("METHOD:REQUEST", "METHOD:CANCEL")
+        .replace("SEQUENCE:0", "SEQUENCE:9")
+        .replace(
+            "ORGANIZER;CN=\"Raman, Priya\":mailto:priya@",
+            "ORGANIZER:mailto:x@",
+        );
+    mailbox
+        .message("m2", "priya@studio.example", 2, &forged)
+        .await;
+    let card = mailbox.card(&real).await;
+    assert!(!card.outdated && card.can_answer);
+}
+
+#[tokio::test]
 async fn one_day_of_a_series_is_answered_as_that_day() {
     let mailbox = Mailbox::new().await;
     let one = GOOGLE
