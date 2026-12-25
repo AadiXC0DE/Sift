@@ -3,7 +3,7 @@
 
 use super::config::{AiConfig, Provider};
 use super::providers::{self, chatgpt::Session};
-use super::{failed, mail, parse_json, prompt, text::clip, Request};
+use super::{failed, files, mail, parse_json, prompt, text::clip, Request};
 use crate::app_state::AppState;
 use crate::errors::SiftError;
 use crate::search::{local::search_page, query};
@@ -19,6 +19,9 @@ const MAX_SOURCES: usize = 12;
 const MAX_CATCH_UP: usize = 25;
 const MAX_UNANSWERED: usize = 8;
 const STYLE_SAMPLES: usize = 25;
+/// Characters a question takes from one file, and the least that is any use.
+const MAX_FILE_PART: usize = 6_000;
+const MIN_FILE_PART: usize = 400;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(
@@ -94,7 +97,7 @@ pub enum Event {
     Sources { sources: Vec<Source> },
 }
 
-/// A message an answer may point to as `[n]`.
+/// A message, or a file in one, that an answer may point to as `[n]`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
@@ -105,6 +108,9 @@ pub struct Source {
     pub from: String,
     pub subject: String,
     pub at: i64,
+    /// The attachment it is, when it is not the message itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -226,7 +232,11 @@ pub async fn run(
                 if mail.is_empty() {
                     return Err(SiftError::NotFound("conversation".into()));
                 }
-                let (messages, omitted) = mail::fit(mail, runner.budget());
+                let (mut messages, omitted) = mail::fit(mail, runner.budget());
+                runner
+                    .read_files(&mut messages, files::From::Stored)
+                    .await?;
+                files::share(&mut messages, runner.budget());
                 data["conversation"] = messages.iter().map(mail::Mail::as_data).collect();
                 data["omitted_messages"] = json!(omitted);
             }
@@ -295,6 +305,18 @@ impl Runner<'_> {
         }
     }
 
+    /// Add what attached files say, for accounts that AI may read.
+    async fn read_files(
+        &self,
+        mail: &mut [mail::Mail],
+        from: files::From,
+    ) -> Result<(), SiftError> {
+        for m in mail.iter() {
+            self.config.check_account(&m.account_id)?;
+        }
+        files::attach(self.state, mail, from).await
+    }
+
     async fn me(&self, account_id: &str) -> Result<String, SiftError> {
         let account = self
             .state
@@ -339,10 +361,13 @@ impl Runner<'_> {
         self.config.check_account(account_id)?;
         let mail = mail::conversation(self.state, account_id, thread_id).await?;
         let subject = mail.first().map(|m| m.subject.clone()).unwrap_or_default();
-        let (messages, omitted) = mail::fit(mail, self.budget());
+        let (mut messages, omitted) = mail::fit(mail, self.budget());
         if messages.is_empty() {
             return Err(SiftError::NotFound("conversation".into()));
         }
+        self.read_files(&mut messages, files::From::Download)
+            .await?;
+        files::share(&mut messages, self.budget());
         let data = json!({
             "me": self.me(account_id).await?,
             "subject": subject,
@@ -415,28 +440,44 @@ impl Runner<'_> {
         if found.is_empty() {
             return Ok(Output::text("Nothing in your mail matches that.".into()));
         }
-        let sources: Vec<Source> = found
+        self.read_files(&mut found, files::From::Download).await?;
+        let each = self.budget() / found.len();
+        for m in &mut found {
+            m.text = clip(&m.text, each);
+        }
+        let mut words = words_in(&searches.join(" "), 2);
+        words.extend(significant_words(question));
+        let parts = file_parts(&mut found, &words, self.budget());
+
+        let source = |n: usize, m: &mail::Mail, file: Option<String>| Source {
+            n,
+            account_id: m.account_id.clone(),
+            thread_id: m.thread_id.clone(),
+            message_id: m.id.clone(),
+            from: if m.mine {
+                "You".into()
+            } else {
+                m.from_name.clone()
+            },
+            subject: m.subject.clone(),
+            at: m.at,
+            file,
+        };
+        let messages = found
             .iter()
             .enumerate()
-            .map(|(i, m)| Source {
-                n: i + 1,
-                account_id: m.account_id.clone(),
-                thread_id: m.thread_id.clone(),
-                message_id: m.id.clone(),
-                from: if m.mine {
-                    "You".into()
-                } else {
-                    m.from_name.clone()
-                },
-                subject: m.subject.clone(),
-                at: m.at,
-            })
-            .collect();
+            .map(|(i, m)| source(i + 1, m, None));
+        // Files are numbered after the messages, so a source can be either.
+        let first = found.len() + 1;
+        let attached = parts
+            .iter()
+            .enumerate()
+            .map(|(i, p)| source(first + i, &found[p.message], Some(p.name.clone())));
+        let sources: Vec<Source> = messages.chain(attached).collect();
         (self.on_event)(Event::Sources {
             sources: sources.clone(),
         });
 
-        let each = self.budget() / found.len();
         let messages: Vec<_> = found
             .iter()
             .enumerate()
@@ -444,13 +485,21 @@ impl Runner<'_> {
                 let mut data = m.as_data();
                 data["n"] = json!(i + 1);
                 data["subject"] = json!(m.subject);
-                data["text"] = json!(clip(&m.text, each));
                 data
             })
             .collect();
-        let data = json!({
+        let mut data = json!({
             "me": me, "today": today, "earlier": earlier, "question": question, "messages": messages,
         });
+        if !parts.is_empty() {
+            data["files"] = parts
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    json!({ "n": first + i, "name": p.name, "in_message": p.message + 1, "text": p.text })
+                })
+                .collect();
+        }
         let mut output = self.text(prompt::answer(), data, false).await?;
         let cited = cited(&output.text);
         output.sources = sources
@@ -642,8 +691,54 @@ fn usable_rule(mut rule: RuleIdea, labels: &[String]) -> Option<RuleIdea> {
     (!rule.conditions.is_empty()).then_some(rule)
 }
 
+/// Part of a file that is about a question.
+struct FilePart {
+    /// Which of the messages it came with, from 0.
+    message: usize,
+    name: String,
+    text: String,
+}
+
+/// Take what matters for a question out of the files, best message first, as
+/// far as the messages leave room for it.
+fn file_parts(found: &mut [mail::Mail], words: &[String], budget: usize) -> Vec<FilePart> {
+    let used: usize = found.iter().map(|m| m.text.chars().count() + 200).sum();
+    let mut left = budget.saturating_sub(used);
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for (message, m) in found.iter_mut().enumerate() {
+        for file in &mut m.files {
+            let files::Said::Text(text) = &file.said else {
+                continue;
+            };
+            let limit = left.min(MAX_FILE_PART);
+            let text = files::parts(text, words, limit).filter(|t| !t.is_empty());
+            file.said = match text {
+                None => files::Said::Unread("nothing in it matches the question"),
+                Some(_) if limit < MIN_FILE_PART => files::Said::Unread("there was no room for it"),
+                Some(text) => {
+                    if seen.insert(text.clone()) {
+                        left = left.saturating_sub(text.chars().count());
+                        out.push(FilePart {
+                            message,
+                            name: file.name.clone(),
+                            text,
+                        });
+                    }
+                    files::Said::Name
+                }
+            };
+        }
+    }
+    out
+}
+
 /// The words that carry a search: no operators, no short filler.
 fn significant_words(text: &str) -> Vec<String> {
+    words_in(text, 4)
+}
+
+fn words_in(text: &str, shortest: usize) -> Vec<String> {
     let mut words: Vec<String> = text
         .split(|c: char| c.is_whitespace() || matches!(c, '"' | '(' | ')' | '?' | ',' | '!'))
         .filter(|w| *w != "OR" && !w.starts_with("before:") && !w.starts_with("after:"))
@@ -654,7 +749,7 @@ fn significant_words(text: &str) -> Vec<String> {
                 .trim_matches(['-', '.', '\''])
                 .to_lowercase()
         })
-        .filter(|w| w.chars().count() > 3)
+        .filter(|w| w.chars().count() >= shortest)
         .collect();
     words.dedup();
     words.truncate(12);
@@ -931,6 +1026,104 @@ mod tests {
         assert!(sent[0].1["text"].as_str().unwrap().contains("countersign"));
         let samples = sent[1].1["sent"].to_string();
         assert!(samples.contains("free of sessions") && !samples.contains("countersign"));
+    }
+
+    #[tokio::test]
+    async fn a_summary_and_a_draft_read_the_attached_file() {
+        let fake = fake(&["ok", "ok"]).await;
+        let (account_id, thread_id) = fake.thread("contract").await;
+        let summary = Task::Summary {
+            account_id: account_id.clone(),
+            thread_id: thread_id.clone(),
+        };
+        fake.run(summary).await.0.unwrap();
+        let draft = Task::Draft {
+            account_id,
+            thread_account_id: None,
+            thread_id: Some(thread_id),
+            to: vec!["jonas@brightline.example".into()],
+            subject: "Re: contract".into(),
+            wish: String::new(),
+            current_text: String::new(),
+        };
+        fake.run(draft).await.0.unwrap();
+        for (instructions, data) in fake.sent().await {
+            let file = &data["conversation"][0]["attachments"][0];
+            assert_eq!(file["name"], "brightline-phase-2.pdf");
+            assert!(file["text"].as_str().unwrap().contains("45 days"), "{file}");
+            assert!(!instructions.contains("45 days"), "a file is only data");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_answer_can_point_to_the_file() {
+        let search = r#"{"searches":["terminate"]}"#;
+        let fake = fake(&[search, "45 days [2].", search]).await;
+        crate::attachments::text::read_new_files(&fake.state.db)
+            .await
+            .unwrap();
+        let ask = || Task::Ask {
+            account_ids: fake.accounts.clone(),
+            question: "How can Brightline terminate the contract?".into(),
+            earlier: vec![],
+        };
+        let output = fake.run(ask()).await.0.unwrap();
+        let [source] = &output.sources[..] else {
+            panic!("{:?}", output.sources);
+        };
+        assert_eq!(source.message_id, "w-contract-1");
+        assert_eq!(source.file.as_deref(), Some("brightline-phase-2.pdf"));
+        let sent = &fake.sent().await[1].1;
+        assert!(sent["files"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("45 days"));
+        assert_eq!(sent["files"][0]["in_message"], 1);
+        assert_eq!(
+            sent["messages"][0]["attachments"][0],
+            json!({ "name": "brightline-phase-2.pdf" })
+        );
+
+        // Excluded from AI, the file is still found by a search of one's own.
+        let mut config = fake.config.clone();
+        let (owner, _) = fake.thread("contract").await;
+        config.excluded_accounts = vec![owner];
+        let session = Session::default();
+        let output = run(&fake.state, &config, &session, ask(), &|_| {}).await;
+        assert_eq!(output.unwrap().text, "Nothing in your mail matches that.");
+        let own = query::parse("terminate");
+        let page = search_page(&fake.state.db, &fake.accounts, &own, None, "t", 5).await;
+        let rows = page.unwrap().rows;
+        assert_eq!(
+            rows[0].matched_file.as_deref(),
+            Some("brightline-phase-2.pdf")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_file_that_cannot_be_read_is_named_without_its_text() {
+        let fake = fake(&["ok", "ok"]).await;
+        let (account_id, thread_id) = fake.thread("contract").await;
+        let set = |sql: &'static str| fake.state.db.write(move |c| Ok(c.execute(sql, [])?));
+        let summary = || Task::Summary {
+            account_id: account_id.clone(),
+            thread_id: thread_id.clone(),
+        };
+        // Not here, and larger than what is downloaded for a request.
+        set("UPDATE attachments SET data_z=NULL, cache_state='missing', size=99000000 WHERE message_id='w-contract-1'")
+            .await
+            .unwrap();
+        fake.run(summary()).await.0.unwrap();
+        set("INSERT INTO attachment_text (account_id,attachment_id,message_id,state,reader,read_at)
+             SELECT account_id,id,message_id,'locked',1,1 FROM attachments WHERE message_id='w-contract-1'")
+            .await
+            .unwrap();
+        fake.run(summary()).await.0.unwrap();
+        let sent = fake.sent().await;
+        let file = |i: usize| sent[i].1["conversation"][0]["attachments"][0].clone();
+        assert_eq!(file(0)["not_read"], "it is too large");
+        assert_eq!(file(1)["not_read"], "it needs a password");
+        assert!(file(1).get("text").is_none());
     }
 
     #[tokio::test]

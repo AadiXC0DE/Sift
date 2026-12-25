@@ -4,6 +4,7 @@
 //! has no tools, so mail that tries to give it orders has nothing to order.
 
 pub mod config;
+pub mod files;
 pub mod mail;
 pub mod prompt;
 pub mod providers;

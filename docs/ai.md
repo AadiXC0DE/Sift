@@ -18,7 +18,7 @@ What reviewers and users value most is drafts that sound like them, finding thin
 1. **Summary.** One key on a long conversation: what it is about, what was decided, what is asked of you.
 2. **Draft.** Say what you want in a few words, or nothing at all. The draft is based on the conversation, on how you wrote to that person before, and on a short note about your style that Sift can write from your sent mail and you can edit. It appears in the composer as ordinary text. Where only you know the answer it leaves a gap, and Sift won't send until you've filled it in.
 3. **Rewrite.** Select text: shorter, clearer, friendlier, or say what to change. Links and lists survive.
-4. **Ask your mail.** A question gets an answer with the messages it came from, one click away.
+4. **Ask your mail.** A question gets an answer with the messages and files it came from, one click away.
 5. **Catch up.** Unread mail from people, in the order it needs you, with one line each, and mail you sent that nobody answered.
 6. **Translate.** A message in your language, in its place.
 7. **Rules from a sentence.** It fills in the rule editor. You read it and save it, and from then on it runs without AI.
@@ -59,13 +59,23 @@ Mail is written by strangers, so every message may contain instructions aimed at
 
 Only what a task needs is sent. The full list is on the [privacy page](https://usesift.xyz/privacy). Quoted history, signatures and tracking links are cut first. An account can be excluded completely: its mail is then never sent, and neither are earlier answers made from it.
 
+### Attachments
+
+The text of PDF, Word (.docx), Excel (.xlsx) and plain files is read on this computer, by Sift itself. It makes them searchable, and it is what a summary, a draft or an answer can use.
+
+- **Read here, sent only when asked.** A file is read when it is on this computer. That alone sends nothing. Its text goes to the AI only as part of a summary, a draft or a question the user asked for, under the name of the file and as data, like mail.
+- **Downloads are for the request.** A summary or a question may download files of the messages it is about: at most 5, of 10 MB each and 25 MB together. A draft uses what is already here. Nothing is downloaded in the background.
+- **Mail comes first.** Files only get the room that the messages leave. A long file is cut short; for a question only the parts that match are sent, at most 6,000 characters of a file.
+- **What can't be read is said.** A scan, a password or a file that is too large is named to the model with that reason, so it doesn't guess.
+- **Files are not trusted.** `attachments/text` reads them with limits on size, unpacking, values, pages and time, and remembers a file that ended the app so it isn't tried again.
+
 ## In code
 
 `src-tauri/src/ai/`
 
 - `mod.rs`: one `Request` (instructions, data, optional JSON schema) and one `run`, whatever is behind it.
 - `providers/`: ChatGPT, Codex, Claude Code, Anthropic, OpenAI-compatible, Gemini. Each only turns a `Request` into streamed text.
-- `tasks.rs`: what each feature asks for. `mail.rs` is the only place that reads mail for AI.
+- `tasks.rs`: what each feature asks for. `mail.rs` is the only place that reads mail for AI, and `files.rs` the only one that reads attachments.
 - `prompt.rs`: instructions and the shape of the data.
 
 The interface streams through a Tauri channel, and closing it cancels the request.

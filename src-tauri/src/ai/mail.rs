@@ -24,6 +24,8 @@ pub struct Mail {
     pub mine: bool,
     pub text: String,
     pub attachments: Vec<String>,
+    /// What the attachments say. Empty until a task asks for it.
+    pub files: Vec<super::files::File>,
     has_body: bool,
 }
 
@@ -36,7 +38,9 @@ impl Mail {
             "date": local_date(self.at),
             "text": self.text,
         });
-        if !self.attachments.is_empty() {
+        if !self.files.is_empty() {
+            data["attachments"] = self.files.iter().map(|f| f.as_data()).collect();
+        } else if !self.attachments.is_empty() {
             data["attachments"] = json!(self.attachments);
         }
         data
@@ -102,6 +106,7 @@ fn row(r: &Row<'_>) -> rusqlite::Result<Mail> {
         mine: r.get::<_, i64>(8)? != 0,
         text,
         attachments: serde_json::from_str(&r.get::<_, String>(12)?).unwrap_or_default(),
+        files: vec![],
         has_body,
     })
 }
@@ -319,8 +324,18 @@ pub async fn best_in_thread(
     words: &[String],
 ) -> Result<Vec<Mail>, SiftError> {
     let mut mail = conversation(state, account, thread).await?;
+    super::files::attach(state, &mut mail, super::files::From::Stored).await?;
     let score = |m: &Mail| {
-        let all = format!("{} {} {} {}", m.from, m.to, m.subject, m.text).to_lowercase();
+        let mut all = format!("{} {} {} {}", m.from, m.to, m.subject, m.text);
+        for file in &m.files {
+            all.push(' ');
+            all.push_str(&file.name);
+            if let super::files::Said::Text(text) = &file.said {
+                all.push(' ');
+                all.push_str(text);
+            }
+        }
+        let all = all.to_lowercase();
         words.iter().filter(|w| all.contains(w.as_str())).count()
     };
     // A stable sort, so equal messages stay newest first.
@@ -355,26 +370,29 @@ pub async fn unread_from_people(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn mail(id: &str, length: usize) -> Mail {
-        Mail {
-            id: id.into(),
-            account_id: "a".into(),
-            thread_id: "t".into(),
-            at: 0,
-            from: String::new(),
-            from_name: String::new(),
-            to: String::new(),
-            to_name: String::new(),
-            subject: String::new(),
-            mine: false,
-            text: "x".repeat(length),
-            attachments: vec![],
-            has_body: true,
-        }
+pub(super) fn sample(id: &str, length: usize) -> Mail {
+    Mail {
+        id: id.into(),
+        account_id: "a".into(),
+        thread_id: "t".into(),
+        at: 0,
+        from: String::new(),
+        from_name: String::new(),
+        to: String::new(),
+        to_name: String::new(),
+        subject: String::new(),
+        mine: false,
+        text: "x".repeat(length),
+        attachments: vec![],
+        files: vec![],
+        has_body: true,
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sample as mail;
+    use super::*;
 
     #[test]
     fn a_long_conversation_keeps_its_start_and_its_end() {

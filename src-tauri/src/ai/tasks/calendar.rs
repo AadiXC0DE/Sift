@@ -123,6 +123,7 @@ impl Runner<'_> {
                 },
                 subject: m.subject.clone(),
                 at: m.at,
+                file: None,
             })
             .collect();
         (self.on_event)(Event::Sources {
