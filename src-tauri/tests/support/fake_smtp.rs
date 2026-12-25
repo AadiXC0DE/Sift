@@ -45,6 +45,7 @@ impl FakeSmtp {
                 let Ok((sock, _)) = listener.accept().await else {
                     break;
                 };
+                let _ = sock.set_nodelay(true);
                 let (a3, b3) = (a2.clone(), b2.clone());
                 tokio::spawn(async move { handle(sock, a3, b3).await });
             }

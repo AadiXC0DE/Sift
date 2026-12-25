@@ -629,23 +629,7 @@ impl ImapPool {
         }
     }
 
-    async fn connect_once(&self) -> Result<Conn, SiftError> {
-        // NOTE: `plaintext` exists solely for the fake server in tests.
-        // Every non-test constructor passes false (grep `ImapPool::new` /
-        // `ImapPool::gmail` to audit); Gmail itself is TLS-only.
-        if self.inner.plaintext {
-            let stream = tokio::time::timeout(
-                CONNECT_TIMEOUT,
-                tokio::net::TcpStream::connect((self.inner.host.as_str(), self.inner.port)),
-            )
-            .await
-            .map_err(|_| SiftError::app("offline", "No connection to Gmail.", true))?
-            .map_err(errors::io_err)?;
-            let mut conn = Conn::plain(stream, self.inner.clone());
-            conn.greet().await?;
-            conn.login().await?;
-            return Ok(conn);
-        }
+    async fn tcp_connect(&self) -> Result<tokio::net::TcpStream, SiftError> {
         let stream = tokio::time::timeout(
             CONNECT_TIMEOUT,
             tokio::net::TcpStream::connect((self.inner.host.as_str(), self.inner.port)),
@@ -653,6 +637,24 @@ impl ImapPool {
         .await
         .map_err(|_| SiftError::app("offline", "No connection to Gmail.", true))?
         .map_err(errors::io_err)?;
+        // IMAP is small request/response traffic. With Nagle on, a command sent
+        // in two writes waits for the peer's delayed ACK (up to 200 ms on
+        // Windows) every single time.
+        stream.set_nodelay(true).map_err(errors::io_err)?;
+        Ok(stream)
+    }
+
+    async fn connect_once(&self) -> Result<Conn, SiftError> {
+        // NOTE: `plaintext` exists solely for the fake server in tests.
+        // Every non-test constructor passes false (grep `ImapPool::new` /
+        // `ImapPool::gmail` to audit); Gmail itself is TLS-only.
+        let stream = self.tcp_connect().await?;
+        if self.inner.plaintext {
+            let mut conn = Conn::plain(stream, self.inner.clone());
+            conn.greet().await?;
+            conn.login().await?;
+            return Ok(conn);
+        }
         use rustls_platform_verifier::ConfigVerifierExt;
         crate::install_crypto_provider();
         let config = rustls::ClientConfig::with_platform_verifier().map_err(errors::tls_err)?;

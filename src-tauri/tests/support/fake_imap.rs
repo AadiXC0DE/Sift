@@ -130,6 +130,7 @@ impl FakeGmail {
                 let Ok((sock, _)) = listener.accept().await else {
                     break;
                 };
+                let _ = sock.set_nodelay(true);
                 s2.lock().unwrap().connections += 1;
                 let st = s2.clone();
                 tokio::spawn(async move { handle(sock, st).await });
