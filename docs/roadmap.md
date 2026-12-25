@@ -1,82 +1,33 @@
-# Roadmap: Sift 2.0
+# Roadmap
 
-Working plan for the cross-platform overhaul on `overhaul/cross-platform`. Boxes are
-ticked only when the change is committed and its check has been run.
+What Sift 2.0 set out to do, what it did, and what comes next. A box is ticked
+only when the change is committed and its check has been run.
 
-Ground rules: commit locally in small steps, push once at the end, keep GitHub CI
-light, and never tick something that was only assumed to work.
+## 2.0
 
-## 0. Baseline
+- [x] Every switch in Settings does what it says
+- [x] Windows: installer, credentials, shortcuts, taskbar badge, `mailto:`, PDF previews
+- [x] Linux: AppImage, deb and rpm, credentials, `mailto:`, and a clear message when no keyring runs
+- [x] Split inbox, snippets, reply-aware reminders, typed snooze times, shortcuts you can change
+- [x] AI on the user's own plan, key or local model ([design](ai.md))
+- [x] First sync no longer slows down with mailbox size
+- [x] HTML-only mail can be found by what it says
+- [x] All packages current
+- [x] New landing page, README and release workflow for three systems
 
-- [x] Project builds on Windows; frontend lint, build and unit tests run
-- [x] Rust suite result recorded on Windows
-- [ ] App launched on Windows with the demo mailbox and inspected
+## Not checked on real hardware
 
-## 1. Things that claim to work but do not
+Nobody has confirmed these yet. Reports are welcome.
 
-Found by tracing every setting from the UI to a reader of its value.
+- Linux: Wayland, GNOME and KDE docks, Fedora and other rpm systems
+- AI with a Gemini key and with a ChatGPT plan: tested against recorded formats, not live accounts
+- Updating from 1.1.1 on a Mac
 
-- [x] `stripTrackers`: the switch changes nothing; trackers are not removed
-- [x] `afterArchive`: ignored after archiving
-- [x] `darkModeEmails`: ignored by the mail frame
-- [x] `uiFont`: ignored; no font is applied
-- [x] `splitInbox`: ignored; no split exists
-- [x] `readingPane`: reset to "right" on every launch
-- [x] `remoteImages`: "ask" is rewritten to "always" on launch, while the README says Sift asks
-- [ ] `snippetLines`, `sidebarLabels`, `messageFont`, `messageFontSize`, `replyDefault`: stored, no UI, no effect
-- [x] Shortcut remapping: advertised, but no UI and nothing reads saved bindings
-- [x] Shortcuts tab: cut off at 24 rows and shows internal action names
-- [x] "Reset local data" clears only localStorage
-- [x] Hidden "bench" button pointing at localhost ships in Settings
-- [x] Remove account has no confirmation
+## Next
 
-## 2. Windows and Linux
-
-- [x] Credentials: Windows Credential Manager backend
-- [ ] Credentials: Linux Secret Service backend, with a clear error when none runs
-- [x] `⌘` bindings match only the Meta key; use Ctrl off macOS, and show Ctrl in labels
-- [x] "Mac", "Keychain", "Dock" wording off macOS
-- [x] Title bar spacing assumes macOS window buttons
-- [ ] Unread badge: taskbar overlay on Windows, launcher count on Linux
-- [ ] Second launch and `mailto:` reach the running window
-- [ ] Attachment preview (PDF) under each WebView's CSP
-- [x] Mark-of-the-Web on saved attachments (the Windows equivalent of quarantine)
-- [ ] Installers: NSIS on Windows; AppImage, deb and rpm on Linux
-- [ ] Updater metadata for all three platforms
-
-## 3. Dependencies
-
-- [x] npm: Base UI (package renamed), Tiptap 3, React, Vite, ESLint, Vitest, TypeScript
-- [x] Rust: Tauri and plugins, rusqlite, mail-parser, reqwest, rand and the rest
-- [ ] Unused packages removed; `cargo audit` and `pnpm audit` clean (issue 14)
-
-## 4. Architecture
-
-- [ ] Split `ComposerSheet`, `ThreadView`, `App` and `SettingsDialog`
-- [x] One command registry behind palette, shortcuts and help
-- [ ] Inline styles moved to shared classes and tokens
-- [ ] Stale comments and dead code from the acceptance dossier
-
-## 5. New features
-
-Chosen from what people pay for in Superhuman, Shortwave, Spark and Mimestream,
-limited to what works locally without a Sift server.
-
-- [x] Split inbox: People, Notifications, Newsletters
-- [x] Snippets with variables, inserted with `;`
-- [x] Follow-up reminders that clear themselves when a reply arrives
-- [x] Tracking-pixel report per message
-- [ ] Calendar invites shown as a card, with RSVP
-- [ ] Bulk unsubscribe view
-- [x] Command palette covers every action, account and label
-
-## 6. Design
-
-- [x] Refresh tokens, type, list, reader, composer, settings and empty states
-- [x] Contrast check runs with lint (issue 13)
-
-## 7. Ship
-
-- [ ] Landing page, README, screenshots, repo details
-- [ ] Merge PR 12 and the overhaul; close issues 13 and 14
-- [ ] Release for macOS, Windows and Linux
+- [ ] Calendar invites as a card, with an answer
+- [ ] One view to unsubscribe from many lists
+- [ ] Google AI plans through the Antigravity program
+- [ ] Apple notarization and a Windows certificate, so the first launch shows no warning
+- [ ] Split `ComposerSheet` and `ThreadView` into smaller parts
+- [ ] Settings that are stored but have no effect or no control: `snippetLines`, `sidebarLabels`, `messageFont`, `messageFontSize`, `replyDefault`
