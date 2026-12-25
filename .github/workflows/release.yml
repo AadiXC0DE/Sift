@@ -88,7 +88,7 @@ jobs:
         run: |
           mkdir installers && mv artifacts/windows artifacts/linux installers/
           # upload-artifact keeps paths relative to src-tauri/target.
-          pnpm exec tsx scripts/release-metadata.ts --bundle-dir artifacts/macos \
+          pnpm exec tsx scripts/release-metadata.ts --bundle-dir artifacts/macos/universal-apple-darwin/release/bundle \
             --installers-dir installers --out-dir release-assets --repo "$REPO" --tag "$TAG"
           pnpm exec tsx scripts/release-metadata.ts --verify release-assets --repo "$REPO" --tag "$TAG"
           pnpm exec tsx scripts/updater-dryrun.ts
