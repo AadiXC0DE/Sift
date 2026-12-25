@@ -770,4 +770,66 @@ mod tests {
             "the user's words are data too"
         );
     }
+
+    /// Reads the demo mailbox with the real program and prints what it wrote,
+    /// for judging the prompts by eye:
+    /// `cargo test --lib judge_prompts -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore = "needs Claude Code, signed in"]
+    async fn judge_prompts() {
+        let mut fake = fake(&[]).await;
+        fake.config.provider = Some(Provider::ClaudeCode);
+        fake.config.model = std::env::var("SIFT_JUDGE_MODEL").unwrap_or("sonnet".into());
+        let (account_id, thread_id) = fake
+            .thread(&std::env::var("SIFT_JUDGE_THREAD").unwrap_or("contract".into()))
+            .await;
+        let draft = |wish: &str| Task::Draft {
+            account_id: account_id.clone(),
+            thread_id: Some(thread_id.clone()),
+            to: vec!["priya@acme.com".into()],
+            subject: "Re".into(),
+            wish: wish.into(),
+            current_text: String::new(),
+        };
+        let ask = |question: &str| Task::Ask {
+            account_ids: fake.accounts.clone(),
+            question: question.into(),
+            earlier: vec![],
+        };
+        for task in [
+            Task::Summary {
+                account_id: account_id.clone(),
+                thread_id: thread_id.clone(),
+            },
+            draft(""),
+            draft("no, too expensive, but open to a call next week"),
+            Task::Rewrite {
+                account_id: account_id.clone(),
+                text: "i think we should of met earlier about this, its getting late and I would really very much appreciate it if you could possibly send me the numbers".into(),
+                change: "Only correct spelling, grammar and punctuation.".into(),
+            },
+            ask("what needs my signature?"),
+            ask("when is the design review?"),
+            ask("what is my passport number?"),
+            Task::CatchUp {
+                account_ids: fake.accounts.clone(),
+            },
+        ] {
+            let started = std::time::Instant::now();
+            println!("
+=== {task:?}");
+            let (output, events) = fake.run(task).await;
+            for event in &events {
+                if let Event::Searching { searches } = event {
+                    println!("searched: {searches:?}");
+                }
+            }
+            let output = output.unwrap();
+            println!("{}", output.text);
+            for item in &output.items {
+                println!("{:?} | {} | {} | {}", item.needs, item.from, item.subject, item.line);
+            }
+            println!("--- {:.1}s", started.elapsed().as_secs_f32());
+        }
+    }
 }

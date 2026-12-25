@@ -40,6 +40,17 @@ function readPieces(line: string): Piece[] {
   return pieces;
 }
 
+/** What was searched, as a person would say it: words and phrases, each once. */
+export function describeSearches(searches: string[]): string {
+  const terms = searches
+    .flatMap((s) => s.split(/s+ORs+/))
+    .map((s) => s.replace(/"/g, '').trim().toLowerCase())
+    .filter(Boolean);
+  const unique = [...new Set(terms)];
+  const shown = unique.slice(0, 5).join(', ');
+  return unique.length > 5 ? `${shown} and ${unique.length - 5} more` : shown;
+}
+
 /** `[date]`: something only the user can fill in. */
 export function findPlaceholders(text: string): string[] {
   return [...new Set(text.match(/\[[^\][\n]{1,60}\]/g) ?? [])];

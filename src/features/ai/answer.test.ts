@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findPlaceholders, readAnswer } from './answer';
+import { describeSearches, findPlaceholders, readAnswer } from './answer';
 
 describe('readAnswer', () => {
   it('separates statements, facts and what is waiting for the user', () => {
@@ -30,4 +30,11 @@ describe('readAnswer', () => {
 
 it('finds each placeholder once', () => {
   expect(findPlaceholders('See you [date] at [time], or [date].')).toEqual(['[date]', '[time]']);
+});
+
+it('says what was searched without the operators', () => {
+  expect(describeSearches(['"design review"', 'design review OR walkthrough'])).toBe(
+    'design review, walkthrough',
+  );
+  expect(describeSearches(['a OR b OR c OR d', 'e OR f OR g'])).toBe('a, b, c, d, e and 2 more');
 });

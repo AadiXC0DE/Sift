@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import { Spinner } from '../../ui/Spinner';
 import { AiError } from './AiError';
+import { describeSearches } from './answer';
 import { AnswerText } from './AnswerText';
 import { useAiConnected } from './aiStore';
 import { ConnectFirst } from './ConnectFirst';
@@ -175,7 +176,7 @@ const openSource = (s: AiSource): void =>
 /** What was looked for, so a wrong answer can be understood. */
 function Searched({ searches }: { searches: string[] }) {
   if (!searches.length) return null;
-  return <p className="sift-ai-searched">Searched for {searches.join(', then ')}</p>;
+  return <p className="sift-ai-searched">Searched for {describeSearches(searches)}</p>;
 }
 
 function Sources({ sources }: { sources: AiSource[] }) {
