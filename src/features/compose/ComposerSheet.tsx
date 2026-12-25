@@ -1949,8 +1949,8 @@ function RecipientRow({
                     : invalid
                       ? COLOR_MIX_SUPPORTED
                         ? 'color-mix(in oklab, var(--danger) 12%, transparent)'
-                        : 'var(--n2)'
-                      : 'var(--n2)',
+                        : 'var(--n3)'
+                      : 'var(--n3)',
                 color: invalid ? 'var(--danger)' : 'var(--fg)',
                 boxShadow: selected === i ? '0 0 0 1px var(--accent)' : undefined,
                 borderRadius: 'var(--r-sm)',

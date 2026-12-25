@@ -259,7 +259,7 @@ mod tests {
         assert_eq!(text.unwrap(), "Grüße");
         assert_eq!(*heard.lock().unwrap(), "Grüße");
 
-        let server = serve("/responses", auth, events(&[delta.clone()])).await;
+        let server = serve("/responses", auth, events(std::slice::from_ref(&delta))).await;
         assert!(responses::run(&server.uri(), "k", "m", &request(), &hear)
             .await
             .is_err());

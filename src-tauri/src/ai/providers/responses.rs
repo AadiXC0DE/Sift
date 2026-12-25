@@ -112,7 +112,7 @@ fn parse_models(list: &Value) -> Vec<Model> {
             writes.then(|| (m["created"].as_i64().unwrap_or(0), Model::new(id, id)))
         })
         .collect();
-    models.sort_by(|a, b| b.0.cmp(&a.0));
+    models.sort_by_key(|(created, _)| std::cmp::Reverse(*created));
     models.into_iter().map(|(_, m)| m).collect()
 }
 

@@ -7,7 +7,13 @@ import { releaseState, releaseView } from '../lib/release';
 
 const release = releaseView(await releaseState());
 const description =
-  'Sift is a fast Gmail app for Mac, Windows and Linux. Your mail is stored on your computer, every action has a key, and there is no Sift server.';
+  'Sift is a fast Gmail app for Mac, Windows and Linux. Your mail is stored on your computer, it works with the AI you already have, and there is no Sift server.';
+const tasks = [
+  { id: 'summary', name: 'Summarize', text: 'What a long conversation decided, and what it still wants from you.' },
+  { id: 'draft', name: 'Draft', text: 'Say it in a few words. Sift writes it the way you usually write to that person.' },
+  { id: 'ask', name: 'Ask', text: 'Get an answer from your own mail, with the message it came from.' },
+  { id: 'catch-up', name: 'Catch up', text: 'One line for each unread conversation, the ones waiting for you first.' },
+];
 ---
 
 <SiteLayout title="Gmail without the browser tab" description={description} path="/" bare>
@@ -35,6 +41,46 @@ const description =
       }
     </div>
     <p class="shot-note">The real app, showing a made-up mailbox.</p>
+  </section>
+
+  <section class="ai" aria-labelledby="ai-title">
+    <h2 id="ai-title">Use the AI you already have</h2>
+    <p>
+      Connect your ChatGPT or Claude plan, an API key, or a model that runs on your own computer. Sift doesn’t
+      charge for it. Nothing is sent until you ask, and it never sends mail for you.
+    </p>
+    <div class="ai-tabs">
+      {
+        tasks.map((task, i) => (
+          <label>
+            <input type="radio" name="ai-task" value={task.id} checked={i === 0} />
+            {task.name}
+          </label>
+        ))
+      }
+    </div>
+    <div class="ai-panes">
+      {
+        tasks.map((task, i) => (
+          <figure data-task={task.id}>
+            <figcaption>{task.text}</figcaption>
+            <div class="shot">
+              {(['light', 'dark'] as const).map((theme) => (
+                <img
+                  class={`shot-${theme}`}
+                  src={`/ai-${task.id}-${theme}.webp`}
+                  width="2560"
+                  height="1600"
+                  loading={i === 0 ? 'eager' : 'lazy'}
+                  alt={`${task.name} in Sift. ${task.text}`}
+                />
+              ))}
+            </div>
+          </figure>
+        ))
+      }
+    </div>
+    <p class="shot-note">Claude wrote these answers about the made-up mailbox.</p>
   </section>
 
   <section class="try" aria-labelledby="try-title">
@@ -95,6 +141,12 @@ const description =
         <tr>
           <td>A sender’s image host</td>
           <td>Only when you choose to load the images. Tracking pixels are removed either way.</td>
+        </tr>
+        <tr>
+          <td>The AI you connect</td>
+          <td>
+            Only when you ask for something, and only the messages it needs. Until you connect one, there is none.
+          </td>
         </tr>
       </tbody>
     </table>

@@ -168,7 +168,7 @@ mod tests {
         .unwrap();
         let find = || async {
             let parsed = crate::search::query::parse("lighthouse");
-            crate::search::local::search_count(&db, &[account.clone()], &parsed)
+            crate::search::local::search_count(&db, std::slice::from_ref(&account), &parsed)
                 .await
                 .unwrap()
         };

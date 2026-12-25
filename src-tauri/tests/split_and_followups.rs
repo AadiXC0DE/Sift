@@ -115,7 +115,10 @@ async fn a_follow_up_ends_with_a_reply_and_only_with_a_reply() {
         .await
         .unwrap();
     let open = || async {
-        let rows = db.reminders_list(&[a.clone()], false).await.unwrap();
+        let rows = db
+            .reminders_list(std::slice::from_ref(&a), false)
+            .await
+            .unwrap();
         let mut ids: Vec<_> = rows.into_iter().map(|r| r.thread_id).collect();
         ids.sort();
         ids

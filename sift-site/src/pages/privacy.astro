@@ -6,7 +6,7 @@ import { ISSUES_URL, REPO_URL } from '../lib/project';
 <SiteLayout title="Privacy" description="What Sift stores, where it connects, and what it never collects." path="/privacy">
   <div class="page-head">
     <h1>Privacy</h1>
-    <p>There is no Sift account, no Sift server, no analytics and no ads. Your mail goes between your computer and Google.</p>
+    <p>There is no Sift account, no Sift server, no analytics and no ads. Your mail goes between your computer and Google, and to an AI only if you connect one and ask it something.</p>
   </div>
   <div class="prose">
     <h2>What Sift connects to</h2>
@@ -15,12 +15,24 @@ import { ISSUES_URL, REPO_URL } from '../lib/project';
       <li><strong>GitHub</strong>, once when Sift starts, to see whether there is a newer version. You can turn this off in Settings → Updates.</li>
       <li><strong>A sender’s own server</strong>, if you choose to load the images in their message. Loading them tells the sender you opened it, so Sift asks first.</li>
       <li><strong>A mailing list’s server</strong>, when you press Unsubscribe and the list supports it.</li>
+      <li><strong>The AI you connect</strong>, if you connect one. See below.</li>
     </ul>
+
+    <h2>If you use AI</h2>
+    <p>AI is off until you choose a provider in Settings → AI. Then Sift sends something only when you ask:</p>
+    <ul>
+      <li><strong>Summarize</strong> sends the open conversation.</li>
+      <li><strong>Draft</strong> sends that conversation, what you typed, and up to five earlier messages you wrote to the same person.</li>
+      <li><strong>Rewrite</strong> sends the text you selected.</li>
+      <li><strong>Ask</strong> sends your question, then up to twelve messages Sift found on your computer.</li>
+      <li><strong>Catch up</strong> sends the newest messages of up to 25 unread conversations.</li>
+    </ul>
+    <p>It goes straight from your computer to the company you chose, whose own terms then apply. With a local model it doesn’t leave your computer. Sift asks OpenAI not to store requests. You can switch AI off for any account, and attachments are never sent, only their names.</p>
 
     <h2>What stays on your computer</h2>
     <ul>
       <li>Your mailbox, search index, attachments and drafts, in a local database.</li>
-      <li>Your sign-in, in the macOS Keychain, Windows Credential Manager or your Linux keyring. It is never written to the database.</li>
+      <li>Your sign-ins and AI keys, in the macOS Keychain, Windows Credential Manager or your Linux keyring. They are never written to the database.</li>
       <li>Logs. They leave your computer only if you export and send them yourself.</li>
     </ul>
     <p>The database is not encrypted by Sift. Turn on FileVault, BitLocker or LUKS to protect it if your computer is lost.</p>

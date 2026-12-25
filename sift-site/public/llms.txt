@@ -5,7 +5,8 @@
 - Platforms: macOS 13+ (Apple silicon and Intel), Windows 10 and 11 (x64), Linux (x64; AppImage, deb, rpm)
 - Accounts: Gmail and Google Workspace, any number, signed in with a Google app password
 - Features: split inbox, natural-language snooze, send later, reply-aware follow-ups, snippets, remappable shortcuts, rules, undo send, offline search
-- Privacy: connects only to Google, to GitHub for update checks, and to a sender's server when the user loads images; tracking pixels are removed; no telemetry
+- AI (optional): summaries, drafts in the user's style, rewriting, questions answered from mail with sources, and a catch-up list. Uses the user's own ChatGPT plan, Claude plan (through Claude Code), Anthropic/OpenAI/Gemini API key or local model. Runs only when asked; the model has no tools and cannot send or change mail.
+- Privacy: connects only to Google, to GitHub for update checks, to a sender's server when the user loads images, and to an AI provider if the user connects one; tracking pixels are removed; no telemetry
 - Built with: Rust, Tauri 2, React, SQLite. It uses the system web view and bundles no browser.
 - Price: free
 

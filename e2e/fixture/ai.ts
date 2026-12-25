@@ -12,9 +12,11 @@ import type { Channel } from './tauri-core';
 
 const params = new URLSearchParams(window.location.search);
 
+const demo = params.get('scenario') === 'demo';
+
 let status: AiStatus = {
-  provider: params.has('ai') ? 'chatgpt' : null,
-  model: params.has('ai') ? 'gpt-main' : '',
+  provider: !params.has('ai') ? null : demo ? 'claude_code' : 'chatgpt',
+  model: !params.has('ai') ? '' : demo ? 'opus' : 'gpt-main',
   baseUrl: '',
   account: params.has('ai') ? 'ada@example.com' : '',
   style: '',
@@ -53,25 +55,35 @@ const CATCH_UP: Line[] = [
   { needs: 'nothing', line: 'Shared photos from the weekend' },
 ];
 
-/** What Claude wrote about the demo mailbox, shortened. */
+/** Claude’s own words again. */
 const DEMO_CATCH_UP: (Line & { id: string })[] = [
   {
     id: 'w-offsite',
     needs: 'reply',
-    line: 'Offsite now costs €12,000; needs your approval and guest list before Friday',
+    line: 'Train and station pickup confirmed; €12,000 total, deposit due Friday. Budget and guest list needed.',
   },
   {
     id: 'w-review',
     needs: 'reply',
-    line: 'Three notes on the booking screens, and is Thursday at three still good?',
+    line: 'Three notes on booking screens; asks if Thursday at three still works for review.',
   },
-  { id: 'h-mum', needs: 'reply', line: 'Lunch on Sunday at one; your brother is in town' },
+  { id: 'h-mum', needs: 'reply', line: 'Invitation to Sunday lunch at one with your brother; fish soup.' },
   {
     id: 'w-contract',
     needs: 'action',
-    line: 'Signed the second phase contract; wants it countersigned this week',
+    line: 'Signed phase two contract sent, start moved to 2 March; countersign this week.',
   },
 ];
+
+/** Claude's own words about the demo mailbox, from `judge_prompts` in ai/tasks.rs. */
+const DEMO_SUMMARY = `Priya has found a farmhouse outside Lisbon for the team offsite on 14 to 16 May, and everyone has agreed to the dates. The owner is holding the dates until Friday and needs a deposit by then.
+- The farmhouse sleeps fourteen; the price is now €12,000 with food, pickup and one extra room, up from about €10,000.
+- There is a train from the airport, and the owner will pick everyone up from the station.
+- Friday stays free of sessions so people can see the city.
+* Confirm the €12,000 budget to Priya before Friday.
+* Send Priya the guest list so she can pass the names to the owner.`;
+const DEMO_ANSWER =
+  'The Brightline contract for the second phase needs your countersignature. Jonas Weber sent it today as brightline-phase-2.pdf and asked you to sign and return it this week so finance can release the first payment [1]. He changed the start date to 2 March and says everything else is as agreed [1].';
 
 export function aiCommands(threads: () => ThreadRow[]) {
   return {
@@ -129,7 +141,7 @@ export function aiCommands(threads: () => ThreadRow[]) {
       }
       switch (task.kind) {
         case 'summary':
-          return { text: await write(id, SUMMARY, onEvent) };
+          return { text: await write(id, demo ? DEMO_SUMMARY : SUMMARY, onEvent) };
         case 'draft':
           return {
             text: await write(id, 'Hi,\n\nFriday works for me. I can be there at [time].\n\nThanks', onEvent),
@@ -137,7 +149,10 @@ export function aiCommands(threads: () => ThreadRow[]) {
         case 'rewrite':
           return { text: await write(id, 'Friday works.', onEvent) };
         case 'ask': {
-          onEvent.onmessage({ kind: 'searching', searches: ['invoice', 'subject:receipt'] });
+          onEvent.onmessage({
+            kind: 'searching',
+            searches: demo ? ['signature OR countersign OR contract'] : ['invoice', 'subject:receipt'],
+          });
           await pause(60);
           const contract = threads().find((t) => t.id === 'w-contract');
           const sources = (contract ? [contract] : threads().slice(0, 3)).map((t, i) => ({
@@ -153,7 +168,7 @@ export function aiCommands(threads: () => ThreadRow[]) {
           const text = await write(
             id,
             contract
-              ? 'The contract for Brightline’s second phase. Jonas sent the signed copy and wants yours back this week, so finance can release the first payment [1].'
+              ? DEMO_ANSWER
               : 'Two invoices are still open. The larger one is due on Friday [1], the other at the end of the month [2, 9].',
             onEvent,
           );
@@ -170,7 +185,7 @@ export function aiCommands(threads: () => ThreadRow[]) {
             items: rows.map(({ thread: t, line, needs }) => ({
               accountId: t.accountId,
               threadId: t.id,
-              from: t.participants.at(-1)?.n ?? 'Someone',
+              from: (demo ? t.participants[0] : t.participants.at(-1))?.n ?? 'Someone',
               subject: t.subject,
               at: t.lastMessageAt,
               line,

@@ -7,6 +7,7 @@ Sift now runs on Windows and Linux as well as macOS, and every switch in Setting
 ### New
 
 - Windows 10 and 11, and Linux (AppImage, deb, rpm). Shortcuts, wording, credentials, the unread badge and saved files follow each system.
+- AI, if you want it: summarize a conversation, draft and rewrite in your own style, ask questions about your mail, and catch up on what's unread. It uses the ChatGPT or Claude plan, API key or local model you already have. Nothing is sent until you ask, and the model can't send or change mail.
 - Split inbox: People, Notifications and Newsletters, each with its own unread count.
 - Snippets: save text you use often and insert it with `;`.
 - Reminders can end by themselves when somebody replies.
@@ -14,6 +15,7 @@ Sift now runs on Windows and Linux as well as macOS, and every switch in Setting
 - Change any keyboard shortcut, or start from Gmail's or Superhuman's.
 - The command palette reaches every account, label and settings page.
 - Tracking pixels are found and removed, and each message says how many there were.
+- A calmer look: one mark per message instead of three, labels in line with the mailboxes, and a Settings window that keeps its size.
 - `mailto:` links open a new message.
 - Interface fonts Inter and Geist, and a dark mode for designed emails.
 
@@ -22,6 +24,9 @@ Sift now runs on Windows and Linux as well as macOS, and every switch in Setting
 - `[` and `]` archived the conversation after the one you were reading.
 - `#` and `!` did nothing on keyboards that need Shift to type them.
 - With the reading pane off, archive, star and snooze keys did nothing while reading.
+- Mail with no plain-text version could not be found by what it says. Sift indexes the mail you already have once, after updating.
+- The plain-text version of mail you send kept no line breaks.
+- App shortcuts such as Ctrl+K did nothing while a field was active.
 - Remote images were blocked with no way to load them.
 - The label menu could add a label but never remove one.
 - Unsubscribe gave no sign when a list needed a web page or an email instead.

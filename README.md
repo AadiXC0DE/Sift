@@ -12,6 +12,7 @@ Sift keeps your mail in a local database, so opening, searching and clearing it 
 ## What it does
 
 - **Split inbox.** People in one tab, notifications and newsletters in their own.
+- **AI you already have.** Summarize, draft, rewrite, ask your mail and catch up, with your ChatGPT or Claude plan, an API key or a local model. It runs only when you ask, and it can't send or change anything. [How it works](docs/ai.md).
 - **Snooze and send later.** Type “fri 3pm” or “2 days”, or pick a time.
 - **Follow-ups.** A reminder that disappears when somebody replies first.
 - **Snippets.** Type `;` and a name to insert text you use often, with the recipient's name filled in.
@@ -40,7 +41,7 @@ Builds with their own Google client ID can offer “Sign in with Google” inste
 
 ## Where your data goes
 
-Mail travels directly between your computer and Google over TLS. Sign-ins are kept in the macOS Keychain, Windows Credential Manager or your Linux keyring, never in the database. Sift contacts GitHub to check for updates, which you can turn off, and loads a sender's images only when you allow it. Nothing else.
+Mail travels directly between your computer and Google over TLS. Sign-ins are kept in the macOS Keychain, Windows Credential Manager or your Linux keyring, never in the database. Sift contacts GitHub to check for updates, which you can turn off, and loads a sender's images only when you allow it. If you connect an AI, the messages a task needs go straight to it when you ask for that task. Nothing else.
 
 ## Build it
 
