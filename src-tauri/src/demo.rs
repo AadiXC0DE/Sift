@@ -42,6 +42,8 @@ pub async fn seed_if_enabled(db: &Db) -> Result<bool> {
         .await?;
 
     for aid in [&ada.id, &ben.id] {
+        // Demo accounts never sync, so they must not look like a first download.
+        db.accounts_set_state(aid, "partial").await?;
         for (i, id) in [
             "INBOX",
             "STARRED",

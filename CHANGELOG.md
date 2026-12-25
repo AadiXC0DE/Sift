@@ -1,9 +1,39 @@
 # Changelog
 
-## Unreleased
+## v2.0.0 (2026-12-25)
 
-- Release Sift under the MIT License (`LICENSE`, plus `license` fields in `package.json` and `src-tauri/Cargo.toml`), and say so on the site: GitHub buttons in the navigation and hero, an "Open source" section on the landing page, license links in the footer of every page, download, FAQ, privacy, benchmarks, changelog and shortcuts pages, and `llms.txt`.
-- Fix the mobile navigation bar: the download button drops its three-word label to "Download" below 640px so it no longer crowds the bar, and the GitHub button now appears in the navigation at every width (links were previously hidden below 960px, leaving phones with no route to the source).
+Sift now runs on Windows and Linux as well as macOS, and every switch in Settings does what it says.
+
+### New
+
+- Windows 10 and 11, and Linux (AppImage, deb, rpm). Shortcuts, wording, credentials, the unread badge and saved files follow each system.
+- Split inbox: People, Notifications and Newsletters, each with its own unread count.
+- Snippets: save text you use often and insert it with `;`.
+- Reminders can end by themselves when somebody replies.
+- Snooze to any time, typed the way you'd say it: “fri 3pm”, “2 days”, “jan 5”.
+- Change any keyboard shortcut, or start from Gmail's or Superhuman's.
+- The command palette reaches every account, label and settings page.
+- Tracking pixels are found and removed, and each message says how many there were.
+- `mailto:` links open a new message.
+- Interface fonts Inter and Geist, and a dark mode for designed emails.
+
+### Fixed
+
+- `[` and `]` archived the conversation after the one you were reading.
+- `#` and `!` did nothing on keyboards that need Shift to type them.
+- With the reading pane off, archive, star and snooze keys did nothing while reading.
+- Remote images were blocked with no way to load them.
+- The label menu could add a label but never remove one.
+- Unsubscribe gave no sign when a list needed a web page or an email instead.
+- A first sync got slower the more mail you had, and wrote about ten times more to disk than it needed to.
+- These settings had no effect: after archive, dark mode for emails, interface font, split inbox, strip trackers, remote images. The reading pane went back to the right on every launch.
+- Removing an account happened without asking.
+
+### Under the hood
+
+- Every database write is now a single transaction.
+- All packages updated, including Tiptap 3, Base UI 1, Vite 8 and mail-parser 1.
+- White text on the orange, green, teal and rose accents now meets WCAG AA.
 
 ## v1.1.1 (2026-09-14)
 
