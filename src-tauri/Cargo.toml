@@ -54,6 +54,8 @@ lettre = { version = "0.11", default-features = false, features = ["tokio1", "to
 hickory-resolver = { version = "0.26", features = ["tokio"] }
 encoding_rs = "0.8"
 chrono = { version = "0.4", features = ["serde"] }
+# The time zone database for calendars: Windows has none of its own.
+chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
 rand = "0.10"
 urlencoding = "2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
