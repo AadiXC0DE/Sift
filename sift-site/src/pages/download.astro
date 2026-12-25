@@ -1,79 +1,62 @@
 ---
+import '../styles/landing.css';
+import Downloads from '../components/Downloads.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
-import { ISSUES_URL, LICENSE_NAME, LICENSE_URL, REPO_URL, appleMark, githubMark } from '../lib/project';
+import { ISSUES_URL, LICENSE_NAME, LICENSE_URL, REPO_URL } from '../lib/project';
 import { RELEASES_PAGE, releaseState, releaseView } from '../lib/release';
-const release = releaseView(await releaseState(), 'macOS 13 or newer', 'Apple Silicon and Intel');
+const release = releaseView(await releaseState());
 const checksumHref = release.version ? `${RELEASES_PAGE}/download/${release.version}/SHA256SUMS` : `${RELEASES_PAGE}/latest/download/SHA256SUMS`;
 ---
-<SiteLayout title="Download" description="Download Sift for macOS: a native Gmail client with no bundled browser engine." path="/download">
+<SiteLayout title="Download" description="Download Sift for macOS, Windows or Linux, and open it for the first time." path="/download">
   <div class="page-head">
     <h1>Download Sift</h1>
-    <p>{release.facts.join(' · ')}.</p>
+    <p>{release.version ? `Version ${release.version.replace(/^v/, '')}. Free and open source.` : release.status} <a href={RELEASES_PAGE}>All releases</a></p>
   </div>
-
-  <div class="card-block" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-    <a class="btn btn-primary" href={release.href}><span set:html={appleMark} />{release.label}</a>
-    <a class="btn btn-secondary" href={REPO_URL}><span class="btn-mark" set:html={githubMark} />View source</a>
-    <a class="btn btn-secondary" href={RELEASES_PAGE}>All releases</a>
-    <p class="install-note">Not notarized yet. <a href="#first-launch">Read the one-time opening steps ↓</a></p>
-    <span class="pill-row">
-      {release.size && <span class="chip">{release.size}</span>}
-      <span class="chip">universal build</span>
-      <span class="chip">free beta</span>
-      <span class="chip">{LICENSE_NAME} licensed</span>
-    </span>
-  </div>
+  <Downloads release={release} />
 
   <div class="prose">
-    {!release.published && <p class="metric-foot">{release.status}</p>}
+    <h2 id="first-launch">Opening it for the first time</h2>
+    <p>Sift isn’t registered with Apple or Microsoft yet, so your computer warns you once. The download itself is fine; you can <a href="#checksums">check it</a>.</p>
 
-    <h2 id="homebrew">More of a Terminal person?</h2>
-    <p>With <a href="https://brew.sh">Homebrew</a> installed, one command downloads the verified release and puts Sift in Applications:</p>
-    <pre class="install-command"><code>brew install --cask aadixc0de/tap/sift</code></pre>
-    <p>Homebrew handles installation and checks the download’s checksum. Apple’s first-launch check still applies — follow the steps below if it appears.</p>
-
-    <h2 id="first-launch">One tiny macOS detour.</h2>
-    <p>Sift is a small indie app without Apple’s notarization stamp yet. The inbox is ready; the Apple paperwork isn’t. macOS may show “Apple could not verify Sift.app.” Here’s what to do.</p>
-    <h3>First, move in.</h3>
+    <h3 id="windows">Windows</h3>
     <ol>
-      <li>Open the downloaded DMG and drag <strong>Sift</strong> into Applications.</li>
-      <li>Open Sift from <strong>Applications</strong>. If macOS shows the verification warning, dismiss it.</li>
-      <li>Open <strong>System Settings → Privacy &amp; Security</strong>, scroll down, and choose <strong>Open Anyway</strong> beside Sift. Confirm and authenticate if asked.</li>
-      <li>Connect your Gmail with an app password — no Google Cloud project, no consent screen.</li>
+      <li>Run the installer. If you see “Windows protected your PC”, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+      <li>To make Sift open mail links, go to <strong>Settings → Apps → Default apps → Sift</strong>.</li>
     </ol>
 
+    <h3 id="linux">Linux</h3>
+    <p>The AppImage runs anywhere with WebKitGTK 4.1 (Ubuntu 22.04, Debian 12, Fedora 38 and newer). Make it executable first:</p>
+    <pre class="install-command"><code>chmod +x Sift_*.AppImage && ./Sift_*.AppImage</code></pre>
+    <p>On Debian, Ubuntu or Fedora, the .deb and .rpm packages add Sift to your app menu. Sift keeps sign-ins in GNOME Keyring or KWallet, so one of them has to be running.</p>
+
+    <h3 id="macos">macOS</h3>
+    <ol>
+      <li>Open the disk image and drag <strong>Sift</strong> into Applications.</li>
+      <li>Open Sift. If macOS says it “could not verify Sift.app”, dismiss the message.</li>
+      <li>Go to <strong>System Settings → Privacy &amp; Security</strong>, scroll down and choose <strong>Open Anyway</strong>.</li>
+    </ol>
     <details class="faq-item">
-      <summary>No “Open Anyway”? Take the side door.</summary>
-      <p>If you downloaded Sift from this page, compare the DMG with the SHA-256 checksum below first. Then open Terminal and paste:</p>
+      <summary>There is no “Open Anyway” button</summary>
+      <p>Compare the file with its checksum below, then run this in Terminal. It removes the download flag from Sift only and leaves Gatekeeper on.</p>
       <pre class="install-command"><code>xattr -dr com.apple.quarantine /Applications/Sift.app</code></pre>
-      <p>Now open Sift from Applications. This removes the quarantine flag from Sift only; it does not turn off Gatekeeper or change your Mac’s global security settings. It also does not mean Apple has reviewed the app.</p>
     </details>
-    <p class="metric-foot">The warning is expected for this unnotarized build. <a href="https://support.apple.com/en-gb/102445">Apple’s guide to opening downloaded apps</a>.</p>
+    <p>With <a href="https://brew.sh" id="homebrew">Homebrew</a>, one command downloads and installs it:</p>
+    <pre class="install-command"><code>brew install --cask aadixc0de/tap/sift</code></pre>
 
-    <h2>Connect Gmail</h2>
-    <ol class="steps">
-      <li><span class="step-n">1</span><p>Turn on 2-Step Verification in your <a href="https://myaccount.google.com/signinoptions/two-step-verification">Google account settings</a>.</p></li>
-      <li><span class="step-n">2</span><p>Create an app password named Sift on the <a href="https://myaccount.google.com/apppasswords">App passwords page</a>. Google shows the 16 letter password once.</p></li>
-      <li><span class="step-n">3</span><p>Paste it into Sift and press Connect.</p></li>
-    </ol>
-
-    <h2>Checksums</h2>
+    <h2 id="checksums">Checksums</h2>
+    <p>Each release lists the SHA-256 of every file in <a href={checksumHref}>SHA256SUMS</a>. The release is only published after the uploaded files have been downloaded again and matched.</p>
     {
-      release.sha && (
-        <p>
-          SHA-256 of the DMG published in {release.version}: <code>{release.sha}</code> — read from that
-          release's <code>SHA256SUMS</code> asset rather than typed by hand.
-        </p>
+      release.installers.some((i) => i.sha) && (
+        <ul>
+          {release.installers.map((i) => i.sha && <li>{i.url.split('/').pop()}: <code>{i.sha}</code></li>)}
+        </ul>
       )
     }
-    <p><a href={checksumHref}>Download the published SHA256SUMS file</a> to compare with your installer.</p>
-    <p>The release pipeline generates <code>SHA256SUMS</code> from the exact bytes it uploads, then re-downloads the uploaded file and verifies it while the release is still a draft. Nothing is published until that check passes, so the hash and the file cannot disagree.</p>
-
-    <h2 id="source">Source and license</h2>
-    <p>Sift is open source under the <a href={LICENSE_URL}>{LICENSE_NAME} License</a>. The whole app — the Rust sync engine, the React interface, the release pipeline and this website — lives in one public repository, so you can read exactly what the build you install does with your mail, or compile it yourself.</p>
-    <p>Bug reports and feature requests go to <a href={ISSUES_URL}>GitHub Issues</a>. The build steps are in the repository’s README; a local build needs macOS, Node 20+, pnpm 9+ and a stable Rust toolchain.</p>
 
     <h2>Updates</h2>
-    <p>Sift checks GitHub for a newer release when it launches — once per launch, only when you are online — and you can turn that check off or run it by hand in <strong>Settings → Updates</strong>. Nothing downloads or installs on its own: the Updates tab shows the new version, its date and its release notes, and then you press <strong>Download update</strong>, then <strong>Install and quit to finish</strong>, then <strong>Restart Sift now</strong>. The download is verified against the public key built into the app before anything is installed; a download that fails that check is rejected, and the tab says the update could not be verified.</p>
+    <p>Sift looks for a new version when it starts and tells you in <strong>Settings → Updates</strong>. It never downloads or installs anything until you ask, and it refuses an update that isn’t signed with Sift’s key.</p>
+
+    <h2 id="source">Build it yourself</h2>
+    <p>Everything is in <a href={REPO_URL}>one public repository</a> under the <a href={LICENSE_URL}>{LICENSE_NAME} license</a>. Found a problem? <a href={ISSUES_URL}>Open an issue</a>.</p>
   </div>
 </SiteLayout>

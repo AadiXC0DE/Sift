@@ -1,17 +1,12 @@
 ---
-import { REPO_URL, appleMark, githubMark } from '../lib/project';
-import type { ReleaseView } from '../lib/release';
+import { REPO_URL, githubMark } from '../lib/project';
 
 interface Props {
   /** Current path, for `aria-current`. */
   path?: string;
-  release: ReleaseView;
 }
-const { path = '', release } = Astro.props;
-/** Phones get the short form: the full label cannot share a 320px bar. */
-const shortLabel = release.published ? 'Download' : 'Releases';
+const { path = '' } = Astro.props;
 const links = [
-  { href: '/benchmarks', label: 'Benchmarks' },
   { href: '/changelog', label: 'Changelog' },
   { href: '/shortcuts', label: 'Shortcuts' },
   { href: '/faq', label: 'FAQ' },
@@ -39,6 +34,6 @@ const links = [
       ><span class="gh-mark" set:html={githubMark} /><span class="gh-label">GitHub</span></a
     >
     <button class="icon-btn" id="theme-toggle" title="Toggle theme" aria-label="Toggle theme">◐</button>
-    <a class="btn btn-primary btn-sm" id="download-nav" href={release.href}><span set:html={appleMark} /><span class="label-long">{release.label}</span><span class="label-short">{shortLabel}</span></a>
+    <a class="btn btn-primary btn-sm" id="download-nav" href="/#download">Download</a>
   </div>
 </header>

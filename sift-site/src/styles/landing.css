@@ -1,0 +1,270 @@
+/* The front page. Shared chrome lives in global.css. */
+.landing {
+  max-width: 1120px;
+  padding: 0 24px;
+  margin: 0 auto;
+}
+.landing h2 {
+  max-width: 20ch;
+  margin: 0;
+  font-size: clamp(26px, 3.4vw, 38px);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.landing p,
+.landing dd,
+.landing li {
+  color: var(--muted);
+}
+.landing kbd {
+  padding: 1px 6px;
+  font: 500 0.88em var(--mono);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+}
+
+.hero {
+  padding: clamp(48px, 9vw, 104px) 0 0;
+}
+.hero h1 {
+  max-width: 13ch;
+  margin: 0;
+  font-size: clamp(42px, 8vw, 88px);
+  font-weight: 680;
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.hero > p:not(.shot-note) {
+  max-width: 54ch;
+  margin: 24px 0 0;
+  font-size: clamp(17px, 1.6vw, 20px);
+  line-height: 1.5;
+}
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 30px;
+}
+.shot {
+  display: block;
+  margin-top: clamp(40px, 6vw, 72px);
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.shot-dark {
+  display: none !important;
+}
+:root[data-theme='dark'] .shot-dark {
+  display: block !important;
+}
+:root[data-theme='dark'] .shot-light {
+  display: none !important;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .shot-dark {
+    display: block !important;
+  }
+  :root:not([data-theme='light']) .shot-light {
+    display: none !important;
+  }
+}
+.shot-note {
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+
+.try,
+.features,
+.privacy,
+.get {
+  margin-top: clamp(88px, 13vw, 160px);
+}
+.try {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px 64px;
+  align-items: center;
+}
+.try p {
+  max-width: 44ch;
+  margin: 16px 0 0;
+}
+.try-box {
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+}
+.try-box label {
+  font-size: 14px;
+  color: var(--muted);
+}
+.try-box input {
+  width: 100%;
+  padding: 6px 0;
+  margin: 4px 0 14px;
+  font: 600 clamp(24px, 3vw, 34px) var(--font);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  background: none;
+  border: none;
+  border-bottom: 2px solid var(--line-strong);
+  border-radius: 0;
+  outline: none;
+}
+.try-box input:focus {
+  border-bottom-color: var(--accent);
+}
+.try-box output {
+  display: block;
+  font-weight: 600;
+  color: var(--accent);
+}
+.try-box output[data-unknown] {
+  font-weight: 400;
+  color: var(--faint);
+}
+
+.features dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 0 48px;
+  margin: 36px 0 0;
+}
+.features dl > div {
+  padding: 22px 0;
+  border-top: 1px solid var(--line-strong);
+}
+.features dt {
+  font-size: 18px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+.features dd {
+  max-width: 42ch;
+  margin: 6px 0 0;
+}
+
+.privacy h2 {
+  max-width: 22ch;
+}
+.privacy > p {
+  max-width: 62ch;
+  margin: 18px 0 0;
+}
+.privacy table {
+  width: 100%;
+  margin: 26px 0 8px;
+  border-collapse: collapse;
+}
+.privacy th {
+  padding: 0 24px 10px 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--faint);
+  text-align: left;
+}
+.privacy td {
+  padding: 15px 24px 15px 0;
+  vertical-align: top;
+  color: var(--muted);
+  border-top: 1px solid var(--line-strong);
+}
+.privacy td:first-child {
+  width: 30%;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.get {
+  max-width: 760px;
+  scroll-margin-top: 80px;
+}
+.get > p {
+  margin: 12px 0 0;
+}
+.get h3 {
+  margin: 44px 0 0;
+  font-size: 18px;
+}
+.get ol {
+  padding-left: 20px;
+  margin: 12px 0 0;
+}
+.get li {
+  padding: 4px 0;
+}
+
+.downloads {
+  padding: 0;
+  margin: 26px 0;
+  list-style: none;
+  border-bottom: 1px solid var(--line-strong);
+}
+.downloads > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line-strong);
+}
+.downloads h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 620;
+}
+.downloads p {
+  margin: 2px 0 0;
+  font-size: 15px;
+  color: var(--muted);
+}
+.downloads-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.downloads-files small {
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 0.75;
+}
+.downloads-alt {
+  font-size: 15px;
+}
+
+@media (max-width: 720px) {
+  .try {
+    grid-template-columns: 1fr;
+  }
+  .privacy td {
+    display: block;
+    width: auto;
+    padding: 14px 0;
+  }
+  .privacy td:first-child {
+    width: auto;
+    padding-bottom: 0;
+  }
+  .privacy td + td {
+    padding-top: 2px;
+    border-top: none;
+  }
+  .privacy thead {
+    display: none;
+  }
+}

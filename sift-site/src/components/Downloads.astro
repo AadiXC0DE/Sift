@@ -1,0 +1,59 @@
+---
+import { RELEASES_PAGE, type Installer, type ReleaseView } from '../lib/release';
+
+interface Props {
+  release: ReleaseView;
+}
+const { release } = Astro.props;
+const platforms = [
+  { id: 'macos', name: 'macOS', needs: '13 or newer, Apple silicon and Intel' },
+  { id: 'windows', name: 'Windows', needs: '10 or 11, 64-bit' },
+  { id: 'linux', name: 'Linux', needs: '64-bit, with WebKitGTK 4.1' },
+] as const;
+const filesFor = (id: Installer['platform']) => release.installers.filter((i) => i.platform === id);
+---
+
+<ul class="downloads">
+  {
+    platforms.map((p) => {
+      const [main, ...others] = filesFor(p.id);
+      return (
+        <li data-platform={p.id}>
+          <div>
+            <h3>{p.name}</h3>
+            <p>{p.needs}</p>
+          </div>
+          <div class="downloads-files">
+            {main ? (
+              <>
+                {others.map((o) => (
+                  <a class="downloads-alt" href={o.url}>
+                    {o.kind}
+                  </a>
+                ))}
+                <a class="btn btn-secondary" href={main.url}>
+                  Download <small>{main.size}</small>
+                </a>
+              </>
+            ) : (
+              <a class="downloads-alt" href={RELEASES_PAGE}>
+                Coming with the next release
+              </a>
+            )}
+          </div>
+        </li>
+      );
+    })
+  }
+</ul>
+<script>
+  // Put the visitor's own platform first; without JavaScript the order stands.
+  const ua = navigator.userAgent;
+  const id = /Windows/.test(ua) ? 'windows' : /Linux|X11/.test(ua) && !/Android/.test(ua) ? 'linux' : 'macos';
+  document.querySelectorAll('.downloads').forEach((list) => {
+    const mine = list.querySelector(`[data-platform='${id}']`);
+    if (!mine) return;
+    list.prepend(mine);
+    mine.querySelector('.btn')?.classList.replace('btn-secondary', 'btn-primary');
+  });
+</script>

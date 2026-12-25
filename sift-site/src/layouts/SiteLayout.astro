@@ -8,18 +8,35 @@ interface Props {
   title: string;
   description?: string;
   path?: string;
+  /** The front page lays itself out; other pages use the text column. */
+  bare?: boolean;
 }
 const {
   title,
-  description = 'Fast, quiet email for Gmail on macOS. Native Rust core, local-first, keyboard-first. MIT licensed and open source.',
+  description = 'Sift is a fast Gmail app for Mac, Windows and Linux. Local-first, keyboard-first and open source.',
   path = '',
+  bare = false,
 } = Astro.props;
-const release = releaseView(await releaseState(), 'macOS 13 or newer');
+const release = releaseView(await releaseState());
 const origin = Astro.site ?? new URL('https://usesift.xyz');
 const canonical = new URL(Astro.url.pathname, origin).href;
 const ogImage = new URL('/og.png', origin).href;
 const siteName = 'Sift';
-const fullTitle = path === '/' || title === 'Sift' ? `${title} · Fast, quiet Gmail for macOS` : `${title} · Sift`;
+const fullTitle = bare ? `Sift · ${title}` : `${title} · Sift`;
+const appLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: siteName,
+  applicationCategory: 'BusinessApplication',
+  operatingSystem: 'macOS 13+, Windows 10+, Linux',
+  description,
+  url: origin.href,
+  isAccessibleForFree: true,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  license: LICENSE_URL,
+  // Only stated when a published release backs it.
+  ...(release.version ? { softwareVersion: release.version.replace(/^v/, ''), downloadUrl: release.href } : {}),
+};
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'WebSite',
@@ -53,7 +70,7 @@ const jsonLd = {
     <meta property="og:image" content={ogImage} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Sift, a fast keyboard-first Gmail client for macOS" />
+    <meta property="og:image:alt" content="Sift, a fast Gmail app for Mac, Windows and Linux" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
@@ -64,7 +81,7 @@ const jsonLd = {
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/logo.png" />
     <title>{fullTitle}</title>
-    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    <script type="application/ld+json" set:html={JSON.stringify(bare ? appLd : jsonLd)} />
     <script is:inline>
       try {
         const t = localStorage.getItem('sift-theme');
@@ -76,9 +93,9 @@ const jsonLd = {
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <SiteNav path={path} release={release} />
+    <SiteNav path={path} />
 
-    <main class="page" id="main">
+    <main class={bare ? 'landing' : 'page'} id="main">
       <slot />
     </main>
 

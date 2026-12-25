@@ -35,10 +35,28 @@ export interface GitHubReleasePayload {
   assets?: GitHubAsset[];
 }
 
+/** One file a visitor can download, exactly as the release API reports it. */
+export interface Installer {
+  platform: 'macos' | 'windows' | 'linux';
+  /** What the file is, next to its platform: `Installer`, `AppImage`, `.deb`. */
+  kind: string;
+  url: string;
+  size: string;
+  sha: string | null;
+}
+
+const INSTALLERS: { platform: Installer['platform']; kind: string; suffix: string }[] = [
+  { platform: 'macos', kind: 'Disk image', suffix: '.dmg' },
+  { platform: 'windows', kind: 'Installer', suffix: '-setup.exe' },
+  { platform: 'linux', kind: 'AppImage', suffix: '.AppImage' },
+  { platform: 'linux', kind: '.deb', suffix: '.deb' },
+  { platform: 'linux', kind: '.rpm', suffix: '.rpm' },
+];
+
 /** What the site knows about the current download. */
 export type ReleaseState =
   /** A published release whose DMG asset a download button can point at. */
-  | { kind: 'published'; version: string; url: string; sizeBytes: number; sha: string | null }
+  | { kind: 'published'; version: string; url: string; sizeBytes: number; sha: string | null; installers: Installer[] }
   /** The API answered: there is no downloadable macOS build, so no numbers. */
   | { kind: 'empty' }
   /** The API did not answer: we know nothing, so we claim nothing. */
@@ -62,6 +80,8 @@ export interface ReleaseView {
   label: string;
   /** SHA-256 of the DMG from the release's `SHA256SUMS` asset, or null. */
   sha: string | null;
+  /** Every installer in the release. A platform it lacks is simply absent. */
+  installers: Installer[];
   /** Version and size, in the order a download page reads them. */
   facts: string[];
   /** One honest sentence about why numbers are, or are not, on the page. */
@@ -121,14 +141,25 @@ export function parseRelease(
     throw new Error(`DMG url is not a release asset: ${dmg.browser_download_url}`);
   }
   if (!Number.isFinite(dmg.size) || dmg.size <= 0) throw new Error(`DMG asset has no size: ${dmg.name}`);
-  const line = sums.split('\n').find((l) => l.includes(dmg.name));
-  const digest = (line ?? '').trim().split(/\s+/)[0] ?? '';
+  const digestOf = (name: string): string | null => {
+    const line = sums.split('\n').find((l) => l.trim().endsWith(` ${name}`));
+    const digest = (line ?? '').trim().split(/\s+/)[0] ?? '';
+    return /^[0-9a-f]{64}$/i.test(digest) ? digest.toLowerCase() : null;
+  };
+  const installers = INSTALLERS.flatMap(({ platform, kind, suffix }): Installer[] => {
+    const asset = (payload.assets ?? []).find((a) => a.name.endsWith(suffix));
+    if (!asset || !(asset.size > 0) || !asset.browser_download_url.includes('/releases/download/')) return [];
+    const { value, unit } = sizeParts(asset.size);
+    const url = asset.browser_download_url;
+    return [{ platform, kind, url, size: `${value} ${unit}`, sha: digestOf(asset.name) }];
+  });
   return {
     kind: 'published',
     version,
     url: dmg.browser_download_url,
     sizeBytes: dmg.size,
-    sha: /^[0-9a-f]{64}$/i.test(digest) ? digest.toLowerCase() : null,
+    sha: digestOf(dmg.name),
+    installers,
   };
 }
 
@@ -229,10 +260,11 @@ export function releaseView(state: ReleaseState, ...extra: string[]): ReleaseVie
       href: RELEASES_PAGE,
       label: 'Get it on GitHub',
       sha: null,
+      installers: [],
       facts: [...extra],
       status:
         state.kind === 'empty'
-          ? 'No macOS build is published yet, so there is no version or download size to show.'
+          ? 'No build is published yet, so there is no version or download size to show.'
           : 'The GitHub release API did not answer, so the current version and download size are unknown.',
     };
   }
@@ -246,6 +278,7 @@ export function releaseView(state: ReleaseState, ...extra: string[]): ReleaseVie
     href: state.url,
     label: 'Download for Mac',
     sha: state.sha,
+    installers: state.installers,
     facts: [state.version, `${parts.value} ${parts.unit}`, ...extra],
     status: `The size above is the byte count GitHub reports for ${state.version}'s DMG asset.`,
   };

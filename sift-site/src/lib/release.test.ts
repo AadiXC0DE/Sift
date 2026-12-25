@@ -34,6 +34,19 @@ describe('parseRelease', () => {
     expect(release.sha).toBe(`9f2c${'a'.repeat(60)}`);
   });
 
+  it('lists the installers a release has and invents none', () => {
+    const asset = (name: string) => ({ ...dmgAsset, name, browser_download_url: `https://x/releases/download/v9/${name}` });
+    const sums = `${'b'.repeat(64)}  Sift_9.9.9_x64-setup.exe
+${'c'.repeat(64)}  Sift_9.9.9_x64-setup.exe.sig
+`;
+    const { installers } = parseRelease(
+      { tag_name: 'v9.9.9', assets: [dmgAsset, asset('Sift_9.9.9_x64-setup.exe.sig'), asset('Sift_9.9.9_x64-setup.exe')] },
+      sums,
+    );
+    expect(installers.map((i) => i.platform)).toEqual(['macos', 'windows']);
+    expect(installers[1]).toMatchObject({ kind: 'Installer', sha: 'b'.repeat(64), size: '9.8 MB' });
+  });
+
   it('never yields a download button without a DMG asset', () => {
     expect(() => parseRelease({ tag_name: 'v1', assets: [] }, '')).toThrow(/no DMG asset/);
     expect(() => parseRelease({ assets: [dmgAsset] }, '')).toThrow(/tag_name/);
