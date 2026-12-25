@@ -18,8 +18,8 @@ Goal: everything a paid AI mail service such as Slashy does that is worth having
 | CRM and notes                | HubSpot, Attio, Notion | No                                     | 2.3                                              |
 | Outlook                      | Yes                    | No                                     | 2.3                                              |
 | Phone                        | iPhone                 | No                                     | 3.0                                              |
-| Windows and Linux            | No                     | Yes                                    |                                                  |
-| Works offline                | No                     | Yes                                    |                                                  |
+| Windows and Linux apps       | No                     | Yes                                    |                                                  |
+| Works offline                | Not stated             | Yes                                    |                                                  |
 | Price                        | About $30 a month      | Free                                   |                                                  |
 | Tracks who opens your mail   | Yes                    | No, and it removes other people's      | Not planned, on purpose                          |
 
