@@ -144,6 +144,7 @@ pub(crate) async fn seed(db: &Db) -> Result<bool> {
     for m in &demo.messages {
         seed_message(db, &ids[m.account.as_str()], m, now).await?;
     }
+    crate::cleanup::demo::seed(db, &ids, now).await?;
     for s in &demo.snoozed {
         let Some(account) = demo.messages.iter().find(|m| m.thread == s.thread) else {
             continue;
@@ -183,7 +184,9 @@ async fn seed_message(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Resu
         subject: m.subject.clone(),
         snippet: html_to_text(&m.html).chars().take(140).collect(),
         rfc_message_id: Some(format!("<{}@demo.sift>", m.id)),
-        list_unsubscribe: m.list.then(|| format!("<https://{}.example/leave>", m.id)),
+        list_unsubscribe: m
+            .list
+            .then(|| format!("<https://{}/leave>", crate::unsubscribe::domain_of(&m.from.1))),
         list_unsubscribe_post: m.list,
         list_unsubscribe_post_value: m.list.then(|| "List-Unsubscribe=One-Click".into()),
         size_estimate: Some(4096),

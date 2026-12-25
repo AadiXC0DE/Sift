@@ -3,6 +3,7 @@ pub mod ai;
 pub mod app_state;
 pub mod attachments;
 pub mod badge;
+pub mod cleanup;
 pub mod commands;
 pub mod connectivity;
 pub mod db;
@@ -419,6 +420,11 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::attachments::attachments_save_as,
             commands::attachments::attachments_save_all,
             commands::attachments::attachments_cancel,
+            commands::cleanup::cleanup_list,
+            commands::cleanup::cleanup_inbox,
+            commands::cleanup::cleanup_unsubscribe,
+            commands::cleanup::cleanup_mark,
+            commands::cleanup::cleanup_archive_from_now_on,
         ])
         .run(tauri::generate_context!())
 }

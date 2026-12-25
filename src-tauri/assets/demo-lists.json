@@ -1,0 +1,88 @@
+[
+  {
+    "id": "meridian",
+    "account": "work",
+    "from": ["Meridian Hotels", "offers@meridianhotels.example"],
+    "subjects": ["Two nights for the price of one", "Your weekend starts here", "Members save 20%", "Last rooms by the sea"],
+    "text": "Book by Sunday and breakfast is on us.",
+    "count": 26, "everyDays": 3.3, "newestDaysAgo": 5, "read": 0, "inbox": 4
+  },
+  {
+    "id": "plotline",
+    "account": "work",
+    "from": ["Plotline Webinars", "events@plotline.example"],
+    "subjects": ["Starts in one hour", "Your seat is still free", "Watch it again"],
+    "text": "Join us for forty minutes about dashboards.",
+    "count": 18, "everyDays": 4.6, "newestDaysAgo": 6, "read": 1, "inbox": 3
+  },
+  {
+    "id": "framework",
+    "account": "work",
+    "from": ["Framework Digest", "digest@framework.example"],
+    "subjects": ["Issue 212", "Issue 211", "Issue 210"],
+    "text": "Seven links about building for the web.",
+    "leave": "<mailto:leave@framework.example?subject=unsubscribe>",
+    "count": 12, "everyDays": 7, "newestDaysAgo": 7, "read": 0, "inbox": 2
+  },
+  {
+    "id": "printworks",
+    "account": "work",
+    "from": ["Print Works", "news@printworks.example"],
+    "subjects": ["New papers for spring", "Your order has shipped", "Your receipt"],
+    "text": "Thank you for printing with us.",
+    "count": 6, "everyDays": 14, "newestDaysAgo": 8, "read": 4, "inbox": 0
+  },
+  {
+    "id": "cedar",
+    "account": "home",
+    "from": ["Cedar & Co", "news@cedarco.example"],
+    "subjects": ["Everything for the balcony", "New in: linen", "Back in stock", "Free delivery until Monday"],
+    "text": "The new collection is here.",
+    "count": 31, "everyDays": 2.7, "newestDaysAgo": 5, "read": 2, "inbox": 5
+  },
+  {
+    "id": "kettle",
+    "account": "home",
+    "from": ["Kettle Records", "hello@kettle.example"],
+    "subjects": ["Five new pressings", "Listening room on Thursday"],
+    "text": "This month in the shop.",
+    "count": 7, "everyDays": 12, "newestDaysAgo": 9, "read": 0, "inbox": 1
+  },
+  {
+    "id": "runners",
+    "account": "home",
+    "from": ["Eva Sund", "eva@sund.example"],
+    "others": [["Karim Aziz", "karim@aziz.example"]],
+    "list": ["Old Town Runners", "runners@lists.oldtown.example"],
+    "leave": "<mailto:runners-request@lists.oldtown.example?subject=unsubscribe>",
+    "subjects": ["Route for Sunday", "Who brings the bibs?", "New meeting point"],
+    "text": "Meet at the bridge at nine.",
+    "count": 9, "everyDays": 9, "newestDaysAgo": 6, "read": 7, "inbox": 1
+  },
+  {
+    "id": "fjord",
+    "account": "home",
+    "from": ["Fjord Bank", "news@fjordbank.example"],
+    "subjects": ["Rates in the new year", "Your statement is ready"],
+    "text": "Sign in to read it.",
+    "count": 4, "everyDays": 21, "newestDaysAgo": 10, "read": 1, "inbox": 1
+  },
+  {
+    "id": "halden",
+    "account": "home",
+    "from": ["Halden Outdoor", "news@halden.example"],
+    "subjects": ["Boots for wet days", "The winter sale"],
+    "text": "Made for the north.",
+    "leftDaysAgo": 34,
+    "count": 10, "everyDays": 8, "newestDaysAgo": 7, "read": 0, "inbox": 1
+  },
+  {
+    "id": "lumen",
+    "account": "home",
+    "from": ["Lumen Lamps", "studio@lumenlamps.example"],
+    "subjects": ["Paper lamps are back"],
+    "text": "Handmade in small numbers.",
+    "leftDaysAgo": 47,
+    "count": 3, "everyDays": 12, "newestDaysAgo": 48, "read": 1, "inbox": 0
+  }
+]
