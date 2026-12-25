@@ -229,3 +229,15 @@ test('P5.4 reply quotes the full message body and threads to its parent', async 
   expect(stored.subject).toBe('Re: Blue run 00');
   expect(stored.bodyHtml).toContain('Blue run 00 body with the attachment set.');
 });
+
+test('compose: a new message starts at the recipient, and an address stays there', async ({ page, app }) => {
+  await app.gotoApp();
+  await app.ready();
+  await openComposer(page);
+  await expect(page.getByLabel('To recipients')).toBeFocused();
+  await page.keyboard.type('ben@example.test');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('group').filter({ has: page.getByLabel('To recipients') })).toContainText(
+    'ben@example.test',
+  );
+});

@@ -25,6 +25,7 @@ The AI you connect is now part of the mail app instead of a page beside it, and 
 - Addresses are suggested as you type them. The address book was never filled, so there was nothing to suggest.
 - Notifications name the sender instead of showing the raw address line.
 - What you typed right after opening the command palette or a message could be lost.
+- A new message starts at “To”. Before, an address typed quickly could end up in the text.
 - Escape inside a small popup could close the whole message.
 - Undoing a finished “move to Trash” could put mail that was archived into the inbox.
 - A search started from the command palette left the search field empty.

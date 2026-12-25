@@ -522,9 +522,20 @@ export function ComposerSheet({
       // Loading the editor must never steal focus from a recipient or subject
       // the user has already started editing.
       if (rootRef.current?.contains(document.activeElement)) return;
-      editor?.commands.focus('start');
+      const written = chosen || suggested || write !== undefined;
+      if (mode === 'new' && !written && !recipientRef.current.to.length) {
+        rootRef.current?.querySelector<HTMLInputElement>('[aria-label="To recipients"]')?.focus();
+        return;
+      }
+      // At once: the editor's own command waits a frame, and by then the user
+      // may be typing an address, which would go on in the message.
+      if (!editor || editor.isDestroyed) return;
+      editor.commands.setTextSelection(0);
+      editor.view.focus();
     }, 0);
     return () => clearTimeout(t);
+    // The mode is fixed for as long as the sheet is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, bodyReady]);
 
   // ---- draft persistence -------------------------------------------------
