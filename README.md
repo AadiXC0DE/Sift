@@ -24,11 +24,11 @@ Sift keeps your mail in a local database, so opening, searching and clearing it 
 
 Get the file for your system from the [download page](https://usesift.xyz/download), which also explains the warning you'll see the first time: Sift isn't registered with Apple or Microsoft yet.
 
-| System                  | File                            |
-| ----------------------- | ------------------------------- |
+| System                  | File                                                |
+| ----------------------- | --------------------------------------------------- |
 | macOS 13 or newer       | `.dmg`, or `brew install --cask aadixc0de/tap/sift` |
-| Windows 10 and 11 (x64) | `-setup.exe`                    |
-| Linux (x64)             | `.AppImage`, `.deb` or `.rpm`   |
+| Windows 10 and 11 (x64) | `-setup.exe`                                        |
+| Linux (x64)             | `.AppImage`, `.deb` or `.rpm`                       |
 
 Then connect Gmail:
 

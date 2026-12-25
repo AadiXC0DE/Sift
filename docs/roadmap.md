@@ -7,12 +7,15 @@ Ground rules: commit locally in small steps, push once at the end, keep GitHub C
 light, and never tick something that was only assumed to work.
 
 ## 0. Baseline
+
 - [x] Project builds on Windows; frontend lint, build and unit tests run
 - [x] Rust suite result recorded on Windows
 - [ ] App launched on Windows with the demo mailbox and inspected
 
 ## 1. Things that claim to work but do not
+
 Found by tracing every setting from the UI to a reader of its value.
+
 - [x] `stripTrackers`: the switch changes nothing; trackers are not removed
 - [x] `afterArchive`: ignored after archiving
 - [x] `darkModeEmails`: ignored by the mail frame
@@ -28,6 +31,7 @@ Found by tracing every setting from the UI to a reader of its value.
 - [x] Remove account has no confirmation
 
 ## 2. Windows and Linux
+
 - [x] Credentials: Windows Credential Manager backend
 - [ ] Credentials: Linux Secret Service backend, with a clear error when none runs
 - [x] `⌘` bindings match only the Meta key; use Ctrl off macOS, and show Ctrl in labels
@@ -41,19 +45,23 @@ Found by tracing every setting from the UI to a reader of its value.
 - [ ] Updater metadata for all three platforms
 
 ## 3. Dependencies
+
 - [x] npm: Base UI (package renamed), Tiptap 3, React, Vite, ESLint, Vitest, TypeScript
 - [x] Rust: Tauri and plugins, rusqlite, mail-parser, reqwest, rand and the rest
 - [ ] Unused packages removed; `cargo audit` and `pnpm audit` clean (issue 14)
 
 ## 4. Architecture
+
 - [ ] Split `ComposerSheet`, `ThreadView`, `App` and `SettingsDialog`
 - [x] One command registry behind palette, shortcuts and help
 - [ ] Inline styles moved to shared classes and tokens
 - [ ] Stale comments and dead code from the acceptance dossier
 
 ## 5. New features
+
 Chosen from what people pay for in Superhuman, Shortwave, Spark and Mimestream,
 limited to what works locally without a Sift server.
+
 - [x] Split inbox: People, Notifications, Newsletters
 - [x] Snippets with variables, inserted with `;`
 - [x] Follow-up reminders that clear themselves when a reply arrives
@@ -63,10 +71,12 @@ limited to what works locally without a Sift server.
 - [x] Command palette covers every action, account and label
 
 ## 6. Design
+
 - [x] Refresh tokens, type, list, reader, composer, settings and empty states
 - [x] Contrast check runs with lint (issue 13)
 
 ## 7. Ship
+
 - [ ] Landing page, README, screenshots, repo details
 - [ ] Merge PR 12 and the overhaul; close issues 13 and 14
 - [ ] Release for macOS, Windows and Linux
