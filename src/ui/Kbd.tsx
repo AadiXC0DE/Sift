@@ -1,19 +1,7 @@
 import React from 'react';
-export function Kbd({ children }: { children: React.ReactNode }) {
-  return (
-    <span
-      style={{
-        fontFamily: 'var(--font-mono)',
-        fontSize: 11,
-        border: '1px solid var(--border-strong)',
-        borderRadius: 4,
-        background: 'var(--n2)',
-        padding: '1px 5px',
-        whiteSpace: 'nowrap',
-        color: 'var(--fg-2)',
-      }}
-    >
-      {children}
-    </span>
-  );
+import { formatShortcut } from '../keymap/format';
+
+/** A key in the binding notation, printed the way this keyboard labels it. */
+export function Kbd({ children }: { children: string }) {
+  return <kbd className="sift-kbd">{formatShortcut(children)}</kbd>;
 }

@@ -1,0 +1,116 @@
+import { create } from 'zustand';
+import { call } from '../app/ipc/commands';
+import { actionCatalog, actionId } from './actions';
+import { presets, resolveKeymap, siftKeymap, toBindings, type Keymap, type PresetName } from './defaults';
+import { engine } from './engine';
+
+/** What is persisted: the preset and only the actions the user changed. */
+interface StoredKeymap {
+  version: 2;
+  preset: PresetName;
+  overrides: Keymap;
+}
+
+interface State {
+  preset: PresetName;
+  overrides: Keymap;
+  keymap: Keymap;
+  load: () => Promise<void>;
+  setPreset: (preset: PresetName) => Promise<void>;
+  /** Give `id` exactly these keys, taking them away from any clashing action. */
+  bind: (id: string, keys: string[]) => Promise<void>;
+  reset: (id?: string) => Promise<void>;
+}
+
+const knownIds = new Set(actionCatalog.map(actionId));
+
+/** Stored data is untrusted input: anything unexpected falls back to defaults. */
+export function parseStoredKeymap(raw: unknown): StoredKeymap {
+  const fallback: StoredKeymap = { version: 2, preset: 'sift', overrides: {} };
+  if (!raw || typeof raw !== 'object' || (raw as { version?: unknown }).version !== 2) return fallback;
+  const { preset, overrides } = raw as { preset?: unknown; overrides?: unknown };
+  const clean: Keymap = {};
+  if (overrides && typeof overrides === 'object') {
+    for (const [id, keys] of Object.entries(overrides)) {
+      if (knownIds.has(id) && Array.isArray(keys) && keys.every((k) => typeof k === 'string' && k)) {
+        clean[id] = keys as string[];
+      }
+    }
+  }
+  return {
+    version: 2,
+    preset: typeof preset === 'string' && preset in presets ? (preset as PresetName) : 'sift',
+    overrides: clean,
+  };
+}
+
+const scopeOf = (id: string) => id.slice(0, id.indexOf(':'));
+
+/**
+ * Whether two actions can compete for one key. The reader deliberately shadows
+ * the list, so only the same scope or the global scope is a conflict.
+ */
+export function scopesClash(a: string, b: string): boolean {
+  const [x, y] = [scopeOf(a), scopeOf(b)];
+  return x === y || x === 'global' || y === 'global';
+}
+
+/** The action that would lose `key` if `id` took it. */
+export function findConflict(map: Keymap, id: string, key: string): string | null {
+  for (const other of Object.keys(map)) {
+    if (other !== id && scopesClash(id, other) && map[other].includes(key)) return other;
+  }
+  return null;
+}
+
+export const useKeymapStore = create<State>((set, get) => {
+  const apply = (preset: PresetName, overrides: Keymap) => {
+    const keymap = resolveKeymap(preset, overrides);
+    engine.register(toBindings(keymap));
+    set({ preset, overrides, keymap });
+  };
+  const commit = async (preset: PresetName, overrides: Keymap) => {
+    apply(preset, overrides);
+    await call('shortcuts_set', { keymap: { version: 2, preset, overrides } satisfies StoredKeymap });
+  };
+  return {
+    preset: 'sift',
+    overrides: {},
+    keymap: siftKeymap,
+    load: async () => {
+      // Defaults first: shortcuts work even if the stored map cannot be read.
+      apply(get().preset, get().overrides);
+      try {
+        const stored = parseStoredKeymap(await call('shortcuts_get'));
+        apply(stored.preset, stored.overrides);
+      } catch {
+        /* keep the defaults */
+      }
+    },
+    setPreset: (preset) => commit(preset, {}),
+    bind: (id, keys) => {
+      const { preset, overrides, keymap } = get();
+      const next: Keymap = { ...overrides, [id]: keys };
+      for (const key of keys) {
+        for (const other of Object.keys(keymap)) {
+          if (other === id || !scopesClash(id, other)) continue;
+          const held = next[other] ?? keymap[other];
+          if (held.includes(key)) next[other] = held.filter((k) => k !== key);
+        }
+      }
+      return commit(preset, next);
+    },
+    reset: (id) => {
+      const { preset, overrides } = get();
+      if (!id) return commit(preset, {});
+      const next = { ...overrides };
+      delete next[id];
+      return commit(preset, next);
+    },
+  };
+});
+
+/** The key shown next to an action, or undefined when it has none. */
+export function primaryKey(id: string): string | undefined {
+  return useKeymapStore.getState().keymap[id]?.[0];
+}

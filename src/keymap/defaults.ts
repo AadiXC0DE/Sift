@@ -1,62 +1,100 @@
+import { actionCatalog, actionId, mirroredInThread } from './actions';
 import type { Binding } from './engine';
 
-export const defaultBindings: Binding[] = [
-  { key: 'j', scope: 'list', action: 'focusNext' },
-  { key: '↓', scope: 'list', action: 'focusNext' },
-  { key: 'k', scope: 'list', action: 'focusPrev' },
-  { key: '↑', scope: 'list', action: 'focusPrev' },
-  { key: '↩', scope: 'list', action: 'open' },
-  { key: 'o', scope: 'list', action: 'open' },
-  { key: 'u', scope: 'thread', action: 'back' },
-  { key: 'x', scope: 'list', action: 'toggleSelect' },
-  { key: '⇧j', scope: 'list', action: 'extendDown' },
-  { key: '⇧k', scope: 'list', action: 'extendUp' },
-  { key: '⌘a', scope: 'list', action: 'selectAll' },
-  { key: 'e', scope: 'list', action: 'archive' },
-  { key: 'e', scope: 'thread', action: 'archive' },
-  { key: '#', scope: 'list', action: 'trash' },
-  { key: '⌫', scope: 'list', action: 'trash' },
-  { key: '#', scope: 'thread', action: 'trash' },
-  { key: '!', scope: 'list', action: 'spam' },
-  { key: 's', scope: 'list', action: 'star' },
-  { key: 's', scope: 'thread', action: 'star' },
-  { key: '⇧u', scope: 'list', action: 'markUnread' },
-  { key: '⇧i', scope: 'list', action: 'markRead' },
-  { key: 'h', scope: 'list', action: 'snooze' },
-  { key: 'h', scope: 'thread', action: 'snooze' },
-  { key: 'l', scope: 'list', action: 'label' },
-  { key: 'v', scope: 'list', action: 'move' },
-  { key: 'z', scope: 'global', action: 'undo' },
-  { key: '⌘z', scope: 'global', action: 'undo' },
-  { key: 'r', scope: 'thread', action: 'reply' },
-  { key: 'a', scope: 'thread', action: 'replyAll' },
-  { key: 'f', scope: 'thread', action: 'forward' },
-  { key: 'c', scope: 'global', action: 'compose' },
-  { key: '⌘n', scope: 'global', action: 'compose' },
-  { key: 'n', scope: 'thread', action: 'nextMsg' },
-  { key: 'p', scope: 'thread', action: 'prevMsg' },
-  { key: 'o', scope: 'thread', action: 'toggleMsg' },
-  { key: ']', scope: 'thread', action: 'archiveNext' },
-  { key: '[', scope: 'thread', action: 'archivePrev' },
-  { key: '/', scope: 'global', action: 'search' },
-  // Reader-local find (P9.3): a real binding, so the reader shows it and a
-  // remap to another chord keeps working. Next/previous live inside the find
-  // bar itself (Enter / Shift+Enter), where the focus already is.
-  { key: '⌘f', scope: 'thread', action: 'find' },
-  { key: '⌘k', scope: 'global', action: 'palette' },
-  { key: 'g i', scope: 'global', action: 'goInbox' },
-  { key: 'g s', scope: 'global', action: 'goStarred' },
-  { key: 'g h', scope: 'global', action: 'goSnoozed' },
-  { key: 'g t', scope: 'global', action: 'goSent' },
-  { key: 'g d', scope: 'global', action: 'goDrafts' },
-  { key: 'g a', scope: 'global', action: 'goArchive' },
-  { key: 'g m', scope: 'global', action: 'goAllMail' },
-  { key: '⌘1', scope: 'global', action: 'account1' },
-  { key: '⌘2', scope: 'global', action: 'account2' },
-  { key: '⌘0', scope: 'global', action: 'accountAll' },
-  { key: '⌘\\', scope: 'global', action: 'toggleSidebar' },
-  { key: '`', scope: 'global', action: 'cyclePane' },
-  { key: '⌘,', scope: 'global', action: 'settings' },
-  { key: '?', scope: 'global', action: 'help' },
-  { key: '⌘r', scope: 'global', action: 'syncNow' },
+/** `scope:action` → keys. The first key is the one shown in menus and tooltips. */
+export type Keymap = Record<string, string[]>;
+
+export const siftKeymap: Keymap = {
+  'list:focusNext': ['j', '↓'],
+  'list:focusPrev': ['k', '↑'],
+  'list:open': ['↩', 'o'],
+  'thread:back': ['u'],
+  'list:toggleSelect': ['x'],
+  'list:extendDown': ['⇧j', '⇧↓'],
+  'list:extendUp': ['⇧k', '⇧↑'],
+  'list:selectAll': ['⌘a'],
+  'global:search': ['/'],
+  'list:archive': ['e'],
+  'list:trash': ['#', '⌫', 'del'],
+  'list:spam': ['!'],
+  'list:star': ['s'],
+  'list:markRead': ['⇧i'],
+  'list:markUnread': ['⇧u'],
+  'list:snooze': ['h'],
+  'list:label': ['l'],
+  'list:move': ['v'],
+  'global:undo': ['z', '⌘z'],
+  'thread:reply': ['r'],
+  'thread:replyAll': ['a'],
+  'thread:forward': ['f'],
+  'thread:nextMsg': ['n'],
+  'thread:prevMsg': ['p'],
+  'thread:toggleMsg': ['o'],
+  'thread:archiveNext': [']'],
+  'thread:archivePrev': ['['],
+  'thread:find': ['⌘f'],
+  'global:goInbox': ['g i'],
+  'global:goStarred': ['g s'],
+  'global:goSnoozed': ['g h'],
+  'global:goSent': ['g t'],
+  'global:goDrafts': ['g d'],
+  'global:goArchive': ['g a'],
+  'global:goAllMail': ['g m'],
+  'global:accountAll': ['⌘0'],
+  ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`global:account${i + 1}`, [`⌘${i + 1}`]])),
+  'global:compose': ['c', '⌘n'],
+  'global:palette': ['⌘k'],
+  'global:syncNow': ['⌘r'],
+  'global:settings': ['⌘,'],
+  'global:toggleSidebar': ['⌘\\'],
+  'global:cyclePane': ['`'],
+  'global:help': ['?'],
+};
+
+/** Presets only list what differs from Sift's own map. */
+export const presets = {
+  sift: {},
+  gmail: {
+    'list:archive': ['e', 'y'],
+    'list:snooze': ['b'],
+    'global:goSnoozed': ['g b'],
+    'global:goAllMail': ['g a'],
+    'global:goArchive': [],
+  },
+  superhuman: {
+    'list:markUnread': ['u', '⇧u'],
+    'thread:back': [],
+    'global:goArchive': ['g e'],
+  },
+} satisfies Record<string, Keymap>;
+export type PresetName = keyof typeof presets;
+export const presetNames: { value: PresetName; label: string }[] = [
+  { value: 'sift', label: 'Sift' },
+  { value: 'gmail', label: 'Gmail' },
+  { value: 'superhuman', label: 'Superhuman' },
 ];
+
+export function resolveKeymap(preset: PresetName, overrides: Keymap): Keymap {
+  return { ...siftKeymap, ...presets[preset], ...overrides };
+}
+
+/** Expand a keymap into engine bindings, mirroring list actions into the reader. */
+export function toBindings(map: Keymap): Binding[] {
+  const out: Binding[] = [];
+  const readerKeys = new Set<string>();
+  for (const info of actionCatalog) {
+    if (info.scope === 'thread') for (const key of map[actionId(info)] ?? []) readerKeys.add(key);
+  }
+  for (const info of actionCatalog) {
+    for (const key of map[actionId(info)] ?? []) {
+      out.push({ key, scope: info.scope, action: info.action });
+      // A key the reader already uses for something else keeps its reader meaning.
+      if (info.scope === 'list' && mirroredInThread.has(info.action) && !readerKeys.has(key)) {
+        out.push({ key, scope: 'thread', action: info.action });
+      }
+    }
+  }
+  return out;
+}
+
+export const defaultBindings: Binding[] = toBindings(siftKeymap);
