@@ -36,7 +36,9 @@ export function Popover({
     >
       <BasePopover.Trigger render={trigger as never} />
       <BasePopover.Portal>
-        <BasePopover.Positioner sideOffset={6}>
+        {/* Same layer as Menu: above the pane divider, the composer sheet and,
+            in WebKitGTK, the list's overlay scrollbar. */}
+        <BasePopover.Positioner sideOffset={6} style={{ zIndex: 60 }}>
           <BasePopover.Popup
             style={{
               background: 'var(--bg-elevated)',

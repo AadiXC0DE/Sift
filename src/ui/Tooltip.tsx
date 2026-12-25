@@ -16,7 +16,7 @@ export function Tooltip({ content, children }: { content: string; children: Reac
       >
         <BaseTooltip.Trigger render={children as never} />
         <BaseTooltip.Portal>
-          <BaseTooltip.Positioner sideOffset={6}>
+          <BaseTooltip.Positioner sideOffset={6} style={{ zIndex: 70 }}>
             <BaseTooltip.Popup
               data-instant={instant || undefined}
               ref={(el: HTMLElement | null) => {
