@@ -1,4 +1,3 @@
-#[cfg(any(target_os = "macos", windows))]
 #[test]
 fn native_store_persists_across_entries() {
     let account = format!(
@@ -11,6 +10,11 @@ fn native_store_persists_across_entries() {
     );
     let service = "com.aadixc0de.sift.tests";
     let first = keyring::Entry::new(service, &account).unwrap();
+    // Linux keeps secrets in a desktop service, which a server or CI job lacks.
+    if cfg!(target_os = "linux") && !matches!(first.get_password(), Err(keyring::Error::NoEntry)) {
+        eprintln!("skipped: no Secret Service is running");
+        return;
+    }
     first.set_password("non-secret-test-value").unwrap();
 
     // A second Entry must see the value. The featureless keyring backend used
