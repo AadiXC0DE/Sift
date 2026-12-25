@@ -12,6 +12,12 @@ interface ViewState {
    */
   openThread: ThreadRef | null;
   paneLayout: PaneLayout;
+  /**
+   * The user backed out of the reader on purpose. The list normally opens its
+   * focused conversation when the reader is empty; this keeps it empty.
+   */
+  readerDismissed: boolean;
+  closeReader: () => void;
   setView: (v: View) => void;
   setScope: (s: string | 'all') => void;
   setOpenThread: (ref: ThreadRef | null) => void;
@@ -26,7 +32,9 @@ export const useView = create<ViewState>((set, get) => ({
   view: { kind: 'inbox' },
   openThread: null,
   paneLayout: 'right',
-  setView: (view) => set({ view, openThread: null }),
+  readerDismissed: false,
+  closeReader: () => set({ openThread: null, readerDismissed: true }),
+  setView: (view) => set({ view, openThread: null, readerDismissed: false }),
   // Narrowing the scope clears a reader that belongs to another account; the
   // list's auto-open effect restores a thread inside the new scope.
   setScope: (accountScope) =>
@@ -37,7 +45,7 @@ export const useView = create<ViewState>((set, get) => ({
           ? null
           : s.openThread,
     })),
-  setOpenThread: (openThread) => set({ openThread }),
+  setOpenThread: (openThread) => set({ openThread, readerDismissed: false }),
   cyclePane: () => {
     const cur = get().paneLayout;
     set({ paneLayout: order[(order.indexOf(cur) + 1) % order.length] });

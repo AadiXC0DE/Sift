@@ -107,7 +107,7 @@ export async function dispatchGesture(
     if (err.code === 'not_in_trash') {
       toast.error('Only Trash or Spam can be deleted forever');
     } else {
-      toast.error(`${err.message}. Will retry`, {
+      toast.error(err.message, {
         action: { label: 'Retry', onClick: () => void dispatchGesture(targets, action, opts) },
       });
     }

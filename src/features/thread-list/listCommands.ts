@@ -1,5 +1,6 @@
-import type { ThreadAction, ThreadRow } from '../../app/ipc/types';
+import type { GestureTarget, ThreadAction, ThreadRow } from '../../app/ipc/types';
 import { useSelection } from '../../stores/selectionStore';
+import { useSettings } from '../../stores/settingsStore';
 import { useView } from '../../stores/viewStore';
 import { dispatchGesture } from '../actions/dispatch';
 import { registerCommand } from '../palette/registry';
@@ -76,6 +77,9 @@ export function groupKeysByAccount(keys: Iterable<string>): TargetGroup[] {
   return [...byAccount].map(([accountId, threadIds]) => ({ accountId, threadIds }));
 }
 
+export const groupTargets = (targets: GestureTarget[]): TargetGroup[] =>
+  groupKeysByAccount(targets.map((t) => `${t.accountId}:${t.threadId}`));
+
 /**
  * The single command target resolver: a non-empty selection wins; otherwise the
  * open reader (thread focus) or the focused list row supplies the target.
@@ -127,6 +131,66 @@ function actionFor(
   return { kind: command };
 }
 
+/** Whether a command takes the conversation out of the mailbox on screen. */
+function leavesView(command: RemovingCommand): boolean {
+  const kind = useView.getState().view.kind;
+  switch (command) {
+    case 'archive':
+    case 'snooze':
+      return kind === 'inbox';
+    case 'move':
+      return kind === 'inbox' || kind === 'label';
+    case 'trash':
+      return kind !== 'trash';
+    case 'spam':
+      return kind !== 'spam';
+    case 'notJunk':
+      return kind === 'spam';
+    case 'untrash':
+      return kind === 'trash';
+  }
+}
+export type RemovingCommand = 'archive' | 'trash' | 'spam' | 'notJunk' | 'untrash' | 'snooze' | 'move';
+const REMOVING = new Set<string>(['archive', 'trash', 'spam', 'notJunk', 'untrash', 'snooze', 'move']);
+
+/**
+ * Decide where the cursor and the reader go when `targets` leave the list, and
+ * go there. Runs before the rows disappear, because their neighbours are only
+ * known while they are still loaded. `direction` overrides the user's "After
+ * archive" setting for the explicit archive-and-next/previous commands.
+ */
+export function advanceFrom(command: RemovingCommand, targets: TargetGroup[], direction?: 1 | -1): void {
+  if (!leavesView(command)) return;
+  const leaving = new Set(targets.flatMap((g) => g.threadIds.map((id) => `${g.accountId}:${id}`)));
+  const { selectedIds, focusedKey, clearSelection, setFocus } = useSelection.getState();
+  if ([...selectedIds].some((key) => leaving.has(key))) clearSelection();
+
+  const view = useView.getState();
+  const openKey = view.openThread ? `${view.openThread.accountId}:${view.openThread.threadId}` : null;
+  const readerLeaves = openKey !== null && leaving.has(openKey);
+  const cursor = readerLeaves ? openKey : focusedKey;
+  if (!cursor || !leaving.has(cursor)) return;
+
+  const rows = listRows();
+  const from = rows.findIndex((r) => rowKey(r) === cursor);
+  const setting = useSettings.getState().settings.afterArchive;
+  const step = direction ?? (setting === 'prev' ? -1 : 1);
+  const seek = (d: 1 | -1) => {
+    for (let i = from + d; i >= 0 && i < rows.length; i += d) {
+      if (!leaving.has(rowKey(rows[i]))) return rows[i];
+    }
+    return undefined;
+  };
+  const next = from < 0 ? undefined : (seek(step) ?? seek(step === 1 ? -1 : 1));
+  setFocus(next ? rowKey(next) : null);
+  if (!readerLeaves) return;
+  if (next && (direction || setting !== 'list')) {
+    view.setOpenThread({ accountId: next.accountId, threadId: next.id });
+  } else {
+    view.closeReader();
+  }
+}
+
 /**
  * Run a mail command against the resolved targets. A cross-account selection is
  * one gesture with account-qualified targets (P6.3): splitting it into one call
@@ -136,12 +200,13 @@ function actionFor(
 export function runMailCommand(
   command: MailCommand,
   scope: ListScope,
-  overrides: { starOn?: boolean; readOn?: boolean } = {},
+  overrides: { starOn?: boolean; readOn?: boolean; direction?: 1 | -1 } = {},
 ): boolean {
   const targets = resolveCommandTargets(scope);
   if (!targets.length) return false;
-  const primary = primaryRow(targets);
-  const action = actionFor(command, primary, overrides);
+  const action = actionFor(command, primaryRow(targets), overrides);
+  // Targets are fixed above, so moving on first can never retarget the action.
+  if (REMOVING.has(command)) advanceFrom(command as RemovingCommand, targets, overrides.direction);
   void dispatchGesture(
     targets.flatMap((group) => group.threadIds.map((threadId) => ({ accountId: group.accountId, threadId }))),
     action,
@@ -162,7 +227,7 @@ registerCommand({
   id: 'list-archive',
   title: 'Archive',
   section: 'Actions',
-  shortcut: 'e',
+  binding: 'list:archive',
   when: hasListContext,
   run: () => void runMailCommand('archive', 'list'),
 });
@@ -170,7 +235,7 @@ registerCommand({
   id: 'list-trash',
   title: 'Move to Trash',
   section: 'Actions',
-  shortcut: '#',
+  binding: 'list:trash',
   when: hasListContext,
   run: () => void runMailCommand('trash', 'list'),
 });
@@ -178,7 +243,7 @@ registerCommand({
   id: 'list-spam',
   title: 'Mark as Spam',
   section: 'Actions',
-  shortcut: '!',
+  binding: 'list:spam',
   when: hasListContext,
   run: () => void runMailCommand('spam', 'list'),
 });
@@ -186,7 +251,7 @@ registerCommand({
   id: 'list-star',
   title: 'Toggle Star',
   section: 'Actions',
-  shortcut: 's',
+  binding: 'list:star',
   when: hasListContext,
   run: () => void runMailCommand('star', 'list'),
 });
@@ -194,7 +259,7 @@ registerCommand({
   id: 'list-mark-read',
   title: 'Mark as Read',
   section: 'Actions',
-  shortcut: '⇧i',
+  binding: 'list:markRead',
   when: hasListContext,
   run: () => void runMailCommand('markRead', 'list'),
 });
@@ -202,7 +267,7 @@ registerCommand({
   id: 'list-mark-unread',
   title: 'Mark as Unread',
   section: 'Actions',
-  shortcut: '⇧u',
+  binding: 'list:markUnread',
   when: hasListContext,
   run: () => void runMailCommand('markUnread', 'list'),
 });
@@ -210,7 +275,7 @@ registerCommand({
   id: 'list-snooze',
   title: 'Snooze',
   section: 'Actions',
-  shortcut: 'h',
+  binding: 'list:snooze',
   when: hasListContext,
   run: () => void openListPicker('snooze'),
 });
@@ -218,7 +283,7 @@ registerCommand({
   id: 'list-label',
   title: 'Label',
   section: 'Actions',
-  shortcut: 'l',
+  binding: 'list:label',
   when: hasListContext,
   run: () => void openListPicker('label'),
 });
@@ -226,7 +291,7 @@ registerCommand({
   id: 'list-move',
   title: 'Move to…',
   section: 'Actions',
-  shortcut: 'v',
+  binding: 'list:move',
   when: hasListContext,
   run: () => void openListPicker('move'),
 });
@@ -234,7 +299,6 @@ registerCommand({
   id: 'list-clear-selection',
   title: 'Clear selection',
   section: 'Actions',
-  shortcut: 'esc',
   when: () => useSelection.getState().selectedIds.size > 0,
   run: () => useSelection.getState().clearSelection(),
 });

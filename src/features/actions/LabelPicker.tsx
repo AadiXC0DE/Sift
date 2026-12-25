@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Command } from 'cmdk';
 import { api } from '../../app/ipc/commands';
+import { toast } from 'sonner';
+import { readSiftError } from '../../lib/siftError';
+import { advanceFrom } from '../thread-list/listCommands';
 import { dispatchAction } from './dispatch';
 import type { Label } from '../../app/ipc/types';
 
@@ -20,17 +23,29 @@ export function LabelPicker({
   onDone: () => void;
 }) {
   const [q, setQ] = useState('');
+  const name = q.trim();
   const filtered = useMemo(
-    () => labels.filter((l) => l.name.toLowerCase().includes(q.toLowerCase())),
-    [labels, q],
+    () => labels.filter((l) => l.kind === 'user' && l.name.toLowerCase().includes(name.toLowerCase())),
+    [labels, name],
   );
-  const apply = async (labelId: string) => {
+  const apply = (labelId: string) => {
     if (mode === 'move') {
-      await dispatchAction({ accountId, threadIds, action: { kind: 'moveTo', labelId } });
+      advanceFrom('move', [{ accountId, threadIds }]);
+      void dispatchAction({ accountId, threadIds, action: { kind: 'moveTo', labelId } });
     } else {
-      await dispatchAction({ accountId, threadIds, action: { kind: 'addLabel', labelId } });
+      // A label every conversation already has is taken off; otherwise it is
+      // added to the ones that lack it.
+      const kind = mixed(labelId) === true ? 'removeLabel' : 'addLabel';
+      void dispatchAction({ accountId, threadIds, action: { kind, labelId } });
     }
     onDone();
+  };
+  const create = async () => {
+    try {
+      apply((await api.labels_create(accountId, name)).id);
+    } catch (e) {
+      toast.error(readSiftError(e).message);
+    }
   };
   const mixed = (id: string) => {
     const has = selected.map((s) => s.includes(id));
@@ -39,45 +54,35 @@ export function LabelPicker({
     return 'mixed' as const;
   };
   return (
-    <Command label="Labels" style={{ minWidth: 260 }}>
+    <Command label="Labels" shouldFilter={false} className="sift-when">
       <Command.Input
         value={q}
         onValueChange={setQ}
-        placeholder="Search or create…"
-        style={{
-          width: '100%',
-          height: 30,
-          border: '1px solid var(--border)',
-          borderRadius: 6,
-          padding: '0 8px',
-        }}
+        autoFocus
+        placeholder={mode === 'move' ? 'Move to…' : 'Label as…'}
       />
       <Command.List style={{ maxHeight: 260, overflowY: 'auto' }}>
         {filtered.map((l) => (
-          <Command.Item
-            key={l.id}
-            value={l.id}
-            onSelect={() => void apply(l.id)}
-            style={{ display: 'flex', gap: 8, padding: '6px 8px', fontSize: 13 }}
-          >
-            <input
-              type="checkbox"
-              checked={mixed(l.id) === true}
-              ref={(el) => {
-                if (el) el.indeterminate = mixed(l.id) === 'mixed';
-              }}
-              readOnly
-            />
+          <Command.Item key={l.id} value={l.id} onSelect={() => apply(l.id)} className="sift-menu-row">
             {l.name}
+            {mode === 'label' && (
+              <input
+                type="checkbox"
+                tabIndex={-1}
+                aria-label={l.name}
+                checked={mixed(l.id) === true}
+                ref={(el) => {
+                  if (el) el.indeterminate = mixed(l.id) === 'mixed';
+                }}
+                readOnly
+              />
+            )}
           </Command.Item>
         ))}
-        {filtered.length === 0 && q && (
-          <button
-            onClick={() => void api.labels_create(accountId, q).then((l) => void apply(l.id))}
-            style={{ padding: 8, fontSize: 13 }}
-          >
-            Create &apos;{q}&apos;
-          </button>
+        {name && !filtered.some((l) => l.name.toLowerCase() === name.toLowerCase()) && (
+          <Command.Item value={`create:${name}`} onSelect={() => void create()} className="sift-menu-row">
+            Create “{name}”
+          </Command.Item>
         )}
       </Command.List>
     </Command>

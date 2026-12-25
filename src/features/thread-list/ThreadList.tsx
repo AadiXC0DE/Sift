@@ -4,7 +4,14 @@ import { useThreadsWindow, type ThreadsWindowResult } from './useThreadsWindow';
 import { RowActions, ThreadRowView, rowDomId, rowSurface, type RowAction } from './ThreadRow';
 import { rowHeightForDensity, densityScrollTop } from './rowHeight';
 import { MAX_WINDOW, rowKey } from './threadWindow';
-import { resolveCommandTargets, runMailCommand, setListContext, type ListPickerKind } from './listCommands';
+import {
+  advanceFrom,
+  resolveCommandTargets,
+  runMailCommand,
+  setListContext,
+  type ListPickerKind,
+  type TargetGroup,
+} from './listCommands';
 import { useView } from '../../stores/viewStore';
 import { useSelection } from '../../stores/selectionStore';
 import { useAccounts } from '../../stores/accountsStore';
@@ -20,7 +27,8 @@ import { relativeTime } from '../../lib/dates';
 import { SearchInput } from '../search/SearchInput';
 import { startServerSearch, useSearch, type SearchOrigin } from '../../stores/searchStore';
 import { dispatchAction } from '../actions/dispatch';
-import { snoozeTargets, unsnoozeTargets } from '../snooze/snoozeActions';
+import { SnoozeMenu } from '../snooze/SnoozeMenu';
+import { unsnoozeTargets } from '../snooze/snoozeActions';
 import { api } from '../../app/ipc/commands';
 import { Popover } from '../../ui/Popover';
 import { hasBlockingSurface } from '../../ui/overlayStack';
@@ -29,6 +37,7 @@ import { EmptyTrashButton } from './EmptyTrashButton';
 import type { Label } from '../../app/ipc/types';
 import { useKeymap } from '../../keymap/engine';
 import { Paperclip, Sun } from 'lucide-react';
+import { toast } from 'sonner';
 import type { Draft } from '../../app/ipc/types';
 
 /**
@@ -38,25 +47,13 @@ import type { Draft } from '../../app/ipc/types';
  */
 const DraftsList = React.lazy(() => import('../drafts/DraftsList').then((m) => ({ default: m.DraftsList })));
 
-export function ThreadList({
-  onCompose,
-  onOpenDraft,
-}: {
-  onCompose: () => void;
-  onOpenDraft: (draft: Draft) => void;
-}) {
-  void onCompose;
+export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => void }) {
   const view = useView((s) => s.view);
   const scope = useView((s) => s.accountScope);
   const setOpenThread = useView((s) => s.setOpenThread);
-  const openThread = useView((s) => s.openThread);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [hasAtt, setHasAtt] = useState(false);
-  const [pickerHost, setPickerHost] = useState<null | {
-    kind: 'label' | 'move';
-    accountId: string;
-    threadIds: string[];
-  }>(null);
+  const [pickerHost, setPickerHost] = useState<null | { kind: ListPickerKind; groups: TargetGroup[] }>(null);
   const [hostLabels, setHostLabels] = useState<Label[]>([]);
   const [labelName, setLabelName] = useState<string | null>(null);
   const [announce, setAnnounce] = useState<string | null>(null);
@@ -215,23 +212,6 @@ export function ThreadList({
     [keys, scrollFocusedIntoView],
   );
 
-  /**
-   * The list's snooze gesture goes through the same service as the reader's
-   * popover, so the returned gesture is registered for Undo before the toast is
-   * shown (P6.5). Calling `undoLast` here without registering undid whichever
-   * earlier gesture happened to be on top.
-   */
-  const snoozeTomorrow = useCallback((accountId: string, threadIds: string[]) => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    d.setHours(8, 0, 0, 0);
-    void snoozeTargets(
-      threadIds.map((threadId) => ({ accountId, threadId })),
-      d.getTime(),
-      'Tomorrow 08:00',
-    );
-  }, []);
-
   const unsnooze = useCallback((accountId: string, threadIds: string[]) => {
     void unsnoozeTargets(threadIds.map((threadId) => ({ accountId, threadId })));
   }, []);
@@ -239,8 +219,10 @@ export function ThreadList({
   /** One dispatch path for a row's action, used by the row and the overlay. */
   const runRowAction = useCallback(
     (r: (typeof rows)[number], kind: RowAction) => {
+      const target = [{ accountId: r.accountId, threadIds: [r.id] }];
+      if (kind === 'archive' || kind === 'trash') advanceFrom(kind, target);
       if (kind === 'snooze') {
-        snoozeTomorrow(r.accountId, [r.id]);
+        setPickerHost({ kind: 'snooze', groups: target });
       } else if (kind === 'unsnooze') {
         unsnooze(r.accountId, [r.id]);
       } else if (kind === 'read') {
@@ -259,22 +241,19 @@ export function ThreadList({
         void dispatchAction({ accountId: r.accountId, threadIds: [r.id], action: { kind } });
       }
     },
-    [snoozeTomorrow, unsnooze],
+    [unsnooze],
   );
 
-  const openPicker = useCallback(
-    (kind: ListPickerKind) => {
-      const targets = resolveCommandTargets('list');
-      const first = targets[0];
-      if (!first) return;
-      if (kind === 'snooze') {
-        snoozeTomorrow(first.accountId, first.threadIds);
-        return;
-      }
-      setPickerHost({ kind, accountId: first.accountId, threadIds: first.threadIds });
-    },
-    [snoozeTomorrow],
-  );
+  const openPicker = useCallback((kind: ListPickerKind) => {
+    const groups = resolveCommandTargets('list');
+    if (!groups.length) return;
+    // Labels belong to one account, so one label cannot apply to several.
+    if (kind !== 'snooze' && groups.length > 1) {
+      toast('Labels belong to one account. Select conversations from a single account.');
+      return;
+    }
+    setPickerHost({ kind, groups });
+  }, []);
 
   // The mounted list owns command targets for the keymap engine and the
   // palette; publish the current window and clear it on unmount.
@@ -436,28 +415,10 @@ export function ThreadList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rowH]);
 
-  // Archive-and-go (]/[ from the thread view): archive happened there; advance here.
   useEffect(() => {
-    const h = (e: Event) => {
-      const dir = (e as CustomEvent).detail?.dir as 1 | -1;
-      const current = useSelection.getState().focusedKey;
-      const i = current ? keys.indexOf(current) : -1;
-      const at = i < 0 ? 0 : i;
-      const next = Math.max(0, Math.min(rows.length - 1, at + dir));
-      const r = rows[next];
-      if (!r) return;
-      setFocus(rowKey(r));
-      scrollFocusedIntoView(rowKey(r));
-      if (useView.getState().paneLayout !== 'off') openRow(next);
-    };
-    document.addEventListener('sift:archive-nav', h as EventListener);
-    return () => document.removeEventListener('sift:archive-nav', h as EventListener);
-  }, [rows, keys, setFocus, openRow, scrollFocusedIntoView]);
-
-  useEffect(() => {
-    if (pickerHost) {
+    if (pickerHost && pickerHost.kind !== 'snooze') {
       api
-        .labels_list(pickerHost.accountId)
+        .labels_list(pickerHost.groups[0].accountId)
         .then(setHostLabels)
         .catch(() => setHostLabels([]));
     }
@@ -481,7 +442,7 @@ export function ThreadList({
   // thread is selected this never fires, so it cannot fight the user.
   useEffect(() => {
     if (useView.getState().paneLayout === 'off') return;
-    if (useView.getState().openThread != null) return;
+    if (useView.getState().openThread != null || useView.getState().readerDismissed) return;
     if (!rows.length) return;
     const r = rows[Math.min(focusedIndex, rows.length - 1)];
     if (r) {
@@ -775,11 +736,6 @@ export function ThreadList({
           </div>
         )}
       </div>
-      {openThread && (
-        <div style={{ display: 'none' }}>
-          {openThread.accountId}:{openThread.threadId}
-        </div>
-      )}
       {pickerHost && (
         <Popover
           open
@@ -802,16 +758,28 @@ export function ThreadList({
             />
           }
         >
-          <LabelPicker
-            labels={hostLabels}
-            selected={pickerHost.threadIds.map(
-              (tid) => rows.find((x) => x.id === tid && x.accountId === pickerHost.accountId)?.labelIds ?? [],
-            )}
-            accountId={pickerHost.accountId}
-            threadIds={pickerHost.threadIds}
-            mode={pickerHost.kind}
-            onDone={() => setPickerHost(null)}
-          />
+          {pickerHost.kind === 'snooze' ? (
+            <SnoozeMenu
+              targets={pickerHost.groups.flatMap((g) =>
+                g.threadIds.map((threadId) => ({ accountId: g.accountId, threadId })),
+              )}
+              snoozed={view.kind === 'snoozed'}
+              onDone={() => setPickerHost(null)}
+            />
+          ) : (
+            <LabelPicker
+              labels={hostLabels}
+              selected={pickerHost.groups[0].threadIds.map(
+                (tid) =>
+                  rows.find((x) => x.id === tid && x.accountId === pickerHost.groups[0].accountId)
+                    ?.labelIds ?? [],
+              )}
+              accountId={pickerHost.groups[0].accountId}
+              threadIds={pickerHost.groups[0].threadIds}
+              mode={pickerHost.kind}
+              onDone={() => setPickerHost(null)}
+            />
+          )}
         </Popover>
       )}
     </div>
