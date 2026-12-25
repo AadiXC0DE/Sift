@@ -49,7 +49,8 @@ export default defineConfig({
     // Playwright wipes `test-results/` at the start of every run, so the
     // fixture bundle lives beside it instead. Never next to the production
     // `dist/`, which `emptyOutDir` must not be able to wipe.
-    outDir: '.e2e-build',
+    // Side-by-side work: each checkout or person can keep its own bundle.
+    outDir: process.env.SIFT_E2E_OUT ?? '.e2e-build',
     emptyOutDir: true,
     rollupOptions: { input: path.join(fixtureDir, 'index.e2e.html') },
   },
