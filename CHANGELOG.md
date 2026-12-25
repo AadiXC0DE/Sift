@@ -20,7 +20,10 @@ The AI you connect is now part of the mail app instead of a page beside it, and 
 
 ### Fixed
 
+- **Reply all reached only the sender.** Sift didn't keep who else a message from your mailbox was addressed to. Now it does, and it repairs the mail you already have in the background after updating.
+- Names and subjects that weren't written in UTF-8, or were very long, came out garbled.
 - Addresses are suggested as you type them. The address book was never filled, so there was nothing to suggest.
+- Notifications name the sender instead of showing the raw address line.
 - What you typed right after opening the command palette or a message could be lost.
 - Escape inside a small popup could close the whole message.
 - Undoing a finished “move to Trash” could put mail that was archived into the inbox.

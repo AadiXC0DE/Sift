@@ -135,6 +135,7 @@ pub fn prepare_inbox() -> String {
 the sender and the subject, instead of opening the message. So name the thing itself, with the day, amount or place that \
 matters most, and repeat neither the sender nor the subject. Don't report that somebody wrote: no “asks”, “says”, “informs you” or “confirms that”. \
 Good lines: “Is Thursday at three still fine?”, “Needs the guest list before Friday”, “Moved to the 12th, same place”, “€840 due Friday”. \
+When the newest message only thanks or reminds and an earlier question to “me” is still open, the line is about that question. \
 Write a full thought without a full stop at the end, in the language of that message, even when all the others are in another one.
 
 “needs” is about the whole conversation, not only its newest message: what others still wait for from “me” after everything that was said. A reminder, a thank you or a remark from somebody doesn't answer an earlier question to “me”. \

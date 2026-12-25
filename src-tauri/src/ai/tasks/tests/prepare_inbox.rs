@@ -671,6 +671,10 @@ async fn judge_prompts_for_the_prepared_inbox() {
     ] {
         fake.arrives(id, text).await;
     }
+    tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+    // Still about the tiles: a second message answers nothing.
+    let more = "PS: thank you for the photos of the old kitchen!";
+    fake.message("Kitchen", "Kitchen-2", false, more).await;
     let threads: Vec<Conversation> = fake
         .state
         .db
