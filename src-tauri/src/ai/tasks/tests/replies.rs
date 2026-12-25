@@ -50,6 +50,32 @@ async fn nothing_is_prepared_after_the_users_own_message_or_past_the_daily_limit
     assert_eq!(fake.replies("contract").await.unwrap().len(), 2);
 }
 
+/// They look answerable, with a real address to reply to.
+#[tokio::test]
+async fn a_newsletter_is_never_sent_for_replies() {
+    let mut fake = fake(&[TWO]).await;
+    fake.turn_on();
+    let lists: Vec<(String, String)> = fake
+        .state
+        .db
+        .read(|c| {
+            let mut s = c.prepare("SELECT account_id, id FROM threads WHERE split<>'people'")?;
+            let rows = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+        .await
+        .unwrap();
+    assert!(!lists.is_empty());
+    for (account_id, thread_id) in lists {
+        let task = Task::Replies {
+            account_id,
+            thread_id,
+        };
+        assert!(fake.run(task).await.0.unwrap().replies.is_empty());
+    }
+    assert!(fake.sent().await.is_empty());
+}
+
 #[tokio::test]
 async fn going_on_keeps_the_break_before_a_new_paragraph() {
     let fake = fake(&["\n\nBest,\nNora\n"]).await;

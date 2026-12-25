@@ -64,6 +64,10 @@ impl Runner<'_> {
         if !self.config.prepares() {
             return Err(failed("Ready replies are turned off.", false));
         }
+        // The user agreed to this for mail from people.
+        if !mail::is_from_people(&self.state.db, account_id, thread_id).await? {
+            return Ok(Output::default());
+        }
         let conversation = mail::read_thread(&self.state.db, account_id, thread_id).await?;
         let Some(newest) = conversation.last().filter(|m| !m.mine) else {
             return Ok(Output::default());

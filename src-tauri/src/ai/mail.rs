@@ -387,6 +387,21 @@ pub async fn best_in_thread(
     Ok(mail)
 }
 
+/// Whether a conversation is with people: no mailing list, notification or spam.
+pub async fn is_from_people(db: &Db, account: &str, thread: &str) -> Result<bool, SiftError> {
+    let (account, thread) = (account.to_string(), thread.to_string());
+    db.read(move |c| {
+        Ok(c.query_row(
+            "SELECT EXISTS (SELECT 1 FROM threads WHERE account_id=? AND id=?
+               AND split='people' AND in_trash=0 AND in_spam=0)",
+            params![account, thread],
+            |r| r.get(0),
+        )?)
+    })
+    .await
+    .map_err(db_error)
+}
+
 /// Unread inbox conversations with people, newest first.
 pub async fn unread_from_people(
     db: &Db,

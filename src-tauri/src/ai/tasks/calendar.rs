@@ -109,37 +109,10 @@ impl Runner<'_> {
                 "There is no mail with these people from the last three months.".into(),
             ));
         }
-        let sources: Vec<Source> = found
-            .iter()
-            .enumerate()
-            .map(|(i, m)| Source {
-                n: i + 1,
-                account_id: m.account_id.clone(),
-                thread_id: m.thread_id.clone(),
-                message_id: m.id.clone(),
-                from: if m.mine {
-                    "You".into()
-                } else {
-                    m.from_name.clone()
-                },
-                subject: m.subject.clone(),
-                at: m.at,
-                file: None,
-            })
-            .collect();
+        let (sources, messages) = numbered(&found);
         (self.on_event)(Event::Sources {
             sources: sources.clone(),
         });
-        let messages: Vec<_> = found
-            .iter()
-            .enumerate()
-            .map(|(i, m)| {
-                let mut data = m.as_data();
-                data["n"] = json!(i + 1);
-                data["subject"] = json!(m.subject);
-                data
-            })
-            .collect();
         let data = json!({
             "me": self.me(&accounts[0]).await?,
             "today": mail::local_date(crate::db::now_ms()),

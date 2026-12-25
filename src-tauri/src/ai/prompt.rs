@@ -26,6 +26,14 @@ what “me” says about their own writing. Copy the greeting, length, formality
 never the facts. With neither, write short, friendly and plain, the way a busy person would. \
 Avoid stock phrases such as “I hope this finds you well” or “please don't hesitate”.";
 
+/// For everything that is written to somebody the user may keep a note about.
+const NOTE: &str = "\
+“note_about_recipient”, when it is there, is a private note “me” keeps about that person. Nobody else knows \
+it exists. Let it guide your tone, the form of address and what you leave out, and nothing else. Never quote it, \
+mention it, hint at it or write anything a reader could only explain by it: no sympathy, no “I know this is a \
+hard time”, no “take all the time you need”, no fact that only the note has. If “wish” or the conversation says the same thing, use it \
+from there. The person who reads it must notice nothing.";
+
 fn with_rules(task: &str) -> String {
     format!("{GROUND_RULES}\n\n{task}")
 }
@@ -64,6 +72,8 @@ decide, and the wish doesn't say it, put a short placeholder in square brackets,
 When there is “free_times”, propose two or three of these times with the time zone, and never any other: they are the only ones “me” has free. \
 If “current_text” isn't empty, it is what “me” has written so far: keep its meaning and finish it.
 
+{NOTE}
+
 {FILES}"
     ))
 }
@@ -81,6 +91,7 @@ Otherwise return two or three replies. {CHOICES}
 
 {GAPS}
 
+{NOTE} That goes for labels too.
 
 {FILES}"
     ))
@@ -170,6 +181,8 @@ Never repeat what is already there. Begin with the very next word, or with an em
 
 Keep the language and the meaning of what “me” wrote. Don't decide anything for “me” that the text or the \
 conversation doesn't settle: stop before a date, price or promise you don't know, and use no placeholders.
+
+{NOTE}
 
 {FILES}"
     ))
@@ -359,6 +372,60 @@ One or two sentences on what the meeting is about and what probably has to be de
 
 After each statement that comes from a message, put its number in square brackets, like [2]. The event has no number. Only mention mail that has to do with the meeting or that somebody is still waiting on. If the messages say nothing useful, say only what the event itself tells.",
     )
+}
+
+pub fn open_with() -> String {
+    with_rules(
+        "\
+List what is still open between “me” and “person”, from “messages”, their recent mail. Something is open when one of \
+them asked, promised or owes something, or a date is still to be settled, and no later message shows it as done. \
+Thanks, news and what is settled between them is not open, and neither is anything that only concerns other people.
+
+Write one line for each, the most pressing first, at most five in all, and nothing before or after them. Start a line with:
+* when “person” waits for something from “me”, and begin it with what “me” has to do
+- when “me” waits for something from “person”, or both still have to agree on it
+
+Say in at most 20 words what it is and, if a message says so, until when. End every line with the number of the message it \
+comes from in square brackets, like [2]. A line without a number is thrown away. Join what belongs together. Don't guess. \
+Write in the language of the messages. If nothing is open, write only the word: nothing",
+    )
+}
+
+pub fn note_ideas() -> String {
+    with_rules(
+        "\
+“me” keeps a short private note about “person”, to remember where they stand. “note” is what it says so far. Propose \
+lines to add to it from “messages”, their mail with each other. A line is worth it when it will still help in some weeks or months: \
+what they agreed and is still valid, what is open between them, how “person” likes to work or be reached, and dates that matter to them. \
+Most mail has nothing of the kind: then return no lines.
+
+Write each line as “me” would jot it down, at most 12 words, without a full stop at the end. The whole note is about “person”, \
+so leave their name out, and write “I” for “me” where it matters who does something: “I still owe them the guest list”. The \
+note is read much later, so write a date in full, such as 2 March 2026, counted from the date of the message, never “Friday”. \
+At most six lines, each about something else, the most useful first, and none that “note” already covers.
+
+Only what a message says outright, never what it suggests: no guesses about mood, character or reasons. If a later message changes \
+something, only the later one counts. “n” is the number of the message, and “quote” is the 4 to 15 words of its text that say it, \
+copied exactly. Write in the language of “note”, or of the messages if it is empty.",
+    )
+}
+
+pub fn note_ideas_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": { "lines": { "type": "array", "items": {
+            "type": "object",
+            "properties": {
+                "text": { "type": "string" },
+                "n": { "type": "integer" },
+                "quote": { "type": "string" }
+            },
+            "required": ["text", "n", "quote"],
+            "additionalProperties": false
+        } } },
+        "required": ["lines"],
+        "additionalProperties": false
+    })
 }
 
 pub fn rule_schema() -> Value {

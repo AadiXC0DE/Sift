@@ -18,6 +18,7 @@ use std::collections::HashSet;
 mod calendar;
 pub use calendar::EventRef;
 mod act;
+mod people;
 pub use act::Plan;
 mod replies;
 pub use replies::ReplyIdea;
@@ -112,6 +113,16 @@ pub enum Task {
     Prepare {
         account_ids: Vec<String>,
         event: EventRef,
+    },
+    /// What is open between the user and a person.
+    OpenWith {
+        account_ids: Vec<String>,
+        email: String,
+    },
+    /// Lines for the user's note about a person, for them to take or leave.
+    NoteIdeas {
+        account_ids: Vec<String>,
+        email: String,
     },
 }
 
@@ -269,9 +280,11 @@ pub async fn run(
             if let Some(free) = calendar::free_times(state, &wish).await? {
                 data["free_times"] = free;
             }
-            runner
+            let private = people::Private::of(&data);
+            let draft = runner
                 .text(prompt::draft(thread_id.is_some()), data, false)
-                .await
+                .await?;
+            private.check(draft)
         }
         Task::Replies {
             account_id,
@@ -340,6 +353,8 @@ pub async fn run(
         }
         Task::Rule { wish, labels } => runner.rule(&wish, &labels).await,
         Task::Prepare { account_ids, event } => runner.prepare(&account_ids, &event).await,
+        Task::OpenWith { account_ids, email } => runner.open_with(&account_ids, &email).await,
+        Task::NoteIdeas { account_ids, email } => runner.note_ideas(&account_ids, &email).await,
     }
 }
 
@@ -813,6 +828,31 @@ fn words_in(text: &str, shortest: usize) -> Vec<String> {
     words
 }
 
+/// Messages as sources, numbered from 1, and as a model sees them.
+fn numbered(found: &[mail::Mail]) -> (Vec<Source>, Vec<serde_json::Value>) {
+    let numbered = |(i, m): (usize, &mail::Mail)| {
+        let source = Source {
+            n: i + 1,
+            account_id: m.account_id.clone(),
+            thread_id: m.thread_id.clone(),
+            message_id: m.id.clone(),
+            from: if m.mine {
+                "You".into()
+            } else {
+                m.from_name.clone()
+            },
+            subject: m.subject.clone(),
+            at: m.at,
+            file: None,
+        };
+        let mut data = m.as_data();
+        data["n"] = json!(i + 1);
+        data["subject"] = json!(m.subject);
+        (source, data)
+    };
+    found.iter().enumerate().map(numbered).unzip()
+}
+
 /// The numbers in `[1]` and `[2, 3]`.
 fn cited(text: &str) -> HashSet<usize> {
     text.split('[')
@@ -859,6 +899,7 @@ mod tests {
 
     mod act;
     mod calendar;
+    mod people;
     mod prepare_inbox;
     mod replies;
 

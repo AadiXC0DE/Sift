@@ -42,6 +42,20 @@
   flex: 1 1 62%;
   max-width: max-content;
 }
+/* A narrow list has room for one of them. The line says it better; the subject
+   is in the reader, and is still read out with the row. */
+@container (max-width: 519px) {
+  .sift-row-text[data-prepared] > b {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .sift-row-text[data-prepared] > span {
+    flex: 1 1 auto;
+    color: var(--fg);
+  }
+}
 /* Its labels have the same claim on that room, and lose it in a narrow list. */
 @container (max-width: 439px) {
   .sift-row-body .sift-row-text[data-prepared] ~ span {
