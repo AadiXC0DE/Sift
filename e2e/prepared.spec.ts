@@ -158,4 +158,11 @@ test('the tabs and the lines fit a narrow window', async ({ page }) => {
   const parts = row(page, 'w-contract').locator('.sift-row-text > *');
   const [subject, line] = await Promise.all([parts.nth(0).boundingBox(), parts.nth(1).boundingBox()]);
   expect(line!.width).toBeGreaterThan(subject!.width);
+
+  const dialog = await settings(page);
+  await dialog.getByRole('button', { name: 'Appearance', exact: true }).click();
+  await dialog.getByText('Compact', { exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(row(page, 'w-contract')).toHaveAttribute('data-density', 'compact');
+  await expect(row(page, 'w-contract').locator('.sift-row-date')).toBeVisible();
 });

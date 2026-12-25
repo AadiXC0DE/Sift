@@ -44,7 +44,7 @@
 }
 /* Its labels have the same claim on that room, and lose it in a narrow list. */
 @container (max-width: 439px) {
-  .sift-row-text[data-prepared] ~ span {
+  .sift-row-body .sift-row-text[data-prepared] ~ span {
     display: none !important;
   }
 }
