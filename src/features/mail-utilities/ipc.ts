@@ -23,6 +23,8 @@ export interface ReminderRow {
   accountId: string;
   threadId: string;
   remindAt: number;
+  /** A follow-up: it completes itself when somebody answers first. */
+  untilReply?: boolean;
   completedAt: number | null;
   deliveredAt: number | null;
   /** `scheduled` | `due` (no notification was ever confirmed) | `delivered` | `completed`. */
@@ -146,7 +148,8 @@ export const utilities = {
   send_now: (a: { opId: number }) => call<ScheduleHandle>('send_now', a),
 
   // --- P8.2 Reminders ------------------------------------------------------
-  reminder_set: (a: { targets: MessageTarget[]; remindAt: number }) => call<ReminderRow[]>('reminder_set', a),
+  reminder_set: (a: { targets: MessageTarget[]; remindAt: number; untilReply?: boolean }) =>
+    call<ReminderRow[]>('reminder_set', a),
   reminder_clear: (a: { targets: MessageTarget[] }) => call<ReminderRow[]>('reminder_clear', a),
   reminders_list: (a: { accountIds: string[]; includeCompleted?: boolean }) =>
     call<ReminderRow[]>('reminders_list', a),

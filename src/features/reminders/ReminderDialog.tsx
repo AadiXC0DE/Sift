@@ -37,6 +37,7 @@ export function ReminderDialog({
 }) {
   const zone = useMemo(timezoneName, []);
   const [draft, setDraft] = useState('');
+  const [untilReply, setUntilReply] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,6 +46,7 @@ export function ReminderDialog({
     setDraft(
       localWallTime(new Date(existing ? existing.remindAt : nextOccurrence(new Date(), 0, 18).getTime())),
     );
+    setUntilReply(existing?.untilReply ?? false);
     setError(null);
     setBusy(false);
   }, [target, existing]);
@@ -59,6 +61,7 @@ export function ReminderDialog({
       const rows = await utilities.reminder_set({
         targets: [target],
         remindAt: resolution.when.getTime(),
+        untilReply,
       });
       onSaved(rows);
       onClose();
@@ -126,6 +129,10 @@ export function ReminderDialog({
               color: 'var(--fg)',
             }}
           />
+        </label>
+        <label className="sift-check">
+          <input type="checkbox" checked={untilReply} onChange={(e) => setUntilReply(e.target.checked)} />
+          Only if nobody replies first
         </label>
         {resolution && (
           <div style={{ fontSize: 12.5, color: 'var(--fg-2)' }} role="status" aria-live="polite">
