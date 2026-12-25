@@ -319,7 +319,7 @@ pub async fn resolve_public(url: &url::Url) -> Result<SocketAddr, TargetError> {
 /// POST cannot inherit a session, cannot carry an Authorization header Sift
 /// never set, and cannot be bounced to a different host.
 pub fn one_click_client(host: &str, address: SocketAddr) -> reqwest::Result<reqwest::Client> {
-    reqwest::Client::builder()
+    crate::http_client()
         .user_agent(format!("Sift/{}", env!("CARGO_PKG_VERSION")))
         .timeout(REQUEST_TIMEOUT)
         .connect_timeout(REQUEST_TIMEOUT)

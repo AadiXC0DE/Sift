@@ -27,7 +27,7 @@ async fn p2_t03_exchange_shape() {
         .expect(1)
         .mount(&server)
         .await;
-    let http = reqwest::Client::new();
+    let http = sift::http_client().build().unwrap();
     let t = sift::provider::gmail::oauth::exchange("code123", "verifier123", 9999, &http)
         .await
         .unwrap();

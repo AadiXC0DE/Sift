@@ -28,7 +28,7 @@ pub struct GmailClient {
 
 impl GmailClient {
     pub fn new(token: String) -> Self {
-        let http = reqwest::Client::builder()
+        let http = crate::http_client()
             .user_agent(format!("Sift/{}", env!("CARGO_PKG_VERSION")))
             .timeout(std::time::Duration::from_secs(30))
             .build()

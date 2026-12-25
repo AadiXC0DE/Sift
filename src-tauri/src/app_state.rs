@@ -92,7 +92,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(db: Db, data_dir: PathBuf) -> Self {
-        let http = reqwest::Client::builder()
+        let http = crate::http_client()
             .user_agent(format!("Sift/{}", env!("CARGO_PKG_VERSION")))
             .timeout(std::time::Duration::from_secs(30))
             .build()

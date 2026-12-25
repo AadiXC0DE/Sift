@@ -7,13 +7,18 @@ async fn p2_t02_loopback_state_and_timeout() {
     let flow = sift::provider::gmail::oauth::start_flow().unwrap();
     let port = flow.port;
     let state = flow.state.clone();
+    let http = sift::http_client().build().unwrap();
     // wrong state -> 400 and flow keeps waiting
-    let wrong = reqwest::get(format!("http://127.0.0.1:{port}/?code=abc&state=wrong"))
+    let wrong = http
+        .get(format!("http://127.0.0.1:{port}/?code=abc&state=wrong"))
+        .send()
         .await
         .unwrap();
     assert_eq!(wrong.status().as_u16(), 400);
     // right state -> 200
-    let good = reqwest::get(format!("http://127.0.0.1:{port}/?code=abc&state={state}"))
+    let good = http
+        .get(format!("http://127.0.0.1:{port}/?code=abc&state={state}"))
+        .send()
         .await
         .unwrap();
     assert_eq!(good.status().as_u16(), 200);

@@ -93,6 +93,13 @@ pub fn install_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
+/// The one way to start building an HTTP client. reqwest is compiled without a
+/// default TLS backend and panics if a client is built before one is installed.
+pub fn http_client() -> reqwest::ClientBuilder {
+    install_crypto_provider();
+    reqwest::Client::builder()
+}
+
 pub fn run() {
     install_crypto_provider();
     if let Err(e) = run_inner(true) {
