@@ -1470,7 +1470,11 @@ const handlers: Record<string, (args: Args) => unknown> = {
     localStorage.setItem('fixture:shortcuts', JSON.stringify(args.keymap));
     return args.keymap;
   },
-  mailto_take: () => null,
+  mailto_take: () => {
+    const pending = localStorage.getItem('fixture:mailto');
+    localStorage.removeItem('fixture:mailto');
+    return pending ? JSON.parse(pending) : null;
+  },
   split_counts: (args) => {
     const counts = { people: 0, notifications: 0, newsletters: 0 };
     for (const t of threadRows()) {

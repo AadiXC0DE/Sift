@@ -14,7 +14,7 @@ export function Chip({ label, color = 'var(--accent)' }: { label: string; color?
         display: 'inline-flex',
         alignItems: 'center',
         background: COLOR_MIX_SUPPORTED ? `color-mix(in oklab, ${color} 14%, transparent)` : 'var(--n2)',
-        color,
+        color: color === 'var(--accent)' ? 'var(--accent-text)' : color,
         whiteSpace: 'nowrap',
         overflow: 'hidden',
         maxWidth: 140,

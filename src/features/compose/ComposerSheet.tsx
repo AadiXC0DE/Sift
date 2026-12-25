@@ -228,7 +228,9 @@ export function ComposerSheet({
       SignatureBlock,
       QuoteBlock,
     ],
-    content: '',
+    // Initial content, not an insertion: Tiptap may replace its editor right
+    // after the first render, and an insertion into the old one is lost.
+    content: prefill?.body ? textToHtml(prefill.body) : '',
     editable: false,
     editorProps: {
       // Plain-text mode never lets pasted markup carry formatting in.
@@ -368,7 +370,7 @@ export function ComposerSheet({
   // ---- mailto and other prefilled messages -------------------------------
   const prefilledRef = useRef(false);
   useEffect(() => {
-    if (!editor || !prefill || prefilledRef.current) return;
+    if (!prefill || prefilledRef.current) return;
     prefilledRef.current = true;
     const people = (list: string[] = []) => parseAddressList(list.join(', '));
     const next = { to: people(prefill.to), cc: people(prefill.cc), bcc: people(prefill.bcc) };
@@ -382,9 +384,7 @@ export function ComposerSheet({
       setSubject(prefill.subject);
       subjectRef.current = prefill.subject;
     }
-    // Inserted at the start so an account signature stays below it.
-    if (prefill.body) editor.commands.insertContentAt(0, textToHtml(prefill.body));
-  }, [editor, prefill]);
+  }, [prefill]);
 
   // ---- reply / forward prefill ------------------------------------------
   useEffect(() => {

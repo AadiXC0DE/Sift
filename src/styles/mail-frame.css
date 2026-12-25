@@ -132,3 +132,8 @@ html:has(body.sift-mail-inverted) {
 body.sift-mail-inverted :is(img, video, svg, picture > img, [background], [style*='url(']) {
   filter: invert(1) hue-rotate(180deg);
 }
+
+/* The reader already spaces the message; its first line starts the text. */
+:where(body.sift-mail > :first-child) {
+  margin-top: 0;
+}

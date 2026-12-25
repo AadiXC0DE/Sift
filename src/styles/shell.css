@@ -353,3 +353,40 @@
     transform: translate(-50%, 40px);
   }
 }
+
+.sift-crash {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 80;
+  width: 420px;
+  max-width: 92vw;
+  padding: 24px;
+  font-size: 13px;
+  background: var(--bg-elevated);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-dialog);
+  transform: translate(-50%, -50%);
+}
+.sift-crash h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.sift-crash p {
+  margin: 6px 0 14px;
+  color: var(--fg-2);
+}
+.sift-crash code {
+  display: block;
+  max-height: 80px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-crash div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}

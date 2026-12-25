@@ -14,6 +14,7 @@ import { useAccounts } from '../stores/accountsStore';
 import { useSettings } from '../stores/settingsStore';
 import { anyOverlayOpen, useUi } from '../stores/uiStore';
 import { useView } from '../stores/viewStore';
+import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { pushSurface } from '../ui/overlayStack';
 import { api } from './ipc/commands';
 import { PaneDivider } from './PaneDivider';
@@ -126,7 +127,16 @@ export function App() {
             {showList && showThread && panes.layout !== 'off' && <PaneDivider panes={panes} />}
             {showThread && (
               <div data-tauri-drag-region className="sift-reader-column">
-                <ThreadView obscured={overlayOpen} onReply={(mode, thread) => setCompose({ mode, thread })} />
+                <ErrorBoundary
+                  what="This conversation"
+                  key={openThread?.threadId}
+                  onClose={() => useView.getState().closeReader()}
+                >
+                  <ThreadView
+                    obscured={overlayOpen}
+                    onReply={(mode, thread) => setCompose({ mode, thread })}
+                  />
+                </ErrorBoundary>
               </div>
             )}
           </div>
@@ -190,28 +200,38 @@ function Overlays() {
   return (
     <>
       <Onboarding force={addAccount} onClose={() => ui.setAddAccount(false)} />
-      <Suspense fallback={null}>{palette && <Palette onClose={() => ui.setPalette(false)} />}</Suspense>
+      <Suspense fallback={null}>
+        {palette && (
+          <ErrorBoundary what="The command palette" onClose={() => ui.setPalette(false)}>
+            <Palette onClose={() => ui.setPalette(false)} />
+          </ErrorBoundary>
+        )}
+      </Suspense>
       <Suspense fallback={null}>
         {compose && (
-          <ComposerSheet
-            mode={compose.mode}
-            thread={compose.thread}
-            draftId={compose.draftId}
-            prefill={compose.prefill}
-            onClose={() => ui.setCompose(null)}
-          />
+          <ErrorBoundary what="This message" onClose={() => ui.setCompose(null)}>
+            <ComposerSheet
+              mode={compose.mode}
+              thread={compose.thread}
+              draftId={compose.draftId}
+              prefill={compose.prefill}
+              onClose={() => ui.setCompose(null)}
+            />
+          </ErrorBoundary>
         )}
       </Suspense>
       <Suspense fallback={null}>
         {settingsMounted && (
-          <SettingsDialog
-            open={settings}
-            onClose={ui.closeSettings}
-            onAddAccount={() => {
-              ui.closeSettings();
-              ui.setAddAccount(true);
-            }}
-          />
+          <ErrorBoundary what="Settings">
+            <SettingsDialog
+              open={settings}
+              onClose={ui.closeSettings}
+              onAddAccount={() => {
+                ui.closeSettings();
+                ui.setAddAccount(true);
+              }}
+            />
+          </ErrorBoundary>
         )}
       </Suspense>
       <Suspense fallback={null}>
