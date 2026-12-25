@@ -1394,7 +1394,7 @@ export function ComposerSheet({
           )}
           {aiName && (
             <ToolbarButton
-              label={editor && !editor.state.selection.empty ? 'Rewrite' : 'Draft'}
+              label={editor && typed(editor.state.doc) ? 'Rewrite' : 'Draft'}
               shortcut="⌘J"
               disabled={!canWrite}
               pressed={writeOpen}

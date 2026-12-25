@@ -5,6 +5,7 @@ import { Spinner } from '../../ui/Spinner';
 import { AiError } from '../ai/AiError';
 import type { AiTask } from '../ai/ipc';
 import { useAiRun } from '../ai/useAiRun';
+import { typed } from './ghost';
 import { LiveRange, ownRange, ownSelection, textIn, type TextRange } from './ownText';
 
 const CHANGES = [
@@ -43,7 +44,8 @@ export function WriteBar({
   const [wish, setWish] = useState('');
   const live = useRef<LiveRange | null>(null);
   const [undo, setUndo] = useState<LiveRange | null>(null);
-  const [written, setWritten] = useState(false);
+  // With something there already, it is about changing that.
+  const [written, setWritten] = useState(() => typed(editor.state.doc) !== '');
   const last = useRef<() => void>(() => {});
   const input = useRef<HTMLInputElement>(null);
   const running = run.state === 'running';
@@ -199,7 +201,7 @@ export function WriteBar({
                   onClick={() => {
                     undo.restore(true);
                     setUndo(null);
-                    setWritten(false);
+                    setWritten(typed(editor.state.doc) !== '');
                     input.current?.focus();
                   }}
                 >
