@@ -4,6 +4,8 @@ import { ThreadList } from '../features/thread-list/ThreadList';
 import { ThreadView } from '../features/thread-view/ThreadView';
 import { AskView } from '../features/ai/AskView';
 import { CatchUpView } from '../features/ai/CatchUpView';
+import { AgendaView } from '../features/calendar/AgendaView';
+import { useCalendar } from '../features/calendar/calendarStore';
 import { useAi } from '../features/ai/aiStore';
 import { Onboarding } from '../features/onboarding/Onboarding';
 import { ConnectivityStrip } from '../features/sync/ConnectivityStrip';
@@ -129,6 +131,8 @@ export function App() {
                   <Suspense fallback={null}>
                     <CleanUpView accountIds={scopedIds} onClose={() => setUtility(null)} />
                   </Suspense>
+                ) : utility === 'calendar' ? (
+                  <AgendaView accountIds={scopedIds} onClose={() => setUtility(null)} />
                 ) : utility === 'reminders' ? (
                   <RemindersView accountIds={scopedIds} onOpenThread={openInScope} />
                 ) : (
@@ -178,6 +182,7 @@ function usePrefetchedOverlays(): void {
       void import('../features/palette/Palette');
       void import('../features/compose/ComposerSheet');
       void useAi.getState().load();
+      void useCalendar.getState().load();
     });
   }, [ready]);
 }
@@ -231,6 +236,7 @@ function Overlays() {
               draftId={compose.draftId}
               prefill={compose.prefill}
               write={compose.write}
+              offer={compose.offer}
               onClose={() => ui.setCompose(null)}
             />
           </ErrorBoundary>

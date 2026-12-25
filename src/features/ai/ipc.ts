@@ -58,7 +58,12 @@ export type AiTask =
   | { kind: 'catchUp'; accountIds: string[] }
   | { kind: 'style'; accountIds: string[] }
   | { kind: 'translate'; accountId: string; messageId: string; language: string }
-  | { kind: 'rule'; wish: string; labels: string[] };
+  | { kind: 'rule'; wish: string; labels: string[] }
+  | {
+      kind: 'prepare';
+      accountIds: string[];
+      event: { calendarId: string; uid: string; start: number; timezone: string };
+    };
 
 /** A message an answer points to as `[n]`. */
 export interface AiSource {

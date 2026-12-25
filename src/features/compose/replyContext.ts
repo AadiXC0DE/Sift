@@ -22,6 +22,8 @@ export interface ComposeRequest {
   prefill?: ComposePrefill;
   /** Open with a suggested reply being written. Never sent by itself. */
   write?: boolean;
+  /** Open with free times from the calendar, ready to insert. */
+  offer?: boolean;
 }
 
 export interface ComposePrefill {

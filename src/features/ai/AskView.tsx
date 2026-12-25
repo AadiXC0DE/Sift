@@ -181,7 +181,7 @@ export function AskView({ accountIds, onClose }: { accountIds: string[]; onClose
   );
 }
 
-const openSource = (s: AiSource): void =>
+export const openSource = (s: AiSource): void =>
   useView.getState().setOpenThread({ accountId: s.accountId, threadId: s.threadId });
 
 /** What was looked for, so a wrong answer can be understood. */
@@ -190,7 +190,7 @@ function Searched({ searches }: { searches: string[] }) {
   return <p className="sift-ai-searched">Searched for {describeSearches(searches)}</p>;
 }
 
-function Sources({ sources }: { sources: AiSource[] }) {
+export function Sources({ sources }: { sources: AiSource[] }) {
   const open = useView((s) => s.openThread?.threadId);
   if (!sources.length) return null;
   return (

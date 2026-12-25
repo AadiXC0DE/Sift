@@ -17,6 +17,7 @@
  *   duplicates.
  */
 import { aiCommands, aiControl } from './ai';
+import { calendarCommands, calendarControl } from './calendar';
 import { cleanupCommands } from './cleanup';
 import { demoDatabase } from './demo';
 import type {
@@ -892,6 +893,47 @@ function notifyThread(accountId: string, t: FixtureThread): void {
 
 const handlers: Record<string, (args: Args) => unknown> = {
   ...aiCommands(threadRows),
+  ...calendarCommands({
+    enqueue: (accountId, subject, to) => {
+      const localId = `answer-${database().nextOpId}`;
+      const notBefore = Date.now() + database().settings.undoSendDelay * 1000;
+      const op: FixtureOutboxOp = {
+        op_id: database().nextOpId++,
+        localId,
+        draftId: localId,
+        kind: 'send',
+        state: 'pending',
+        notBefore,
+        createdAt: FIXED_NOW,
+        accountId,
+        subject,
+        recipientSummary: to,
+        action: 'Send',
+        scheduledAt: null,
+        retryAt: null,
+        startedAt: null,
+        completedAt: null,
+        errorCode: null,
+        errorMessage: null,
+        revision: 1,
+        requiresDuplicateAck: false,
+        payload: `reply-for-${localId}`,
+      };
+      database().outbox.push(op);
+      persist();
+      emitOutboxState(accountId);
+      return { opId: op.op_id, notBefore };
+    },
+    cancel: (opId) => {
+      const op = database().outbox.find((o) => o.op_id === opId);
+      if (op?.state !== 'pending') return false;
+      op.state = 'cancelled';
+      persist();
+      emitOutboxState(op.accountId);
+      return true;
+    },
+    state: (opId) => database().outbox.find((o) => o.op_id === opId)?.state,
+  }),
   ...cleanupCommands(database),
   accounts_list: () => database().accounts,
   accounts_add_google: (args) => {
@@ -1874,6 +1916,7 @@ export interface FixtureControl {
     openedUrls: () => string[];
     unimplemented: () => string[];
     ai: typeof aiControl;
+    calendar: typeof calendarControl;
     mutateThread: (accountId: string, threadId: string, patch: Partial<FixtureThread>) => void;
     injectNewMail: (accountId: string, id: string, subject: string) => void;
     reset: () => void;
@@ -2005,6 +2048,7 @@ export function installControl(): void {
       openedUrls: () => [...openUrlCalls],
       unimplemented: () => [...unimplemented],
       ai: aiControl,
+      calendar: calendarControl,
       mutateThread: (accountId, threadId, patch) => {
         const t = findThread(accountId, threadId);
         if (!t) throw new Error('thread_not_found');

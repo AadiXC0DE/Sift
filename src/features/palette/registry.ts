@@ -1,6 +1,7 @@
 import { api } from '../../app/ipc/commands';
 import { runGlobalAction } from '../../app/useGlobalShortcuts';
 import { SUMMARIZE, useAi } from '../ai/aiStore';
+import { hasCalendar, useCalendar } from '../calendar/calendarStore';
 import { useAccounts } from '../../stores/accountsStore';
 import { useLabels } from '../../stores/labelsStore';
 import { useSettings } from '../../stores/settingsStore';
@@ -92,6 +93,7 @@ const APP_COMMANDS: Record<string, string> = {
   goDrafts: 'Go to Drafts',
   goArchive: 'Go to Archive',
   goAllMail: 'Go to All Mail',
+  goCalendar: 'Go to Calendar',
   syncNow: 'Sync now',
   undo: 'Undo last action',
   toggleSidebar: 'Show or hide sidebar',
@@ -180,6 +182,19 @@ registerCommand({
   binding: 'thread:summarize',
   when: () => useView.getState().openThread != null && useAi.getState().status?.provider != null,
   run: () => void document.dispatchEvent(new CustomEvent(SUMMARIZE)),
+});
+registerCommand({
+  id: 'offer-times',
+  title: 'Offer times',
+  section: 'Conversation',
+  when: () => hasCalendar(useCalendar.getState()),
+  run: () => {
+    // In an answer to the open conversation, or else in a new message.
+    const thread = useView.getState().openThread;
+    useUi
+      .getState()
+      .setCompose(thread ? { mode: 'reply', thread, offer: true } : { mode: 'new', offer: true });
+  },
 });
 registerCommand({
   id: 'toggle-split',

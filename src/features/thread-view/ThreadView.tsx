@@ -36,6 +36,7 @@ import { SUMMARIZE, useAiFor } from '../ai/aiStore';
 import { useAsk } from '../ai/AskView';
 import { Translation, ownLanguage } from '../ai/Translation';
 import { Summary, hasSummary, summaryKey } from '../ai/Summary';
+import { InvitationCard } from '../calendar/InvitationCard';
 import { AttachmentStrip } from './AttachmentStrip';
 import { readSiftError } from '../../lib/siftError';
 import { withShortcut } from '../../keymap/format';
@@ -713,6 +714,10 @@ export function ThreadView({
               {open && (
                 <div className="sift-message-body">
                   <MessageMetaBar accountId={detail.accountId} m={m} />
+                  {/* With the body come the parts an invitation is in. */}
+                  {body?.state === 'ready' && (
+                    <InvitationCard accountId={detail.accountId} messageId={m.id} />
+                  )}
                   {m.hasAttachments && (
                     <AttachmentStrip
                       accountId={detail.accountId}

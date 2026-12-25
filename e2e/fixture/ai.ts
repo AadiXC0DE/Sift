@@ -47,6 +47,11 @@ const SUMMARY = `Priya needs a decision on the venue before Friday. Everyone agr
 * Confirm the venue by Friday
 * Send Priya the guest list`;
 
+const PREPARE = `Mei wants to walk through the booking screens and settle her three notes before the next build [1].
+- Mei: waits for an answer on whether Thursday at three still works [1]
+- Leila: her photos for the case study are ready to use [2]
+* Send Mei the changed screens before you meet [1]`;
+
 type Line = Pick<CatchUpItem, 'line' | 'needs'>;
 
 const CATCH_UP: Line[] = [
@@ -196,6 +201,21 @@ export function aiCommands(threads: () => ThreadRow[]) {
               ],
             },
           };
+        case 'prepare': {
+          const own = ['w-review', 'w-photos'].flatMap((t) => threads().filter((x) => x.id === t));
+          const sources = (own.length ? own : threads().slice(0, 2)).map((t, i) => ({
+            n: i + 1,
+            accountId: t.accountId,
+            threadId: t.id,
+            messageId: `${t.id}-1`,
+            from: t.participants[0]?.n ?? 'Someone',
+            subject: t.subject,
+            at: t.lastMessageAt,
+          }));
+          onEvent.onmessage({ kind: 'sources', sources });
+          await pause(300);
+          return { text: await write(id, PREPARE, onEvent), sources };
+        }
         case 'rewrite':
           return { text: await write(id, 'Friday works.', onEvent) };
         case 'ask': {

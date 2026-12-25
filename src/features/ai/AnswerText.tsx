@@ -7,10 +7,13 @@ export function AnswerText({
   text,
   sources = [],
   onSource,
+  asks: asksTitle = 'Waiting for you',
 }: {
   text: string;
   sources?: AiSource[];
   onSource?: (source: AiSource) => void;
+  /** The heading over what the user has to do. */
+  asks?: string;
 }) {
   const lines = readAnswer(text);
   const of = (kind: AnswerLine['kind']) => lines.filter((l) => l.kind === kind);
@@ -52,7 +55,7 @@ export function AnswerText({
       )}
       {asks.length > 0 && (
         <>
-          <h3>Waiting for you</h3>
+          <h3>{asksTitle}</h3>
           <ul>
             {asks.map((line, i) => (
               <li key={i}>{show(line.pieces)}</li>

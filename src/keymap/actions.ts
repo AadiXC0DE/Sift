@@ -50,6 +50,7 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'global', action: 'goArchive', title: 'Archive', section: 'Go to' },
   { scope: 'global', action: 'goAllMail', title: 'All Mail', section: 'Go to' },
   { scope: 'global', action: 'catchUp', title: 'Catch up', section: 'Go to' },
+  { scope: 'global', action: 'goCalendar', title: 'Calendar', section: 'Go to' },
   { scope: 'global', action: 'cleanUp', title: 'Clean up', section: 'Go to' },
   { scope: 'global', action: 'accountAll', title: 'All accounts', section: 'Go to' },
   ...Array.from({ length: 9 }, (_, i) => ({

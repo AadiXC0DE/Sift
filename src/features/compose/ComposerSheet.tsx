@@ -4,6 +4,8 @@ import { findPlaceholders } from '../ai/answer';
 import { findText } from './ownText';
 import { formatBytes } from '../../lib/bytes';
 import { WriteBar } from './WriteBar';
+import { OfferTimes } from '../calendar/OfferTimes';
+import { hasCalendar, useCalendar } from '../calendar/calendarStore';
 import { SnippetMenu } from '../snippets/SnippetMenu';
 import { expandSnippet } from '../snippets/snippetsStore';
 import { formatShortcut, withShortcut } from '../../keymap/format';
@@ -87,6 +89,7 @@ export function ComposerSheet({
   draftId,
   prefill,
   write = false,
+  offer = false,
   onClose,
 }: ComposeRequest & { onClose: () => void }) {
   useEffect(() => {
@@ -743,6 +746,14 @@ export function ComposerSheet({
     setLayer('write', writeOpen, () => setWriteOpen(false));
   }, [writeOpen, setLayer]);
 
+  // ---- offering times ------------------------------------------------------
+  const calendarConnected = useCalendar(hasCalendar);
+  const canOffer = calendarConnected && bodyReady && stopWriting == null;
+  const [offerOpen, setOfferOpen] = useState(offer);
+  useEffect(() => {
+    setLayer('offer', offerOpen, () => setOfferOpen(false));
+  }, [offerOpen, setLayer]);
+
   // ---- sending -----------------------------------------------------------
 
   /**
@@ -1283,6 +1294,15 @@ export function ComposerSheet({
             <Link2 size={15} />
           </ToolbarButton>
           <span style={{ flex: 1 }} />
+          {calendarConnected && (
+            <ToolbarButton
+              label="Offer times"
+              disabled={!canOffer}
+              pressed={offerOpen}
+              onClick={() => setOfferOpen((v) => !v)}
+              text
+            />
+          )}
           {aiName && (
             <ToolbarButton
               label={editor && !editor.state.selection.empty ? 'Rewrite' : 'Draft'}
@@ -1300,6 +1320,19 @@ export function ComposerSheet({
             text
           />
         </div>
+
+        {offerOpen && editor && canOffer && (
+          <OfferTimes
+            onInsert={(text) => {
+              editor.chain().focus().insertContent(textToHtml(text)).run();
+              setOfferOpen(false);
+            }}
+            onClose={() => {
+              setOfferOpen(false);
+              editor.commands.focus();
+            }}
+          />
+        )}
 
         {writeOpen && editor && canWrite && (
           <WriteBar
