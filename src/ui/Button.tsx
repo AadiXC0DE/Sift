@@ -5,7 +5,7 @@ type Size = 'sm' | 'md';
 
 const variants: Record<Variant, React.CSSProperties> = {
   primary: {
-    background: 'var(--accent)',
+    background: 'var(--accent-strong)',
     color: 'var(--fg-on-accent)',
     border: '1px solid transparent',
   },
@@ -20,7 +20,7 @@ const variants: Record<Variant, React.CSSProperties> = {
     border: '1px solid transparent',
   },
   danger: {
-    background: 'var(--danger)',
+    background: 'var(--danger-strong)',
     color: 'var(--fg-on-accent)',
     border: '1px solid transparent',
   },

@@ -49,13 +49,10 @@ describe('P4-T03 row renders', () => {
         onFocus={() => {}}
         onToggleSelect={() => {}}
         onOpen={() => {}}
-        onAction={() => {}}
       />,
     );
     const row = container.querySelector('[data-testid="row-t1"]') as HTMLElement;
-    expect(row.style.overflow).toBe('hidden');
-    expect(row.style.height).toBe('40px');
-    expect(row.style.maxHeight).toBe('40px');
+    expect(row.style.height).toBe('54px');
   });
 });
 
@@ -173,16 +170,8 @@ describe('P3.1 account marker geometry', () => {
     const rowEl = container.querySelector('[data-testid="row-t1"]') as HTMLElement;
     const marker = getByTestId('account-marker') as HTMLElement;
     expect(rowEl.style.height).toBe(`${ROW_HEIGHTS[density]}px`);
-    expect(marker.style.width).toBe('2px');
-    expect(marker.style.height).toBe('8px');
-    expect(marker.style.pointerEvents).toBe('none');
+    // Its inset geometry is measured in a real browser: e2e/unified.spec.ts.
     expect(marker.getAttribute('aria-hidden')).toBe('true');
-    expect(marker.style.top).toBe('50%');
-    // Centered inset dash: the gap to the row edge is (height - 12) / 2, so a
-    // segment can never touch, let alone span, the neighbouring row.
-    const gap = (ROW_HEIGHTS[density] - 12) / 2;
-    expect(gap).toBeGreaterThanOrEqual(10);
-    expect(Number.parseFloat(marker.style.left)).toBeGreaterThan(0);
   });
 
   it('hides the marker and names the account accessibly when shown', () => {

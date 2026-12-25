@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixture/test';
 import { fixtureCalls, loadedRowCount, scrollListTo } from './fixture/helpers';
 
-const ROW_H = 40;
+const ROW_H = 54;
 
 async function searchFor(page: Page, q: string): Promise<void> {
   const input = page.getByRole('textbox', { name: 'Search' });

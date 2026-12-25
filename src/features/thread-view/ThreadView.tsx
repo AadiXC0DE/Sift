@@ -34,6 +34,7 @@ import { hasBlockingSurface } from '../../ui/overlayStack';
 import { unsubscribe } from './unsubscribe';
 import { AttachmentStrip } from './AttachmentStrip';
 import { readSiftError } from '../../lib/siftError';
+import { formatMessageDate } from '../../lib/dates';
 import { decodeRfc2047 } from '../../lib/rfc2047';
 import { labelKey, useLabels } from '../../stores/labelsStore';
 import { cacheGet } from './bodyCache';
@@ -529,6 +530,10 @@ export function ThreadView({
   };
   const visibleMessages = detail ? detail.messages.slice(windowStart) : [];
   const olderCount = detail ? windowStart : 0;
+  // Mailbox state is already shown by the view and the star button.
+  const chips = (detail?.labelIds ?? []).filter(
+    (l) => !['INBOX', 'UNREAD', 'STARRED', 'SENT', 'DRAFT', 'IMPORTANT'].includes(l),
+  );
   if (selected.size > 1) {
     return (
       <div
@@ -550,7 +555,7 @@ export function ThreadView({
   if (!openThread) {
     return (
       <div style={{ flex: 1 }}>
-        <EmptyState line="Select a conversation" sub="j/k to move · Enter to open" />
+        <EmptyState line="Select a conversation" />
       </div>
     );
   }
@@ -574,50 +579,20 @@ export function ThreadView({
         position: 'relative',
       }}
     >
-      <div
-        style={{
-          position: 'sticky',
-          top: 0,
-          background: 'var(--bg-pane)',
-          borderBottom: '1px solid var(--border)',
-          padding: '12px 20px 8px',
-          zIndex: 2,
-          minWidth: 0,
-          overflow: 'hidden',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
-          <h1
-            style={{
-              fontSize: 20,
-              fontWeight: 600,
-              letterSpacing: '-0.01em',
-              flex: 1,
-              minWidth: 0,
-              margin: 0,
-              overflow: 'hidden',
-              display: '-webkit-box',
-              WebkitLineClamp: 3,
-              WebkitBoxOrient: 'vertical',
-              overflowWrap: 'anywhere',
-              lineHeight: 1.25,
-            }}
-          >
-            {decodeRfc2047(detail.subject) || '(No subject)'}
-          </h1>
-          <div style={{ flexShrink: 0 }}>
-            <HeaderActions detail={detail} onReply={(mode) => onReply(mode, replyContext!)} />
-          </div>
+      <header className="sift-reader-head">
+        <div>
+          <h1>{decodeRfc2047(detail.subject) || '(No subject)'}</h1>
+          <HeaderActions detail={detail} onReply={(mode) => onReply(mode, replyContext!)} />
         </div>
-        <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-          {detail.labelIds
-            .filter((l) => !['INBOX', 'UNREAD'].includes(l))
-            .map((l) => (
+        {chips.length > 0 && (
+          <div>
+            {chips.map((l) => (
               <Chip key={l} label={labelNames[labelKey(detail.accountId, l)] ?? l} />
             ))}
-        </div>
-      </div>
-      <div style={{ flex: 1, overflowY: 'auto', padding: '12px 20px 40px' }}>
+          </div>
+        )}
+      </header>
+      <div className="sift-reader-body">
         {/* Older messages are collapsed behind one explicit page control
             (P9.2): opening a 200-message conversation must not create 200
             message rows, bodies or fetches. */}
@@ -636,65 +611,30 @@ export function ThreadView({
           return (
             <div
               key={m.id}
-              style={{
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--r-lg)',
-                marginBottom: 12,
-                background: 'var(--n0)',
-                overflow: 'hidden',
-              }}
+              className="sift-message"
+              data-open={open || undefined}
+              data-focused={(focusMsg === i && detail.messages.length > 1) || undefined}
             >
               <button
-                onClick={() => setExpanded((e) => ({ ...e, [m.id]: !e[m.id] }))}
+                className="sift-message-head"
+                onClick={() => {
+                  setFocusMsg(i);
+                  setExpanded((e) => ({ ...e, [m.id]: !e[m.id] }));
+                }}
                 aria-expanded={open}
                 data-testid={`msg-${m.id}`}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  width: '100%',
-                  height: 40,
-                  padding: '0 12px',
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                }}
               >
-                <Avatar email={m.from.e} name={m.from.n} size={28} />
-                <span
-                  style={{
-                    fontWeight: m.isUnread ? 600 : 400,
-                    fontSize: 13,
-                    flex: 1,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
+                <Avatar email={m.from.e} name={m.from.n} size={32} />
+                <span className="sift-message-from" data-unread={m.isUnread || undefined}>
                   {m.from.n ?? m.from.e}
+                  {!open && <small>{m.snippet}</small>}
                 </span>
-                {!open && (
-                  <span
-                    style={{
-                      color: 'var(--fg-3)',
-                      fontSize: 13,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                      maxWidth: 300,
-                    }}
-                  >
-                    {m.snippet}
-                  </span>
-                )}
-                <span className="num" style={{ fontSize: 11.5, color: 'var(--fg-3)' }}>
-                  {new Date(m.internalDate).toLocaleString()}
-                </span>
-                <span style={{ color: 'var(--fg-3)' }}>{open ? '▾' : '▸'}</span>
+                <time className="num" dateTime={new Date(m.internalDate).toISOString()}>
+                  {formatMessageDate(m.internalDate)}
+                </time>
               </button>
               {open && (
-                <div style={{ padding: '4px 16px 16px', borderTop: '1px solid var(--border)' }}>
+                <div className="sift-message-body">
                   <MessageMetaBar accountId={detail.accountId} m={m} />
                   {m.hasAttachments && (
                     <AttachmentStrip
@@ -739,8 +679,9 @@ export function ThreadView({
                   ) : (
                     <BodySkeleton />
                   )}
-                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                  <div className="sift-message-foot">
                     <button
+                      className="sift-text-btn"
                       onClick={() =>
                         onReply('reply', {
                           accountId: detail.accountId,
@@ -748,32 +689,8 @@ export function ThreadView({
                           messageId: m.id,
                         })
                       }
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        cursor: 'pointer',
-                        color: 'var(--fg-2)',
-                        display: 'flex',
-                        gap: 4,
-                        alignItems: 'center',
-                        fontSize: 12,
-                      }}
                     >
                       <Reply size={14} /> Reply
-                    </button>
-                    <button
-                      onClick={() => setFocusMsg(i)}
-                      aria-label={focusMsg === i ? 'Focused message' : `Focus this message (${i + 1})`}
-                      title={focusMsg === i ? 'Focused' : 'Focus this message'}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        cursor: 'pointer',
-                        color: focusMsg === i ? 'var(--fg-2)' : 'var(--fg-3)',
-                        fontSize: 12,
-                      }}
-                    >
-                      {focusMsg === i ? '●' : '○'}
                     </button>
                     <Menu
                       trigger={
@@ -800,41 +717,10 @@ export function ThreadView({
             </div>
           );
         })}
-        <div
-          style={{
-            border: '1px dashed var(--border-strong)',
-            borderRadius: 'var(--r-lg)',
-            padding: 12,
-            display: 'flex',
-            gap: 8,
-          }}
-        >
-          <button
-            onClick={() => replyContext && onReply('reply', replyContext)}
-            style={{
-              fontSize: 13,
-              background: 'var(--n2)',
-              border: '1px solid var(--border)',
-              borderRadius: 6,
-              padding: '6px 12px',
-              cursor: 'pointer',
-            }}
-          >
-            Reply ▾
-          </button>
-          <button
-            onClick={() => replyContext && onReply('forward', replyContext)}
-            style={{
-              fontSize: 13,
-              background: 'none',
-              border: '1px solid var(--border)',
-              borderRadius: 6,
-              padding: '6px 12px',
-              cursor: 'pointer',
-            }}
-          >
-            Forward
-          </button>
+        <div className="sift-reply-bar">
+          <Button onClick={() => replyContext && onReply('reply', replyContext)}>Reply</Button>
+          <Button onClick={() => replyContext && onReply('reply_all', replyContext)}>Reply all</Button>
+          <Button onClick={() => replyContext && onReply('forward', replyContext)}>Forward</Button>
         </div>
       </div>
       <FindBar open={findOpen} onClose={() => setFindOpen(false)} />

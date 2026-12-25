@@ -1,7 +1,7 @@
 import { expect, test } from './fixture/test';
 import { fixtureCalls, loadedRowCount, scrollListTo, sidebarView } from './fixture/helpers';
 
-const ROW_H = 40;
+const ROW_H = 54;
 
 test('list: page one holds the 100 newest threads in (time, account, id) order', async ({ page, app }) => {
   await app.gotoApp();

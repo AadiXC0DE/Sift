@@ -2,8 +2,8 @@
 // density-change restore path. Keep the three densities in sync here.
 export const ROW_HEIGHTS = {
   compact: 32,
-  default: 40,
-  comfortable: 48,
+  default: 54,
+  comfortable: 66,
 } as const;
 
 export type DensityName = keyof typeof ROW_HEIGHTS;

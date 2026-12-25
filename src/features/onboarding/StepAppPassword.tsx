@@ -86,7 +86,7 @@ export function StepAppPassword() {
         for {email} ·{' '}
         <button
           onClick={() => set({ step: 'email' })}
-          style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer' }}
+          style={{ background: 'none', border: 'none', color: 'var(--accent-text)', cursor: 'pointer' }}
         >
           Change
         </button>
@@ -167,7 +167,7 @@ export function StepAppPassword() {
                   setHint(null);
                   setUndone(true);
                 }}
-                style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer' }}
+                style={{ background: 'none', border: 'none', color: 'var(--accent-text)', cursor: 'pointer' }}
               >
                 Undo
               </button>

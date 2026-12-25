@@ -48,7 +48,7 @@ export function listScroller(page: Page): Locator {
 }
 
 /** The virtualizer's sized container height / row height = loaded row count. */
-export async function loadedRowCount(page: Page, rowHeight = 40): Promise<number> {
+export async function loadedRowCount(page: Page, rowHeight = 54): Promise<number> {
   const height = await page
     .locator('[data-testid="list-scroller"] [role="listbox"] [style*="position: relative"]')
     .first()

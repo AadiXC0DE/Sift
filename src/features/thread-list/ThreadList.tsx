@@ -567,7 +567,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
             {selectedIds.size} selected
           </span>
         )}
-        <span aria-live="polite" style={SR_ONLY_LIVE}>
+        <span aria-live="polite" className="sr-only">
           {announce ?? ''}
         </span>
         <SearchInput captureOrigin={captureSearchOrigin} restoreOrigin={restoreSearchOrigin} />
@@ -689,7 +689,6 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
                         else useSelection.getState().toggle(key);
                       }}
                       onOpen={() => openRow(vi.index)}
-                      onAction={(kind) => runRowAction(r, kind)}
                     />
                   </div>
                 );
@@ -704,35 +703,17 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
           )}
         </div>
         {actionItem && rows[actionIndex] && (
-          <div
-            // The layer itself never takes the pointer: only its buttons do, so
-            // the row underneath keeps receiving hover and clicks.
-            style={{
-              position: 'absolute',
-              top: actionItem.start,
-              left: 0,
-              right: 0,
-              height: rowH,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              paddingRight: 8,
-              pointerEvents: 'none',
-              zIndex: 2,
-            }}
-          >
-            <span style={{ pointerEvents: 'auto', display: 'inline-flex' }}>
-              <RowActions
-                row={rows[actionIndex]}
-                focused={actionIndex === focusedRowIndex}
-                surface={rowSurface(
-                  actionIndex === focusedRowIndex,
-                  selectedIds.has(keys[actionIndex] ?? ''),
-                  hoveredKey != null,
-                )}
-                onAction={(kind) => runRowAction(rows[actionIndex], kind)}
-              />
-            </span>
+          <div className="sift-row-action-layer" style={{ top: actionItem.start, height: rowH }}>
+            <RowActions
+              row={rows[actionIndex]}
+              focused={actionIndex === focusedRowIndex}
+              surface={rowSurface(
+                actionIndex === focusedRowIndex,
+                selectedIds.has(keys[actionIndex] ?? ''),
+                hoveredKey != null,
+              )}
+              onAction={(kind) => runRowAction(rows[actionIndex], kind)}
+            />
           </div>
         )}
       </div>
@@ -785,18 +766,6 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
     </div>
   );
 }
-
-const SR_ONLY_LIVE: React.CSSProperties = {
-  position: 'absolute',
-  width: 1,
-  height: 1,
-  padding: 0,
-  margin: -1,
-  overflow: 'hidden',
-  clipPath: 'inset(50%)',
-  whiteSpace: 'nowrap',
-  border: 0,
-};
 
 /** Query failure is a retryable state — never the empty-inbox copy. */
 export function QueryErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {

@@ -29,7 +29,11 @@ import {
   BellRing,
   MoreHorizontal,
   RefreshCw,
+  SquarePen,
 } from 'lucide-react';
+import { withShortcut } from '../../keymap/format';
+import { useKeymapStore } from '../../keymap/keymapStore';
+import { useUi } from '../../stores/uiStore';
 import { useLabels } from '../../stores/labelsStore';
 import { COLOR_MIX_SUPPORTED } from '../../lib/css';
 import { useScheduled } from '../send-later/scheduledStore';
@@ -59,6 +63,7 @@ export function Sidebar({
   utility: 'send_later' | 'reminders' | null;
   onOpenUtility: (kind: 'send_later' | 'reminders') => void;
 }) {
+  const composeKey = useKeymapStore((s) => s.keymap['global:compose']?.[0]);
   const view = useView((s) => s.view);
   const setView = useView((s) => s.setView);
   const accounts = useAccounts((s) => s.accounts);
@@ -166,6 +171,13 @@ export function Sidebar({
       }}
     >
       <AccountSwitcher />
+      <button
+        className="sift-compose-btn"
+        title={withShortcut('Compose', composeKey)}
+        onClick={() => useUi.getState().setCompose({ mode: 'new' })}
+      >
+        <SquarePen size={15} /> Compose
+      </button>
       <SyncProgress />
       <nav style={{ flex: 1, overflowY: 'auto', padding: '4px 8px' }} aria-label="Mailbox">
         {views.map((v) => {
@@ -202,17 +214,7 @@ export function Sidebar({
             onClick={() => onOpenUtility('reminders')}
           />
         )}
-        <div
-          style={{
-            fontSize: 11,
-            color: 'var(--fg-3)',
-            padding: '12px 8px 4px',
-            textTransform: 'uppercase',
-            letterSpacing: '0.04em',
-          }}
-        >
-          Labels
-        </div>
+        {userLabels.length > 0 && <div className="sift-nav-heading">Labels</div>}
         <LabelTree
           labels={userLabels}
           collapsed={collapsed}
@@ -271,31 +273,13 @@ function NavRow({
     <button
       onClick={onClick}
       data-testid={testId}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        width: '100%',
-        height: 30,
-        padding: '0 8px',
-        borderRadius: 'var(--r-md)',
-        border: 'none',
-        cursor: 'pointer',
-        background: active
-          ? COLOR_MIX_SUPPORTED
-            ? 'color-mix(in oklab, var(--accent) 12%, transparent)'
-            : 'var(--bg-row-selected)'
-          : undefined,
-        color: active ? 'var(--fg)' : 'var(--fg-2)',
-        fontSize: 13,
-      }}
-      className="hoverable"
+      className="sift-nav-row"
       aria-current={active ? 'page' : undefined}
     >
-      <span style={{ display: 'inline-flex', color: active ? 'var(--fg)' : 'var(--fg-3)' }}>{icon}</span>
-      <span style={{ flex: 1, textAlign: 'left' }}>{label}</span>
+      {icon}
+      <span>{label}</span>
       {count > 0 && (
-        <span className="num" style={{ fontSize: 11.5, color: warn ? 'var(--warning)' : 'var(--fg-2)' }}>
+        <span className="num" data-warn={warn || undefined}>
           {count}
         </span>
       )}

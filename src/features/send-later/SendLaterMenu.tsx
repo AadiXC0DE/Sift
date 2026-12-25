@@ -44,7 +44,7 @@ export function SendLaterMenu({
             borderBottomRightRadius: 'var(--r-md)',
             borderTopLeftRadius: 0,
             borderBottomLeftRadius: 0,
-            background: 'var(--accent)',
+            background: 'var(--accent-strong)',
             color: 'var(--fg-on-accent)',
             fontSize: 12,
             opacity: disabled ? 0.5 : 1,

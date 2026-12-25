@@ -14,7 +14,7 @@ async function openSetting(page: Page, tab: string, control: string): Promise<vo
 test('settings: density selection changes the rendered row height and persists', async ({ page, app }) => {
   await app.gotoApp();
   await app.ready();
-  expect(await app.row('blue-00').evaluate((el) => el.getBoundingClientRect().height)).toBe(40);
+  expect(await app.row('blue-00').evaluate((el) => el.getBoundingClientRect().height)).toBe(54);
 
   await openSetting(page, 'Appearance', 'Compact');
   expect(await app.row('blue-00').evaluate((el) => el.getBoundingClientRect().height)).toBe(32);

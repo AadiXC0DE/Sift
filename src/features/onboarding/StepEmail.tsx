@@ -67,7 +67,7 @@ export function StepEmail() {
             onClick={() => {
               set({ email: value.trim(), step: 'app-password' });
             }}
-            style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer' }}
+            style={{ background: 'none', border: 'none', color: 'var(--accent-text)', cursor: 'pointer' }}
           >
             Try anyway
           </button>

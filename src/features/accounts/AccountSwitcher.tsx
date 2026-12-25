@@ -77,8 +77,8 @@ export function AccountSwitcher() {
             borderRadius: 999,
             border: 'none',
             cursor: 'pointer',
-            background: scope === 'all' ? 'var(--accent)' : 'var(--n3)',
-            color: scope === 'all' ? 'var(--fg-on-accent)' : 'var(--fg-2)',
+            background: scope === 'all' ? 'var(--fg)' : 'var(--n3)',
+            color: scope === 'all' ? 'var(--bg-sidebar)' : 'var(--fg-2)',
             fontSize: 11.5,
             fontWeight: 700,
           }}

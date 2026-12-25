@@ -41,10 +41,10 @@ test('UI-01 unified list: no connected account stripe across adjacent same-accou
   expect(blueRows.length).toBeGreaterThan(20);
 
   for (const row of geometry) {
-    expect(row.rowHeight).toBe(40);
+    expect(row.rowHeight).toBe(54);
     if (row.markerHeight === null) continue;
     // An inset dash: shorter than the row and never touching either edge.
-    expect(row.markerHeight).toBe(8);
+    expect(row.markerHeight).toBe(14);
     expect(row.markerWidth).toBe(2);
     expect(row.markerTop! - row.rowTop).toBeGreaterThanOrEqual(4);
     expect(row.rowBottom - row.markerBottom!).toBeGreaterThanOrEqual(4);

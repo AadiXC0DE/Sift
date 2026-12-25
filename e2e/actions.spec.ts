@@ -241,6 +241,7 @@ test('P6.5 the wake policy the popover promises follows the configured setting',
   await page.getByTestId('thread-snooze').click();
   await expect(page.getByText(/Comes back unread/)).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(page.getByText(/Comes back unread/)).toBeHidden();
 
   // Turning the policy off is what the popover must then promise.
   await page.keyboard.press('Meta+,');

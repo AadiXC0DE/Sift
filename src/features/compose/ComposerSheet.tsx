@@ -1089,7 +1089,7 @@ export function ComposerSheet({
               onChange={(e) => changeFrom(e.target.value)}
               aria-label="From account"
               disabled={locked}
-              style={{ fontSize: 12 }}
+              className="sift-select"
             >
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -1303,7 +1303,7 @@ export function ComposerSheet({
               The original message could not be loaded — writing without a quote.
             </div>
           )}
-          <EditorContent editor={editor} />
+          <EditorContent editor={editor} className="sift-editor" />
         </div>
 
         {activeMode === 'forward' && forwardedMeta.length > 0 && (

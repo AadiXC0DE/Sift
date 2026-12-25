@@ -3,10 +3,10 @@ import { DEFAULT_ROW_HEIGHT, ROW_HEIGHTS, densityScrollTop, rowHeightForDensity 
 
 describe('P3.5 shared row-height token', () => {
   it('exposes the three densities the renderer and virtualizer share', () => {
-    expect(ROW_HEIGHTS).toEqual({ compact: 32, default: 40, comfortable: 48 });
+    expect(ROW_HEIGHTS).toEqual({ compact: 32, default: 54, comfortable: 66 });
     expect(rowHeightForDensity('compact')).toBe(32);
-    expect(rowHeightForDensity('default')).toBe(40);
-    expect(rowHeightForDensity('comfortable')).toBe(48);
+    expect(rowHeightForDensity('default')).toBe(54);
+    expect(rowHeightForDensity('comfortable')).toBe(66);
     expect(rowHeightForDensity(undefined)).toBe(DEFAULT_ROW_HEIGHT);
     expect(rowHeightForDensity('nonsense')).toBe(DEFAULT_ROW_HEIGHT);
   });

@@ -14,8 +14,14 @@ export function formatRowDate(ts: number, now = Date.now()): string {
   return format(d, 'd MMM yyyy');
 }
 
-export function formatSnooze(ts: number): string {
-  return `Until ${format(new Date(ts), 'EEE h:mm a')}`;
+/** A message's own time: precise, but without repeating today's date. */
+export function formatMessageDate(ts: number, now = Date.now()): string {
+  const d = new Date(ts);
+  const n = new Date(now);
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === n.toDateString()) return time;
+  const year = d.getFullYear() === n.getFullYear() ? undefined : 'numeric';
+  return `${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year })}, ${time}`;
 }
 
 /**

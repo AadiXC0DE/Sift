@@ -128,7 +128,7 @@ select:focus-visible,
   font-size: 13px;
 }
 .sift-btn-danger {
-  background: var(--danger);
+  background: var(--danger-strong);
   color: var(--fg-on-accent);
   border: 1px solid transparent;
   height: 32px;

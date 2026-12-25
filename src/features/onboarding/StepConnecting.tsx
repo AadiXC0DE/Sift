@@ -155,7 +155,7 @@ export function StepConnecting({ onDone }: { onDone: () => void }) {
                 {failed ? (
                   <span style={{ color: 'var(--danger)' }}>✕</span>
                 ) : st === 'done' ? (
-                  <span style={{ color: 'var(--accent)' }}>✓</span>
+                  <span style={{ color: 'var(--accent-text)' }}>✓</span>
                 ) : st === 'busy' ? (
                   <span className="spin" aria-hidden>
                     ◌

@@ -1,7 +1,7 @@
 import { expect, test } from './fixture/test';
 import { loadedRowCount, listScrollTop, scrollListTo, topVisibleRowId } from './fixture/helpers';
 
-const ROW_H = 40;
+const ROW_H = 54;
 
 /**
  * UI-03 (P3.3/P3.4): the loaded window is a scroll-window, not "page one". A
@@ -86,9 +86,9 @@ test('UI-03 density change applies the new row height and keeps the top row in v
   await expect(dialog).toBeHidden();
   await page.waitForTimeout(250);
 
-  expect(await app.row(topBefore).evaluate((el) => el.getBoundingClientRect().height)).toBe(48);
+  expect(await app.row(topBefore).evaluate((el) => el.getBoundingClientRect().height)).toBe(66);
   // The renderer and the virtualizer share one row-height token, and the row
   // that was at the top of the viewport is still on screen.
   await expect(app.row(topBefore)).toBeVisible();
-  expect(await loadedRowCount(page, 48)).toBeGreaterThanOrEqual(300);
+  expect(await loadedRowCount(page, 66)).toBeGreaterThanOrEqual(300);
 });

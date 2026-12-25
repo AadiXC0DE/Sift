@@ -1,0 +1,346 @@
+/* Sidebar, message list, reader and composer. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 0;
+  clip-path: inset(50%);
+}
+
+/* Sidebar ---------------------------------------------------------------- */
+.sift-compose-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 34px;
+  margin: 4px 12px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg-on-accent);
+  cursor: pointer;
+  background: var(--accent-strong);
+  border: none;
+  border-radius: var(--r-md);
+  transition: background 80ms ease;
+}
+.sift-compose-btn:hover {
+  background: var(--accent-hover);
+}
+.sift-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--fg-2);
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r-md);
+}
+.sift-nav-row > span:first-of-type {
+  flex: 1;
+}
+.sift-nav-row .num {
+  font-size: 12px;
+}
+.sift-nav-row .num[data-warn] {
+  font-weight: 600;
+  color: var(--warning-text);
+}
+.sift-nav-row:hover {
+  background: var(--n3);
+}
+.sift-nav-row[aria-current] {
+  font-weight: 600;
+  color: var(--fg);
+  background: var(--n3);
+}
+.sift-nav-row[aria-current] svg {
+  color: var(--accent-text);
+}
+.sift-nav-heading {
+  padding: 16px 10px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-3);
+}
+
+/* Message list ----------------------------------------------------------- */
+.sift-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px 0 18px;
+  font-size: 13px;
+  cursor: default;
+  transition: background-color 80ms ease;
+}
+.sift-row > svg,
+.sift-row-body svg {
+  flex-shrink: 0;
+  color: var(--fg-row-meta);
+}
+.sift-row-account {
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 2px;
+  height: 14px;
+  pointer-events: none;
+  border-radius: 99px;
+  opacity: 0.7;
+  transform: translateY(-50%);
+}
+.sift-row-dot {
+  position: absolute;
+  top: 50%;
+  left: 7px;
+  width: 7px;
+  height: 7px;
+  background: transparent;
+  border-radius: 50%;
+  transform: translateY(-50%);
+}
+.sift-row[data-unread] .sift-row-dot {
+  background: var(--unread-dot);
+}
+.sift-row-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sift-row-body > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.sift-row-from,
+.sift-row-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-row-body .sift-row-from,
+.sift-row-text {
+  flex: 1;
+  min-width: 0;
+}
+.sift-row-text {
+  color: var(--fg-row-meta);
+}
+.sift-row-text b {
+  margin-right: 4px;
+  font-weight: 400;
+  color: var(--fg);
+}
+.sift-row[data-unread] .sift-row-from,
+.sift-row[data-unread] .sift-row-text b {
+  font-weight: 600;
+}
+.sift-row[data-density='compact'] .sift-row-from {
+  flex: 0 0 34%;
+}
+.sift-row-date {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--fg-row-meta);
+}
+/* Covers the date, never the star or attachment icon below it. */
+.sift-row-action-layer {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 4px 8px 0 0;
+  pointer-events: none;
+}
+.sift-row-actions {
+  display: inline-flex;
+  padding-left: 24px;
+  pointer-events: auto;
+  background: linear-gradient(to right, transparent, var(--surface) 20px);
+}
+.sift-row-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  color: var(--fg-2);
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r-sm);
+}
+.sift-row-actions button:hover {
+  color: var(--fg);
+  background: var(--n4);
+}
+
+/* Reader ----------------------------------------------------------------- */
+.sift-reader-head {
+  padding: 14px 24px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.sift-reader-head > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.sift-reader-head > div + div {
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.sift-reader-head h1 {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+  margin: 0;
+  overflow: hidden;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.sift-reader-body {
+  flex: 1;
+  padding: 0 24px 40px;
+  overflow-y: auto;
+}
+.sift-message {
+  border-bottom: 1px solid var(--border);
+}
+.sift-message[data-focused] {
+  box-shadow: -24px 0 0 -21px var(--accent);
+}
+.sift-message-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 0;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+}
+.sift-message-from {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sift-message:not([data-open]) .sift-message-from:not([data-unread]) {
+  font-weight: 400;
+}
+.sift-message-from small {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--fg-3);
+}
+.sift-message-head time {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+/* Lined up with the sender's name, not with the avatar. */
+.sift-message-body {
+  padding: 0 0 18px 44px;
+}
+.sift-message-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+}
+.sift-text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  margin-left: -8px;
+  font-size: 12.5px;
+  color: var(--fg-2);
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r-sm);
+}
+.sift-text-btn:hover {
+  color: var(--fg);
+  background: var(--n2);
+}
+.sift-reply-bar {
+  display: flex;
+  gap: 8px;
+  padding: 18px 0 0 44px;
+}
+@media (max-width: 900px) {
+  .sift-message-body,
+  .sift-reply-bar {
+    padding-left: 0;
+  }
+}
+
+/* Composer --------------------------------------------------------------- */
+.sift-sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  background: rgb(0 0 0 / 0.18);
+}
+.sift-select {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--fg);
+  cursor: pointer;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+}
+.sift-editor {
+  height: 100%;
+}
+/* The caret already shows where typing goes. */
+.sift-editor .ProseMirror[tabindex]:focus-visible {
+  box-shadow: none;
+}
+.sift-editor .ProseMirror {
+  min-height: 100%;
+  outline: none;
+  box-shadow: none;
+}
+.sift-editor .ProseMirror p {
+  margin: 0 0 0.6em;
+}
+.sift-editor .is-editor-empty:first-child::before {
+  float: left;
+  height: 0;
+  color: var(--fg-3);
+  pointer-events: none;
+  content: attr(data-placeholder);
+}
