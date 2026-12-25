@@ -39,6 +39,7 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'thread', action: 'archiveNext', title: 'Archive and go to next', section: 'Reading' },
   { scope: 'thread', action: 'archivePrev', title: 'Archive and go to previous', section: 'Reading' },
   { scope: 'thread', action: 'find', title: 'Find in conversation', section: 'Reading' },
+  { scope: 'thread', action: 'summarize', title: 'Summarize conversation', section: 'Reading' },
 
   { scope: 'global', action: 'goInbox', title: 'Inbox', section: 'Go to' },
   { scope: 'global', action: 'goStarred', title: 'Starred', section: 'Go to' },
@@ -47,6 +48,7 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'global', action: 'goDrafts', title: 'Drafts', section: 'Go to' },
   { scope: 'global', action: 'goArchive', title: 'Archive', section: 'Go to' },
   { scope: 'global', action: 'goAllMail', title: 'All Mail', section: 'Go to' },
+  { scope: 'global', action: 'catchUp', title: 'Catch up', section: 'Go to' },
   { scope: 'global', action: 'accountAll', title: 'All accounts', section: 'Go to' },
   ...Array.from({ length: 9 }, (_, i) => ({
     scope: 'global' as const,
@@ -57,6 +59,7 @@ export const actionCatalog: ActionInfo[] = [
 
   { scope: 'global', action: 'compose', title: 'Compose', section: 'App' },
   { scope: 'global', action: 'palette', title: 'Command palette', section: 'App' },
+  { scope: 'global', action: 'ask', title: 'Ask your mail', section: 'App' },
   { scope: 'global', action: 'syncNow', title: 'Sync now', section: 'App' },
   { scope: 'global', action: 'settings', title: 'Settings', section: 'App' },
   { scope: 'global', action: 'toggleSidebar', title: 'Show or hide sidebar', section: 'App' },

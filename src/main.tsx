@@ -7,6 +7,7 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/shell.css';
 import './styles/mail.css';
+import './styles/ai.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

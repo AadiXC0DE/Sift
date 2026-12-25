@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { Command as Cmdk } from 'cmdk';
 import { useKeymapStore } from '../../keymap/keymapStore';
 import { useView } from '../../stores/viewStore';
+import { useAsk } from '../ai/AskView';
+import { useAiConnected } from '../ai/aiStore';
 import { Kbd } from '../../ui/Kbd';
 import { filterCommands, type Command } from './registry';
 // Registers the mail actions; the palette must offer them whoever opened it.
@@ -21,6 +23,19 @@ export function Palette({ onClose }: { onClose: () => void }) {
     for (const c of results) groups.set(c.section, [...(groups.get(c.section) ?? []), c]);
     return [...groups].map(([name, commands]) => ({ name, commands }));
   }, [query, results]);
+
+  const canAsk = useAiConnected();
+  // A question reads like one; two words are more likely a command or a search.
+  const isQuestion = query.endsWith('?') || query.split(/\s+/).length > 3;
+  const askItem = canAsk && query && (
+    <Cmdk.Item
+      value="ask-mail"
+      className="sift-palette-item"
+      onSelect={() => run(() => useAsk.getState().ask(query))}
+    >
+      <span>Ask your mail “{query}”</span>
+    </Cmdk.Item>
+  );
 
   const run = (action: () => void | Promise<void>) => {
     // Close first: a command may open the next surface, which must end up on top.
@@ -48,8 +63,14 @@ export function Palette({ onClose }: { onClose: () => void }) {
             }
           }}
         >
-          <Cmdk.Input autoFocus value={q} onValueChange={setQ} placeholder="Type a command or search mail…" />
+          <Cmdk.Input
+            autoFocus
+            value={q}
+            onValueChange={setQ}
+            placeholder={canAsk ? 'Type a command, search or ask…' : 'Type a command or search mail…'}
+          />
           <Cmdk.List className="sift-palette-list">
+            {isQuestion && askItem}
             {sections.map(({ name, commands }) => (
               <React.Fragment key={name ?? 'results'}>
                 {name && <div className="sift-palette-section">{name}</div>}
@@ -78,6 +99,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
                 <span>Search mail for “{query}”</span>
               </Cmdk.Item>
             )}
+            {!isQuestion && askItem}
           </Cmdk.List>
         </Cmdk>
       </div>

@@ -16,6 +16,7 @@
  *   cursor would return page one again and the paging tests would see
  *   duplicates.
  */
+import { aiCommands, aiControl } from './ai';
 import type {
   Account,
   AttachmentRef,
@@ -884,6 +885,7 @@ function notifyThread(accountId: string, t: FixtureThread): void {
 }
 
 const handlers: Record<string, (args: Args) => unknown> = {
+  ...aiCommands(threadRows),
   accounts_list: () => database().accounts,
   accounts_add_google: (args) => {
     const loginHint = typeof args.loginHint === 'string' ? args.loginHint : 'demo@example.test';
@@ -1864,6 +1866,7 @@ export interface FixtureControl {
     opened: () => string[];
     openedUrls: () => string[];
     unimplemented: () => string[];
+    ai: typeof aiControl;
     mutateThread: (accountId: string, threadId: string, patch: Partial<FixtureThread>) => void;
     injectNewMail: (accountId: string, id: string, subject: string) => void;
     reset: () => void;
@@ -1994,6 +1997,7 @@ export function installControl(): void {
       opened: () => [...openCalls],
       openedUrls: () => [...openUrlCalls],
       unimplemented: () => [...unimplemented],
+      ai: aiControl,
       mutateThread: (accountId, threadId, patch) => {
         const t = findThread(accountId, threadId);
         if (!t) throw new Error('thread_not_found');

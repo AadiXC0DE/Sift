@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import { on } from '../../app/ipc/events';
+import { useUi } from '../../stores/uiStore';
+import { useAiConnected } from '../ai/aiStore';
 import type { InboxSplit, SplitCounts } from '../../app/ipc/types';
 
 export const SPLITS: { value: InboxSplit; label: string }[] = [
@@ -14,11 +16,15 @@ export function SplitTabs({
   accountIds,
   value,
   onChange,
+  catchUp = false,
 }: {
   accountIds: string[];
   value: InboxSplit;
   onChange: (split: InboxSplit) => void;
+  /** Offer “Catch up” when enough people wrote. */
+  catchUp?: boolean;
 }) {
+  const connected = useAiConnected();
   const [counts, setCounts] = useState<SplitCounts | null>(null);
   const key = accountIds.join(',');
   useEffect(() => {
@@ -54,6 +60,11 @@ export function SplitTabs({
           {!!counts?.[s.value] && <span className="num">{counts[s.value]}</span>}
         </button>
       ))}
+      {catchUp && connected && value === 'people' && (counts?.people ?? 0) > 2 && (
+        <button className="sift-splits-extra" onClick={() => useUi.getState().setUtility('catch_up')}>
+          Catch up
+        </button>
+      )}
     </div>
   );
 }

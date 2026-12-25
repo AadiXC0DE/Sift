@@ -1,4 +1,8 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useAiFor } from '../ai/aiStore';
+import { findPlaceholders } from '../ai/answer';
+import { findText } from './ownText';
+import { WriteBar } from './WriteBar';
 import { SnippetMenu } from '../snippets/SnippetMenu';
 import { expandSnippet } from '../snippets/snippetsStore';
 import { formatShortcut, withShortcut } from '../../keymap/format';
@@ -264,11 +268,15 @@ export function ComposerSheet({
   // A queued payload is frozen (P6.2): cancel it first, then edit a new revision.
   const locked = restoring || queued !== null;
   const bodyReady = !locked && quoted !== 'loading';
-  readyRef.current = bodyReady;
+  // While AI writes, the message is its own: no typing, saving or sending.
+  const [stopWriting, setStopWriting] = useState<(() => void) | null>(null);
+  const stopWritingRef = useRef(stopWriting);
+  stopWritingRef.current = stopWriting;
+  readyRef.current = bodyReady && !stopWriting;
   useEffect(() => {
     // Making the body editable is not an edit: it must not mark a change.
-    editor?.setEditable(bodyReady, false);
-  }, [editor, bodyReady]);
+    editor?.setEditable(bodyReady && !stopWriting, false);
+  }, [editor, bodyReady, stopWriting]);
 
   // ---- account selection -------------------------------------------------
   useEffect(() => {
@@ -510,6 +518,7 @@ export function ComposerSheet({
    */
   const close = useCallback(async () => {
     if (closedRef.current) return;
+    stopWritingRef.current?.();
     snapshotRecipientsRef.current(); // a half-typed address is still an edit
     const q = startQueue();
     const saved = await q.flush();
@@ -702,6 +711,20 @@ export function ComposerSheet({
     setLayer('link', linkOpen, () => setLinkOpen(false));
   }, [linkOpen, setLayer]);
 
+  // ---- drafting with AI ---------------------------------------------------
+  const aiName = useAiFor(from);
+  const [writeOpen, setWriteOpen] = useState(false);
+  /** Gaps the AI left for the user, such as `[date]`. */
+  const gaps = useRef<string[]>([]);
+  const canWrite = aiName != null && bodyReady;
+  const toggleWriteRef = useRef(() => {});
+  toggleWriteRef.current = () => {
+    if (canWrite && !stopWriting) setWriteOpen((v) => !v);
+  };
+  useEffect(() => {
+    setLayer('write', writeOpen, () => setWriteOpen(false));
+  }, [writeOpen, setLayer]);
+
   // ---- sending -----------------------------------------------------------
 
   /**
@@ -809,6 +832,21 @@ export function ComposerSheet({
     }
     if (!all.length) {
       toast.error('Add a recipient');
+      return;
+    }
+    const gap =
+      editor && gaps.current.map((g) => ({ g, at: findText(editor.state.doc, g) })).find((x) => x.at);
+    if (editor && gap?.at) {
+      editor.chain().focus().setTextSelection(gap.at).run();
+      toast.warning(`Fill in ${gap.g} first`, {
+        action: {
+          label: 'Send as it is',
+          onClick: () => {
+            gaps.current = [];
+            void sendRef.current(archive, schedule);
+          },
+        },
+      });
       return;
     }
     setSending(true);
@@ -971,7 +1009,7 @@ export function ComposerSheet({
    * One predicate for every send entry point (P8.1): the split control must not
    * offer to schedule a message the primary Send button would refuse.
    */
-  const sendBlocked = sending || locked || pending.length > 0 || quoted === 'loading';
+  const sendBlocked = sending || stopWriting != null || locked || pending.length > 0 || quoted === 'loading';
 
   /**
    * The composer dismisses itself (P9.5): its own capture handler owns Escape
@@ -988,6 +1026,11 @@ export function ComposerSheet({
       if (mod && e.key === 'Enter') {
         e.preventDefault();
         void sendRef.current(e.shiftKey);
+        return;
+      }
+      if (mod && !e.shiftKey && e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        toggleWriteRef.current();
         return;
       }
       if (mod && e.shiftKey && e.key.toLowerCase() === 'a') {
@@ -1226,6 +1269,16 @@ export function ComposerSheet({
             <Link2 size={15} />
           </ToolbarButton>
           <span style={{ flex: 1 }} />
+          {aiName && (
+            <ToolbarButton
+              label={editor && !editor.state.selection.empty ? 'Rewrite' : 'Draft'}
+              shortcut="⌘J"
+              disabled={!canWrite}
+              pressed={writeOpen}
+              onClick={() => toggleWriteRef.current()}
+              text
+            />
+          )}
           <ToolbarButton
             label="Plain text"
             pressed={plainText}
@@ -1233,6 +1286,29 @@ export function ComposerSheet({
             text
           />
         </div>
+
+        {writeOpen && editor && canWrite && (
+          <WriteBar
+            editor={editor}
+            replying={activeMode === 'reply' || activeMode === 'reply_all'}
+            context={() => ({
+              accountId: from,
+              // A forward goes to somebody new: the conversation is not theirs.
+              threadId: activeMode === 'forward' ? undefined : idFields.current.threadId,
+              to: recipientRef.current.to.map((a) => a.e),
+              subject: subjectRef.current,
+            })}
+            onWritten={(text) => {
+              gaps.current = [...new Set([...gaps.current, ...findPlaceholders(text)])];
+              markChanged();
+            }}
+            onBusy={(stop) => setStopWriting(() => stop)}
+            onClose={() => {
+              setWriteOpen(false);
+              editor.commands.focus();
+            }}
+          />
+        )}
 
         {linkOpen && (
           <div
@@ -1677,7 +1753,7 @@ function ToolbarButton({
       disabled={disabled}
       aria-label={label}
       aria-pressed={!!on}
-      title={shortcut ? `${label} (${shortcut})` : label}
+      title={withShortcut(label, shortcut)}
       style={{
         display: 'inline-flex',
         alignItems: 'center',

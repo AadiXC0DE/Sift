@@ -1,5 +1,6 @@
 import { api } from '../../app/ipc/commands';
 import { runGlobalAction } from '../../app/useGlobalShortcuts';
+import { SUMMARIZE, useAi } from '../ai/aiStore';
 import { useAccounts } from '../../stores/accountsStore';
 import { useLabels } from '../../stores/labelsStore';
 import { useSettings } from '../../stores/settingsStore';
@@ -81,6 +82,8 @@ function score(title: string, q: string): number {
 const APP_COMMANDS: Record<string, string> = {
   compose: 'Compose',
   search: 'Search mail',
+  ask: 'Ask your mail',
+  catchUp: 'Catch up on unread mail',
   goInbox: 'Go to Inbox',
   goStarred: 'Go to Starred',
   goSnoozed: 'Go to Snoozed',
@@ -169,6 +172,14 @@ registerCommandProvider(() =>
       },
     })),
 );
+registerCommand({
+  id: 'summarize',
+  title: 'Summarize',
+  section: 'Conversation',
+  binding: 'thread:summarize',
+  when: () => useView.getState().openThread != null && useAi.getState().status?.provider != null,
+  run: () => void document.dispatchEvent(new CustomEvent(SUMMARIZE)),
+});
 registerCommand({
   id: 'toggle-split',
   title: 'Split or unsplit the inbox',

@@ -2,6 +2,9 @@ import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Sidebar } from '../features/sidebar/Sidebar';
 import { ThreadList } from '../features/thread-list/ThreadList';
 import { ThreadView } from '../features/thread-view/ThreadView';
+import { AskView } from '../features/ai/AskView';
+import { CatchUpView } from '../features/ai/CatchUpView';
+import { useAi } from '../features/ai/aiStore';
 import { Onboarding } from '../features/onboarding/Onboarding';
 import { ConnectivityStrip } from '../features/sync/ConnectivityStrip';
 import { SendLaterView } from '../features/send-later/SendLaterView';
@@ -12,7 +15,7 @@ import { useNotificationBridge } from '../features/notifications/bridge';
 import { onIdle } from '../lib/idle';
 import { useAccounts } from '../stores/accountsStore';
 import { useSettings } from '../stores/settingsStore';
-import { anyOverlayOpen, useUi } from '../stores/uiStore';
+import { anyOverlayOpen, readsBeside, useUi } from '../stores/uiStore';
 import { useView } from '../stores/viewStore';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { pushSurface } from '../ui/overlayStack';
@@ -84,7 +87,7 @@ export function App() {
 
   const stacked = panes.layout === 'bottom';
   const showList = panes.layout !== 'off' || openThread == null;
-  const showThread = !utility && (panes.layout !== 'off' || openThread != null);
+  const showThread = (!utility || readsBeside(utility)) && (panes.layout !== 'off' || openThread != null);
 
   return (
     <div className="sift-chrome sift-shell">
@@ -99,7 +102,7 @@ export function App() {
                 data-tauri-drag-region
                 className="sift-list-column"
                 style={
-                  panes.layout === 'off' || utility
+                  panes.layout === 'off' || !showThread
                     ? { flex: 1 }
                     : stacked
                       ? { flex: `0 0 ${panes.listHeight}px` }
@@ -115,6 +118,10 @@ export function App() {
                       setCompose({ mode: draft.mode || 'new', draftId: draft.localId });
                     }}
                   />
+                ) : utility === 'ask' ? (
+                  <AskView accountIds={scopedIds} onClose={() => setUtility(null)} />
+                ) : utility === 'catch_up' ? (
+                  <CatchUpView accountIds={scopedIds} onClose={() => setUtility(null)} />
                 ) : utility === 'reminders' ? (
                   <RemindersView accountIds={scopedIds} onOpenThread={openInScope} />
                 ) : (
@@ -163,6 +170,7 @@ function usePrefetchedOverlays(): void {
     return onIdle(() => {
       void import('../features/palette/Palette');
       void import('../features/compose/ComposerSheet');
+      void useAi.getState().load();
     });
   }, [ready]);
 }

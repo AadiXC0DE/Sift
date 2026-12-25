@@ -595,7 +595,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
         </button>
         {view.kind === 'trash' && <EmptyTrashButton accountIds={scopedIds} />}
       </div>
-      {splitOn && <SplitTabs accountIds={includedScope} value={split} onChange={setSplit} />}
+      {splitOn && <SplitTabs accountIds={includedScope} value={split} onChange={setSplit} catchUp />}
       {rows.length > 0 && <SyncInlineBar progress={progress} />}
       {error && rows.length > 0 && (
         <div

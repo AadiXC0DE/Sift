@@ -1,4 +1,5 @@
 import { Node, type Editor } from '@tiptap/react';
+import { ownRange } from './ownText';
 import type { Account } from '../../app/ipc/types';
 
 export const SIGNATURE_ATTR = 'data-sift-signature';
@@ -47,14 +48,8 @@ export function findSignatureRange(doc: PmDoc): { from: number; to: number } | n
   return hits[0] ?? null;
 }
 
-/**
- * Where a first signature goes: directly after the leading block (the empty
- * paragraph the composer starts with), so it sits below typed text and above
- * any quote instead of at the very end of the document.
- */
-export function signatureInsertPos(doc: PmDoc): number {
-  return doc.firstChild ? doc.firstChild.nodeSize : 0;
-}
+/** Where a first signature goes: below everything written, above any quote. */
+export const signatureInsertPos = (doc: PmDoc): number => ownRange(doc).to;
 
 /**
  * Apply `raw` as the body's signature. Replaces the marked block in place when

@@ -262,6 +262,12 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--r-sm);
 }
+/* The border itself turns into the ring, so a focused field does not grow. */
+.sift-field:focus-visible {
+  border-color: var(--accent);
+  border-radius: var(--r-sm);
+  box-shadow: 0 0 0 1px var(--accent);
+}
 .sift-setting {
   display: flex;
   align-items: center;

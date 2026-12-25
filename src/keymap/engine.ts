@@ -17,6 +17,8 @@ export interface ResolvedAction {
 /** Returns true when the handler owned the action (and stops the fan-out). */
 export type ActionHandler = (resolved: ResolvedAction) => boolean;
 
+const EDITING_CHORDS = new Set(['⌘a', '⌘c', '⌘v', '⌘x', '⌘y', '⌘z', '⌘⇧z']);
+
 export class KeymapEngine {
   bindings = new Map<string, Binding[]>();
   seq: string | null = null;
@@ -80,7 +82,14 @@ export class KeymapEngine {
     }
     // Never claim a key while an IME is composing; the candidate window owns it.
     if (e.isComposing || e.keyCode === 229) return false;
-    if (typing) return false;
+    if (typing) {
+      // App chords such as ⌘K work from any field; the editing ones are its own.
+      const chord = combo(e);
+      if (!chord.startsWith('⌘') || EDITING_CHORDS.has(chord)) return false;
+      if (!this.dispatch(chord, ['global'])) return false;
+      e.preventDefault();
+      return true;
+    }
     // A modifier on its own is not a key; it must not cancel a pending sequence.
     if (['Shift', 'Control', 'Alt', 'Meta', 'AltGraph'].includes(e.key)) return false;
     const key = combo(e);

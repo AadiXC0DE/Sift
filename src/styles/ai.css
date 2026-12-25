@@ -1,0 +1,373 @@
+/* Summaries, answers and drafting. Same type and spacing as the mail around
+   them: this is text in the app, not a separate assistant. */
+.sift-link {
+  padding: 0;
+  font-size: inherit;
+  font-weight: 500;
+  color: var(--accent-text);
+  text-align: left;
+  cursor: pointer;
+  border: none;
+}
+.sift-link:hover {
+  text-decoration: underline;
+}
+.sift-ai-wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.sift-ai-error {
+  margin: 0;
+  font-size: 13px;
+  line-height: var(--lh-normal);
+  color: var(--fg-2);
+}
+
+/* Answer text ------------------------------------------------------------ */
+.sift-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 68ch;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sift-answer p,
+.sift-answer ul,
+.sift-answer h3 {
+  margin: 0;
+}
+.sift-answer ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 18px;
+}
+.sift-answer li::marker {
+  color: var(--fg-3);
+}
+.sift-answer h3 {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sift-cite {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  margin-left: 4px;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--fg-2);
+  vertical-align: 1px;
+  cursor: pointer;
+  background: var(--n2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+}
+.sift-cite:hover {
+  color: var(--fg);
+  background: var(--n3);
+}
+
+/* Summary in the reader -------------------------------------------------- */
+.sift-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0 18px 44px;
+  border-bottom: 1px solid var(--border);
+}
+.sift-summary header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sift-summary h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg-2);
+}
+.sift-summary footer {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+@media (max-width: 900px) {
+  .sift-summary {
+    padding-left: 0;
+  }
+}
+
+/* Ask and Catch up, in the list column ----------------------------------- */
+.sift-ai-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.sift-ai-view > header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: var(--toolbar-h);
+  padding: 0 8px 0 18px;
+}
+.sift-ai-view > header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sift-ai-view > form {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 0 14px 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.sift-ai-view > .sift-ai-wait,
+.sift-ai-view > .sift-ai-error {
+  padding: 8px 18px;
+}
+.sift-ai-scroll {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 24px;
+  overflow-y: auto;
+}
+.sift-ai-scroll article {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.sift-ai-scroll h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sift-ai-scroll article > h3 {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.sift-ai-searched {
+  margin: -4px 0 0;
+  font-size: 12px;
+  color: var(--fg-3);
+  overflow-wrap: anywhere;
+}
+.sift-ai-scroll section {
+  padding: 14px 18px 4px;
+}
+.sift-ai-scroll section > .sift-btn {
+  margin: 6px 0 10px;
+}
+.sift-ai-rows {
+  padding: 0;
+  margin: 4px -8px 0;
+  list-style: none;
+}
+.sift-ai-rows button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 7px 8px;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r-md);
+}
+.sift-ai-rows button:hover {
+  background: var(--bg-row-hover);
+}
+.sift-ai-rows button[aria-current] {
+  background: var(--bg-row-selected);
+}
+.sift-ai-rows b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sift-ai-rows .num {
+  font-size: 12px;
+  color: var(--fg-row-meta);
+}
+.sift-ai-rows small {
+  flex-basis: 100%;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--fg-row-meta);
+}
+.sift-ai-examples {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 10px;
+}
+.sift-ai-examples button {
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--fg-2);
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r-sm);
+}
+.sift-ai-examples button:hover {
+  color: var(--fg);
+  background: var(--n2);
+}
+.sift-ai-connect {
+  padding: 4px 18px;
+}
+.sift-ai-connect p {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--fg-2);
+}
+.sift-splits .sift-splits-extra {
+  margin-left: auto;
+  color: var(--accent-text);
+}
+
+/* Drafting in the composer ----------------------------------------------- */
+.sift-write {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.sift-write > div,
+.sift-write > form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+.sift-write .sift-field,
+.sift-write .sift-ai-wait,
+.sift-write > div > span:empty {
+  flex: 1;
+  width: auto;
+}
+
+/* Settings --------------------------------------------------------------- */
+.sift-ai-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-size: 13px;
+}
+.sift-ai-settings p {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--fg-2);
+}
+.sift-ai-settings p[role='alert'] {
+  color: var(--danger-text);
+}
+.sift-ai-settings section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.sift-ai-settings section > div > .sift-link {
+  margin-top: 4px;
+}
+.sift-ai-settings section:last-of-type:not(:first-of-type) {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+.sift-ai-settings h3 {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sift-ai-settings section > form {
+  flex: 1;
+  min-width: 0;
+}
+.sift-ai-settings form > div {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.sift-ai-settings form .sift-select {
+  height: 32px;
+}
+.sift-ai-settings section > .sift-btn,
+.sift-ai-settings form .sift-btn {
+  flex-shrink: 0;
+}
+.sift-ai-style {
+  display: flex;
+  flex-direction: column;
+}
+.sift-ai-style small {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-ai-style + .sift-setting,
+.sift-ai-style ~ .sift-setting {
+  margin-top: -6px;
+}
+.sift-ai-style textarea {
+  margin-top: 8px;
+  height: auto;
+  padding: 8px 10px;
+  line-height: 1.5;
+  resize: vertical;
+}
+/* OpenAI's button: black on light, white on dark, with their label and logo. */
+.sift-chatgpt-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #fff;
+  cursor: pointer;
+  background: #000;
+  border: none;
+  border-radius: var(--r-full);
+}
+.sift-chatgpt-btn:hover {
+  background: #262626;
+}
+.sift-chatgpt-btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+[data-theme='dark'] .sift-chatgpt-btn {
+  color: #000;
+  background: #fff;
+}
+[data-theme='dark'] .sift-chatgpt-btn:hover {
+  background: #e5e5e5;
+}

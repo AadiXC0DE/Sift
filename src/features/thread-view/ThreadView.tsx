@@ -32,8 +32,11 @@ import type { Label } from '../../app/ipc/types';
 import { Button } from '../../ui/Button';
 import { hasBlockingSurface } from '../../ui/overlayStack';
 import { unsubscribe } from './unsubscribe';
+import { SUMMARIZE, useAiFor } from '../ai/aiStore';
+import { Summary, hasSummary, summaryKey } from '../ai/Summary';
 import { AttachmentStrip } from './AttachmentStrip';
 import { readSiftError } from '../../lib/siftError';
+import { withShortcut } from '../../keymap/format';
 import { formatMessageDate } from '../../lib/dates';
 import { decodeRfc2047 } from '../../lib/rfc2047';
 import { labelKey, useLabels } from '../../stores/labelsStore';
@@ -125,6 +128,10 @@ export function ThreadView({
   // Label names are indexed per account (P3.6); HeaderActions indexes the open
   // conversation's account as soon as its label list arrives.
   const labelNames = useLabels((s) => s.names);
+
+  const aiName = useAiFor(openThread?.accountId);
+  // Which version of the conversation the user asked to have summarized.
+  const [summaryFor, setSummaryFor] = useState<string | null>(null);
 
   // Generation guards every async result for the open key (P3.2): a response
   // for an older click can never overwrite the current one. The abort
@@ -386,6 +393,19 @@ export function ThreadView({
         messageId: detail.messages[focusMsg]?.id,
       }
     : null;
+  const summaryOpen =
+    detail != null && (summaryFor === summaryKey(detail) || (summaryFor === null && hasSummary(detail)));
+  const toggleSummary = () => {
+    if (detail && aiName) setSummaryFor(summaryOpen ? '' : summaryKey(detail));
+  };
+  const toggleSummaryRef = useRef(toggleSummary);
+  toggleSummaryRef.current = toggleSummary;
+  useEffect(() => setSummaryFor(null), [openThread?.accountId, openThread?.threadId]);
+  useEffect(() => {
+    const h = () => toggleSummaryRef.current();
+    document.addEventListener(SUMMARIZE, h);
+    return () => document.removeEventListener(SUMMARIZE, h);
+  }, []);
   const stepMessage = (d: number) => {
     if (!detail) return;
     const n = Math.max(0, Math.min(detail.messages.length - 1, focusMsg + d));
@@ -428,6 +448,7 @@ export function ThreadView({
           markRead: () => runThreadMail('markRead'),
           snooze: () => pick('snooze'),
           find: () => setFindOpen(true),
+          summarize: () => toggleSummary(),
           label: () => pick('label'),
           move: () => pick('move'),
           reply: () => {
@@ -582,6 +603,11 @@ export function ThreadView({
       <header className="sift-reader-head">
         <div>
           <h1>{decodeRfc2047(detail.subject) || '(No subject)'}</h1>
+          {aiName && !summaryOpen && detail.messages.length > 2 && (
+            <button className="sift-text-btn" title={withShortcut('Summarize', 'm')} onClick={toggleSummary}>
+              Summarize
+            </button>
+          )}
           <HeaderActions detail={detail} onReply={(mode) => onReply(mode, replyContext!)} />
         </div>
         {chips.length > 0 && (
@@ -593,6 +619,7 @@ export function ThreadView({
         )}
       </header>
       <div className="sift-reader-body">
+        {summaryOpen && aiName && <Summary thread={detail} onClose={() => setSummaryFor('')} />}
         {/* Older messages are collapsed behind one explicit page control
             (P9.2): opening a 200-message conversation must not create 200
             message rows, bodies or fetches. */}

@@ -35,6 +35,7 @@ import { withShortcut } from '../../keymap/format';
 import { useKeymapStore } from '../../keymap/keymapStore';
 import { useUi } from '../../stores/uiStore';
 import { useLabels } from '../../stores/labelsStore';
+import type { UtilityPanel } from '../../stores/uiStore';
 import { COLOR_MIX_SUPPORTED } from '../../lib/css';
 import { useScheduled } from '../send-later/scheduledStore';
 import { useReminders } from '../reminders/remindersStore';
@@ -60,8 +61,8 @@ export function Sidebar({
 }: {
   onSettings: () => void;
   /** The open Phase 8 panel, so its row can read as the current page. */
-  utility: 'send_later' | 'reminders' | null;
-  onOpenUtility: (kind: 'send_later' | 'reminders') => void;
+  utility: UtilityPanel | null;
+  onOpenUtility: (kind: UtilityPanel) => void;
 }) {
   const composeKey = useKeymapStore((s) => s.keymap['global:compose']?.[0]);
   const view = useView((s) => s.view);

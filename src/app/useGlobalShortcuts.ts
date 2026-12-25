@@ -44,6 +44,10 @@ export function runGlobalAction(action: string): void {
       return focusSearch();
     case 'compose':
       return ui.setCompose({ mode: 'new' });
+    case 'ask':
+      return ui.setUtility('ask');
+    case 'catchUp':
+      return ui.setUtility('catch_up');
     case 'palette':
       return ui.setPalette(true);
     case 'settings':
