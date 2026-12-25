@@ -2,6 +2,7 @@ import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 
 export default defineConfig({
+  redirects: { '/benchmarks': '/' },
   output: 'static',
   site: 'https://usesift.xyz',
   integrations: [

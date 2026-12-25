@@ -1,36 +1,19 @@
 # Sift
 
-> Sift is a fast, keyboard-first desktop email client for Gmail and Google Workspace on macOS. A Rust core mirrors your entire mailbox into a local SQLite database, for fast local lists and search. Sift is open source under the MIT License.
+> A fast, keyboard-first Gmail app for macOS, Windows and Linux. Mail is stored in a local database, there is no Sift server, and the source is open under the MIT license.
 
-Sift is a native Mac app, not an Electron shell: it draws its interface with the macOS WebView and ships no bundled browser engine. The download page reads the current installer size from the published GitHub release. The benchmarks page documents measured frontend size and enforced build budgets; launch-time and total application-memory figures are not published.
-
-## Key facts
-
-- Platform: macOS 13 Ventura or newer, Apple Silicon and Intel (the release pipeline builds a universal binary)
-- Stack: Rust core (tokio), Tauri 2, React 19 in WKWebView, SQLite with FTS5
-- Local-first: the full mailbox is mirrored locally; search and triage work locally; cached message bodies can be read offline, while unopened bodies need a connection
-- Sign-in: a Google app password, with no Google Cloud project required
-- Multi-account: independent sync per account, unified inbox, color-coded
-- Privacy: no Sift server, no telemetry, credentials in the macOS Keychain; remote images are not loaded by default
-- Updates: Sift checks for a newer release at launch, verifies its signature, and installs nothing until you press Download update, then Install, then Restart now
-- Price: free while in beta
-- License: MIT (open source) — https://github.com/AadiXC0DE/Sift/blob/main/LICENSE
-- Source: public at https://github.com/AadiXC0DE/Sift (read, build, modify and redistribute it, including closed-source builds)
-- Issues: https://github.com/AadiXC0DE/Sift/issues
+- Platforms: macOS 13+ (Apple silicon and Intel), Windows 10 and 11 (x64), Linux (x64; AppImage, deb, rpm)
+- Accounts: Gmail and Google Workspace, any number, signed in with a Google app password
+- Features: split inbox, natural-language snooze, send later, reply-aware follow-ups, snippets, remappable shortcuts, rules, undo send, offline search
+- Privacy: connects only to Google, to GitHub for update checks, and to a sender's server when the user loads images; tracking pixels are removed; no telemetry
+- Built with: Rust, Tauri 2, React, SQLite. It uses the system web view and bundles no browser.
+- Price: free
 
 ## Pages
 
-- [Download](https://usesift.xyz/download): macOS build and install steps
-- [Benchmarks](https://usesift.xyz/benchmarks): what is measured, with the command that produced it
-- [Shortcuts](https://usesift.xyz/shortcuts): the full keyboard map
-- [FAQ](https://usesift.xyz/faq): account, privacy, and offline questions
-- [Privacy](https://usesift.xyz/privacy): what leaves the Mac and what stays local
-- [Changelog](https://usesift.xyz/changelog): release notes
-- [GitHub](https://github.com/AadiXC0DE/Sift): source, issues, and releases
-
-## What Sift is good at
-
-- Speed as a feature: lists and search use the local mailbox mirror
-- Keyboard-first triage: j/k, e, #, s, h, plus a Cmd-K command palette
-- Faithful mail rendering: HTML is sanitized once and rendered in a sandboxed frame with sender CSS, tables, and layout preserved
-- Small footprint: no bundled browser, and the release pipeline refuses a build whose eager JavaScript exceeds 250 KiB gzip or whose disk image exceeds 12 MiB
+- [Download](https://usesift.xyz/download)
+- [Shortcuts](https://usesift.xyz/shortcuts)
+- [FAQ](https://usesift.xyz/faq)
+- [Privacy](https://usesift.xyz/privacy)
+- [Changelog](https://usesift.xyz/changelog)
+- [Source](https://github.com/AadiXC0DE/Sift)

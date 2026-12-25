@@ -11,13 +11,13 @@ const description =
 ---
 
 <SiteLayout title="Gmail without the browser tab" description={description} path="/" bare>
-  <section class="hero">
+  <section class="front">
     <h1>Gmail, without the browser tab.</h1>
     <p>
       Sift is a small, fast mail app for Mac, Windows and Linux. It keeps your mail on your own computer, so
       opening, searching and clearing it never waits for a web page.
     </p>
-    <div class="hero-actions">
+    <div class="front-actions">
       <a class="btn btn-primary" href="#download">Download Sift</a>
       <a class="btn btn-secondary" href={REPO_URL}>Read the source</a>
     </div>
@@ -99,7 +99,7 @@ const description =
       </tbody>
     </table>
     <p>
-      Sign-ins live in your system’s keychain. The whole app is open source under the
+      Sign-ins live in your system’s keychain. The whole app is open source under the{' '}
       <a href={LICENSE_URL}>{LICENSE_NAME} license</a>, so you can check all of this.
     </p>
   </section>
@@ -109,13 +109,13 @@ const description =
     <p>{release.version ? `Version ${release.version.replace(/^v/, '')}. Free.` : release.status}</p>
     <Downloads release={release} />
     <p>
-      Apple and Microsoft don’t know Sift yet, so your computer asks you to confirm the first time you open it.
+      Apple and Microsoft don’t know Sift yet, so your computer asks you to confirm the first time you open it.{' '}
       <a href="/download#first-launch">Here’s what you’ll see</a>.
     </p>
     <h3>Then connect Gmail</h3>
     <ol>
       <li>
-        Turn on <a href="https://myaccount.google.com/signinoptions/two-step-verification">2-Step Verification</a>
+        Turn on <a href="https://myaccount.google.com/signinoptions/two-step-verification">2-Step Verification</a>{' '}
         for your Google account.
       </li>
       <li>Create an <a href="https://myaccount.google.com/apppasswords">app password</a> and name it Sift.</li>

@@ -1,103 +1,60 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
-import { LICENSE_NAME, LICENSE_URL, REPO_URL } from '../lib/project';
-const groups = [
-  {
-    title: 'Navigate',
-    rows: [
-      { keys: ['j', '↓'], desc: 'Next conversation' },
-      { keys: ['k', '↑'], desc: 'Previous conversation' },
-      { keys: ['↩', 'o'], desc: 'Open conversation' },
-      { keys: ['u'], desc: 'Back to the list' },
-      { keys: ['x'], desc: 'Select conversation' },
-      { keys: ['⇧j', '⇧k'], desc: 'Extend selection' },
-      { keys: ['⌘a'], desc: 'Select all' },
-      { keys: ['⌘\\'], desc: 'Toggle the sidebar' },
-      { keys: ['`'], desc: 'Cycle the reading pane' },
-      { keys: ['⌘f'], desc: 'Find in the conversation' },
-    ],
-  },
-  {
-    title: 'Triage',
-    rows: [
-      { keys: ['e'], desc: 'Archive' },
-      { keys: ['#', '⌫'], desc: 'Trash' },
-      { keys: ['!'], desc: 'Mark as spam' },
-      { keys: ['s'], desc: 'Star' },
-      { keys: ['⇧u'], desc: 'Mark as unread' },
-      { keys: ['⇧i'], desc: 'Mark as read' },
-      { keys: ['h'], desc: 'Snooze' },
-      { keys: ['l'], desc: 'Label' },
-      { keys: ['v'], desc: 'Move' },
-      { keys: ['z', '⌘z'], desc: 'Undo' },
-    ],
-  },
-  {
-    title: 'Write',
-    rows: [
-      { keys: ['r'], desc: 'Reply' },
-      { keys: ['a'], desc: 'Reply all' },
-      { keys: ['f'], desc: 'Forward' },
-      { keys: ['c'], desc: 'Compose' },
-      { keys: ['n', 'p'], desc: 'Next / previous message in a thread' },
-      { keys: ['o'], desc: 'Collapse or expand a message' },
-      { keys: [']', '['], desc: 'Archive and go next / previous' },
-    ],
-  },
-  {
-    title: 'Go to',
-    rows: [
-      { keys: ['g i'], desc: 'Inbox' },
-      { keys: ['g s'], desc: 'Starred' },
-      { keys: ['g h'], desc: 'Snoozed' },
-      { keys: ['g t'], desc: 'Sent' },
-      { keys: ['g d'], desc: 'Drafts' },
-      { keys: ['g a'], desc: 'Archive' },
-      { keys: ['g m'], desc: 'All Mail' },
-    ],
-  },
-  {
-    title: 'Accounts and everywhere',
-    rows: [
-      { keys: ['⌘1', '⌘2'], desc: 'Switch account' },
-      { keys: ['⌘0'], desc: 'Unified inbox' },
-      { keys: ['/'], desc: 'Search' },
-      { keys: ['⌘k'], desc: 'Command palette' },
-      { keys: ['⌘,'], desc: 'Settings' },
-      { keys: ['?'], desc: 'Shortcut help' },
-    ],
-  },
-];
+// The app's own keymap, so this page cannot disagree with it.
+import { actionCatalog, actionId } from '../../../src/keymap/actions';
+import { siftKeymap } from '../../../src/keymap/defaults';
+
+const PC: Record<string, string> = { '⌘': 'Ctrl', '⇧': 'Shift', '⌥': 'Alt' };
+const NAMES: Record<string, string> = { '↩': 'Enter', '⌫': 'Backspace', del: 'Delete' };
+/** `⌘⇧a` → `Ctrl Shift A`. The script below swaps Ctrl for ⌘ on a Mac. */
+const parts = (key: string) =>
+  key.split(' ').flatMap((chord) => {
+    const mods = [...chord].filter((c, i) => PC[c] && i < chord.length - 1).map((c) => PC[c]);
+    const rest = chord.slice(mods.length);
+    return [...mods, NAMES[rest] ?? (mods.length ? rest.toUpperCase() : rest)];
+  });
+const sections = [...new Set(actionCatalog.map((a) => a.section))].map((title) => ({
+  title,
+  rows: actionCatalog
+    .filter((a) => a.section === title && !/^account[4-9]$/.test(a.action))
+    .map((a) => ({ title: a.title, keys: siftKeymap[actionId(a)].slice(0, 2).map(parts) })),
+}));
 ---
-<SiteLayout title="Shortcuts" description="Every Sift keyboard shortcut, in one table." path="/shortcuts">
+
+<SiteLayout title="Shortcuts" description="Every keyboard shortcut in Sift." path="/shortcuts">
   <div class="page-head">
     <h1>Shortcuts</h1>
-    <p>Every action has a key. The palette covers the rest.</p>
+    <p>Change any of these in <strong>Settings → Shortcuts</strong>, or start from Gmail’s or Superhuman’s.</p>
   </div>
-
-  <div class="prose">
-    <p class="metric-foot">Sift is open source under the <a href={LICENSE_URL}>{LICENSE_NAME} License</a> — bindings included, so the keymap is readable in <a href={`${REPO_URL}/blob/main/src/keymap/defaults.ts`}>the repository</a> if you want to check or change one.</p>
-  </div>
-
   <div class="prose">
     {
-      groups.map((g) => (
+      sections.map((s) => (
         <>
-          <h2>{g.title}</h2>
-          <div>
-            {g.rows.map((r) => (
-              <div class="shortcut-row">
-                <span class="keys">
-                  {r.keys.map((k) => (
-                    <kbd>{k}</kbd>
-                  ))}
-                </span>
-                <span class="desc">{r.desc}</span>
-              </div>
-            ))}
-          </div>
+          <h2>{s.title}</h2>
+          {s.rows.map((r) => (
+            <div class="shortcut-row">
+              <span class="desc">{r.title}</span>
+              <span class="keys">
+                {r.keys.map((k, i) => (
+                  <>
+                    {i > 0 && ' or '}
+                    {k.map((part) => (
+                      <kbd>{part}</kbd>
+                    ))}
+                  </>
+                ))}
+              </span>
+            </div>
+          ))}
         </>
       ))
     }
   </div>
+  <script>
+    if (/Mac|iPhone|iPad/.test(navigator.userAgent)) {
+      document.querySelectorAll('.keys kbd').forEach((k) => {
+        if (k.textContent === 'Ctrl') k.textContent = '⌘';
+      });
+    }
+  </script>
 </SiteLayout>

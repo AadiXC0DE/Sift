@@ -1,48 +1,64 @@
 ---
+import changelog from '../../../CHANGELOG.md?raw';
 import SiteLayout from '../layouts/SiteLayout.astro';
-import { LICENSE_NAME, LICENSE_URL, REPO_URL } from '../lib/project';
-import { RELEASES_PAGE, releaseState, releaseView } from '../lib/release';
-const release = releaseView(await releaseState(), 'macOS 13 or newer');
-const releases = [
-  {
-    version: 'v1.1.0',
-    date: 'September 14, 2026',
-    notes: [
-      'More reliable Gmail attachment downloads, draft uploads and queued changes, including drafts without recipients.',
-      'Corrected HTML message sizing and sender CSS, cleaner composer controls and Outbox, and fixed full-screen spacing and modal layering.',
-      'Explicit update checks, downloads and installation in Settings, with cryptographically verified updater archives.',
-      'Multi-account Gmail and Google Workspace, each account syncing on its own, with a unified inbox.',
-      'Local-first sync into SQLite with cached-message reading, local search and triage; actions queue and sync when you reconnect.',
-      'Keyboard-first triage with a command palette and a full keyboard map.',
-      'HTML mail sanitized once and rendered in a sandboxed frame.',
-      'Undo, snooze, compose with drafts, and an update check that installs nothing until you click through it.',
-    ],
-  },
-];
+import { RELEASES_PAGE } from '../lib/release';
+
+interface Entry {
+  version: string;
+  date: string;
+  groups: { title: string; items: string[] }[];
+}
+/** The repository's own CHANGELOG: `## version (date)`, `### group`, `- item`. */
+const entries: Entry[] = changelog
+  .split(/^## /m)
+  .slice(1)
+  .map((block) => {
+    const [head, ...lines] = block.split('\n');
+    const [, version, date = ''] = /^v?(\S+)(?:\s+\((.+)\))?/.exec(head) ?? [];
+    const groups: Entry['groups'] = [];
+    for (const line of lines) {
+      if (line.startsWith('### ')) groups.push({ title: line.slice(4), items: [] });
+      else if (line.startsWith('- ')) {
+        if (!groups.length) groups.push({ title: '', items: [] });
+        groups.at(-1)!.items.push(line.slice(2));
+      } else if (line.startsWith('  ') && groups.at(-1)?.items.length) {
+        groups.at(-1)!.items[groups.at(-1)!.items.length - 1] += ` ${line.trim()}`;
+      }
+    }
+    return { version, date, groups: groups.filter((g) => g.items.length) };
+  })
+  .filter((e) => /^\d/.test(e.version));
+const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const inline = (s: string) =>
+  escape(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
 ---
-<SiteLayout title="Changelog" description="What shipped in each Sift release." path="/changelog">
+
+<SiteLayout title="Changelog" description="What changed in each version of Sift." path="/changelog">
   <div class="page-head">
     <h1>Changelog</h1>
-    <p>Notable changes in each release. Full history is on <a href={RELEASES_PAGE}>GitHub</a>.</p>
+    <p>Downloads for every version are on <a href={RELEASES_PAGE}>GitHub</a>.</p>
   </div>
-
   <div class="prose">
     {
-      releases.map((r) => (
+      entries.map((e) => (
         <section>
-          <h2 style="margin-top:0">
-            {r.version} <span style="color:var(--faint);font-weight:400;font-size:0.62em">{r.date}</span>
+          <h2>
+            {e.version} <small>{e.date}</small>
           </h2>
-          <ul>
-            {r.notes.map((n) => (
-              <li>{n}</li>
-            ))}
-          </ul>
+          {e.groups.map((g) => (
+            <>
+              {g.title && <h3>{g.title}</h3>}
+              <ul>
+                {g.items.map((item) => (
+                  <li set:html={inline(item)} />
+                ))}
+              </ul>
+            </>
+          ))}
         </section>
       ))
     }
-    <p>{release.status}</p>
-    <p>Version 1.1.0 is not Apple Developer ID signed or notarized. Updater archives are signed with Sift’s updater key. The pipeline generates <code>SHA256SUMS</code> from the exact bytes it uploads and re-verifies the uploaded file before the release is made public, so the checksums and the DMG cannot disagree.</p>
-    <p>Sift is open source under the <a href={LICENSE_URL}>{LICENSE_NAME} License</a>; the tagged source for every entry above is on <a href={`${REPO_URL}/tags`}>GitHub</a>.</p>
   </div>
 </SiteLayout>

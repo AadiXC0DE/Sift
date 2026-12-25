@@ -1,75 +1,50 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
+
 const faqs = [
   {
-    q: 'Is Sift free?',
-    a: 'Yes, free while in beta, and open source under the MIT License — the full source is on GitHub, and there is no account to create.',
-  },
-  {
-    q: 'Is Sift open source?',
-    a: 'Yes. Sift is MIT licensed, so you can read, build, modify and redistribute it, including in a closed-source build, as long as the copyright notice and license text travel with it. The app, the release pipeline and the website are all in the same public repository.',
-  },
-  {
     q: 'Which accounts work?',
-    a: 'Gmail and Google Workspace. Sift speaks IMAP and SMTP with an app password, and the Gmail REST API for OAuth accounts. Other providers are not supported yet.',
+    a: 'Gmail and Google Workspace. On Workspace, your administrator has to allow app passwords. Outlook, iCloud and other providers are not supported.',
   },
   {
-    q: 'Does my mail pass through a Sift server?',
-    a: 'No. There is no Sift server. The app talks directly to Google over TLS and keeps a local mirror of your mailbox on your Mac.',
+    q: 'Why does Sift need an app password?',
+    a: 'Google makes apps that read whole mailboxes pass a paid yearly audit before they can show a “Sign in with Google” button. An app password is Google’s own alternative: it works for one app, and you can revoke it at any time in your Google account.',
   },
   {
-    q: 'Why an app password instead of a Google sign in?',
-    a: 'An app password means you can connect with no Google Cloud project and no review process. If you prefer the sign in button, developers can bake in an OAuth client as described in the docs.',
+    q: 'Is it safe to open? My computer warns me.',
+    a: 'The warning means Apple or Microsoft hasn’t registered the developer, not that something was found. Every release lists checksums so you can confirm your download, and the source is public.',
   },
   {
-    q: 'Where are my credentials stored?',
-    a: 'In the macOS Keychain. The local database never contains tokens, and nothing is sent anywhere except Google.',
+    q: 'What works offline?',
+    a: 'Reading and searching mail that has been downloaded, and writing. Archives, labels, replies and other changes wait in a queue and are sent when you’re back online.',
   },
   {
-    q: 'Does it work offline?',
-    a: 'Search and triage use your local mailbox, and messages you have already opened can be read offline. Uncached message bodies need a connection. Actions queue and sync when you are back online.',
+    q: 'Do snoozes and scheduled mail need Sift to be running?',
+    a: 'Yes. There is no server to do it for you, so Sift has to be open and online at that time. If it isn’t, it catches up the next time you open it.',
   },
   {
-    q: 'Can I add more than one account?',
-    a: 'Yes. Every account syncs independently, and the unified inbox interleaves them with a subtle account-color marker. Switch with Command and the account number.',
+    q: 'Does it use AI?',
+    a: 'No. Nothing in your mail is sent to a model, and the split inbox uses simple rules you can read in the source.',
   },
-  {
-    q: 'How is HTML email handled?',
-    a: 'Messages are sanitized once when they arrive, then rendered in a sandboxed frame with the sender CSS, tables, and layout preserved. Scripts and event handlers are stripped. Remote images are not loaded by default: an image a sender hosts on their own server is fetched only when the account\'s remote-content policy allows it.',
-  },
-  {
-    q: 'Is there a Windows or Linux version?',
-    a: 'macOS first. The Rust core is portable, but there is no release for other platforms yet.',
-  },
-  {
-    q: 'How do I report a bug or request a feature?',
-    a: 'Open an issue on GitHub — the tracker is linked in the footer of every page. Include the app version from Settings and, if it helps, the diagnostics export, which stays on your machine until you choose to share it.',
-  },
+  { q: 'What does it cost?', a: 'Nothing. Sift is free and open source under the MIT license.' },
 ];
 const faqLd = {
   '@context': 'https://schema.org',
   '@type': 'FAQPage',
-  mainEntity: faqs.map((f) => ({
-    '@type': 'Question',
-    name: f.q,
-    acceptedAnswer: { '@type': 'Answer', text: f.a },
-  })),
+  mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
 };
 ---
-<SiteLayout title="FAQ" description="Common questions about Sift, Gmail, privacy, and offline use." path="/faq">
-  <script type="application/ld+json" set:html={JSON.stringify(faqLd)} />
-  <div class="page-head">
-    <h1>Frequently asked</h1>
-    <p>Short answers to the things people ask before they switch.</p>
-  </div>
 
-  <div>
+<SiteLayout title="FAQ" description="Accounts, app passwords, offline use and cost." path="/faq">
+  <script type="application/ld+json" is:inline set:html={JSON.stringify(faqLd)} />
+  <div class="page-head"><h1>Questions</h1></div>
+  <div class="prose">
     {
       faqs.map((f) => (
-        <details class="faq-item">
-          <summary>{f.q}</summary>
+        <>
+          <h2>{f.q}</h2>
           <p>{f.a}</p>
-        </details>
+        </>
       ))
     }
   </div>

@@ -27,10 +27,10 @@
   border-radius: 5px;
 }
 
-.hero {
+.front {
   padding: clamp(48px, 9vw, 104px) 0 0;
 }
-.hero h1 {
+.front h1 {
   max-width: 13ch;
   margin: 0;
   font-size: clamp(42px, 8vw, 88px);
@@ -39,13 +39,13 @@
   letter-spacing: -0.045em;
   text-wrap: balance;
 }
-.hero > p:not(.shot-note) {
+.front > p:not(.shot-note) {
   max-width: 54ch;
   margin: 24px 0 0;
   font-size: clamp(17px, 1.6vw, 20px);
   line-height: 1.5;
 }
-.hero-actions {
+.front-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
