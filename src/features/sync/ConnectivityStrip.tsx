@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import type { ConnectivityState } from '../../app/ipc/types';
 import { useAccounts } from '../../stores/accountsStore';

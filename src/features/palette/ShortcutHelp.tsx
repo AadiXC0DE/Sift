@@ -1,4 +1,3 @@
-import React from 'react';
 import { ShortcutList } from '../../keymap/ShortcutList';
 import { Dialog } from '../../ui/Dialog';
 

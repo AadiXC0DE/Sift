@@ -1,4 +1,3 @@
-import React from 'react';
 import { DIVIDER_SIZE, LIST_MIN_H, LIST_MIN_W, READER_MIN_H, READER_MIN_W } from './paneSize';
 import type { usePaneGeometry } from './usePaneGeometry';
 

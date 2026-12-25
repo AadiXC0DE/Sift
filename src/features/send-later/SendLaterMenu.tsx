@@ -1,4 +1,3 @@
-import React from 'react';
 import { withShortcut } from '../../keymap/format';
 import { Menu } from '../../ui/Menu';
 import { timezoneName, tomorrowMorning } from '../mail-utilities/time';

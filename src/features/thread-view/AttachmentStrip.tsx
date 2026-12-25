@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import type { AttachmentMeta, AttachmentRefKey } from '../../app/ipc/types';
 import { Spinner } from '../../ui/Spinner';

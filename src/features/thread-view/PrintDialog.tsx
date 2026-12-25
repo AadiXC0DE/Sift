@@ -6,7 +6,7 @@
  * HTML plus the print stylesheet, so printing never navigates the app and
  * never touches message state.
  */
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { Button } from '../../ui/Button';
 import { Switch } from '../../ui/Switch';

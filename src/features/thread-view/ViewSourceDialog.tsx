@@ -9,7 +9,7 @@
  *
  * A 5 MB source must not become 100k DOM nodes, so the lines are virtualized.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { api } from '../../app/ipc/commands';
 import { Dialog } from '../../ui/Dialog';

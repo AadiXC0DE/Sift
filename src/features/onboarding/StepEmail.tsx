@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import { useSetup } from '../../stores/setupStore';
 import { Button } from '../../ui/Button';

@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { Toaster } from 'sonner';
-import { Tooltip } from '@base-ui-components/react/tooltip';
+import { Tooltip } from '@base-ui/react/tooltip';
 import { useSettings } from '../stores/settingsStore';
 import { useAccounts } from '../stores/accountsStore';
 import { useUpdates } from '../features/updates/updatesStore';

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Command } from 'cmdk';
 import { api } from '../../app/ipc/commands';
 import { toast } from 'sonner';

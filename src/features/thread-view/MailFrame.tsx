@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import shimSource from './mail-shim.js?raw';
 import { useSettings } from '../../stores/settingsStore';
 import { api } from '../../app/ipc/commands';

@@ -22,6 +22,8 @@ export default defineConfig({
   root,
   plugins: [react()],
   clearScreen: false,
+  // Specs are written in macOS notation; ?platform= picks another desktop.
+  define: { 'import.meta.env.TAURI_ENV_PLATFORM': JSON.stringify('darwin') },
   resolve: {
     alias: [
       { find: /^@tauri-apps\/api\/core$/, replacement: path.join(fixtureDir, 'tauri-core.ts') },

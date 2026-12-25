@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { useAccounts } from '../../stores/accountsStore';
 import { useSetup } from '../../stores/setupStore';
 import { Wizard } from './Wizard';

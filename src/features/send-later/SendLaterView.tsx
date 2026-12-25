@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { api } from '../../app/ipc/commands';
 import type { Draft, OutboxOp } from '../../app/ipc/types';

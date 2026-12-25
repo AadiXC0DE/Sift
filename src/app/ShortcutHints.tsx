@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { engine } from '../keymap/engine';
 import { useKeymapStore } from '../keymap/keymapStore';
 import { Kbd } from '../ui/Kbd';

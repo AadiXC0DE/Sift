@@ -26,7 +26,7 @@ class RO {
 }
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = RO;
 class IO {
-  constructor(private cb: unknown) {}
+  constructor(_callback: unknown) {}
   observe() {}
   unobserve() {}
   disconnect() {}
@@ -56,3 +56,9 @@ if (typeof window.matchMedia !== 'function') {
     dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia;
 }
+
+// ProseMirror measures the caret; jsdom has no layout to measure.
+const noRects = (): DOMRectList => Object.assign([], { item: () => null }) as unknown as DOMRectList;
+Range.prototype.getClientRects ??= noRects;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+(Text.prototype as unknown as { getClientRects?: () => DOMRectList }).getClientRects ??= noRects;

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { GestureTarget } from '../../app/ipc/types';
 import { advanceFrom, groupTargets } from '../thread-list/listCommands';
 import { useSettings } from '../../stores/settingsStore';
