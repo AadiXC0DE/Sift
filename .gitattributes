@@ -1,0 +1,5 @@
+# The same bytes on every system. Git on Windows would otherwise change line
+# endings, and the script in every message is allowed by the hash of its bytes.
+* text=auto eol=lf
+# IMAP sends CRLF, so these samples keep exactly what they were recorded with.
+fixtures/imap/** -text

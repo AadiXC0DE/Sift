@@ -13,10 +13,11 @@ env:
 jobs:
   build:
     strategy:
-      fail-fast: true
+      # One run shows what is wrong on every system. Publishing still needs all.
+      fail-fast: false
       matrix:
         include:
-          - { name: macos, os: macos-14, args: '--target universal-apple-darwin' }
+          - { name: macos, os: macos-15, args: '--target universal-apple-darwin' }
           - { name: windows, os: windows-2022, args: '' }
           # The oldest supported base: a binary built here also runs on newer glibc.
           - { name: linux, os: ubuntu-22.04, args: '' }
@@ -30,7 +31,7 @@ jobs:
       - if: matrix.name == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf rpm
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf rpm xdg-utils
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
