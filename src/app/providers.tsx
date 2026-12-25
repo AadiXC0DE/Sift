@@ -66,7 +66,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <Toaster
         position="bottom-right"
         toastOptions={{
-          style: { background: 'var(--bg-elevated)', color: 'var(--fg)', border: '1px solid var(--border)' },
+          style: {
+            background: 'var(--bg-elevated)',
+            color: 'var(--fg)',
+            border: '1px solid var(--border)',
+            fontFamily: 'var(--font-ui)',
+          },
         }}
       />
     </>

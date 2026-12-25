@@ -16,8 +16,8 @@ body.sift-mail {
   padding: 4px 0 12px;
   box-sizing: border-box;
   font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, Helvetica, Arial,
-    sans-serif;
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, 'Adwaita Sans',
+    Cantarell, Ubuntu, Helvetica, Arial, sans-serif;
   font-size: 14px;
   line-height: 1.5;
   text-rendering: optimizeLegibility;

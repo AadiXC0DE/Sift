@@ -16,8 +16,8 @@ body {
 
 body {
   font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, Helvetica, Arial,
-    sans-serif;
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, 'Adwaita Sans',
+    Cantarell, Ubuntu, Helvetica, Arial, sans-serif;
   font-size: 11pt;
   line-height: 1.45;
   color: #000;
