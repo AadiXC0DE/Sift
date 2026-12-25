@@ -27,7 +27,8 @@ reqwest = { version = "0.12", features = ["json", "rustls-tls", "gzip", "stream"
 rusqlite = { version = "0.32", features = ["bundled", "serde_json", "functions"] }
 r2d2 = "0.8"
 r2d2_sqlite = "0.25"
-keyring = { version = "3", features = ["apple-native"] }
+# Without a native store for the target, keyring silently uses an in-memory mock.
+keyring = { version = "3", features = ["apple-native", "windows-native"] }
 oauth2 = "5"
 mail-parser = "0.9"
 mail-builder = "0.3"
