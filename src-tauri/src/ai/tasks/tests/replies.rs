@@ -18,7 +18,7 @@ async fn replies_are_only_prepared_when_that_is_turned_on() {
     let mut fake = fake(&[TWO]).await;
     assert!(fake.replies("contract").await.is_err());
     assert!(fake.sent().await.is_empty(), "nothing leaves before that");
-    fake.config.ready_replies = true;
+    fake.turn_on();
     let ready = fake.replies("contract").await.unwrap();
     assert_eq!(ready[0].label, "I'll sign it");
     let (instructions, data) = &fake.sent().await[0];
@@ -33,18 +33,18 @@ async fn replies_are_only_prepared_when_that_is_turned_on() {
 #[tokio::test]
 async fn nothing_is_prepared_after_the_users_own_message_or_past_the_daily_limit() {
     let mut fake = fake(&[TWO]).await;
-    fake.config.ready_replies = true;
+    fake.turn_on();
     // The user wrote last here.
     assert!(fake.replies("shelves").await.unwrap().is_empty());
     let today = chrono::Local::now().date_naive();
     let db = &fake.state.db;
-    db.setting_set_raw("ai_ready_count", &format!("{today} 50"))
+    db.setting_set_raw("ai_ready_count", &format!("{today} 100"))
         .await
         .unwrap();
     assert!(fake.replies("contract").await.unwrap().is_empty());
     assert!(fake.sent().await.is_empty());
     // Another day starts again.
-    db.setting_set_raw("ai_ready_count", "2020-01-01 50")
+    db.setting_set_raw("ai_ready_count", "2020-01-01 100")
         .await
         .unwrap();
     assert_eq!(fake.replies("contract").await.unwrap().len(), 2);

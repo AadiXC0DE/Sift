@@ -199,7 +199,9 @@ pub async fn thread_get(
                 .unwrap_or_default(),
         });
     }
+    let prepared = crate::prepared::of_thread(&state.db, &account_id, &thread_id).await?;
     Ok(ThreadDetail {
+        prepared,
         account_id,
         id: thread_id,
         subject,

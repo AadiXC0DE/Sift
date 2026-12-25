@@ -600,6 +600,9 @@ pub(crate) async fn on_partial_synced(
 ) {
     state.record_provider_ok(account_id);
     emit_store(host, account_id, changed_threads).await;
+    if !changed_threads.is_empty() {
+        state.prepared.mail_arrived();
+    }
     notify_new(&state.db, host, new_inbox).await;
     // The same query the sidebar uses (P8.4): the OS badge and the UI
     // count are computed from one definition, so they cannot disagree.

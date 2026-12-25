@@ -22,6 +22,8 @@ pub use act::Plan;
 mod replies;
 pub use replies::ReplyIdea;
 use replies::Writing;
+mod prepare_inbox;
+pub use prepare_inbox::prepare_inbox;
 
 /// Most messages a question may read, and most conversations in a catch-up.
 const MAX_SOURCES: usize = 12;
@@ -857,6 +859,7 @@ mod tests {
 
     mod act;
     mod calendar;
+    mod prepare_inbox;
     mod replies;
 
     use wiremock::{Mock, MockServer, Request as Seen, ResponseTemplate};
@@ -902,6 +905,22 @@ mod tests {
     }
 
     impl Fake {
+        fn turn_on(&mut self) {
+            self.config.prepare_inbox = true;
+            self.config.prepare_with = self.config.provider;
+        }
+
+        /// The real program behind a model's name, for judging prompts.
+        fn use_real_model(&mut self) {
+            let model = std::env::var("SIFT_JUDGE_MODEL").unwrap_or("sonnet".into());
+            self.config.provider = Some(if model.starts_with("gpt") {
+                Provider::Codex
+            } else {
+                Provider::ClaudeCode
+            });
+            self.config.model = model;
+        }
+
         async fn run(&self, task: Task) -> (Result<Output, SiftError>, Vec<Event>) {
             let events = std::sync::Mutex::new(Vec::new());
             let hear = |e: Event| events.lock().unwrap().push(e);
@@ -1255,13 +1274,7 @@ mod tests {
     #[ignore = "needs Claude Code or Codex, signed in"]
     async fn judge_prompts() {
         let mut fake = fake(&[]).await;
-        let model = std::env::var("SIFT_JUDGE_MODEL").unwrap_or("sonnet".into());
-        fake.config.provider = Some(if model.starts_with("gpt") {
-            Provider::Codex
-        } else {
-            Provider::ClaudeCode
-        });
-        fake.config.model = model;
+        fake.use_real_model();
         let (account_id, thread_id) = fake
             .thread(&std::env::var("SIFT_JUDGE_THREAD").unwrap_or("contract".into()))
             .await;
@@ -1274,7 +1287,7 @@ mod tests {
             wish: wish.into(),
             current_text: String::new(),
         };
-        fake.config.ready_replies = true;
+        fake.turn_on();
         let go_on = |current_text: &str| Task::Continue {
             account_id: account_id.clone(),
             thread_account_id: None,

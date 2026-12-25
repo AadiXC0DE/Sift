@@ -36,7 +36,7 @@ impl Provider {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AiConfig {
     pub provider: Option<Provider>,
@@ -49,25 +49,57 @@ pub struct AiConfig {
     pub style: String,
     /// Mail accounts whose messages are never sent to a model.
     pub excluded_accounts: Vec<String>,
-    /// Have replies ready when the user opens mail from a person.
-    pub ready_replies: bool,
+    /// Prepare new mail from people before the user looks: a line for the
+    /// list, and replies.
+    #[serde(alias = "readyReplies")]
+    pub prepare_inbox: bool,
+    /// Messages a day that may be prepared.
+    pub prepare_limit: u32,
+    /// When that was turned on: older mail is left alone.
+    pub prepare_since: i64,
+    /// Whose AI it was turned on for. Another one has to be agreed to again.
+    pub prepare_with: Option<Provider>,
 }
 
-const KEY: &str = "ai";
+impl Default for AiConfig {
+    fn default() -> Self {
+        Self {
+            provider: None,
+            model: String::new(),
+            base_url: String::new(),
+            account: String::new(),
+            style: String::new(),
+            excluded_accounts: vec![],
+            prepare_inbox: false,
+            prepare_limit: 100,
+            prepare_since: 0,
+            prepare_with: None,
+        }
+    }
+}
 
 impl AiConfig {
+    pub const KEY: &str = "ai";
+
+    pub fn parse(stored: &str) -> Self {
+        serde_json::from_str(stored).unwrap_or_default()
+    }
+
+    /// Whether new mail may be sent to the AI that is connected now.
+    pub fn prepares(&self) -> bool {
+        self.prepare_inbox && self.provider.is_some() && self.provider == self.prepare_with
+    }
+
     pub async fn load(db: &Db) -> Result<Self, SiftError> {
         let stored = db
-            .setting_get_raw(KEY)
+            .setting_get_raw(Self::KEY)
             .await
             .map_err(|e| SiftError::app("db", e.to_string(), false))?;
-        Ok(stored
-            .and_then(|json| serde_json::from_str(&json).ok())
-            .unwrap_or_default())
+        Ok(stored.map(|json| Self::parse(&json)).unwrap_or_default())
     }
 
     pub async fn save(&self, db: &Db) -> Result<(), SiftError> {
-        db.setting_set_raw(KEY, &serde_json::to_string(self).unwrap_or_default())
+        db.setting_set_raw(Self::KEY, &serde_json::to_string(self).unwrap_or_default())
             .await
             .map_err(|e| SiftError::app("db", e.to_string(), false))
     }
@@ -109,6 +141,17 @@ pub fn check_base_url(raw: &str) -> Result<String, SiftError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_older_switch_for_replies_is_the_same_switch() {
+        let config = AiConfig::parse(r#"{"provider":"codex","model":"m","readyReplies":true}"#);
+        assert!(config.prepare_inbox);
+        assert_eq!(config.prepare_limit, 100);
+        assert!(!config.prepares(), "not before it has a beginning");
+        let again = AiConfig::parse(&serde_json::to_string(&config).unwrap());
+        assert_eq!(again, config);
+        assert!(!AiConfig::parse(r#"{"provider":"codex"}"#).prepare_inbox);
+    }
 
     #[test]
     fn plain_http_is_only_for_this_computer() {

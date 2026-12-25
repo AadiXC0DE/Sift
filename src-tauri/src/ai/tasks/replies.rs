@@ -3,10 +3,6 @@
 use super::*;
 use serde_json::Value;
 
-/// How often a day Sift may prepare replies without being asked.
-const MAX_READY_A_DAY: u32 = 50;
-const COUNT: &str = "ai_ready_count";
-
 /// One way to answer: what it does, in a few words, and the whole message.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReplyIdea {
@@ -65,14 +61,14 @@ impl Runner<'_> {
         thread_id: &str,
     ) -> Result<Output, SiftError> {
         self.config.check_account(account_id)?;
-        if !self.config.ready_replies {
+        if !self.config.prepares() {
             return Err(failed("Ready replies are turned off.", false));
         }
         let conversation = mail::read_thread(&self.state.db, account_id, thread_id).await?;
         let Some(newest) = conversation.last().filter(|m| !m.mine) else {
             return Ok(Output::default());
         };
-        if !self.count_one().await? {
+        if crate::prepared::take(&self.state.db, self.config.prepare_limit, 1).await? == 0 {
             return Ok(Output::default());
         }
         let to = [newest.address().to_string()];
@@ -106,26 +102,6 @@ impl Runner<'_> {
         })
     }
 
-    /// Whether today's share is not used up, counting this one.
-    async fn count_one(&self) -> Result<bool, SiftError> {
-        let db_error = |e: anyhow::Error| SiftError::app("db", e.to_string(), false);
-        let today = chrono::Local::now().date_naive().to_string();
-        let stored = self.state.db.setting_get_raw(COUNT).await;
-        let used = stored
-            .map_err(db_error)?
-            .and_then(|s| s.strip_prefix(&today)?.trim().parse::<u32>().ok())
-            .unwrap_or(0);
-        if used >= MAX_READY_A_DAY {
-            return Ok(false);
-        }
-        self.state
-            .db
-            .setting_set_raw(COUNT, &format!("{today} {}", used + 1))
-            .await
-            .map_err(db_error)?;
-        Ok(true)
-    }
-
     /// What comes after the text the user has written so far.
     pub(super) async fn go_on(
         &self,
@@ -149,7 +125,7 @@ impl Runner<'_> {
     }
 }
 
-fn usable(ideas: Vec<ReplyIdea>) -> Vec<ReplyIdea> {
+pub(super) fn usable(ideas: Vec<ReplyIdea>) -> Vec<ReplyIdea> {
     let mut seen = HashSet::new();
     ideas
         .into_iter()

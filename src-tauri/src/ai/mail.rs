@@ -157,6 +157,41 @@ pub async fn conversation(
     read_thread(&state.db, account, thread).await
 }
 
+/// Whether a message carries an invitation, or a change to one.
+pub async fn has_calendar_file(db: &Db, account: &str, message: &str) -> Result<bool, SiftError> {
+    let key = [account.to_string(), message.to_string()];
+    db.read(move |c| {
+        Ok(c.query_row(
+            "SELECT EXISTS (SELECT 1 FROM attachments WHERE account_id=? AND message_id=? AND lower(mime) LIKE 'text/calendar%')",
+            key,
+            |r| r.get(0),
+        )?)
+    })
+    .await
+    .map_err(db_error)
+}
+
+/// The last `count` messages of a conversation, oldest first. Only these are
+/// fetched when they are not on this computer yet.
+pub async fn latest(
+    state: &AppState,
+    account: &str,
+    thread: &str,
+    count: usize,
+) -> Result<Vec<Mail>, SiftError> {
+    let last = |mut mail: Vec<Mail>| mail.split_off(mail.len().saturating_sub(count));
+    let mail = last(read_thread(&state.db, account, thread).await?);
+    let missing: Vec<_> = mail.iter().filter(|m| !m.has_body).collect();
+    if missing.is_empty() {
+        return Ok(mail);
+    }
+    let fetch = missing
+        .iter()
+        .map(|m| crate::commands::threads::message_body_for(state, account, &m.id));
+    futures::future::join_all(fetch).await;
+    Ok(last(read_thread(&state.db, account, thread).await?))
+}
+
 /// Keep the newest messages that fit in `budget` characters, and the first one
 /// when there is room, because it says what everything is about. Returns how
 /// many were left out.

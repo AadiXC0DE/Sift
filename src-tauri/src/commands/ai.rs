@@ -7,6 +7,7 @@ use crate::ai::providers::{
 use crate::ai::tasks::{self, Event, Output, Task};
 use crate::app_state::AppState;
 use crate::errors::SiftError;
+use crate::prepared;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::future::Future;
@@ -26,6 +27,22 @@ pub struct AiState {
 }
 
 impl AiState {
+    pub(crate) fn session(&self) -> &chatgpt::Session {
+        &self.chatgpt
+    }
+
+    /// The switch for ready replies became the one that prepares new mail.
+    /// Somebody who had turned that on starts with the mail that comes now.
+    pub(crate) async fn adopt_older_switch(&self, db: &crate::db::Db) -> Result<(), SiftError> {
+        let _one_at_a_time = self.settings.lock().await;
+        let mut config = AiConfig::load(db).await?;
+        if config.prepare_inbox && config.prepare_since == 0 {
+            prepared::begin(db, &mut config, false).await?;
+            config.save(db).await?;
+        }
+        Ok(())
+    }
+
     /// Run something the interface can cancel. Dropping the future closes the
     /// connection or ends the program behind it.
     async fn cancellable<T>(
@@ -59,6 +76,7 @@ pub struct AiStatus {
     chatgpt_accounts: Vec<String>,
     /// Whether a local model's address really is on this computer.
     on_this_computer: bool,
+    prepared: prepared::Today,
 }
 
 #[derive(Deserialize)]
@@ -74,13 +92,14 @@ pub struct Connection {
     account: chatgpt::Account,
 }
 
-async fn status(state: &AppState, config: AiConfig) -> Result<AiStatus, SiftError> {
+pub(super) async fn status(state: &AppState, config: AiConfig) -> Result<AiStatus, SiftError> {
     Ok(AiStatus {
         on_this_computer: is_this_computer(&config.base_url),
         config,
         has_claude_code: claude_code::find().is_some(),
         has_codex: codex::find().is_some(),
         chatgpt_accounts: chatgpt::Registrations::load(&state.db).await?.emails(),
+        prepared: prepared::today(&state.db).await?,
     })
 }
 
@@ -154,7 +173,16 @@ pub async fn ai_connect(
         config.model = default_model(provider, &models);
     }
     config.provider = Some(provider);
+    // It was turned on for somebody else's AI: that has to be decided again.
+    let other = config.prepare_inbox && config.prepare_with != Some(provider);
+    config.prepare_inbox &= !other;
     config.save(&state.db).await?;
+    if other {
+        prepared::forget(&state.db, None).await?;
+    } else if config.prepares() {
+        prepared::resume(&state.db).await?;
+        state.prepared.start_now();
+    }
     status(&state, config).await
 }
 
@@ -202,6 +230,7 @@ pub async fn ai_disconnect(
     config.account.clear();
     config.base_url.clear();
     config.save(&state.db).await?;
+    state.prepared.stop_request();
     Ok(Disconnected {
         status: status(&state, config).await?,
         confirmed,
@@ -236,7 +265,8 @@ pub struct Preferences {
     model: Option<String>,
     style: Option<String>,
     excluded_accounts: Option<Vec<String>>,
-    ready_replies: Option<bool>,
+    prepare_inbox: Option<bool>,
+    prepare_limit: Option<u32>,
 }
 
 #[tauri::command]
@@ -253,13 +283,38 @@ pub async fn ai_update(
     if let Some(style) = preferences.style {
         config.style = crate::ai::text::clip(style.trim(), 1_000);
     }
+    let excluding = preferences.excluded_accounts.is_some();
     if let Some(excluded) = preferences.excluded_accounts {
         config.excluded_accounts = excluded;
     }
-    if let Some(ready) = preferences.ready_replies {
-        config.ready_replies = ready;
+    if let Some(limit) = preferences.prepare_limit {
+        config.prepare_limit = limit.clamp(1, 1_000);
     }
+    let turned_on = preferences.prepare_inbox == Some(true) && !config.prepares();
+    let turned_off = preferences.prepare_inbox == Some(false);
+    if turned_on {
+        prepared::begin(&state.db, &mut config, true).await?;
+    }
+    config.prepare_inbox = (config.prepare_inbox || turned_on) && !turned_off;
     config.save(&state.db).await?;
+    // Only after it is saved: what is running looks at the setting again.
+    if turned_off {
+        prepared::forget(&state.db, None).await?;
+        state.prepared.stop_request();
+    } else if excluding {
+        prepared::forget(&state.db, Some(config.excluded_accounts.clone())).await?;
+        state.prepared.stop_request();
+    }
+    if turned_on || excluding || preferences.prepare_limit.is_some() {
+        state.prepared.start_now();
+    }
+    if turned_off || excluding {
+        // The lines in the lists changed.
+        state.emit_event(
+            "store:threads",
+            serde_json::json!({ "account_id": "", "thread_ids": [] }),
+        );
+    }
     status(&state, config).await
 }
 
@@ -314,6 +369,31 @@ mod tests {
         assert_eq!(
             default_model(Provider::Gemini, &gemini),
             "gemini-flash-latest"
+        );
+    }
+
+    #[tokio::test]
+    async fn who_had_ready_replies_starts_with_the_mail_that_comes_now() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::Db::open(dir.path()).unwrap();
+        crate::demo::seed(&db).await.unwrap();
+        db.setting_set_raw(AiConfig::KEY, r#"{"provider":"codex","readyReplies":true}"#)
+            .await
+            .unwrap();
+        let ai = AiState::default();
+        for _ in 0..2 {
+            ai.adopt_older_switch(&db).await.unwrap();
+        }
+        let config = AiConfig::load(&db).await.unwrap();
+        assert!(config.prepares());
+        assert!(crate::db::now_ms() - config.prepare_since < 60_000);
+        let queued = db.read(|c| {
+            Ok(c.query_row("SELECT count(*) FROM prepared", [], |r| r.get::<_, i64>(0))?)
+        });
+        assert_eq!(
+            queued.await.unwrap(),
+            0,
+            "unread mail is only read on a new yes"
         );
     }
 

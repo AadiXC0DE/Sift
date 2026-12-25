@@ -127,11 +127,19 @@ pub async fn invitation_answer(
 ) -> Result<Answered, SiftError> {
     let message = MessageRef::new(account_id, message_id);
     let (send, invitation) = invite::answer(&state, &message, answer, user_zone(&timezone)).await?;
+    let thread = state.db.message_thread(&message).await;
+    if let Ok(Some(thread)) = thread {
+        crate::prepared::answered(&state, &message.account_id, &thread, send.op_id).await?;
+    }
     Ok(Answered { send, invitation })
 }
 
 /// Take an answer back. False when it has already left.
 #[tauri::command]
 pub async fn invitation_undo(state: State<'_, AppState>, op_id: i64) -> Result<bool, SiftError> {
-    invite::take_back(&state, op_id).await
+    let back = invite::take_back(&state, op_id).await?;
+    if back {
+        crate::prepared::taken_back(&state, op_id).await?;
+    }
+    Ok(back)
 }

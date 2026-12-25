@@ -88,6 +88,8 @@ pub struct AppState {
     /// one is kept: a link that arrives before accounts load must survive, and
     /// an older link must not shadow a newer one.
     pending_mailto: std::sync::Mutex<Option<crate::dto::PendingMailto>>,
+    /// Wakes and stops the loop that prepares new mail.
+    pub prepared: crate::prepared::Control,
 }
 
 impl AppState {
@@ -118,6 +120,7 @@ impl AppState {
             session_remote_loads: std::sync::Mutex::new(Default::default()),
             session_privacy_bumps: std::sync::Mutex::new(Default::default()),
             pending_mailto: std::sync::Mutex::new(None),
+            prepared: Default::default(),
         }
     }
 
