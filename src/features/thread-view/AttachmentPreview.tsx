@@ -81,17 +81,13 @@ export function AttachmentPreview({
         {kind === null && (
           <div style={notice} data-testid="attachment-preview-unavailable">
             No preview for this file type.
-            <div style={noticeSub}>
-              Open it with the app your Mac uses for {attachment.mime || 'this file'}.
-            </div>
+            <div style={noticeSub}>Open it in your default app instead.</div>
           </div>
         )}
         {kind !== null && failed && (
           <div style={notice} data-testid="attachment-preview-unavailable">
             This attachment could not be loaded.
-            <div style={noticeSub}>
-              Open it with the app your Mac uses for {attachment.mime || 'this file'}.
-            </div>
+            <div style={noticeSub}>Open it in your default app instead.</div>
           </div>
         )}
       </div>

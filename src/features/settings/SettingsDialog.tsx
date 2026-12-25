@@ -6,14 +6,16 @@ import { useSettings } from '../../stores/settingsStore';
 import { useAccounts } from '../../stores/accountsStore';
 import { api } from '../../app/ipc/commands';
 import { Button } from '../../ui/Button';
-import { Kbd } from '../../ui/Kbd';
-import { defaultBindings } from '../../keymap/defaults';
+import { ShortcutList } from '../../keymap/ShortcutList';
+import { platformWords } from '../../lib/platform';
+import { SETTINGS_TABS, useUi } from '../../stores/uiStore';
 import { StoragePanel } from './StoragePanel';
 import { UpdatesPanel } from '../updates/UpdatesPanel';
 import { NotificationSettings } from '../notifications/NotificationSettings';
 import { VipPanel } from '../notifications/VipPanel';
 import { RulesPanel } from '../rules/RulesPanel';
 import { toast } from 'sonner';
+import { readSiftError } from '../../lib/siftError';
 import type { Account } from '../../app/ipc/types';
 
 const accents = ['blue', 'indigo', 'violet', 'rose', 'orange', 'green', 'teal', 'graphite'] as const;
@@ -23,6 +25,35 @@ function AccountSettingsRow({ account }: { account: Account }) {
   const [editingPassword, setEditingPassword] = React.useState(false);
   const [password, setPassword] = React.useState('');
   const [saving, setSaving] = React.useState(false);
+
+  const [removing, setRemoving] = React.useState<{ message: string } | null>(null);
+
+  // Drafts and queued mail exist only on this device, so removal names them.
+  const askRemove = async () => {
+    const counts = await api.accounts_removal_preview(account.id).catch(() => null);
+    const lost = counts
+      ? [
+          counts.drafts ? `${counts.drafts} local draft${counts.drafts === 1 ? '' : 's'}` : '',
+          counts.queued ? `${counts.queued} unsynced change${counts.queued === 1 ? '' : 's'}` : '',
+        ].filter(Boolean)
+      : [];
+    setRemoving({
+      message: lost.length
+        ? `This deletes the downloaded mail and ${lost.join(' and ')}.`
+        : 'This deletes the downloaded mail from this device.',
+    });
+  };
+  const remove = async () => {
+    setSaving(true);
+    try {
+      await api.accounts_remove(account.id);
+      await refresh();
+    } catch (e) {
+      toast.error(readSiftError(e).message);
+      setSaving(false);
+      setRemoving(null);
+    }
+  };
 
   const reconnectAppPassword = async () => {
     setSaving(true);
@@ -107,9 +138,20 @@ function AccountSettingsRow({ account }: { account: Account }) {
           Reconnect
         </Button>
       )}
-      <Button size="sm" variant="danger" onClick={() => void api.accounts_remove(account.id).then(refresh)}>
+      <Button size="sm" variant="danger" onClick={() => void askRemove()}>
         Remove
       </Button>
+      {removing && (
+        <div role="alertdialog" aria-label={`Remove ${account.email}`} className="sift-confirm">
+          <span>{removing.message} Mail in Gmail is not touched.</span>
+          <Button size="sm" onClick={() => setRemoving(null)}>
+            Keep account
+          </Button>
+          <Button size="sm" variant="danger" disabled={saving} onClick={() => void remove()}>
+            Remove from Sift
+          </Button>
+        </div>
+      )}
       {editingPassword && (
         <div style={{ width: '100%', display: 'flex', gap: 8 }}>
           <input
@@ -155,20 +197,8 @@ export function SettingsDialog({
   const set = useSettings((s) => s.set);
   const accounts = useAccounts((s) => s.accounts);
   const refreshAccounts = useAccounts((s) => s.refresh);
-  const [tab, setTab] = React.useState('General');
-  const tabs = [
-    'General',
-    'Appearance',
-    'Accounts',
-    'Notifications',
-    'VIPs',
-    'Rules',
-    'Shortcuts',
-    'Privacy',
-    'Storage',
-    'Updates',
-    'Advanced',
-  ];
+  const tab = useUi((s) => s.settingsTab);
+  const setTab = useUi((s) => s.setSettingsTab);
   // Per-account panels name the account by its address, never by an opaque id.
   const accountIds = accounts.map((a) => a.id);
   const accountNames = Object.fromEntries(accounts.map((a) => [a.id, a.email]));
@@ -181,7 +211,7 @@ export function SettingsDialog({
     <Dialog open={open} onClose={onClose} title="Settings" width={760}>
       <div style={{ display: 'flex', gap: 16, minHeight: 420 }}>
         <nav style={{ width: 150, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {tabs.map((t) => (
+          {SETTINGS_TABS.map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -276,14 +306,6 @@ export function SettingsDialog({
               >
                 Sync now
               </Button>
-              <button
-                onClick={() => {
-                  window.open('http://localhost:1420/__bench__', '_blank');
-                }}
-                style={{ display: 'none' }}
-              >
-                bench
-              </button>
             </>
           )}
           {tab === 'Appearance' && (
@@ -370,27 +392,7 @@ export function SettingsDialog({
               </Button>
             </div>
           )}
-          {tab === 'Shortcuts' && (
-            <div
-              style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 360, overflowY: 'auto' }}
-            >
-              {defaultBindings.slice(0, 24).map((b, i) => (
-                <div
-                  key={`${b.scope}:${b.key}:${i}`}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    fontSize: 13,
-                    padding: '4px 0',
-                  }}
-                >
-                  <span style={{ color: 'var(--fg-2)' }}>{b.action}</span>
-                  <Kbd>{b.key}</Kbd>
-                </div>
-              ))}
-            </div>
-          )}
+          {tab === 'Shortcuts' && <ShortcutList editable />}
           {/*
             Notifications are delivered by the native runtime (P8.4): this
             panel writes the delivery policy the backend enforces, and the
@@ -401,7 +403,7 @@ export function SettingsDialog({
           {tab === 'Notifications' && (
             <>
               <NotificationSettings accountIds={accountIds} accountNames={accountNames} />
-              <Row label="Dock badge">
+              <Row label={platformWords().badge}>
                 <Segmented
                   value={settings.dockBadge as never}
                   onChange={(v) => void set({ dockBadge: v })}
@@ -417,17 +419,24 @@ export function SettingsDialog({
           {tab === 'Rules' && <RulesPanel accountIds={accountIds} accountNames={accountNames} />}
           {tab === 'Privacy' && (
             <>
-              <Row label="Remote images">
+              <Row
+                label="Remote images"
+                hint="Images hosted by the sender can tell them you opened the message."
+              >
                 <Segmented
-                  value={(settings.remoteImages === 'ask' ? 'always' : settings.remoteImages) as never}
-                  onChange={(v) => void set({ remoteImages: v })}
+                  value={settings.remoteContentMode as 'ask' | 'allow' | 'block'}
+                  onChange={(v) => void set({ remoteContentMode: v, remoteContentChoicePending: false })}
                   options={[
-                    { value: 'always', label: 'Always' },
-                    { value: 'never', label: 'Never' },
+                    { value: 'ask', label: 'Ask' },
+                    { value: 'allow', label: 'Always load' },
+                    { value: 'block', label: 'Never load' },
                   ]}
                 />
               </Row>
-              <Row label="Strip trackers">
+              <Row
+                label="Remove tracking pixels"
+                hint="Invisible images that report opens. Applies even when images load."
+              >
                 <Switch checked={settings.stripTrackers} onChange={(v) => void set({ stripTrackers: v })} />
               </Row>
             </>
@@ -461,12 +470,12 @@ export function SettingsDialog({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
                 <Button onClick={() => void api.diagnostics_export()}>Export diagnostics</Button>
                 <Button
-                  variant="danger"
                   onClick={() => {
-                    if (window.confirm('Reset local data? Keeps Keychain.')) localStorage.clear();
+                    localStorage.clear();
+                    window.location.reload();
                   }}
                 >
-                  Reset local data
+                  Reset window layout
                 </Button>
               </div>
             </>
@@ -477,10 +486,13 @@ export function SettingsDialog({
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-      <span style={{ fontSize: 13 }}>{label}</span>
+    <div className="sift-setting">
+      <span>
+        {label}
+        {hint && <small>{hint}</small>}
+      </span>
       {children}
     </div>
   );

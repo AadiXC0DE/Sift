@@ -122,3 +122,13 @@ body.sift-mail details.sift-quote[open] > summary::before {
 body.sift-mail .sift-quote-body {
   margin-top: 6px;
 }
+
+/* "Dark mode for emails: Always". Hue rotation keeps brand colours close to
+   themselves; media is inverted a second time so photos look normal. */
+html:has(body.sift-mail-inverted) {
+  background: #fff;
+  filter: invert(0.91) hue-rotate(180deg);
+}
+body.sift-mail-inverted :is(img, video, svg, picture > img, [background], [style*='url(']) {
+  filter: invert(1) hue-rotate(180deg);
+}

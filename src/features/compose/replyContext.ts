@@ -18,6 +18,30 @@ export interface ComposeRequest {
   thread?: ComposeContext;
   /** An existing local draft to reopen instead of prefilling a new one (P5.2). */
   draftId?: string;
+  /** Fields a `mailto:` link or another feature asked for. Never auto-sent. */
+  prefill?: ComposePrefill;
+}
+
+export interface ComposePrefill {
+  to?: string[];
+  cc?: string[];
+  bcc?: string[];
+  subject?: string;
+  /** Plain text; it is escaped, never treated as HTML. */
+  body?: string;
+}
+
+/** Plain text as editor HTML: blank lines split paragraphs, newlines break. */
+export function textToHtml(text: string): string {
+  const escaped = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\r\n?/g, '\n');
+  return escaped
+    .split(/\n{2,}/)
+    .map((block) => `<p>${block.replace(/\n/g, '<br>')}</p>`)
+    .join('');
 }
 
 const RE_SUBJECT = /^\s*re\s*:/i;

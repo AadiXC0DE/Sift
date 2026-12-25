@@ -61,7 +61,7 @@ describe('update failure classification', () => {
       { stage: 'check' },
     );
     expect(failure.code).toBe('platform');
-    expect(failure.message).toMatch(/no build for this Mac/);
+    expect(failure.message).toMatch(/no build for this computer/);
     expect(
       classifyUpdateError(
         'None of the fallback platforms `["darwin-aarch64"]` were found in the response `platforms` object',

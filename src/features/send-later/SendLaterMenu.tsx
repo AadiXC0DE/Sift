@@ -1,4 +1,5 @@
 import React from 'react';
+import { withShortcut } from '../../keymap/format';
 import { Menu } from '../../ui/Menu';
 import { timezoneName, tomorrowMorning } from '../mail-utilities/time';
 
@@ -29,7 +30,7 @@ export function SendLaterMenu({
         <button
           type="button"
           aria-label="Send later options"
-          title="Send later (⌘⇧L)"
+          title={withShortcut('Send later', '⌘⇧L')}
           data-testid="send-later-trigger"
           style={{
             display: 'inline-flex',

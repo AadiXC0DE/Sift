@@ -13,6 +13,7 @@ import { EmptyState } from '../../ui/EmptyState';
 import { dispatchAction, dispatchGesture } from '../actions/dispatch';
 import { useKeymap } from '../../keymap/engine';
 import {
+  advanceFrom,
   openListPicker,
   runMailCommand,
   type ListPickerKind,
@@ -30,7 +31,9 @@ import { on } from '../../app/ipc/events';
 import type { Label } from '../../app/ipc/types';
 import { Button } from '../../ui/Button';
 import { hasBlockingSurface } from '../../ui/overlayStack';
+import { unsubscribe } from './unsubscribe';
 import { AttachmentStrip } from './AttachmentStrip';
+import { readSiftError } from '../../lib/siftError';
 import { decodeRfc2047 } from '../../lib/rfc2047';
 import { labelKey, useLabels } from '../../stores/labelsStore';
 import { cacheGet } from './bodyCache';
@@ -291,6 +294,16 @@ export function ThreadView({
    * Explicit retry for one message (P9.2). It reuses the thread's signal, so a
    * retry that outlives a navigation is aborted rather than delivered.
    */
+  const allowRemote = async (messageId: string, rememberSender: boolean) => {
+    if (!detail) return;
+    const generation = generationRef.current;
+    try {
+      const body = await api.remote_content_allow(detail.accountId, messageId, rememberSender);
+      if (generation === generationRef.current) setBodies((prev) => ({ ...prev, [messageId]: { body } }));
+    } catch (e) {
+      toast.error(readSiftError(e).message);
+    }
+  };
   const retryBody = useCallback((messageId: string) => {
     const thread = useView.getState().openThread;
     const signal = bodyAbortRef.current?.signal;
@@ -393,7 +406,7 @@ export function ThreadView({
     if (useSelection.getState().selectedIds.size > 0 && openListPicker(what)) return;
     document.dispatchEvent(new CustomEvent('sift:thread-picker', { detail: { what } }));
   };
-  const runThreadMail = (command: MailCommand, overrides?: { starOn?: boolean }) => {
+  const runThreadMail = (command: MailCommand, overrides?: { starOn?: boolean; direction?: 1 | -1 }) => {
     if (stale && useSelection.getState().selectedIds.size === 0) return;
     void runMailCommand(command, 'thread', overrides);
   };
@@ -441,12 +454,10 @@ export function ThreadView({
             toggleMessage();
           },
           archiveNext: () => {
-            document.dispatchEvent(new CustomEvent('sift:archive-nav', { detail: { dir: 1 as const } }));
-            runThreadMail('archive');
+            runThreadMail('archive', { direction: 1 });
           },
           archivePrev: () => {
-            document.dispatchEvent(new CustomEvent('sift:archive-nav', { detail: { dir: -1 as const } }));
-            runThreadMail('archive');
+            runThreadMail('archive', { direction: -1 });
           },
         }
       : {},
@@ -696,6 +707,13 @@ export function ThreadView({
                       `ready` state (P9.2): a retryable failure shows an
                       explicit retry surface, never provider text dressed up as
                       the message. */}
+                  {body?.state === 'ready' && (
+                    <PrivacyBar
+                      body={body}
+                      sender={m.from.e}
+                      onAllow={(remember) => allowRemote(m.id, remember)}
+                    />
+                  )}
                   {body?.state === 'ready' ? (
                     body.html ? (
                       <MailFrame
@@ -892,6 +910,10 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
     document.addEventListener('sift:thread-picker', h as EventListener);
     return () => document.removeEventListener('sift:thread-picker', h as EventListener);
   }, []);
+  const remove = (kind: 'archive' | 'trash') => {
+    advanceFrom(kind, [{ accountId, threadIds: [threadId] }]);
+    void dispatchAction({ accountId, threadIds: [threadId], action: { kind } });
+  };
   const copyLink = () => {
     try {
       void navigator.clipboard.writeText(`https://mail.google.com/mail/u/0/#all/${threadId}`);
@@ -917,16 +939,10 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
           color={starred ? 'var(--star)' : 'currentColor'}
         />
       </IconButton>
-      <IconButton
-        tip="Archive (e)"
-        onClick={() => void dispatchAction({ accountId, threadIds: [threadId], action: { kind: 'archive' } })}
-      >
+      <IconButton tip="Archive (e)" onClick={() => remove('archive')}>
         <Archive size={16} />
       </IconButton>
-      <IconButton
-        tip="Trash (#)"
-        onClick={() => void dispatchAction({ accountId, threadIds: [threadId], action: { kind: 'trash' } })}
-      >
+      <IconButton tip="Trash (#)" onClick={() => remove('trash')}>
         <Trash2 size={16} />
       </IconButton>
       <SnoozeButton
@@ -1138,22 +1154,47 @@ function MessageMetaBar({ accountId, m }: { accountId: string; m: ThreadDetail['
   );
 }
 
-function UnsubPill({ accountId, messageId }: { accountId: string; messageId: string }) {
+/** What Sift held back from this message, and how to load it. */
+function PrivacyBar({
+  body,
+  sender,
+  onAllow,
+}: {
+  body: MessageBody;
+  sender: string;
+  onAllow: (rememberSender: boolean) => void;
+}) {
+  // The pixels are counted apart, so they never offer "load images" by themselves.
+  const images = body.remoteImagesAllowed ? 0 : body.remoteImageCount - body.trackerCount;
+  const trackers = body.trackerCount;
+  if (images <= 0 && trackers <= 0) return null;
   return (
-    <button
-      onClick={() => void api.unsubscribe(accountId, messageId)}
-      style={{
-        marginLeft: 8,
-        fontSize: 11.5,
-        border: '1px solid var(--border)',
-        borderRadius: 999,
-        padding: '1px 8px',
-        background: 'var(--n1)',
-        cursor: 'pointer',
-        color: 'var(--fg-2)',
-      }}
-    >
-      Unsubscribe
+    <div className="sift-privacy-bar">
+      <span>
+        {images > 0 && 'Images are not loaded. '}
+        {trackers > 0 && `${trackers} tracking pixel${trackers === 1 ? '' : 's'} found.`}
+      </span>
+      {images > 0 && body.remoteContentMode === 'ask' && (
+        <>
+          <button onClick={() => onAllow(false)}>Load images</button>
+          <button onClick={() => onAllow(true)} title={`Always load images from ${sender}`}>
+            Always from this sender
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function UnsubPill({ accountId, messageId }: { accountId: string; messageId: string }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  const run = async () => {
+    setState('busy');
+    setState((await unsubscribe(accountId, messageId)) ? 'done' : 'idle');
+  };
+  return (
+    <button className="sift-pill" disabled={state !== 'idle'} onClick={() => void run()}>
+      {state === 'done' ? 'Unsubscribed' : state === 'busy' ? 'Unsubscribing…' : 'Unsubscribe'}
     </button>
   );
 }

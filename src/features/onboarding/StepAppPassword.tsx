@@ -1,3 +1,4 @@
+import { platformWords } from '../../lib/platform';
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import { useSetup } from '../../stores/setupStore';
@@ -198,8 +199,8 @@ export function StepAppPassword() {
           {showWhy && (
             <div style={{ fontSize: 13, color: 'var(--fg-2)' }}>
               Google lets you give one app its own password instead of your real one. It only works for Sift,
-              you can revoke it any time on the same page, and Sift keeps it in your Mac&apos;s Keychain.
-              Nothing is sent anywhere except Google.
+              you can revoke it any time on the same page, and Sift keeps it in your{' '}
+              {platformWords().secretStore}. Nothing is sent anywhere except Google.
             </div>
           )}
         </Row>

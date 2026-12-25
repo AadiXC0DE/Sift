@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import shimSource from './mail-shim.js?raw';
+import { useSettings } from '../../stores/settingsStore';
 import { api } from '../../app/ipc/commands';
 import {
   createFrameFinder,
@@ -80,7 +81,12 @@ export function MailFrame({ messageId, html, allowed, darkSafe }: Props) {
   // Keep rich mail on its own light canvas rather than recoloring only its
   // inherited text. Plain unstyled messages can safely follow the app theme.
   const authoredPalette = /<style\b|\b(?:bgcolor|color)\s*=|\bstyle\s*=/i.test(html ?? '');
-  const surface = appDark && darkSafe && !authoredPalette ? 'dark' : 'light';
+  const mode = useSettings((s) => s.settings.darkModeEmails);
+  const plain = darkSafe && !authoredPalette;
+  // `always` darkens designed mail too, by inverting the page and then putting
+  // its pictures back; `never` keeps every message on white.
+  const surface =
+    !appDark || mode === 'never' ? 'light' : plain ? 'dark' : mode === 'always' ? 'inverted' : 'light';
   const finderRef = useRef<FrameFinder | null>(null);
 
   const srcdoc = useMemo(() => {

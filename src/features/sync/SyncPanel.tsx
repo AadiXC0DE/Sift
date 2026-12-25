@@ -1,3 +1,4 @@
+import { platformWords } from '../../lib/platform';
 import React, { useMemo } from 'react';
 import { useSync } from '../../stores/syncStore';
 import { useAccounts } from '../../stores/accountsStore';
@@ -97,8 +98,8 @@ export function SyncPanel({ progress, onRetry }: { progress: SyncProgress; onRet
       <div style={card}>
         <div style={title}>Getting your mail</div>
         <div style={sub}>
-          Sift is copying your mailbox to this Mac so it opens instantly from now on. The list fills in as
-          messages arrive.
+          Sift is copying your mailbox to this {platformWords().device} so it opens instantly from now on. The
+          list fills in as messages arrive.
         </div>
         <Bar done={progress.done} total={progress.total} />
         <div style={count}>

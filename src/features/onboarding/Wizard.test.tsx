@@ -69,7 +69,7 @@ describe('P11-T17 wizard order and keyboard', () => {
     await user.type(input, 'abcd efgh ijkl mnop');
     expect((screen.getByText('Connect') as HTMLButtonElement).disabled).toBe(false);
     await user.click(screen.getByText('Why an app password?'));
-    expect(await screen.findByText(/Mac's Keychain/)).toBeInTheDocument();
+    expect(await screen.findByText(/Mac’s Keychain/)).toBeInTheDocument();
   });
 });
 

@@ -1,3 +1,4 @@
+import { platformWords } from '../../lib/platform';
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import { useSetup } from '../../stores/setupStore';
@@ -54,7 +55,7 @@ export function StepWelcome() {
       )}
       {googleError && <div style={{ fontSize: 12.5, color: 'var(--danger)' }}>{googleError}</div>}
       <div style={{ fontSize: 12, color: 'var(--fg-3)' }}>
-        Works with Gmail and Google Workspace. Your mail stays on this Mac.
+        Works with Gmail and Google Workspace. Your mail stays on this {platformWords().device}.
       </div>
     </div>
   );

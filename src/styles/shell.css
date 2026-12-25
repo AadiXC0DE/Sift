@@ -1,0 +1,331 @@
+/* App frame: sidebar, list and reader columns, and the surfaces above them. */
+.sift-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg-app);
+}
+.sift-columns {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.sift-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.sift-panes {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.sift-panes[data-stacked] {
+  flex-direction: column;
+}
+.sift-list-column,
+.sift-reader-column {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  padding-top: var(--titlebar-h);
+  overflow: hidden;
+}
+.sift-list-column {
+  flex-direction: column;
+  background: var(--bg-list);
+  border-right: 1px solid var(--border);
+}
+.sift-reader-column {
+  flex: 1;
+  background: var(--bg-pane);
+}
+.sift-panes[data-stacked] .sift-list-column {
+  border-right: none;
+  border-bottom: 1px solid var(--border);
+}
+/* Stacked, the list already owns the title-bar band. */
+.sift-panes[data-stacked] .sift-list-column + .sift-divider + .sift-reader-column {
+  padding-top: 0;
+}
+
+.sift-kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: var(--fg-2);
+  background: var(--n2);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+}
+.sift-seq-hint {
+  position: fixed;
+  bottom: 12px;
+  left: 12px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--n0);
+  background: var(--n10);
+  border-radius: 6px;
+}
+.sift-learn-keys {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11px;
+  color: var(--fg-3);
+  background: var(--bg-list);
+  border-top: 1px solid var(--border);
+}
+.sift-learn-keys span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sift-learn-keys button {
+  padding: 0;
+  font-size: 11px;
+  color: var(--fg-3);
+  cursor: pointer;
+  border: none;
+}
+.sift-learn-keys button:hover {
+  color: var(--fg);
+}
+
+.sift-palette-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgb(0 0 0 / 0.2);
+}
+.sift-palette {
+  width: 560px;
+  max-width: 92vw;
+  margin: 14vh auto 0;
+  overflow: hidden;
+  background: var(--bg-elevated);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-dialog);
+}
+.sift-palette input {
+  width: 100%;
+  padding: 14px 16px;
+  font-size: 15px;
+  color: var(--fg);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+}
+.sift-palette-list {
+  max-height: 400px;
+  padding: 6px;
+  overflow-y: auto;
+}
+.sift-palette-section {
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-3);
+}
+.sift-palette-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  font-size: 13px;
+  border-radius: var(--r-sm);
+}
+.sift-palette-item > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-palette-item[aria-selected='true'] {
+  background: var(--bg-row-focus);
+}
+.sift-palette-empty {
+  padding: 16px;
+  font-size: 13px;
+  color: var(--fg-3);
+}
+
+.sift-shortcut-section {
+  margin: 14px 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-3);
+}
+.sift-shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  font-size: 13px;
+}
+.sift-shortcut-row > span:first-child {
+  flex: 1;
+}
+.sift-key-capture {
+  min-width: 64px;
+  padding: 3px 8px;
+  font-size: 12px;
+  color: var(--fg-2);
+  cursor: pointer;
+  background: var(--n2);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+}
+.sift-key-capture:hover {
+  background: var(--n3);
+}
+.sift-key-capture[data-listening] {
+  color: var(--fg);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* Popover contents: time, label and move pickers. */
+.sift-when {
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+}
+.sift-when input:not([type='checkbox']) {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+}
+.sift-when p {
+  padding: 8px 8px 2px;
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: var(--fg-3);
+  border-top: 1px solid var(--border);
+}
+.sift-menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 30px;
+  padding: 6px 8px;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r-sm);
+}
+.sift-menu-row span {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-menu-row:hover:not(:disabled),
+.sift-menu-row[data-selected='true'] {
+  background: var(--bg-row-hover);
+}
+.sift-menu-row:disabled {
+  color: var(--fg-3);
+  cursor: default;
+}
+
+.sift-field {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+}
+.sift-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 13px;
+}
+.sift-setting small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding-top: 8px;
+  font-size: 13px;
+  border-top: 1px solid var(--border);
+}
+.sift-confirm span {
+  flex: 1 1 220px;
+}
+.sift-privacy-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 7px 12px;
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--fg-2);
+  background: var(--n2);
+  border-radius: var(--r-sm);
+}
+.sift-privacy-bar span {
+  flex: 1;
+}
+.sift-privacy-bar button {
+  padding: 0;
+  font-weight: 600;
+  color: var(--fg);
+  cursor: pointer;
+  border: none;
+}
+.sift-privacy-bar button:hover {
+  text-decoration: underline;
+}
+.sift-pill {
+  padding: 1px 9px;
+  font-size: 11.5px;
+  color: var(--fg-2);
+  cursor: pointer;
+  background: var(--n1);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+}
+.sift-pill:hover:not(:disabled) {
+  background: var(--n3);
+}
+.sift-pill:disabled {
+  cursor: default;
+  opacity: 0.7;
+}

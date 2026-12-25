@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { applyUiFont } from '../lib/fonts';
 import { api } from '../app/ipc/commands';
 import { defaultSettings, type Settings } from '../app/ipc/types';
 import { useView, type PaneLayout } from './viewStore';
@@ -23,6 +24,7 @@ function applyTheme(s: Settings) {
   root.dataset.theme = dark ? 'dark' : 'light';
   root.dataset.accent = s.accent;
   root.dataset.density = s.density;
+  applyUiFont(s.uiFont);
 }
 
 function applyPane(s: Settings) {
@@ -31,24 +33,17 @@ function applyPane(s: Settings) {
 }
 
 export const useSettings = create<S>((set, get) => ({
-  settings: { ...defaultSettings, readingPane: 'right' },
+  settings: defaultSettings,
   loaded: false,
   load: async () => {
     try {
-      const raw = await api.settings_get();
-      // Legacy 'ask' mode was removed: remote images now load by default
-      // like any other email client. Treat stored 'ask' as 'always'.
-      const remoteImages = raw.remoteImages === 'ask' ? 'always' : raw.remoteImages;
-      const settings = { ...raw, remoteImages, readingPane: 'right' as const };
+      const settings = await api.settings_get();
       set({ settings, loaded: true });
       applyTheme(settings);
       applyPane(settings);
-      if (raw.readingPane !== 'right') void api.settings_set({ readingPane: 'right' });
-      if (raw.remoteImages === 'ask') void api.settings_set({ remoteImages: 'always' });
     } catch {
-      const settings = { ...defaultSettings, readingPane: 'right' as const };
-      set({ settings, loaded: true });
-      applyPane(settings);
+      set({ settings: defaultSettings, loaded: true });
+      applyPane(defaultSettings);
     }
   },
   set: async (p) => {
@@ -57,9 +52,7 @@ export const useSettings = create<S>((set, get) => ({
     set({ settings: next });
     applyTheme(next);
     if (p.readingPane) applyPane(next);
-    // A body rendered under one remote-content policy must not survive a change
-    // to it (P9.2): `ask`/`never`/`always`, a sender allow-list edit and the
-    // `remoteContentMode` successor are all "the same message, different bytes".
+    // A body rendered under one privacy policy must not survive a change to it.
     if (remotePolicyChanged(prev, next)) bumpPrivacyGeneration();
     try {
       await api.settings_set(p);
@@ -76,16 +69,9 @@ export const useSettings = create<S>((set, get) => ({
   },
 }));
 
-/**
- * Whether two settings objects disagree about what remote content may load.
- * `remoteImages` is the current field; `remoteContentMode` is the explicit
- * block/ask/allow successor from P9.1.
- */
+/** Whether two settings objects render the same message differently. */
 export function remotePolicyChanged(prev: Settings, next: Settings): boolean {
-  const read = (s: Settings & { remoteContentMode?: string }) => [s.remoteImages, s.remoteContentMode ?? ''];
-  const [a, b] = read(prev);
-  const [c, d] = read(next);
-  return a !== c || b !== d;
+  return prev.remoteContentMode !== next.remoteContentMode || prev.stripTrackers !== next.stripTrackers;
 }
 
 export { applyTheme };

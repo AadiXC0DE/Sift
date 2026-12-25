@@ -5,26 +5,14 @@ import { Tooltip } from '@base-ui-components/react/tooltip';
 import { useSettings } from '../stores/settingsStore';
 import { useAccounts } from '../stores/accountsStore';
 import { useUpdates } from '../features/updates/updatesStore';
-import { engine } from '../keymap/engine';
-import { defaultBindings } from '../keymap/defaults';
+import { useKeymapStore } from '../keymap/keymapStore';
+import { isMac } from '../lib/platform';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const load = useSettings((s) => s.load);
   const refresh = useAccounts((s) => s.refresh);
   useEffect(() => {
-    // The engine resolves bindings for the active scopes; feature components
-    // subscribe by action name (useKeymap), so list/thread bindings participate
-    // in remapping instead of being hardcoded in each feature's key handler.
-    engine.register(
-      defaultBindings.filter(
-        (b) =>
-          b.key.includes(' ') ||
-          b.action === 'undo' ||
-          b.action.startsWith('go') ||
-          b.scope === 'list' ||
-          b.scope === 'thread',
-      ),
-    );
+    void useKeymapStore.getState().load();
     refresh();
     /*
      * The one automatic update check (P11.1) rides on the settings load rather
@@ -46,7 +34,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
     return () => mq.removeEventListener('change', h);
   }, [load, refresh]);
   useEffect(() => {
-    if (!isTauri()) return;
+    // Only macOS draws its window buttons over the page.
+    if (!isTauri() || !isMac()) return;
     let disposed = false;
     let unlisten: (() => void) | undefined;
     void import('@tauri-apps/api/window')

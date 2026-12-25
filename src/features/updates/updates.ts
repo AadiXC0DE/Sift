@@ -176,7 +176,7 @@ const METADATA_PATTERNS: RegExp[] = [
 function messageFor(code: UpdateFailureCode, stage: UpdateStage): string {
   switch (code) {
     case 'offline':
-      return 'Could not check for updates: this Mac is offline.';
+      return 'Could not check for updates: you are offline.';
     case 'endpoint':
       return 'This build has no usable update endpoint configured, so nothing can be checked.';
     case 'network':
@@ -186,7 +186,7 @@ function messageFor(code: UpdateFailureCode, stage: UpdateStage): string {
     case 'metadata':
       return 'The update server answered with a release manifest this version of Sift cannot read, so nothing was downloaded.';
     case 'platform':
-      return 'The published release has no build for this Mac, so there is nothing to install.';
+      return 'The published release has no build for this computer, so there is nothing to install.';
     case 'signature':
       return stage === 'check'
         ? 'The update could not be verified, so nothing was installed.'

@@ -193,7 +193,7 @@ describe('Settings -> Updates', () => {
     expect(calls).toEqual([]);
     const failure = screen.getByTestId('updates-failure');
     expect(failure).toHaveAttribute('data-code', 'offline');
-    expect(failure).toHaveTextContent('Could not check for updates: this Mac is offline.');
+    expect(failure).toHaveTextContent('Could not check for updates: you are offline.');
   });
 
   it('reports a missing release as a fact, not as a failure', async () => {

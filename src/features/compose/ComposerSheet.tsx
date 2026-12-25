@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { formatShortcut, withShortcut } from '../../keymap/format';
 import { useEditor, EditorContent, type ChainedCommands, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
@@ -41,6 +42,7 @@ import {
   replyRecipients,
   replySubject,
   type ComposeRequest,
+  textToHtml,
 } from './replyContext';
 import { forwardHtml, quoteHtml } from './quote';
 import { QuoteBlock } from './quoteNode';
@@ -73,7 +75,13 @@ interface QueuedSend {
   schedule?: { localTime: string; timezone: string } | null;
 }
 
-export function ComposerSheet({ mode, thread, draftId, onClose }: ComposeRequest & { onClose: () => void }) {
+export function ComposerSheet({
+  mode,
+  thread,
+  draftId,
+  prefill,
+  onClose,
+}: ComposeRequest & { onClose: () => void }) {
   useEffect(() => {
     (window as unknown as { __composeOpen?: boolean }).__composeOpen = true;
     return () => {
@@ -356,6 +364,28 @@ export function ComposerSheet({ mode, thread, draftId, onClose }: ComposeRequest
     setPendingDraft(null);
     setRestoring(false);
   }, [editor, pendingDraft, startQueue]);
+
+  // ---- mailto and other prefilled messages -------------------------------
+  const prefilledRef = useRef(false);
+  useEffect(() => {
+    if (!editor || !prefill || prefilledRef.current) return;
+    prefilledRef.current = true;
+    const people = (list: string[] = []) => parseAddressList(list.join(', '));
+    const next = { to: people(prefill.to), cc: people(prefill.cc), bcc: people(prefill.bcc) };
+    recipientRef.current = next;
+    setTo(next.to);
+    setCc(next.cc);
+    setBcc(next.bcc);
+    setShowCc(next.cc.length > 0);
+    setShowBcc(next.bcc.length > 0);
+    if (prefill.subject) {
+      setSubject(prefill.subject);
+      subjectRef.current = prefill.subject;
+    }
+    // Inserted at the start so an account signature stays below it.
+    if (prefill.body) editor.commands.insertContentAt(0, textToHtml(prefill.body));
+     
+  }, [editor, prefill]);
 
   // ---- reply / forward prefill ------------------------------------------
   useEffect(() => {
@@ -1390,7 +1420,7 @@ export function ComposerSheet({ mode, thread, draftId, onClose }: ComposeRequest
                 borderBottomRightRadius: 0,
               }}
             >
-              {sending ? 'Sending…' : 'Send ⌘↵'}
+              {sending ? 'Sending…' : `Send ${formatShortcut('⌘↵')}`}
             </Button>
             <SendLaterMenu
               disabled={sendBlocked}
@@ -1406,13 +1436,17 @@ export function ComposerSheet({ mode, thread, draftId, onClose }: ComposeRequest
               onChoose={() => setScheduleOpen(true)}
             />
           </div>
-          <Button onClick={() => void send(true)} disabled={sendBlocked} title="Send and archive (⌘⇧↵)">
+          <Button
+            onClick={() => void send(true)}
+            disabled={sendBlocked}
+            title={withShortcut('Send and archive', '⌘⇧↵')}
+          >
             Send & archive
           </Button>
           <Button
             onClick={() => void pickAttachments()}
             disabled={sending || locked || pending.length > 0}
-            title="Attach (⌘⇧A)"
+            title={withShortcut('Attach', '⌘⇧A')}
           >
             Attach
           </Button>
