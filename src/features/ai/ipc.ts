@@ -77,7 +77,9 @@ export type AiTask =
       kind: 'prepare';
       accountIds: string[];
       event: { calendarId: string; uid: string; start: number; timezone: string };
-    };
+    }
+  | { kind: 'openWith'; accountIds: string[]; email: string }
+  | { kind: 'noteIdeas'; accountIds: string[]; email: string };
 
 /** A message, or a file in one, that an answer points to as `[n]`. */
 export interface AiSource {
@@ -145,6 +147,8 @@ export type AiPlan =
 export interface AiOutput {
   text: string;
   plan?: AiPlan;
+  /** For an answer: the conversations it came from. */
+  rows?: ThreadRow[];
   replies?: ReplyIdea[];
   sources?: AiSource[];
   items?: CatchUpItem[];

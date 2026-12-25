@@ -25,6 +25,9 @@ import { SyncPanel, SyncInlineBar, useSyncProgress } from '../sync/SyncPanel';
 import { useScopedConnectivity } from '../sync/ConnectivityStrip';
 import { relativeTime } from '../../lib/dates';
 import { SearchInput } from '../search/SearchInput';
+import { useAiConnected } from '../ai/aiStore';
+import { Answer } from '../search/Answer';
+import { isQuestion } from '../search/answerStore';
 import { startServerSearch, useSearch, type SearchOrigin } from '../../stores/searchStore';
 import { dispatchAction } from '../actions/dispatch';
 import { SnoozeMenu } from '../snooze/SnoozeMenu';
@@ -65,8 +68,13 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   // downloaded window instead of layering the two result sets. The window is
   // paused while the Gmail response owns the list.
   const search = useSearch();
-  const gmailSearchActive =
-    view.kind === 'search' && search.scope === 'server' && search.query.trim() === view.q;
+  // The same goes for the conversations an answer was made from.
+  const ownResults = view.kind === 'search' && search.scope !== 'local' && search.query.trim() === view.q;
+  const answering = ownResults && search.scope === 'answer';
+  // A question has an answer to wait for, not “no matches”.
+  const asking = useAiConnected() && view.kind === 'search' && isQuestion(view.q);
+  const [typing, setTyping] = useState(false);
+  const searching = typing || view.kind === 'search';
 
   const {
     rows: windowRows,
@@ -82,14 +90,14 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
     unreadOnly,
     hasAttachment: hasAtt,
     split: splitOn ? split : null,
-    paused: gmailSearchActive || view.kind === 'drafts',
+    paused: ownResults || view.kind === 'drafts',
   });
 
-  const rows = gmailSearchActive ? search.results : windowRows;
-  const nextCursor = gmailSearchActive ? undefined : windowCursor;
-  const initialLoading = gmailSearchActive ? search.loading : windowLoading;
-  const error = gmailSearchActive ? search.error : windowError;
-  const retry = gmailSearchActive ? startServerSearch : reload;
+  const rows = ownResults ? search.results : windowRows;
+  const nextCursor = ownResults ? undefined : windowCursor;
+  const initialLoading = ownResults ? search.loading : windowLoading;
+  const error = ownResults ? search.error : windowError;
+  const retry = ownResults ? startServerSearch : reload;
 
   const focusedKey = useSelection((s) => s.focusedKey);
   const setFocus = useSelection((s) => s.setFocus);
@@ -556,15 +564,25 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
             fontWeight: 600,
             fontSize: 14,
             flex: '1 0 auto',
+            display: searching && !selectedIds.size ? 'none' : undefined,
           }}
         >
           {/* The count takes the title's place: there is no room for both. */}
-          {selectedIds.size > 0 ? <span aria-live="polite">{selectedIds.size} selected</span> : title}
+          {selectedIds.size > 0 ? (
+            <span aria-live="polite">{selectedIds.size} selected</span>
+          ) : searching ? null : (
+            title
+          )}
         </span>
         <span aria-live="polite" className="sr-only">
           {announce ?? ''}
         </span>
-        <SearchInput captureOrigin={captureSearchOrigin} restoreOrigin={restoreSearchOrigin} />
+        <SearchInput
+          wide={searching}
+          onTyping={setTyping}
+          captureOrigin={captureSearchOrigin}
+          restoreOrigin={restoreSearchOrigin}
+        />
         <button
           onClick={() => setUnreadOnly((v) => !v)}
           title="Unread only"
@@ -585,6 +603,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
         {view.kind === 'trash' && <EmptyTrashButton accountIds={scopedIds} />}
       </div>
       {splitOn && <SplitTabs accountIds={includedScope} value={split} onChange={setSplit} extras />}
+      {view.kind === 'search' && <Answer />}
       {rows.length > 0 && <SyncInlineBar progress={progress} />}
       {error && rows.length > 0 && (
         <div
@@ -633,7 +652,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
           }}
         >
           {rows.length === 0 ? (
-            error ? (
+            answering || asking ? null : error ? (
               <QueryErrorState message={error} onRetry={retry} />
             ) : progress.active || progress.failed ? (
               <SyncPanel progress={progress} onRetry={retrySync} />

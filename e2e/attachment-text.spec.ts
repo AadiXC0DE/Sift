@@ -46,14 +46,13 @@ test('an answer from a file names it and opens its message', async ({ page }) =>
     .poll(() => page.evaluate(() => window.__siftFixture!.control.callCount('ai_status')))
     .toBeGreaterThan(0);
   await page.keyboard.press('Meta+j');
-  await page.getByLabel('Question').fill('how can we terminate the contract?');
+  await page.getByLabel('Search', { exact: true }).fill('how can we terminate the contract?');
   await page.keyboard.press('Enter');
-  const source = page.locator('.sift-ai-rows button');
-  await expect(source).toHaveCount(1);
-  await expect(source).toContainText('brightline-phase-2.pdf in Contract for the second phase');
-  await expect(
-    page.getByRole('button', { name: 'Open message 2, from Jonas Weber, with brightline-phase-2.pdf' }),
-  ).toBeVisible();
+  const source = page.getByRole('button', {
+    name: 'Open message 2, from Jonas Weber, with brightline-phase-2.pdf',
+  });
+  await expect(source).toHaveText('brightline-phase-2.pdf');
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(1);
   await source.click();
   await expect(page.getByRole('heading', { name: 'Contract for the second phase' })).toBeVisible();
 });
@@ -70,9 +69,9 @@ for (const scheme of ['light', 'dark'] as const) {
     await search(page).fill('');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Meta+j');
-    await page.getByLabel('Question').fill('how can we terminate the contract?');
+    await page.getByLabel('Search', { exact: true }).fill('how can we terminate the contract?');
     await page.keyboard.press('Enter');
-    await page.locator('.sift-ai-rows button').waitFor();
+    await page.locator('.sift-cite').waitFor();
     await page.screenshot({ path: `${process.env.SIFT_SHOTS}/ask-${scheme}.png` });
   });
 }

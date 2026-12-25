@@ -83,7 +83,7 @@ function score(title: string, q: string): number {
 const APP_COMMANDS: Record<string, string> = {
   compose: 'Compose',
   search: 'Search mail',
-  ask: 'Ask your mail',
+  ask: 'Ask about your mail',
   catchUp: 'Catch up on unread mail',
   cleanUp: 'Clean up mailing lists',
   goInbox: 'Go to Inbox',
@@ -182,6 +182,14 @@ registerCommand({
   binding: 'thread:summarize',
   when: () => useView.getState().openThread != null && useAi.getState().status?.provider != null,
   run: () => void document.dispatchEvent(new CustomEvent(SUMMARIZE)),
+});
+registerCommand({
+  id: 'about-sender',
+  title: 'About the sender',
+  section: 'Conversation',
+  binding: 'thread:person',
+  when: () => useView.getState().openThread != null,
+  run: () => void document.dispatchEvent(new CustomEvent(ABOUT_SENDER)),
 });
 registerCommand({
   id: 'offer-times',

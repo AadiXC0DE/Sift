@@ -33,7 +33,7 @@ import { Button } from '../../ui/Button';
 import { hasBlockingSurface } from '../../ui/overlayStack';
 import { unsubscribe } from './unsubscribe';
 import { SUMMARIZE, useAiFor } from '../ai/aiStore';
-import { useAsk } from '../ai/AskView';
+import { askMail } from '../search/answerStore';
 import { ReplyChoices, useReadyReplies } from '../ai/ReplyChoices';
 import { Translation, ownLanguage } from '../ai/Translation';
 import { Summary, hasSummary, summaryKey } from '../ai/Summary';
@@ -587,8 +587,7 @@ export function ThreadView({
               : [
                   {
                     label: `What’s open with ${(m.from.n ?? m.from.e).split(' ')[0]}?`,
-                    action: () =>
-                      useAsk.getState().ask(`What is still open between me and ${addrText(m.from)}?`),
+                    action: () => askMail(`What is still open between me and ${addrText(m.from)}?`),
                   },
                 ]),
           ]

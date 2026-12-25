@@ -4,7 +4,7 @@ import { useKeymapStore } from '../../keymap/keymapStore';
 import { searchFor } from '../../stores/searchStore';
 import { useView } from '../../stores/viewStore';
 import { takeTyped } from '../../lib/typeAhead';
-import { useAsk } from '../ai/AskView';
+import { askMail } from '../search/answerStore';
 import { aiName, useAi } from '../ai/aiStore';
 import { useAiRun } from '../ai/useAiRun';
 import { useAccounts } from '../../stores/accountsStore';
@@ -39,7 +39,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
   const [active, setActive] = useState('');
   const understand = async () => {
     // A question needs no working out.
-    if (query.endsWith('?')) return run(() => useAsk.getState().ask(query));
+    if (query.endsWith('?')) return run(() => askMail(query));
     const { accounts, included } = useAccounts.getState();
     const { accountScope, openThread } = useView.getState();
     const accountIds =
@@ -49,7 +49,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
     const output = await wish.start({ kind: 'act', accountIds, wish: query, reading: openThread != null });
     const plan = output?.plan;
     if (!plan) return;
-    if (plan.kind === 'answer') run(() => useAsk.getState().ask(query));
+    if (plan.kind === 'answer') run(() => askMail(query));
     else if (plan.kind === 'find') run(() => searchFor(plan.search));
     else if (plan.kind === 'write') run(() => write(plan, accountIds));
     // “This” is in front of the user, and one key takes it back.

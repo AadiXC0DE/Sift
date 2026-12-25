@@ -96,6 +96,12 @@ pub async fn search_page(
     .await
 }
 
+/// Conversations as list rows, in the order given.
+pub async fn rows_of(db: &Db, threads: Vec<(String, String)>) -> Result<Vec<ThreadRow>> {
+    let keys: Vec<_> = threads.into_iter().map(|(a, t)| (a, t, 0)).collect();
+    db.read(move |c| hydrate(c, &keys)).await
+}
+
 /// Say which file it was, for conversations that are only found because of one.
 fn name_files(conn: &rusqlite::Connection, node: &Node, rows: &mut [ThreadRow]) -> Result<()> {
     type Key = (String, String);

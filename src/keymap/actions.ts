@@ -44,6 +44,7 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'thread', action: 'archivePrev', title: 'Archive and go to previous', section: 'Reading' },
   { scope: 'thread', action: 'find', title: 'Find in conversation', section: 'Reading' },
   { scope: 'thread', action: 'summarize', title: 'Summarize conversation', section: 'Reading' },
+  { scope: 'thread', action: 'person', title: 'About the sender', section: 'Reading' },
 
   { scope: 'global', action: 'goInbox', title: 'Inbox', section: 'Go to' },
   { scope: 'global', action: 'goStarred', title: 'Starred', section: 'Go to' },
@@ -65,7 +66,7 @@ export const actionCatalog: ActionInfo[] = [
 
   { scope: 'global', action: 'compose', title: 'Compose', section: 'App' },
   { scope: 'global', action: 'palette', title: 'Command palette', section: 'App' },
-  { scope: 'global', action: 'ask', title: 'Ask your mail', section: 'App' },
+  { scope: 'global', action: 'ask', title: 'Ask about your mail', section: 'App' },
   { scope: 'global', action: 'syncNow', title: 'Sync now', section: 'App' },
   { scope: 'global', action: 'settings', title: 'Settings', section: 'App' },
   { scope: 'global', action: 'toggleSidebar', title: 'Show or hide sidebar', section: 'App' },

@@ -284,7 +284,7 @@ export function aiCommands(threads: () => ThreadRow[]) {
             const file = { ...sources[0], n: 2, file: 'brightline-phase-2.pdf' };
             onEvent.onmessage({ kind: 'sources', sources: [...sources, file] });
             const text = 'Either side can end the agreement with 45 days notice [2].';
-            return { text: await write(id, text, onEvent), sources: [file] };
+            return { text: await write(id, text, onEvent), sources: [file], rows: [contract] };
           }
           onEvent.onmessage({ kind: 'sources', sources });
           const text = await write(
@@ -294,7 +294,9 @@ export function aiCommands(threads: () => ThreadRow[]) {
               : 'Two invoices are still open. The larger one is due on Friday [1], the other at the end of the month [2, 9].',
             onEvent,
           );
-          return { text, sources: sources.slice(0, 2) };
+          const cited = sources.slice(0, 2);
+          const rows = cited.map((s) => threads().find((t) => t.id === s.threadId)!);
+          return { text, sources: cited, rows };
         }
         case 'catchUp': {
           const all = threads();

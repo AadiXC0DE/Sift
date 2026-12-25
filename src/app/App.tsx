@@ -2,7 +2,6 @@ import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState 
 import { Sidebar } from '../features/sidebar/Sidebar';
 import { ThreadList } from '../features/thread-list/ThreadList';
 import { ThreadView } from '../features/thread-view/ThreadView';
-import { AskView } from '../features/ai/AskView';
 import { CatchUpView } from '../features/ai/CatchUpView';
 import { AgendaView } from '../features/calendar/AgendaView';
 import { useCalendar } from '../features/calendar/calendarStore';
@@ -123,8 +122,6 @@ export function App() {
                       setCompose({ mode: draft.mode || 'new', draftId: draft.localId });
                     }}
                   />
-                ) : utility === 'ask' ? (
-                  <AskView accountIds={scopedIds} onClose={() => setUtility(null)} />
                 ) : utility === 'catch_up' ? (
                   <CatchUpView accountIds={scopedIds} onClose={() => setUtility(null)} />
                 ) : utility === 'calendar' ? (

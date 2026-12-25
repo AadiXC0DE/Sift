@@ -4,7 +4,7 @@ import { IconButton } from '../../ui/IconButton';
 import { Spinner } from '../../ui/Spinner';
 import { AiError } from '../ai/AiError';
 import { AnswerText } from '../ai/AnswerText';
-import { openSource, Sources } from '../ai/AskView';
+import { openSource, Sources } from '../ai/Sources';
 import { aiName, useAi } from '../ai/aiStore';
 import type { AiSource } from '../ai/ipc';
 import { useAiRun } from '../ai/useAiRun';
@@ -61,7 +61,9 @@ export function Prepare({
           <X size={14} />
         </IconButton>
       </header>
-      {text && <AnswerText text={text} sources={sources} onSource={openSource} asks="You said you would" />}
+      {text && (
+        <AnswerText text={text} sources={sources} onSource={openSource} named asks="You said you would" />
+      )}
       {!text && running && (
         <p className="sift-ai-wait" role="status">
           <Spinner size={12} />

@@ -8,7 +8,10 @@ export function AnswerText({
   sources = [],
   onSource,
   asks: asksTitle = 'Waiting for you',
+  named = false,
 }: {
+  /** Call a source by its sender or file instead of its number. */
+  named?: boolean;
   text: string;
   sources?: AiSource[];
   onSource?: (source: AiSource) => void;
@@ -28,12 +31,12 @@ export function AnswerText({
           return source ? (
             <button
               key={`${i}-${n}`}
-              className="sift-cite num"
+              className={named ? 'sift-cite' : 'sift-cite num'}
               title={`${source.from}: ${source.file ?? source.subject}`}
               aria-label={`Open message ${n}, from ${source.from}${source.file ? `, with ${source.file}` : ''}`}
               onClick={() => onSource?.(source)}
             >
-              {n}
+              {named ? (source.file ?? source.from.split(/[\s@]/)[0]) : n}
             </button>
           ) : null;
         })

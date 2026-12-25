@@ -19,7 +19,6 @@ test('without a connection AI stays out of the way and explains itself when aske
   await page.locator('[role=option]').first().click();
   await expect(page.getByRole('button', { name: 'Summarize' })).toHaveCount(0);
   await page.keyboard.press('Meta+j');
-  await page.getByRole('button', { name: 'Choose an AI' }).click();
   await expect(page.getByRole('button', { name: 'Continue with ChatGPT' })).toBeVisible();
 
   await page.getByLabel('API key', { exact: true }).fill('wrong');
@@ -55,25 +54,45 @@ test('a summary is asked for once and closes', async ({ page }) => {
   await expect(summary).toHaveCount(0);
 });
 
-test('an answer links to the mail it came from', async ({ page }) => {
+test('a question typed into search is answered above the mail it came from', async ({ page }) => {
   await openConnected(page);
-  await page.keyboard.press('Meta+k');
-  await expect(page.getByPlaceholder('Search, ask, or say what to do')).toBeFocused();
+  await page.keyboard.press('/');
+  const search = page.getByLabel('Search', { exact: true });
   await page.keyboard.type('which invoices are still open?');
+  await expect(page.getByText('Press Enter to have ChatGPT answer this from your mail')).toBeVisible();
   await page.keyboard.press('Enter');
-  const view = page.locator('.sift-ai-view');
-  await expect(view.locator('.sift-ai-rows button')).toHaveCount(2);
+  const answer = page.getByRole('region', { name: 'Answer' });
+  await expect(answer).toContainText('Two invoices are still open.');
   // The model also cited a ninth message, which was never sent to it.
-  await expect(view.locator('.sift-cite')).toHaveText(['1', '2']);
-  await view.locator('.sift-cite').nth(1).click();
-  await expect(view.locator('.sift-ai-rows button').nth(1)).toHaveAttribute('aria-current', 'true');
+  await expect(answer.locator('.sift-cite')).toHaveCount(2);
+  // What it came from are ordinary conversations.
+  const rows = page.locator('[role=option]');
+  await expect(rows).toHaveCount(2);
+  await answer.locator('.sift-cite').nth(1).click();
   await expect(page.locator('.sift-reader-head h1')).toBeVisible();
 
-  await page.getByLabel('Question').fill('and the smaller one?');
-  await page.getByLabel('Question').press('Enter');
-  await expect(view.locator('article')).toHaveCount(2);
-  const asked = (await tasks(page)).at(-1);
-  expect(asked).toMatchObject({ kind: 'ask', earlier: [{ question: 'which invoices are still open?' }] });
+  // The next question replaces this one and knows about it.
+  await search.fill('and which is the smaller one?');
+  await search.press('Enter');
+  await expect.poll(async () => (await tasks(page)).length).toBe(2);
+  expect((await tasks(page)).at(-1)).toMatchObject({
+    kind: 'ask',
+    earlier: [{ question: 'which invoices are still open?' }],
+  });
+  await search.press('Escape');
+  await expect(answer).toHaveCount(0);
+  await expect(rows.nth(3)).toBeVisible();
+});
+
+test('words are still a search, and operators always are', async ({ page }) => {
+  await openConnected(page);
+  const search = page.getByLabel('Search', { exact: true });
+  for (const words of ['invoice', 'what is:unread from:acme']) {
+    await search.fill(words);
+    await expect(page.getByText('Press Enter to have')).toHaveCount(0);
+  }
+  await search.press('Enter');
+  expect(await tasks(page)).toHaveLength(0);
 });
 
 test('a draft can be stopped, written, changed and undone, and is never sent with a gap', async ({
@@ -131,7 +150,7 @@ test('an error says what to do about it', async ({ page }) => {
     }),
   );
   await page.keyboard.press('Meta+j');
-  await page.keyboard.type('anything');
+  await page.keyboard.type('what is this about?');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toContainText('usage limit');
   await page.getByRole('button', { name: 'Manage usage' }).click();
@@ -268,7 +287,7 @@ test('a message can be read in another language and asked about', async ({ page 
   await expect(translation).toHaveCount(0);
   await page.locator('[data-testid^="message-actions-"]').first().click();
   await page.getByRole('menuitem', { name: /What’s open with/ }).click();
-  await expect(page.locator('.sift-ai-view h3').first()).toContainText('still open between me and');
+  await expect(page.getByLabel('Search', { exact: true })).toHaveValue(/still open between me and/);
 });
 
 test('Settings: a described style can be undone, and a rule comes from a sentence', async ({ page }) => {
@@ -371,10 +390,10 @@ test('a sentence can also write, find, ask, or match nothing', async ({ page }) 
   await page.keyboard.press('Escape');
 
   await say(page, 'photos with a file attached');
-  await expect(page.getByLabel('Search')).toHaveValue('has:attachment');
+  await expect(page.getByLabel('Search', { exact: true })).toHaveValue('has:attachment');
 
   await say(page, 'who still owes me money');
-  await expect(page.getByLabel('Question')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Answer' })).toBeVisible();
 
   await say(page, 'tell jonas friday works');
   const message = page.locator('.sift-editor .ProseMirror');

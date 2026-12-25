@@ -568,3 +568,29 @@
 .sift-wish-do {
   font-weight: 600;
 }
+
+/* An answer above the search results --------------------------------------- */
+.sift-search-answer {
+  flex-shrink: 0;
+  max-height: 50%;
+  padding: 12px 14px 14px 22px;
+  overflow-y: auto;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+.sift-search-answer footer {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-3);
+}
+.sift-search-answer .sift-ai-wait {
+  margin: 0;
+}
+.sift-cite:not(.num) {
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: text-bottom;
+}

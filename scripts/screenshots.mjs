@@ -53,9 +53,9 @@ for (const theme of ['light', 'dark']) {
   await save(page, `sift-site/public/ai-summary-${theme}.webp`);
   // The reader is tall enough for the summary; the list needs no pointer.
   await page.keyboard.press('Control+j');
-  await page.getByLabel('Question').fill('What needs my signature?');
+  await page.getByLabel('Search', { exact: true }).fill('What needs my signature?');
   await page.keyboard.press('Enter');
-  await page.locator('.sift-ai-rows button').first().click();
+  await page.locator('.sift-cite').first().click();
   await page.waitForTimeout(700);
   await save(page, `sift-site/public/ai-ask-${theme}.webp`);
   await page.keyboard.press('g');

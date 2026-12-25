@@ -5,8 +5,12 @@ use super::config::{AiConfig, Provider};
 use super::providers::{self, chatgpt::Session};
 use super::{failed, files, mail, parse_json, prompt, text::clip, Request};
 use crate::app_state::AppState;
+use crate::dto::ThreadRow;
 use crate::errors::SiftError;
-use crate::search::{local::search_page, query};
+use crate::search::{
+    local::{rows_of, search_page},
+    query,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashSet;
@@ -191,6 +195,9 @@ pub struct Output {
     pub text: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<Source>,
+    /// For an answer: the conversations it came from, as the list shows them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rows: Vec<ThreadRow>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<CatchUpItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -544,6 +551,16 @@ impl Runner<'_> {
             .into_iter()
             .filter(|s| cited.contains(&s.n))
             .collect();
+        let mut threads: Vec<(String, String)> = Vec::new();
+        for s in &output.sources {
+            let thread = (s.account_id.clone(), s.thread_id.clone());
+            if !threads.contains(&thread) {
+                threads.push(thread);
+            }
+        }
+        output.rows = rows_of(&self.state.db, threads)
+            .await
+            .map_err(|e| SiftError::app("db", e.to_string(), false))?;
         Ok(output)
     }
 
