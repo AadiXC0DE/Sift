@@ -594,3 +594,21 @@
   white-space: nowrap;
   vertical-align: text-bottom;
 }
+
+/* The prompt inside a message ---------------------------------------------- */
+.sift-prompt {
+  margin: 2px -4px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: normal;
+  user-select: none;
+}
+.sift-prompt .sift-write {
+  padding: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+}
+.sift-chosen {
+  background: var(--accent-soft);
+}

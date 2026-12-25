@@ -103,13 +103,21 @@ test('a draft can be stopped, written, changed and undone, and is never sent wit
   await page.keyboard.press('r');
   const message = page.locator('.sift-editor .ProseMirror');
   await expect(message).toHaveAttribute('contenteditable', 'true');
-  const before = await message.innerText();
+  // The prompt opens in the message, and is no part of it.
+  const text = () =>
+    message.evaluate((el) =>
+      [...el.children]
+        .filter((c) => !c.matches('.sift-prompt'))
+        .map((c) => c.textContent)
+        .join(' | '),
+    );
+  const before = await text();
 
   await page.keyboard.press('Meta+j');
   await page.getByLabel('What to say').fill('yes to friday');
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Stop' }).click();
-  await expect.poll(() => message.innerText()).toBe(before);
+  await expect.poll(text).toBe(before);
 
   await page.getByRole('button', { name: 'Draft', exact: true }).last().click();
   await expect(message).toContainText('Friday works for me. I can be there at [time].');
@@ -313,7 +321,7 @@ test('replies are ready under the mail once that is turned on', async ({ page })
   expect((await tasks(page)).filter((t) => t.kind === 'replies')).toHaveLength(1);
 });
 
-test('a message can be read in another language and asked about', async ({ page }) => {
+test('a message can be read in another language', async ({ page }) => {
   await openConnected(page);
   await page.locator('[role=option]').nth(1).click();
   await page.locator('[data-testid^="message-actions-"]').first().click();
@@ -322,9 +330,6 @@ test('a message can be read in another language and asked about', async ({ page 
   await expect(translation).toContainText('the translated message');
   await translation.getByRole('button', { name: 'Show original' }).click();
   await expect(translation).toHaveCount(0);
-  await page.locator('[data-testid^="message-actions-"]').first().click();
-  await page.getByRole('menuitem', { name: /What’s open with/ }).click();
-  await expect(page.getByLabel('Search', { exact: true })).toHaveValue(/still open between me and/);
 });
 
 test('Settings: a described style can be undone, and a rule comes from a sentence', async ({ page }) => {

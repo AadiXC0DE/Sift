@@ -99,6 +99,14 @@ describe('what a rewrite may touch', () => {
     expect(editor.getText()).toMatch(/FYI\s+Ada\s+-+ Forwarded message[\s\S]+private words/);
   });
 
+  it('takes whole paragraphs when a selection crosses them, and only the words inside one', () => {
+    open('<p>First one here</p><p>Second one here</p>');
+    editor.commands.setTextSelection({ from: 7, to: 22 });
+    expect(textIn(editor.state.doc, ownSelection(editor)!)).toMatch(/^First one here\s+Second one here$/);
+    editor.commands.setTextSelection({ from: 7, to: 10 });
+    expect(textIn(editor.state.doc, ownSelection(editor)!)).toBe('one');
+  });
+
   it('limits "select all" to the text above the signature and the quote', () => {
     open('<p>mine</p>' + composedBodyHtml('<p>Ada</p>', QUOTE).replace('<p></p>', ''));
     editor.commands.selectAll();

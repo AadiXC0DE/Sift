@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAiFor } from '../ai/aiStore';
 import { findPlaceholders } from '../ai/answer';
 import { findText } from './ownText';
 import { formatBytes } from '../../lib/bytes';
 import { WriteBar } from './WriteBar';
+import { PromptAnchor, closePrompt, openPrompt, promptElement } from './promptAnchor';
 import { Ghosts, ghostText, hasGhost, showGhost, typed } from './ghost';
 import { useGhost } from './useGhost';
 import { LiveRange, ownRange } from './ownText';
@@ -245,6 +247,7 @@ export function ComposerSheet({
     extensions: [
       StarterKit.configure({ heading: false, link: { openOnClick: false } }),
       Placeholder.configure({ placeholder: () => placeholder.current }),
+      PromptAnchor,
       Ghosts.configure({ onKey: (e) => ghostKey.current(e) }),
       SignatureBlock,
       QuoteBlock,
@@ -754,6 +757,17 @@ export function ComposerSheet({
   useEffect(() => {
     setLayer('write', writeOpen, () => setWriteOpen(false));
   }, [writeOpen, setLayer]);
+  const [prompt] = useState(promptElement);
+  const promptOpen = writeOpen && canWrite;
+  // In place before the field in it takes the focus.
+  useLayoutEffect(() => {
+    if (!editor || !promptOpen) return;
+    openPrompt(editor, prompt);
+    prompt.scrollIntoView({ block: 'nearest' });
+    return () => {
+      if (!editor.isDestroyed) closePrompt(editor);
+    };
+  }, [editor, promptOpen, prompt]);
 
   // ---- offering times ------------------------------------------------------
   const calendarConnected = useCalendar(hasCalendar);
@@ -1409,20 +1423,6 @@ export function ComposerSheet({
           />
         )}
 
-        {writeOpen && editor && canWrite && (
-          <WriteBar
-            editor={editor}
-            replying={replying}
-            context={draftContext}
-            onDone={written}
-            onBusy={setWriting}
-            onClose={() => {
-              setWriteOpen(false);
-              editor.commands.focus();
-            }}
-          />
-        )}
-
         {linkOpen && (
           <div
             style={{ display: 'flex', gap: 6, padding: '6px 12px', borderBottom: '1px solid var(--border)' }}
@@ -1495,6 +1495,23 @@ export function ComposerSheet({
             </div>
           )}
           <EditorContent editor={editor} className="sift-editor" />
+          {writeOpen &&
+            editor &&
+            canWrite &&
+            createPortal(
+              <WriteBar
+                editor={editor}
+                replying={replying}
+                context={draftContext}
+                onDone={written}
+                onBusy={setWriting}
+                onClose={() => {
+                  setWriteOpen(false);
+                  editor.commands.focus();
+                }}
+              />,
+              prompt,
+            )}
           <span role="status" className="sr-only">
             {ghost.asking
               ? 'Writing a suggestion. Escape stops it.'
