@@ -18,7 +18,11 @@ test('snippets: written in Settings, completed with ; and filled in', async ({ p
   const editor = page.locator('.ProseMirror');
   await editor.click();
   await page.keyboard.type(';int');
-  await expect(page.getByRole('listbox', { name: 'Snippets' })).toBeVisible();
+  const list = page.getByRole('listbox', { name: 'Snippets' });
+  await expect(list).toBeVisible();
+  const line = (await editor.getByText(';int').boundingBox())!;
+  const gap = (await list.boundingBox())!.y - (line.y + line.height);
+  expect(Math.abs(gap), 'the list opens under the line being typed').toBeLessThan(20);
   await page.keyboard.press('Enter');
   await expect(editor).toContainText('Hello from Ada');
   await expect(editor).toContainText('Second paragraph <b>as typed</b>.');

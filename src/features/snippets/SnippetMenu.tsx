@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
 import type { Snippet } from '../../app/ipc/types';
 import { matchSnippets, useSnippets } from './snippetsStore';
@@ -79,7 +80,8 @@ export function SnippetMenu({ editor, onPick }: { editor: Editor; onPick: (body:
   }, [open]);
 
   if (!open || !trigger) return null;
-  return (
+  // The sheet is transformed, which would make `position: fixed` relative to it.
+  return createPortal(
     <div
       className="sift-snippets"
       role="listbox"
@@ -104,6 +106,7 @@ export function SnippetMenu({ editor, onPick }: { editor: Editor; onPick: (body:
           <span>{s.body}</span>
         </div>
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }
