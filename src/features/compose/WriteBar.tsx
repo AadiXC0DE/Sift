@@ -50,7 +50,7 @@ export function WriteBar({
   const { from, to } = editor.state.selection;
   // After a draft its first gap is selected to be typed over. That is not a
   // request to rewrite two words.
-  const selected = from !== to && !/^[[^]]*]$/.test(editor.state.doc.textBetween(from, to));
+  const selected = from !== to && !/^\[[^\]]*\]$/.test(editor.state.doc.textBetween(from, to));
   const rewriting = selected || written;
 
   const perform = async (task: AiTask, range: TextRange) => {

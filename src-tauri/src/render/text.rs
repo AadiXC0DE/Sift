@@ -279,6 +279,18 @@ pub fn html_to_lines(html: &str) -> String {
     out.join("\n")
 }
 
+/// What a message says in words. The plain part is used unless it is missing
+/// or only a stub such as “This message needs HTML”.
+pub fn body_text(html: Option<&str>, text: Option<&str>) -> String {
+    let plain = text.map(str::trim).unwrap_or_default();
+    let from_html = html.map(html_to_lines).unwrap_or_default();
+    if !plain.is_empty() && plain.len() * 3 >= from_html.len() {
+        plain.replace("\r\n", "\n")
+    } else {
+        from_html
+    }
+}
+
 fn decode_entities(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -338,6 +350,17 @@ mod tests {
             html_to_lines(html),
             "Hi Ana,\n\nTwo things:\n\n- the plan\n- 5 < 6 & €20\n\nThanks\n\n> On Monday you wrote:\n> old text"
         );
+    }
+
+    #[test]
+    fn a_stub_plain_part_does_not_hide_the_message() {
+        let html = "<p>The parcel arrives on Monday between nine and eleven.</p>";
+        assert!(body_text(Some(html), Some("Needs HTML.")).contains("Monday"));
+        assert_eq!(
+            body_text(Some("<p>Hi there</p>"), Some("Hi there")),
+            "Hi there"
+        );
+        assert_eq!(body_text(None, Some("only plain")), "only plain");
     }
 
     #[test]

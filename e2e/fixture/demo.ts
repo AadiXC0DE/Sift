@@ -1,0 +1,122 @@
+/**
+ * The made-up mailbox from `SIFT_DEMO=1`, for screenshots: the same file the
+ * app reads, turned into a fixture database.
+ */
+import mail from '../../src-tauri/assets/demo-mail.json';
+import type { Address, AttachmentMeta } from '../../src/app/ipc/types';
+import { account, FIXED_NOW, label, seedDatabase, type FixtureDb } from './dataset';
+
+const HOUR = 3_600_000;
+const SYSTEM = ['INBOX', 'STARRED', 'SENT', 'DRAFT', 'ARCHIVE', 'SPAM', 'TRASH'];
+
+interface DemoMessage {
+  id: string;
+  thread: string;
+  account: string;
+  hoursAgo: number;
+  from: string[];
+  to: string[][];
+  subject: string;
+  labels: string[];
+  html: string;
+  list?: boolean;
+  attachments?: { name: string; mime: string; size: number }[];
+}
+
+const person = ([n, e]: string[]): Address => ({ n, e });
+const plain = (html: string): string =>
+  (new DOMParser().parseFromString(html.replace(/<\/(p|li|td)>/g, ' $&'), 'text/html').body.textContent ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+export function demoDatabase(): FixtureDb {
+  const db = { ...seedDatabase('empty'), scenario: 'demo' as const };
+  db.settings = { ...db.settings, splitInbox: true, markAsRead: 'manual' };
+  db.accounts = mail.accounts.map((a, i) => ({
+    ...account(a.id, a.email, a.name, a.color, i),
+    signature_html: a.signature || null,
+  }));
+  const messages = (mail.messages as DemoMessage[]).map((m) => {
+    const attachments: AttachmentMeta[] = (m.attachments ?? []).map((a, i) => ({
+      id: `${m.id}-a${i}`,
+      filename: a.name,
+      mime: a.mime,
+      size: a.size,
+      isInline: false,
+      downloaded: true,
+    }));
+    const text = plain(m.html);
+    return {
+      id: m.id,
+      threadId: m.thread,
+      accountId: m.account,
+      internalDate: FIXED_NOW - m.hoursAgo * HOUR,
+      from: person(m.from),
+      to: m.to.map(person),
+      cc: [],
+      bcc: [],
+      subject: m.subject,
+      snippet: text.slice(0, 140),
+      isUnread: m.labels.includes('UNREAD'),
+      isStarred: m.labels.includes('STARRED'),
+      isDraft: m.labels.includes('DRAFT'),
+      isSentByMe: m.labels.includes('SENT'),
+      labelIds: m.labels,
+      hasAttachments: attachments.length > 0,
+      attachments,
+      bodyState: 'fetched' as const,
+      html: m.html,
+      text,
+    };
+  });
+  db.messages = messages;
+  for (const id of new Set(messages.map((m) => m.threadId))) {
+    const own = messages.filter((m) => m.threadId === id).sort((a, b) => a.internalDate - b.internalDate);
+    const last = own[own.length - 1];
+    const snooze = mail.snoozed.find((s) => s.thread === id);
+    db.threads.push({
+      accountId: last.accountId,
+      id,
+      subject: last.subject,
+      snippet: last.snippet,
+      participants: own.map((m) => m.from).filter((p, i, all) => all.findIndex((q) => q.e === p.e) === i),
+      lastMessageAt: last.internalDate,
+      messageCount: own.length,
+      unreadCount: own.filter((m) => m.isUnread).length,
+      isStarred: own.some((m) => m.isStarred),
+      hasAttachments: own.some((m) => m.hasAttachments),
+      labelIds: [...new Set(own.flatMap((m) => m.labelIds))],
+      ...(snooze ? { snoozedUntil: FIXED_NOW + snooze.hours * HOUR } : {}),
+      searchText: `${last.subject} ${own.map((m) => `${m.from.n} ${m.text}`).join(' ')}`.toLowerCase(),
+    });
+  }
+  db.threads.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+  const total = (accountId: string, id: string, unread = false) =>
+    db.threads.filter(
+      (t) => t.accountId === accountId && t.labelIds.includes(id) && (!unread || t.unreadCount > 0),
+    ).length;
+  db.labels = db.accounts.flatMap((a) => [
+    ...SYSTEM.map((id, i) =>
+      label(
+        a.id,
+        id,
+        id[0] + id.slice(1).toLowerCase(),
+        'system',
+        id === 'INBOX' ? total(a.id, id, true) : 0,
+        total(a.id, id),
+        i,
+      ),
+    ),
+    ...mail.labels
+      .filter((l) => l.account === a.id)
+      .map((l, i) => label(a.id, l.id, l.name, 'user', total(a.id, l.id, true), total(a.id, l.id), 10 + i)),
+  ]);
+  db.sync = db.accounts.map((a) => ({
+    account_id: a.id,
+    phase: 'idle',
+    done: 26,
+    total: 26,
+    last_error: null,
+  }));
+  return db;
+}

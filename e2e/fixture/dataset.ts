@@ -36,7 +36,7 @@ export const ACCOUNT_B = 'acc-b';
 const LONG_THREAD_ID = 'long-0';
 const LONG_THREAD_MESSAGES = 200;
 
-export type Scenario = 'default' | 'empty';
+export type Scenario = 'default' | 'empty' | 'demo';
 
 /** A message row plus the rendered body the fixture serves for it. */
 export interface FixtureMessage extends MessageMeta {
@@ -165,7 +165,7 @@ const addr = (e: string, n?: string): Address => (n ? { e, n } : { e });
 const ADA = addr('ada@example.test', 'Ada Lovelace');
 const BEN = addr('ben@example.test', 'Ben Ortiz');
 
-function account(
+export function account(
   id: string,
   email: string,
   display_name: string,
@@ -189,7 +189,7 @@ function account(
   };
 }
 
-function label(
+export function label(
   account_id: string,
   id: string,
   name: string,

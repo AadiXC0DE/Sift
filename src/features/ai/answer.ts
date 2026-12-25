@@ -43,7 +43,7 @@ function readPieces(line: string): Piece[] {
 /** What was searched, as a person would say it: words and phrases, each once. */
 export function describeSearches(searches: string[]): string {
   const terms = searches
-    .flatMap((s) => s.split(/s+ORs+/))
+    .flatMap((s) => s.split(/\s+OR\s+/))
     .map((s) => s.replace(/"/g, '').trim().toLowerCase())
     .filter(Boolean);
   const unique = [...new Set(terms)];

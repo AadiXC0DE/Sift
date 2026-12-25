@@ -1,6 +1,13 @@
 /** A stand-in for the AI commands: fixed answers, streamed a word at a time. */
 import type { ThreadRow } from '../../src/app/ipc/types';
-import type { AiConnection, AiEvent, AiOutput, AiStatus, AiTask } from '../../src/features/ai/ipc';
+import type {
+  AiConnection,
+  CatchUpItem,
+  AiEvent,
+  AiOutput,
+  AiStatus,
+  AiTask,
+} from '../../src/features/ai/ipc';
 import type { Channel } from './tauri-core';
 
 const params = new URLSearchParams(window.location.search);
@@ -35,6 +42,36 @@ const SUMMARY = `Priya needs a decision on the venue before Friday. Everyone agr
 - The budget is now €12,000, up from €10,000
 * Confirm the venue by Friday
 * Send Priya the guest list`;
+
+type Line = Pick<CatchUpItem, 'line' | 'needs'>;
+
+const CATCH_UP: Line[] = [
+  { needs: 'reply', line: 'Asks whether Friday at three still works for the review' },
+  { needs: 'reply', line: 'Needs the guest list before the venue can be booked' },
+  { needs: 'action', line: 'The lease is ready to sign and expires on Monday' },
+  { needs: 'nothing', line: 'The deploy went out and all checks passed' },
+  { needs: 'nothing', line: 'Shared photos from the weekend' },
+];
+
+/** What Claude wrote about the demo mailbox, shortened. */
+const DEMO_CATCH_UP: (Line & { id: string })[] = [
+  {
+    id: 'w-offsite',
+    needs: 'reply',
+    line: 'Offsite now costs €12,000; needs your approval and guest list before Friday',
+  },
+  {
+    id: 'w-review',
+    needs: 'reply',
+    line: 'Three notes on the booking screens, and is Thursday at three still good?',
+  },
+  { id: 'h-mum', needs: 'reply', line: 'Lunch on Sunday at one; your brother is in town' },
+  {
+    id: 'w-contract',
+    needs: 'action',
+    line: 'Signed the second phase contract; wants it countersigned this week',
+  },
+];
 
 export function aiCommands(threads: () => ThreadRow[]) {
   return {
@@ -102,47 +139,43 @@ export function aiCommands(threads: () => ThreadRow[]) {
         case 'ask': {
           onEvent.onmessage({ kind: 'searching', searches: ['invoice', 'subject:receipt'] });
           await pause(60);
-          const sources = threads()
-            .slice(0, 3)
-            .map((t, i) => ({
-              n: i + 1,
-              accountId: t.accountId,
-              threadId: t.id,
-              messageId: `${t.id}-m`,
-              from: t.participants[0]?.n ?? 'Someone',
-              subject: t.subject,
-              at: t.lastMessageAt,
-            }));
+          const contract = threads().find((t) => t.id === 'w-contract');
+          const sources = (contract ? [contract] : threads().slice(0, 3)).map((t, i) => ({
+            n: i + 1,
+            accountId: t.accountId,
+            threadId: t.id,
+            messageId: `${t.id}-m`,
+            from: t.participants[0]?.n ?? 'Someone',
+            subject: t.subject,
+            at: t.lastMessageAt,
+          }));
           onEvent.onmessage({ kind: 'sources', sources });
           const text = await write(
             id,
-            'Two invoices are still open. The larger one is due on Friday [1], the other at the end of the month [2, 9].',
+            contract
+              ? 'The contract for Brightline’s second phase. Jonas sent the signed copy and wants yours back this week, so finance can release the first payment [1].'
+              : 'Two invoices are still open. The larger one is due on Friday [1], the other at the end of the month [2, 9].',
             onEvent,
           );
           return { text, sources: sources.slice(0, 2) };
         }
         case 'catchUp': {
-          const needs = ['reply', 'reply', 'action', 'nothing', 'nothing'] as const;
-          const lines = [
-            'Asks whether Friday at three still works for the review',
-            'Needs the guest list before the venue can be booked',
-            'The lease is ready to sign and expires on Monday',
-            'The deploy went out and all checks passed',
-            'Shared photos from the weekend',
-          ];
+          const all = threads();
+          const items = DEMO_CATCH_UP.filter((d) => all.some((t) => t.id === d.id));
+          const rows = items.length
+            ? items.map((d) => ({ ...d, thread: all.find((t) => t.id === d.id)! }))
+            : CATCH_UP.map((c, i) => ({ ...c, thread: all[i] }));
           return {
             text: '',
-            items: threads()
-              .slice(0, 5)
-              .map((t, i) => ({
-                accountId: t.accountId,
-                threadId: t.id,
-                from: t.participants[0]?.n ?? 'Someone',
-                subject: t.subject,
-                at: t.lastMessageAt,
-                line: lines[i],
-                needs: needs[i],
-              })),
+            items: rows.map(({ thread: t, line, needs }) => ({
+              accountId: t.accountId,
+              threadId: t.id,
+              from: t.participants.at(-1)?.n ?? 'Someone',
+              subject: t.subject,
+              at: t.lastMessageAt,
+              line,
+              needs,
+            })),
           };
         }
       }

@@ -17,6 +17,7 @@
  *   duplicates.
  */
 import { aiCommands, aiControl } from './ai';
+import { demoDatabase } from './demo';
 import type {
   Account,
   AttachmentRef,
@@ -241,7 +242,7 @@ function emitOutboxState(accountId: string): void {
 function scenarioFromLocation(): Scenario {
   try {
     const raw = new URLSearchParams(window.location.search).get('scenario');
-    return raw === 'empty' ? 'empty' : 'default';
+    return raw === 'empty' || raw === 'demo' ? raw : 'default';
   } catch {
     return 'default';
   }
@@ -266,7 +267,7 @@ function load(): FixtureDb {
   } catch {
     /* fall through to a fresh seed */
   }
-  const fresh = seedDatabase(scenario);
+  const fresh = scenario === 'demo' ? demoDatabase() : seedDatabase(scenario);
   db = fresh;
   persist();
   return fresh;

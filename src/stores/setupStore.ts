@@ -47,7 +47,6 @@ interface SetupState {
   oauthAvailable: boolean;
   progress: SetupProgress | null;
   googleHosted: boolean | null;
-  demoForce: boolean;
   set: (p: Partial<SetupState>) => void;
   reset: () => void;
 }
@@ -59,7 +58,6 @@ export const useSetup = create<SetupState>((set) => ({
   oauthAvailable: false,
   progress: null,
   googleHosted: null,
-  demoForce: false,
   set: (p) => set(p),
   reset: () => set({ step: 'welcome', email: '', appPassword: '', progress: null, googleHosted: null }),
 }));

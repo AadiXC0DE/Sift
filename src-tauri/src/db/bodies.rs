@@ -39,6 +39,27 @@ pub fn uz(b: &[u8]) -> String {
         .unwrap_or_default()
 }
 
+/// Longest body kept in the search index, in characters.
+const INDEX_LIMIT: usize = 50_000;
+
+fn searchable(html: Option<&str>, text: Option<&str>) -> String {
+    let words = crate::render::text::body_text(html, text);
+    words.chars().take(INDEX_LIMIT).collect()
+}
+
+fn index_body(
+    c: &rusqlite::Connection,
+    words: &str,
+    account: &str,
+    message: &str,
+) -> rusqlite::Result<()> {
+    c.prepare_cached(
+        "UPDATE messages_fts SET body=? WHERE rowid=(SELECT id FROM fts_rows WHERE account_id=? AND message_id=?)",
+    )?
+    .execute(params![words, account, message])?;
+    Ok(())
+}
+
 impl Db {
     pub async fn bodies_put(&self, b: BodyPut) -> Result<()> {
         let (aid, mid, hz, tz) = (
@@ -68,21 +89,49 @@ impl Db {
       c.execute("UPDATE messages SET body_state='fetched', fetched_at=?, list_unsubscribe=COALESCE(?,list_unsubscribe), list_unsubscribe_post_value=COALESCE(?,list_unsubscribe_post_value), auth_results=COALESCE(?,auth_results), auth_results_trusted=MAX(auth_results_trusted,?), list_unsubscribe_post=MAX(list_unsubscribe_post,?) WHERE account_id=? AND id=?", params![super::now_ms(), lu, lup, ar, art, one_click, aid_w, mid_w])?;
       Ok(())
     }).await?;
-        // index body text into FTS
-        if let Some(t) = b.text {
-            let (aid2, mid2) = (aid, mid);
-            let capped: String = t.chars().take(50_000).collect();
+        let words = searchable(b.html.as_deref(), b.text.as_deref());
+        self.write(move |c| Ok(index_body(c, &words, &aid, &mid)?))
+            .await
+    }
+
+    /// Make stored messages that have no plain-text part findable by what they
+    /// say. Earlier versions left them out; new ones are indexed on arrival.
+    pub async fn index_html_only_bodies(&self) -> Result<usize> {
+        const DONE: &str = "html_bodies_indexed";
+        const BATCH: i64 = 200;
+        if self.setting_get_raw(DONE).await?.is_some() {
+            return Ok(0);
+        }
+        let (mut after, mut total) = (0i64, 0usize);
+        loop {
+            let batch = self
+                .read(move |c| {
+                    let mut s = c.prepare(
+                        "SELECT rowid, account_id, message_id, html_z FROM bodies
+                         WHERE rowid>? AND html_z IS NOT NULL AND text_z IS NULL ORDER BY rowid LIMIT ?",
+                    )?;
+                    let rows = s.query_map(params![after, BATCH], |r| {
+                        let html: Vec<u8> = r.get(3)?;
+                        Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, html))
+                    })?;
+                    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+                })
+                .await?;
+            let Some(last) = batch.last() else { break };
+            after = last.0;
+            total += batch.len();
             self.write(move |c| {
-                c.execute(
-                    "UPDATE messages_fts SET body=? WHERE rowid=(SELECT id FROM fts_rows WHERE account_id=? AND message_id=?)",
-                    params![capped, aid2, mid2],
-                )?;
+                for (_, account, message, html) in &batch {
+                    index_body(c, &searchable(Some(&uz(html)), None), account, message)?;
+                }
                 Ok(())
             })
             .await?;
         }
-        Ok(())
+        self.setting_set_raw(DONE, "true").await?;
+        Ok(total)
     }
+
     pub async fn bodies_get(
         &self,
         r: &MessageRef,
@@ -96,5 +145,55 @@ impl Db {
       })?;
       let __out = rows.next().transpose()?; Ok(__out)
     }).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::messages::MsgUpsert;
+
+    #[tokio::test]
+    async fn mail_without_a_plain_part_is_found_by_what_it_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path()).unwrap();
+        let account = db.new_account("a@x.com", None, None).await.unwrap().id;
+        db.messages_upsert(MsgUpsert {
+            id: "m".into(),
+            account_id: account.clone(),
+            thread_id: "t".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        let find = || async {
+            let parsed = crate::search::query::parse("lighthouse");
+            crate::search::local::search_count(&db, &[account.clone()], &parsed)
+                .await
+                .unwrap()
+        };
+        db.bodies_put(BodyPut {
+            account_id: account.clone(),
+            message_id: "m".into(),
+            html: Some("<p>Meet at the <b>lighthouse</b></p>".into()),
+            text: None,
+            remote_images: 0,
+            trackers: 0,
+            dark_safe: true,
+            quoted_from: None,
+            unsubscribe: Default::default(),
+        })
+        .await
+        .unwrap();
+        assert_eq!(find().await, 1);
+
+        // As an earlier version left it.
+        db.write(|c| Ok(c.execute("UPDATE messages_fts SET body=''", [])?))
+            .await
+            .unwrap();
+        assert_eq!(find().await, 0);
+        assert_eq!(db.index_html_only_bodies().await.unwrap(), 1);
+        assert_eq!(find().await, 1);
+        assert_eq!(db.index_html_only_bodies().await.unwrap(), 0, "only once");
     }
 }

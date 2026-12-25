@@ -1,7 +1,7 @@
 //! What a message says, without what it repeats: quoted history, signatures
 //! and long tracking links cost plan usage and add nothing.
 
-use crate::render::text::html_to_lines;
+use crate::render::text::body_text;
 
 /// Longest single message sent to a model, in characters.
 const MESSAGE_LIMIT: usize = 12_000;
@@ -9,10 +9,7 @@ const LINK_LIMIT: usize = 80;
 
 /// The new text of a message.
 pub fn readable(html: Option<&str>, text: Option<&str>) -> String {
-    let full = match text.filter(|t| !t.trim().is_empty()) {
-        Some(text) => text.replace("\r\n", "\n"),
-        None => html.map(html_to_lines).unwrap_or_default(),
-    };
+    let full = body_text(html, text);
     let own = without_history(&full);
     // A message that is nothing but a quote is still about that quote.
     let kept = if own.trim().is_empty() {

@@ -3,7 +3,6 @@ pub mod actions;
 pub mod ai;
 pub mod attachments;
 pub mod compose;
-pub mod demo;
 pub mod mailto;
 pub mod notifications;
 pub mod outbox;

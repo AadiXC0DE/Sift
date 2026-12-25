@@ -9,8 +9,8 @@ use tauri::WebviewWindow;
 pub fn set(window: &WebviewWindow, count: i64) {
     #[cfg(windows)]
     {
-        let icon =
-            (count > 0).then(|| tauri::image::Image::new_owned(overlay(count), SIZE as u32, SIZE as u32));
+        let icon = (count > 0)
+            .then(|| tauri::image::Image::new_owned(overlay(count), SIZE as u32, SIZE as u32));
         let _ = window.set_overlay_icon(icon);
     }
     #[cfg(not(windows))]

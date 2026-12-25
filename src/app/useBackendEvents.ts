@@ -4,7 +4,6 @@ import { useAccounts } from '../stores/accountsStore';
 import { useOutbox } from '../stores/outboxStore';
 import { useSync } from '../stores/syncStore';
 import { useUi } from '../stores/uiStore';
-import { useView } from '../stores/viewStore';
 import { utilities } from '../features/mail-utilities/ipc';
 import { useReminders } from '../features/reminders/remindersStore';
 import { useScheduled } from '../features/send-later/scheduledStore';
@@ -42,35 +41,6 @@ interface OutboxEvent {
   failed?: number;
   uncertain?: number;
   summary?: { label: string; count: number }[];
-}
-
-function openDemoScene(scene: string): void {
-  if (scene.startsWith('setup')) {
-    const steps = {
-      'setup-email': 'email',
-      'setup-app-password': 'app-password',
-      'setup-connecting': 'connecting',
-    };
-    const step = steps[scene as keyof typeof steps] ?? 'welcome';
-    void import('../stores/setupStore').then(({ useSetup }) =>
-      useSetup.setState({
-        step: step as 'welcome' | 'email' | 'app-password' | 'connecting',
-        email: 'you@gmail.com',
-        demoForce: true,
-      }),
-    );
-    return;
-  }
-  const view = useView.getState();
-  const ui = useUi.getState();
-  if (scene === 'palette') ui.setPalette(true);
-  else if (scene === 'compose') ui.setCompose({ mode: 'new' });
-  else if (scene === 'settings') ui.openSettings();
-  else if (scene === 'search') view.setView({ kind: 'search', q: 'invoice' });
-  else {
-    view.setScope('all');
-    view.setView({ kind: 'inbox' });
-  }
 }
 
 /** Open the composer for a waiting `mailto:` link, once. */
@@ -115,7 +85,6 @@ export function useBackendEvents(): void {
     // Reminders also move when a sync brings in a reply.
     subscribe(unsubs, 'store:threads', () => void useReminders.getState().refresh(includedIds()));
     subscribe<ConnectivityState>(unsubs, 'connectivity:state', (s) => useSync.getState().setConnectivity(s));
-    subscribe<{ scene: string }>(unsubs, 'demo:goto', (p) => openDemoScene(p.scene));
 
     // `mailto:` links wait in one slot until an account exists to send from.
     subscribe(unsubs, 'deep-link:mailto', () => void takeMailto());

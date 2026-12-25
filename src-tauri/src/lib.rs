@@ -195,6 +195,10 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             let prune_app = app.app_handle().clone();
             tauri::async_runtime::spawn(async move {
                 crate::runtime::prune_finished_work(&prune_app).await;
+                let db = prune_app.state::<AppState>().db.clone();
+                if let Err(e) = db.index_html_only_bodies().await {
+                    log::warn!("indexing older messages failed: {e}");
+                }
                 crate::retention::run_retention_loop(prune_app).await;
             });
             // P8.4: the badge is computed once at startup from the same query
@@ -398,7 +402,6 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::attachments::attachments_save_as,
             commands::attachments::attachments_save_all,
             commands::attachments::attachments_cancel,
-            commands::demo::demo_goto,
         ])
         .run(tauri::generate_context!())
 }

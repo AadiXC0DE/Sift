@@ -752,7 +752,7 @@ mod tests {
             .run(Task::Draft {
                 account_id,
                 thread_id: Some(thread_id),
-                to: vec!["priya@acme.com".into()],
+                to: vec!["jonas@brightline.example".into()],
                 subject: "Re: contract".into(),
                 wish: "say friday".into(),
                 current_text: String::new(),
@@ -786,7 +786,7 @@ mod tests {
         let draft = |wish: &str| Task::Draft {
             account_id: account_id.clone(),
             thread_id: Some(thread_id.clone()),
-            to: vec!["priya@acme.com".into()],
+            to: vec!["jonas@brightline.example".into()],
             subject: "Re".into(),
             wish: wish.into(),
             current_text: String::new(),

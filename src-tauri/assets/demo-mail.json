@@ -1,0 +1,237 @@
+{
+  "accounts": [
+    {
+      "id": "work",
+      "email": "nora@harborstudio.example",
+      "name": "Nora Lindqvist",
+      "color": "blue",
+      "signature": "<p>Nora Lindqvist<br>Harbor Studio</p>"
+    },
+    {
+      "id": "home",
+      "email": "nora.lindqvist@post.example",
+      "name": "Nora Lindqvist",
+      "color": "green",
+      "signature": ""
+    }
+  ],
+  "labels": [
+    { "account": "work", "id": "L-brightline", "name": "Clients/Brightline" },
+    { "account": "work", "id": "L-tern", "name": "Clients/Tern" },
+    { "account": "work", "id": "L-invoices", "name": "Invoices" },
+    { "account": "home", "id": "L-travel", "name": "Travel" },
+    { "account": "home", "id": "L-receipts", "name": "Receipts" }
+  ],
+  "snoozed": [
+    { "thread": "w-lease", "hours": 20 },
+    { "thread": "h-dentist", "hours": 72 }
+  ],
+  "messages": [
+    {
+      "id": "w-offsite-1", "thread": "w-offsite", "account": "work", "hoursAgo": 51,
+      "from": ["Priya Raman", "priya@harborstudio.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"], ["Tomás Rey", "tomas@harborstudio.example"]],
+      "subject": "Offsite in May",
+      "labels": ["INBOX"],
+      "html": "<p>Hi both,</p><p>I looked at places for the offsite. My favourite is a farmhouse outside Lisbon that sleeps fourteen. It is free from 14 to 16 May and costs about €10,000 with food.</p><p>Does that week work for you?</p><p>Priya</p>"
+    },
+    {
+      "id": "w-offsite-2", "thread": "w-offsite", "account": "work", "hoursAgo": 47,
+      "from": ["Tomás Rey", "tomas@harborstudio.example"],
+      "to": [["Priya Raman", "priya@harborstudio.example"], ["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Re: Offsite in May",
+      "labels": ["INBOX"],
+      "html": "<p>14 to 16 May is good for me. Can we get there by train from the airport? Half the team would rather not rent cars.</p><p>Tomás</p>"
+    },
+    {
+      "id": "w-offsite-3", "thread": "w-offsite", "account": "work", "hoursAgo": 45,
+      "from": ["Nora Lindqvist", "nora@harborstudio.example"],
+      "to": [["Priya Raman", "priya@harborstudio.example"], ["Tomás Rey", "tomas@harborstudio.example"]],
+      "subject": "Re: Offsite in May",
+      "labels": ["SENT"],
+      "html": "<p>Those dates work for me too, and the place looks lovely. Let’s keep the Friday free of sessions so people can see the city.</p><p>Nora</p>"
+    },
+    {
+      "id": "w-offsite-4", "thread": "w-offsite", "account": "work", "hoursAgo": 1,
+      "from": ["Priya Raman", "priya@harborstudio.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"], ["Tomás Rey", "tomas@harborstudio.example"]],
+      "subject": "Re: Offsite in May",
+      "labels": ["INBOX", "UNREAD", "IMPORTANT"],
+      "html": "<p>Good news: there is a train, and the owner will pick us up from the station.</p><p>With the pickup and one extra room it comes to €12,000. They are holding the dates for us until Friday and need a deposit by then.</p><p>Nora, can you confirm the budget before Friday? I also still need your guest list so I can send them names.</p><p>Priya</p>",
+      "attachments": [{ "name": "farmhouse-offer.pdf", "mime": "application/pdf", "size": 184320 }]
+    },
+    {
+      "id": "w-contract-1", "thread": "w-contract", "account": "work", "hoursAgo": 3,
+      "from": ["Jonas Weber", "jonas@brightline.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Contract for the second phase",
+      "labels": ["INBOX", "UNREAD", "L-brightline"],
+      "html": "<p>Hi Nora,</p><p>Here is the signed contract for the second phase. We changed the start date to 2 March and left everything else as we agreed.</p><p>Could you countersign it and send it back this week? Then finance can release the first payment.</p><p>Best,<br>Jonas</p>",
+      "attachments": [{ "name": "brightline-phase-2.pdf", "mime": "application/pdf", "size": 262144 }]
+    },
+    {
+      "id": "w-review-1", "thread": "w-review", "account": "work", "hoursAgo": 6,
+      "from": ["Mei Tanaka", "mei@tern.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Notes on the booking screens",
+      "labels": ["INBOX", "UNREAD", "L-tern"],
+      "html": "<p>Hi Nora,</p><p>The booking screens are close. Three things from our side:</p><ul><li>The price should be visible before people choose a time.</li><li>“Reserve” reads better than “Submit”.</li><li>On small phones the calendar is hard to tap.</li></ul><p>Is Thursday at three still good for the review?</p><p>Mei</p>"
+    },
+    {
+      "id": "w-numbers-1", "thread": "w-numbers", "account": "work", "hoursAgo": 9,
+      "from": ["Nora Lindqvist", "nora@harborstudio.example"],
+      "to": [["Samuel Osei", "samuel@harborstudio.example"]],
+      "subject": "Q4 numbers",
+      "labels": ["SENT"],
+      "html": "<p>Hi Samuel,</p><p>I fixed the hours for December. Can you check the totals again?</p><p>Nora</p>"
+    },
+    {
+      "id": "w-numbers-2", "thread": "w-numbers", "account": "work", "hoursAgo": 7,
+      "from": ["Samuel Osei", "samuel@harborstudio.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Re: Q4 numbers",
+      "labels": ["INBOX", "STARRED"],
+      "html": "<p>They add up now. Row 14 still says Tern, but that was Brightline. I corrected it in the shared sheet.</p><p>Samuel</p><div class=\"gmail_quote\"><p>On Tuesday, Nora wrote:</p><blockquote><p>I fixed the hours for December. Can you check the totals again?</p></blockquote></div>"
+    },
+    {
+      "id": "w-hiring-1", "thread": "w-hiring", "account": "work", "hoursAgo": 22,
+      "from": ["Tomás Rey", "tomas@harborstudio.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Interviews next week",
+      "labels": ["INBOX"],
+      "html": "<p>Both candidates confirmed. Ines comes on Tuesday at ten and David on Wednesday at two. I booked the small room for both.</p><p>Tomás</p>"
+    },
+    {
+      "id": "w-invoice-1", "thread": "w-invoice", "account": "work", "hoursAgo": 27,
+      "from": ["Print Works", "accounts@printworks.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Invoice 2071 is due on Friday",
+      "labels": ["INBOX", "L-invoices"],
+      "html": "<p>Dear Nora Lindqvist,</p><p>Invoice 2071 for €1,840.00 is due on Friday. If you have already paid it, please ignore this message.</p><p>Print Works</p>",
+      "attachments": [{ "name": "invoice-2071.pdf", "mime": "application/pdf", "size": 48128 }]
+    },
+    {
+      "id": "w-photos-1", "thread": "w-photos", "account": "work", "hoursAgo": 31,
+      "from": ["Leila Haddad", "leila@harborstudio.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Photos for the case study",
+      "labels": ["INBOX", "STARRED", "L-tern"],
+      "html": "<p>I picked twelve photos for the Tern case study. The ferry at sunrise should go first, I think.</p><p>Leila</p>"
+    },
+    {
+      "id": "w-lease-1", "thread": "w-lease", "account": "work", "hoursAgo": 40,
+      "from": ["Harbor Properties", "office@harborproperties.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Your lease renewal",
+      "labels": [],
+      "html": "<p>Dear tenant,</p><p>Your lease ends on 30 June. Please let us know by the end of the month if you would like to renew it at the same rent.</p>"
+    },
+    {
+      "id": "w-digest-1", "thread": "w-digest", "account": "work", "hoursAgo": 12,
+      "from": ["Type Weekly", "hello@typeweekly.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Five typefaces that read well at small sizes",
+      "labels": ["INBOX", "UNREAD"],
+      "list": true,
+      "html": "<table><tr><td><h2>Type Weekly</h2></td></tr><tr><td><p>Five typefaces that stay readable at eleven pixels, and why their numbers matter more than their letters.</p></td></tr></table><img src=\"https://images.typeweekly.example/hero.jpg\" width=\"600\" height=\"200\"><img src=\"https://open.typeweekly.example/o.gif\" width=\"1\" height=\"1\">"
+    },
+    {
+      "id": "w-build-1", "thread": "w-build", "account": "work", "hoursAgo": 14,
+      "from": ["Deploy", "notifications@deploy.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "tern-booking was deployed",
+      "labels": ["INBOX", "UNREAD"],
+      "html": "<p>tern-booking is live. All 214 checks passed.</p>"
+    },
+    {
+      "id": "w-security-1", "thread": "w-security", "account": "work", "hoursAgo": 60,
+      "from": ["Cloud Storage", "security-alert@storage.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "New sign-in from Stockholm",
+      "labels": ["INBOX"],
+      "html": "<p>Somebody signed in to your account from Stockholm. If this was you, there is nothing to do.</p>"
+    },
+    {
+      "id": "w-reply-1", "thread": "w-reply", "account": "work", "hoursAgo": 73,
+      "from": ["Nora Lindqvist", "nora@harborstudio.example"],
+      "to": [["Jonas Weber", "jonas@brightline.example"]],
+      "subject": "Plan for the second phase",
+      "labels": ["SENT", "L-brightline"],
+      "html": "<p>Hi Jonas,</p><p>Good talking to you today. As agreed: six weeks, starting in March, with a review every second Thursday.</p><p>Send me the contract whenever it suits you.</p><p>Nora</p>"
+    },
+    {
+      "id": "w-draft-1", "thread": "w-draft", "account": "work", "hoursAgo": 80,
+      "from": ["Nora Lindqvist", "nora@harborstudio.example"],
+      "to": [["Leila Haddad", "leila@harborstudio.example"]],
+      "subject": "Ideas for the new website",
+      "labels": ["DRAFT"],
+      "html": "<p>Some first ideas:</p>"
+    },
+    {
+      "id": "h-train-1", "thread": "h-train", "account": "home", "hoursAgo": 4,
+      "from": ["Rail Europe Desk", "no-reply@railtickets.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "Your tickets to Copenhagen",
+      "labels": ["INBOX", "UNREAD", "L-travel"],
+      "html": "<p>Your booking is confirmed.</p><p>Stockholm to Copenhagen, Saturday 08:21, arriving 13:34. Coach 4, seats 41 and 42.</p>",
+      "attachments": [{ "name": "tickets.pdf", "mime": "application/pdf", "size": 91136 }]
+    },
+    {
+      "id": "h-mum-1", "thread": "h-mum", "account": "home", "hoursAgo": 10,
+      "from": ["Karin Lindqvist", "karin@post.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "Sunday lunch?",
+      "labels": ["INBOX", "UNREAD"],
+      "html": "<p>Hi love,</p><p>Your brother is in town on Sunday. Do you want to come for lunch at one? I am making the fish soup.</p><p>Mum</p>"
+    },
+    {
+      "id": "h-book-1", "thread": "h-book", "account": "home", "hoursAgo": 25,
+      "from": ["Anders Holm", "anders@post.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "Book club moved to the 12th",
+      "labels": ["INBOX"],
+      "html": "<p>Half of us haven’t finished it, so we meet on the 12th instead. Same place, seven o’clock.</p><p>Anders</p>"
+    },
+    {
+      "id": "h-receipt-1", "thread": "h-receipt", "account": "home", "hoursAgo": 29,
+      "from": ["Garden Supply", "orders@gardensupply.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "Receipt for your order",
+      "labels": ["INBOX", "L-receipts"],
+      "html": "<p>Thank you for your order. Two terracotta pots and a bag of soil, €38.40 in total.</p>"
+    },
+    {
+      "id": "h-news-1", "thread": "h-news", "account": "home", "hoursAgo": 35,
+      "from": ["The Slow Letter", "letter@slowletter.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "On keeping a garden badly",
+      "labels": ["INBOX"],
+      "list": true,
+      "html": "<p>This week: why the best gardens belong to people who forget about them for a month.</p>"
+    },
+    {
+      "id": "h-dentist-1", "thread": "h-dentist", "account": "home", "hoursAgo": 90,
+      "from": ["Dr. Berg’s practice", "reception@bergdental.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "Time for your check-up",
+      "labels": [],
+      "html": "<p>It has been six months. Reply to this message to choose a time.</p>"
+    },
+    {
+      "id": "h-spam-1", "thread": "h-spam", "account": "home", "hoursAgo": 96,
+      "from": ["Prize Office", "winner@prizes.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "You have won",
+      "labels": ["SPAM"],
+      "html": "<p>Claim your prize today.</p>"
+    },
+    {
+      "id": "h-trash-1", "thread": "h-trash", "account": "home", "hoursAgo": 100,
+      "from": ["Shoe Outlet", "sale@shoeoutlet.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "Everything must go",
+      "labels": ["TRASH"],
+      "html": "<p>Up to half off.</p>"
+    }
+  ]
+}

@@ -17,8 +17,7 @@ export function Onboarding({ force = false, onClose }: { force?: boolean; onClos
     if (accounts.length > 0 && !force) reset();
   }, [accounts.length, force, reset]);
 
-  const demoForce = useSetup((s) => s.demoForce);
-  if (accounts.length > 0 && !demoForce && !force) return null;
+  if (accounts.length > 0 && !force) return null;
   return (
     <Wizard
       onDone={() => {
