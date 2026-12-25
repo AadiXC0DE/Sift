@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Popover as BasePopover } from '@base-ui-components/react/popover';
+import { Popover as BasePopover } from '@base-ui/react/popover';
 import { pushSurface } from './overlayStack';
 
 export function Popover({

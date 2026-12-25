@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Tooltip as BaseTooltip } from '@base-ui-components/react/tooltip';
+import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
 
 let lastClose = 0;
 

@@ -1,5 +1,3 @@
-import React from 'react';
-
 export function Segmented<T extends string>({
   options,
   value,

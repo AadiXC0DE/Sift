@@ -2,8 +2,7 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef,
 import { formatShortcut, withShortcut } from '../../keymap/format';
 import { useEditor, EditorContent, type ChainedCommands, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import Link from '@tiptap/extension-link';
-import Placeholder from '@tiptap/extension-placeholder';
+import { Placeholder } from '@tiptap/extensions';
 import { Bold, Italic, List, ListOrdered, Link2, Paperclip, Quote, X } from 'lucide-react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { toast } from 'sonner';
@@ -222,8 +221,7 @@ export function ComposerSheet({
 
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ heading: false }),
-      Link.configure({ openOnClick: false }),
+      StarterKit.configure({ heading: false, link: { openOnClick: false } }),
       Placeholder.configure({ placeholder: 'Write…' }),
       SignatureBlock,
       QuoteBlock,
@@ -358,7 +356,7 @@ export function ComposerSheet({
    */
   useEffect(() => {
     if (!editor || !pendingDraft) return;
-    editor.commands.setContent(pendingDraft.bodyHtml ?? '', false);
+    editor.commands.setContent(pendingDraft.bodyHtml ?? '', { emitUpdate: false });
     editor.commands.setTextSelection(1);
     startQueue(pendingDraft);
     setPendingDraft(null);
@@ -384,7 +382,6 @@ export function ComposerSheet({
     }
     // Inserted at the start so an account signature stays below it.
     if (prefill.body) editor.commands.insertContentAt(0, textToHtml(prefill.body));
-     
   }, [editor, prefill]);
 
   // ---- reply / forward prefill ------------------------------------------
@@ -461,7 +458,7 @@ export function ComposerSheet({
               )
             : quoteHtml({ html: body?.html, text: body?.text, from: p.from, date: p.internalDate })
           : '';
-        editor.commands.setContent(composedBodyHtml(raw, block), false);
+        editor.commands.setContent(composedBodyHtml(raw, block), { emitUpdate: false });
         editor.commands.setTextSelection(1);
         contentReadyRef.current = true;
         sigAppliedRef.current = detail.accountId;
@@ -736,7 +733,7 @@ export function ComposerSheet({
       // Restoring is not an edit: the revision stays the one storage already
       // acknowledged, so the next change is a new revision rather than a
       // mutation of the queued payload.
-      editorRef.current?.commands.setContent(d.bodyHtml ?? '', false);
+      editorRef.current?.commands.setContent(d.bodyHtml ?? '', { emitUpdate: false });
       const q = startQueue(d);
       q.adopt(d);
       setSaveStatus('saved');
@@ -1059,7 +1056,7 @@ export function ComposerSheet({
   const title = activeMode === 'new' ? 'New message' : activeMode === 'forward' ? 'Forward' : 'Reply';
 
   return (
-    <Sheet onDismiss={() => void close()}>
+    <Sheet>
       <div
         ref={rootRef}
         data-compose-root="1"

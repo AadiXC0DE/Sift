@@ -1,4 +1,3 @@
-import React from 'react';
 export function Spinner({ size = 14 }: { size?: number }) {
   return (
     <svg

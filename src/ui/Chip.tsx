@@ -1,4 +1,3 @@
-import React from 'react';
 import { COLOR_MIX_SUPPORTED } from '../lib/css';
 
 // P9.5 — the tint below is color-mix(); see lib/css.ts for why this is a

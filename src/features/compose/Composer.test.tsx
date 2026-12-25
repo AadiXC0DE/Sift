@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
-import React from 'react';
 import type { AttachmentRef } from '../../app/ipc/types';
 
 const mocks = vi.hoisted(() => {

@@ -1,4 +1,3 @@
-import React from 'react';
 import { avatarHue, initials } from '../lib/names';
 export function Avatar({
   email,
