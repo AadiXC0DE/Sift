@@ -3,6 +3,7 @@ pub mod ai;
 pub mod app_state;
 pub mod attachments;
 pub mod badge;
+pub mod calendar;
 pub mod cleanup;
 pub mod commands;
 pub mod connectivity;
@@ -192,6 +193,7 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             // Background engine: per-account poll/drain/backfill + the one
             // scheduler that owns snooze, reminder and send deadlines (P8.2).
             crate::runtime::spawn_supervisor(app.app_handle().clone());
+            crate::calendar::feed::spawn(app.app_handle().clone());
             // Bounded retention for finished work (P6.6). It never touches
             // pending, failed, uncertain or scheduled operations.
             let prune_app = app.app_handle().clone();
@@ -420,6 +422,17 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::attachments::attachments_save_as,
             commands::attachments::attachments_save_all,
             commands::attachments::attachments_cancel,
+            commands::calendar::calendar_status,
+            commands::calendar::calendar_add,
+            commands::calendar::calendar_update,
+            commands::calendar::calendar_remove,
+            commands::calendar::calendar_refresh,
+            commands::calendar::calendar_hours_set,
+            commands::calendar::calendar_agenda,
+            commands::calendar::calendar_free_time,
+            commands::calendar::invitation_get,
+            commands::calendar::invitation_answer,
+            commands::calendar::invitation_undo,
             commands::cleanup::cleanup_list,
             commands::cleanup::cleanup_inbox,
             commands::cleanup::cleanup_unsubscribe,

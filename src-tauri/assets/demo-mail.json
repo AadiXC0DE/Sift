@@ -70,6 +70,30 @@
       "attachments": [{ "name": "brightline-phase-2.pdf", "mime": "application/pdf", "size": 262144 }]
     },
     {
+      "id": "w-invite-1", "thread": "w-invite", "account": "work", "hoursAgo": 5,
+      "from": ["Priya Raman", "priya@harborstudio.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"], ["Tomás Rey", "tomas@harborstudio.example"], ["Leila Haddad", "leila@harborstudio.example"], ["Samuel Osei", "samuel@harborstudio.example"]],
+      "subject": "Invitation: Offsite planning",
+      "labels": ["INBOX", "UNREAD"],
+      "html": "<p>Let’s go through the rooms, the food and who shares the drive from the station.</p><p>Priya</p>"
+    },
+    {
+      "id": "w-kickoff-1", "thread": "w-kickoff", "account": "work", "hoursAgo": 26,
+      "from": ["Jonas Weber", "jonas@brightline.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Invitation: Kick-off for the second phase",
+      "labels": ["INBOX", "L-brightline"],
+      "html": "<p>Hi Nora,</p><p>Shall we start the second phase together in London?</p><p>Best,<br>Jonas</p>"
+    },
+    {
+      "id": "w-kickoff-2", "thread": "w-kickoff", "account": "work", "hoursAgo": 8,
+      "from": ["Jonas Weber", "jonas@brightline.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Updated invitation: Kick-off for the second phase",
+      "labels": ["INBOX", "UNREAD", "L-brightline"],
+      "html": "<p>Hi Nora,</p><p>Our finance lead can only join a day later, so I moved it. I hope that still works for you.</p><p>Best,<br>Jonas</p>"
+    },
+    {
       "id": "w-review-1", "thread": "w-review", "account": "work", "hoursAgo": 6,
       "from": ["Mei Tanaka", "mei@tern.example"],
       "to": [["Nora Lindqvist", "nora@harborstudio.example"]],

@@ -56,6 +56,8 @@ encoding_rs = "0.8"
 chrono = { version = "0.4", features = ["serde"] }
 # The time zone database for calendars: Windows has none of its own.
 chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
+# Already used by chrono; only it knows the name of the zone on Windows.
+iana-time-zone = "0.1"
 rand = "0.10"
 urlencoding = "2"
 dirs = "7"

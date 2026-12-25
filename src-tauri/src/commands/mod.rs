@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod actions;
 pub mod ai;
 pub mod attachments;
+pub mod calendar;
 pub mod cleanup;
 pub mod compose;
 pub mod mailto;

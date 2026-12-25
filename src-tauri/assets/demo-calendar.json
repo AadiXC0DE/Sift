@@ -1,0 +1,92 @@
+{
+  "events": [
+    {
+      "workday": 0, "start": "09:30", "minutes": 15, "repeats": "weekdays",
+      "title": "Morning round",
+      "link": "https://meet.google.com/hbr-stud-day",
+      "organizer": ["Tomás Rey", "tomas@harborstudio.example"],
+      "people": [
+        ["Priya Raman", "priya@harborstudio.example", "accepted"],
+        ["Nora Lindqvist", "nora@harborstudio.example", "accepted"]
+      ]
+    },
+    {
+      "workday": 0, "start": "11:00", "minutes": 45,
+      "title": "Booking screens with Tern",
+      "link": "https://us02web.zoom.us/j/5550100200",
+      "notes": "Walk through the booking screens and Mei’s three notes. Decide what goes into the next build.",
+      "organizer": ["Mei Tanaka", "mei@tern.example"],
+      "people": [
+        ["Nora Lindqvist", "nora@harborstudio.example", "accepted"],
+        ["Leila Haddad", "leila@harborstudio.example", "none"]
+      ]
+    },
+    {
+      "workday": 0, "start": "15:00", "minutes": 60,
+      "title": "Quarter numbers",
+      "place": "Small meeting room",
+      "organizer": ["Samuel Osei", "samuel@harborstudio.example"],
+      "people": [["Nora Lindqvist", "nora@harborstudio.example", "accepted"]]
+    },
+    { "day": 0, "start": "19:00", "minutes": 90, "title": "Choir" },
+    {
+      "workday": 1, "start": "10:00", "minutes": 60,
+      "title": "Interview for product designer",
+      "place": "Studio, second floor",
+      "organizer": ["Tomás Rey", "tomas@harborstudio.example"],
+      "people": [["Nora Lindqvist", "nora@harborstudio.example", "none"]]
+    },
+    { "workday": 1, "start": "13:00", "minutes": 120, "title": "Time to write" },
+    { "workday": 2, "days": 1, "title": "Leila is away" },
+    {
+      "workday": 2, "start": "12:00", "minutes": 60,
+      "title": "Lunch with Anders",
+      "place": "Café Saturnus, Eriksbergsgatan 6"
+    },
+    {
+      "workday": 3, "start": "14:00", "minutes": 90,
+      "title": "Lease renewal",
+      "place": "Harbor Properties, Skeppsbron 12",
+      "tentative": true
+    },
+    { "day": 6, "days": 1, "title": "Karin’s birthday" }
+  ],
+  "invitations": {
+    "w-invite-1": {
+      "workday": 4, "start": "14:00", "minutes": 60,
+      "title": "Offsite planning",
+      "link": "https://meet.google.com/off-site-may",
+      "notes": "Rooms, food and who shares the drive from the station.",
+      "organizer": ["Priya Raman", "priya@harborstudio.example"],
+      "people": [
+        ["Priya Raman", "priya@harborstudio.example", "accepted"],
+        ["Tomás Rey", "tomas@harborstudio.example", "accepted"],
+        ["Leila Haddad", "leila@harborstudio.example", "declined"],
+        ["Samuel Osei", "samuel@harborstudio.example", "none"],
+        ["Nora Lindqvist", "nora@harborstudio.example", "none"]
+      ]
+    },
+    "w-kickoff-1": {
+      "id": "kickoff", "version": 0, "zone": "Europe/London",
+      "workday": 2, "start": "09:00", "minutes": 60,
+      "title": "Kick-off for the second phase",
+      "place": "Brightline, 4 Mill Lane, London",
+      "organizer": ["Jonas Weber", "jonas@brightline.example"],
+      "people": [
+        ["Jonas Weber", "jonas@brightline.example", "accepted"],
+        ["Nora Lindqvist", "nora@harborstudio.example", "none"]
+      ]
+    },
+    "w-kickoff-2": {
+      "id": "kickoff", "version": 1, "zone": "Europe/London",
+      "workday": 3, "start": "10:30", "minutes": 60,
+      "title": "Kick-off for the second phase",
+      "place": "Brightline, 4 Mill Lane, London",
+      "organizer": ["Jonas Weber", "jonas@brightline.example"],
+      "people": [
+        ["Jonas Weber", "jonas@brightline.example", "accepted"],
+        ["Nora Lindqvist", "nora@harborstudio.example", "none"]
+      ]
+    }
+  }
+}

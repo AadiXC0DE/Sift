@@ -145,6 +145,7 @@ pub(crate) async fn seed(db: &Db) -> Result<bool> {
         seed_message(db, &ids[m.account.as_str()], m, now).await?;
     }
     crate::cleanup::demo::seed(db, &ids, now).await?;
+    crate::calendar::demo::seed(db).await?;
     for s in &demo.snoozed {
         let Some(account) = demo.messages.iter().find(|m| m.thread == s.thread) else {
             continue;
@@ -231,6 +232,9 @@ async fn seed_message(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Resu
             ))),
         })
         .await?;
+    }
+    if let Some(invitation) = crate::calendar::demo::invitation(account, &m.id)? {
+        db.attachments_put(invitation).await?;
     }
     for (name, email) in m.to.iter().chain([&m.from]) {
         db.contacts_upsert(account, email, Some(name)).await?;

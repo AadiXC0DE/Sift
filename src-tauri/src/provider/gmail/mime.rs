@@ -297,7 +297,10 @@ pub fn parse_full(msg: &Message) -> ParsedMessage {
                 .and_then(|b| b.attachment_id.clone())
                 .is_some()
                 && !mime.starts_with("text/"));
-        let is_inline = cid.is_some() || disp.contains("inline");
+        // Outlook sends an invitation as an unnamed form of the text. It is
+        // kept, so the reader can show it as one.
+        let is_invitation = filename.is_none() && mime.eq_ignore_ascii_case("text/calendar");
+        let is_inline = cid.is_some() || disp.contains("inline") || is_invitation;
         // CID/inline parts are renderable email content even when the sender
         // omitted a filename (common for logos and generated newsletters).
         if is_att || is_inline {
