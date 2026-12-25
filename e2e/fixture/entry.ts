@@ -4,4 +4,4 @@
  * lives in one module rather than being duplicated.
  */
 export const E2E_ENTRY = '/e2e/fixture/index.e2e.html';
-export const E2E_PORT = 4399;
+export const E2E_PORT = Number(process.env.SIFT_E2E_PORT ?? 4399);

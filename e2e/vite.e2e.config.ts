@@ -34,7 +34,7 @@ export default defineConfig({
   },
   server: {
     host: '127.0.0.1',
-    port: 4399,
+    port: Number(process.env.SIFT_E2E_PORT ?? 4399),
     strictPort: true,
     watch: { ignored: ['**/src-tauri/**'] },
   },
@@ -42,7 +42,7 @@ export default defineConfig({
   // page loads do not pay for on-demand transforms 168 times over.
   preview: {
     host: '127.0.0.1',
-    port: 4399,
+    port: Number(process.env.SIFT_E2E_PORT ?? 4399),
     strictPort: true,
   },
   build: {
