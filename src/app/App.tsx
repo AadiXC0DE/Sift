@@ -38,7 +38,7 @@ const ShortcutHelp = React.lazy(() =>
 export function App() {
   useBackendEvents();
   useGlobalShortcuts();
-  usePrefetchedComposer();
+  usePrefetchedOverlays();
 
   const paneLayout = useView((s) => s.paneLayout);
   const openThread = useView((s) => s.openThread);
@@ -139,14 +139,21 @@ export function App() {
   );
 }
 
-/** Warm the composer once the inbox exists and the engine is idle. */
-function usePrefetchedComposer(): void {
+/**
+ * Load the palette and the composer once the inbox exists and the engine is
+ * idle. Both are typed into the moment they are asked for, so keystrokes must
+ * not be lost to a chunk that is still loading.
+ */
+function usePrefetchedOverlays(): void {
   const ready = useAccounts((s) => s.accounts.length > 0);
   const done = useRef(false);
   useEffect(() => {
     if (!ready || done.current) return;
     done.current = true;
-    return onIdle(() => void import('../features/compose/ComposerSheet'));
+    return onIdle(() => {
+      void import('../features/palette/Palette');
+      void import('../features/compose/ComposerSheet');
+    });
   }, [ready]);
 }
 

@@ -367,6 +367,12 @@ function decodeCursor(cursor: string, key: string, accountIds: string[]): Cursor
   }
 }
 
+/** The fixture's stand-in for the backend's `thread_splits` view. */
+function splitOf(t: FixtureThread): string {
+  const from = t.participants[0]?.e ?? '';
+  return /notif|no-?reply/.test(from) ? 'notifications' : /news|digest/.test(from) ? 'newsletters' : 'people';
+}
+
 function pageOf(query: ThreadsQuery, source: FixtureThread[]): ThreadsPage {
   const limit = Math.min(MAX_LIMIT, Math.max(1, Number(query.limit) || 100));
   const key = queryKey(query);
@@ -376,6 +382,7 @@ function pageOf(query: ThreadsQuery, source: FixtureThread[]): ThreadsPage {
     .filter((t) => viewMatches(t, query.view))
     .filter((t) => (query.unread_only ? t.unreadCount > 0 : true))
     .filter((t) => (query.has_attachment ? t.hasAttachments : true))
+    .filter((t) => (query.split ? splitOf(t) === query.split : true))
     .sort((a, b) => compareTuple(tupleOf(a), tupleOf(b)));
   const after = cursor ? matched.filter((t) => compareTuple(tupleOf(t), cursor) > 0) : matched;
   const rows = after.slice(0, limit);
@@ -1464,6 +1471,19 @@ const handlers: Record<string, (args: Args) => unknown> = {
     return args.keymap;
   },
   mailto_take: () => null,
+  split_counts: (args) => {
+    const counts = { people: 0, notifications: 0, newsletters: 0 };
+    for (const t of threadRows()) {
+      if (!(args.accountIds as string[]).includes(t.accountId) || !t.unreadCount) continue;
+      if (viewMatches(t, { kind: 'inbox' })) counts[splitOf(t) as keyof typeof counts] += 1;
+    }
+    return counts;
+  },
+  snippets_get: () => JSON.parse(localStorage.getItem('fixture:snippets') ?? '[]'),
+  snippets_set: (args) => {
+    localStorage.setItem('fixture:snippets', JSON.stringify(args.snippets));
+    return args.snippets;
+  },
   settings_set: (args) => {
     const patch = (args.patch ?? {}) as Partial<Settings>;
     db.settings = { ...database().settings, ...patch };
