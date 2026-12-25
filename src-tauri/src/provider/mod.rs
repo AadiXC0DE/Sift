@@ -524,11 +524,11 @@ pub async fn store_parsed(
     let text = parsed.text.clone();
     let (final_html, remote, trackers, dark_safe) = if let Some(h) = html {
         let s = crate::render::sanitize::sanitize(&url_path, &h);
-        (Some(s.html), s.remote_images, s.trackers, s.dark_safe)
+        (Some(s.html), s.remote_images, 0, s.dark_safe)
     } else if let Some(t) = text.clone() {
         let (h, _) = crate::render::text::to_html(&t);
         let s = crate::render::sanitize::sanitize(&url_path, &h);
-        (Some(s.html), s.remote_images, s.trackers, s.dark_safe)
+        (Some(s.html), s.remote_images, 0, s.dark_safe)
     } else {
         (None, 0, 0, true)
     };

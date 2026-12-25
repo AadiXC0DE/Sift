@@ -4,7 +4,6 @@ use base64::Engine;
 pub struct SanitizeOut {
     pub html: String,
     pub remote_images: i64,
-    pub trackers: i64,
     pub dark_safe: bool,
 }
 
@@ -177,12 +176,11 @@ pub fn sanitize(url_path: &str, raw_html: &str) -> SanitizeOut {
     }
 
     let mut remote_images = 0i64;
-    let trackers = 0i64;
 
     // Rewrite cid: -> sift-att:// (strip <angle brackets> Gmail puts on Content-ID)
     html = rewrite_cid_srcs(html, url_path);
 
-    // Keep every image. Rendering wins over tracker stripping.
+    // Stored bodies keep every image; tracking pixels are removed per read.
     let mut rest = html.as_str();
     while let Some(start) = rest.find("<img") {
         let after = &rest[start..];
@@ -230,7 +228,6 @@ pub fn sanitize(url_path: &str, raw_html: &str) -> SanitizeOut {
     SanitizeOut {
         html,
         remote_images,
-        trackers,
         dark_safe,
     }
 }
@@ -549,7 +546,6 @@ mod tests {
         let out = sanitize("m1", "<img src=\"https://example.com/photo.jpg\" width=\"100\" height=\"50\"><img src=\"https://open.tracker.com/o.gif\" width=\"1\" height=\"1\">");
         assert!(out.html.contains("https://example.com/photo.jpg"));
         assert!(out.html.contains("open.tracker.com"));
-        assert_eq!(out.trackers, 0);
         assert_eq!(out.remote_images, 2);
     }
     #[test]

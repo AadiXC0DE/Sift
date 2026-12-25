@@ -278,6 +278,7 @@ async fn render_message_html(state: &AppState, message: &MessageRef, html: Strin
 struct RemoteDecision {
     mode: &'static str,
     allowed: bool,
+    strip_trackers: bool,
     generation: i64,
 }
 
@@ -342,6 +343,12 @@ async fn remote_decision(
     Ok(RemoteDecision {
         mode: mode.as_str(),
         allowed,
+        strip_trackers: state
+            .db
+            .settings_get()
+            .await
+            .map_err(db_err)?
+            .strip_trackers,
         generation,
     })
 }
@@ -392,23 +399,23 @@ fn body_payload(
     }
 }
 
-/// Render one stored body under the resolved permission.
+/// Render one stored body under the resolved permission. Returns the HTML, the
+/// number of unresolved inline images and the number of tracking pixels.
 async fn rendered_body(
     state: &AppState,
     message: &MessageRef,
     html: Option<String>,
     decision: &RemoteDecision,
-) -> (Option<String>, i64) {
+) -> (Option<String>, i64, i64) {
     let Some(html) = html else {
-        return (None, 0);
+        return (None, 0, 0);
     };
     let url_path = format!("{}/{}", message.account_id, message.message_id);
     let rendered = render_message_html(state, message, html).await;
     let unresolved = crate::render::sanitize::inline_image_refs(&rendered, &url_path).len() as i64;
-    (
-        Some(crate::render::policy::apply(&rendered, decision.allowed)),
-        unresolved,
-    )
+    let (html, trackers) =
+        crate::render::policy::apply(&rendered, decision.allowed, decision.strip_trackers);
+    (Some(html), unresolved, trackers)
 }
 
 #[tauri::command]
@@ -439,6 +446,7 @@ pub async fn message_body_for(
             &RemoteDecision {
                 mode: "block",
                 allowed: false,
+                strip_trackers: true,
                 generation: 0,
             },
             message.message_id,
@@ -449,10 +457,11 @@ pub async fn message_body_for(
         ));
     }
     let decision = remote_decision(state, &message).await?;
-    if let Some((html, text, remote_images, trackers, dark_safe, _q)) =
+    if let Some((html, text, remote_images, _, dark_safe, _q)) =
         state.db.bodies_get(&message).await.map_err(db_err)?
     {
-        let (html_out, unresolved) = rendered_body(state, &message, html, &decision).await;
+        let (html_out, unresolved, trackers) =
+            rendered_body(state, &message, html, &decision).await;
         return Ok(body_payload(
             &decision,
             message.message_id,
@@ -526,10 +535,11 @@ pub async fn message_body_for(
             ))
         }
     }
-    if let Some((html, text, remote_images, trackers, dark_safe, _q)) =
+    if let Some((html, text, remote_images, _, dark_safe, _q)) =
         state.db.bodies_get(&message).await.map_err(db_err)?
     {
-        let (html_out, unresolved) = rendered_body(state, &message, html, &decision).await;
+        let (html_out, unresolved, trackers) =
+            rendered_body(state, &message, html, &decision).await;
         return Ok(body_payload(
             &decision,
             message.message_id,

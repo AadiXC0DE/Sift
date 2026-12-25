@@ -524,7 +524,7 @@ pub async fn seed_if_enabled(db: &Db) -> Result<bool> {
             html: Some(s.html),
             text: None,
             remote_images: s.remote_images,
-            trackers: s.trackers,
+            trackers: 0,
             dark_safe: s.dark_safe,
             quoted_from: None,
             unsubscribe: Default::default(),

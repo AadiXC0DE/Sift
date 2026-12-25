@@ -330,13 +330,103 @@ pub fn allow_remote_content(html: &str) -> String {
     rewrite_elements(&stripped, true)
 }
 
-/// Apply the current permission to a stored body.
-pub fn apply(html: &str, allow_images: bool) -> String {
-    if allow_images {
-        allow_remote_content(html)
-    } else {
-        block_remote_content(html)
+/// Open-tracking endpoints of common mail senders, matched against the URL
+/// without its scheme. A path fragment is used wherever a sender serves both
+/// real images and its beacon from the same host.
+const TRACKER_URLS: &[&str] = &[
+    "/wf/open?",
+    "/track/open",
+    "/open.aspx",
+    "/e/o/",
+    "/trk/open",
+    ".awstrack.me/i0/",
+    "mailtrack.io/trace",
+    "mailfoogae.appspot.com",
+    "t.yesware.com",
+    "track.mixmax.com",
+    "email.mixmax.com/e/o",
+    "bl-1.com/",
+    "pstmrk.it/open",
+    "t.hubspotemail.net",
+    "t.sidekickopen",
+    "/e3t/cto/",
+    "tracking.tldrnewsletter.com/open",
+    "google-analytics.com/",
+    "facebook.com/tr",
+    "ad.doubleclick.net/",
+    "r.superhuman.com/",
+    "streak.com/e",
+];
+
+/// `0`, `1`, `0px` or `1px`: a size nobody is meant to see.
+fn is_pixel_size(value: &str) -> bool {
+    matches!(
+        value.trim().trim_end_matches("px").trim(),
+        "0" | "1" | "0.0" | "1.0"
+    )
+}
+
+fn style_value<'a>(style: &'a str, property: &str) -> Option<&'a str> {
+    style.split(';').find_map(|rule| {
+        let (name, value) = rule.split_once(':')?;
+        (name.trim() == property).then(|| value.trim().trim_end_matches("!important").trim())
+    })
+}
+
+/// Whether one `<img>` tag only exists to report that the message was opened.
+pub fn is_tracking_pixel(tag: &str) -> bool {
+    let Some(src) = attr_value(tag, "src").filter(|src| is_external(src)) else {
+        return false;
+    };
+    let url = src.to_ascii_lowercase();
+    let address = url.split_once("//").map_or(url.as_str(), |(_, rest)| rest);
+    if TRACKER_URLS.iter().any(|pattern| address.contains(pattern)) {
+        return true;
     }
+    let style = attr_value(tag, "style")
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    // Both dimensions have to be tiny: a 1px-high divider is a real image.
+    let tiny = |name: &str| {
+        style_value(&style, name)
+            .map(is_pixel_size)
+            .or_else(|| attr_value(tag, name).map(|v| is_pixel_size(&v)))
+            .unwrap_or(false)
+    };
+    tiny("width") && tiny("height")
+}
+
+/// Count tracking pixels and, when `remove` is set, delete their tags.
+fn tracking_pixels(html: &str, remove: bool) -> (String, i64) {
+    let mut out = String::with_capacity(html.len());
+    let mut found = 0;
+    let mut rest = html;
+    while let Some(start) = rest.find("<img") {
+        let after = &rest[start..];
+        let end = after.find('>').map_or(after.len(), |i| i + 1);
+        let tracked = is_tracking_pixel(&after[..end]);
+        found += i64::from(tracked);
+        out.push_str(&rest[..start]);
+        if !(tracked && remove) {
+            out.push_str(&after[..end]);
+        }
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    (out, found)
+}
+
+/// Apply the current permission to a stored body. Returns the HTML to show and
+/// how many tracking pixels the message carries, whether or not they were
+/// removed.
+pub fn apply(html: &str, allow_images: bool, strip_trackers: bool) -> (String, i64) {
+    let (html, trackers) = tracking_pixels(html, strip_trackers);
+    let html = if allow_images {
+        allow_remote_content(&html)
+    } else {
+        block_remote_content(&html)
+    };
+    (html, trackers)
 }
 
 #[cfg(test)]
@@ -385,5 +475,34 @@ mod tests {
     fn local_references_are_untouched() {
         let html = "<img src=\"sift-att://a1/m1/ii_1\"><img src=\"data:image/png;base64,AA\">";
         assert_eq!(block_remote_content(html), html);
+    }
+
+    #[test]
+    fn tracking_pixels_are_counted_and_removed() {
+        let photo = r#"<img src="https://cdn.example.com/hero.jpg" width="600" height="1">"#;
+        let html = format!(
+            "<p>Hi</p>{photo}{}{}{}",
+            r#"<img src="https://x.example.com/a.gif" width="1" height="1">"#,
+            r#"<img src="https://x.example.com/b.gif" style="width:1px; height: 1px !important">"#,
+            r#"<img src="https://u1.ct.sendgrid.net/wf/open?upn=abc" alt="">"#,
+        );
+        let (kept, found) = apply(&html, true, false);
+        assert_eq!(found, 3);
+        assert!(kept.contains("sendgrid"));
+        let (clean, found) = apply(&html, true, true);
+        assert_eq!(found, 3);
+        assert_eq!(clean, format!("<p>Hi</p>{photo}"));
+    }
+
+    #[test]
+    fn local_and_unsized_images_are_not_trackers() {
+        for tag in [
+            r#"<img src="data:image/gif;base64,AA" width="1" height="1">"#,
+            r#"<img src="https://example.com/logo.png">"#,
+            r#"<img src="https://example.com/spacer.gif" height="1">"#,
+            r#"<img alt="no source" width="1" height="1">"#,
+        ] {
+            assert!(!is_tracking_pixel(tag), "{tag}");
+        }
     }
 }

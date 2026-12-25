@@ -258,7 +258,7 @@ async fn seed_cached_body(db: &Db, account_id: &str, message_id: &str, html: &st
         html: Some(sanitized.html),
         text: Some("newsletter".into()),
         remote_images: sanitized.remote_images,
-        trackers: sanitized.trackers,
+        trackers: 0,
         dark_safe: sanitized.dark_safe,
         quoted_from: None,
         unsubscribe: Default::default(),
