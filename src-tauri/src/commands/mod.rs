@@ -9,6 +9,7 @@ pub mod mailto;
 pub mod mcp;
 pub mod notifications;
 pub mod outbox;
+pub mod people;
 pub mod prepared;
 pub mod raw_source;
 pub mod reminders;

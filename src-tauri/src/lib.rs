@@ -18,6 +18,7 @@ pub mod mcp;
 pub mod notify;
 pub mod outbox;
 pub mod outgoing;
+pub mod people;
 pub mod prepared;
 pub mod provider;
 pub mod reminders;
@@ -445,6 +446,8 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::cleanup::cleanup_archive_from_now_on,
             commands::prepared::prepared_done,
             commands::prepared::prepared_retry,
+            commands::people::person_get,
+            commands::people::person_note_set,
         ])
         .run(tauri::generate_context!())
 }
