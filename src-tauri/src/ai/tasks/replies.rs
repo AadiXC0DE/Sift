@@ -48,6 +48,9 @@ impl Runner<'_> {
             let earlier =
                 mail::sent_to(&state.db, about.account_id, person, about.thread_id).await?;
             data["earlier_mail"] = earlier.iter().map(|m| clip(&m.text, 1_500)).collect();
+            if let Some(note) = self.note_about(person).await? {
+                data["note_about_recipient"] = note;
+            }
         }
         Ok(data)
     }
@@ -85,6 +88,7 @@ impl Runner<'_> {
                 subject: &newest.subject,
             })
             .await?;
+        let private = people::Private::of(&data);
         #[derive(Deserialize)]
         struct Replies {
             replies: Vec<ReplyIdea>,
@@ -100,8 +104,10 @@ impl Runner<'_> {
                 false,
             )
             .await?;
+        let mut replies = usable(parse_json::<Replies>(&answer)?.replies);
+        replies.retain(|r| !private.is_in(&r.label) && !private.is_in(&r.text));
         Ok(Output {
-            replies: usable(parse_json::<Replies>(&answer)?.replies),
+            replies,
             ..Default::default()
         })
     }
@@ -114,6 +120,7 @@ impl Runner<'_> {
     ) -> Result<Output, SiftError> {
         let mut data = self.writing(about).await?;
         data["current_text"] = json!(current_text);
+        let private = people::Private::of(&data);
         let request = Request {
             instructions: prompt::go_on(),
             data,
@@ -122,7 +129,7 @@ impl Runner<'_> {
         };
         let text = self.request(&request, true).await?;
         // A line break at the start is part of the answer.
-        Ok(Output {
+        private.check(Output {
             text: text.trim_end().to_string(),
             ..Default::default()
         })
