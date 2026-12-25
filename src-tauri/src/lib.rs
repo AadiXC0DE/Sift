@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod ai;
 pub mod app_state;
 pub mod attachments;
 pub mod badge;
@@ -116,12 +117,9 @@ pub fn run() {
     }
 }
 
-/// Windows starts the mail app as `sift.exe mailto:…`. macOS and Linux deliver
-/// links through the deep-link plugin instead.
+/// Windows and Linux start the mail app as `sift mailto:…`. macOS sends an
+/// event through the deep-link plugin and never puts a link in the arguments.
 fn open_mailto_args(app: &tauri::AppHandle, args: impl IntoIterator<Item = String>) {
-    if !cfg!(windows) {
-        return;
-    }
     for arg in args.into_iter().filter(|a| mailto::is_mailto(a)) {
         commands::mailto::handle_url(app, &arg);
     }
