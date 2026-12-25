@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { SnippetMenu } from '../snippets/SnippetMenu';
+import { expandSnippet } from '../snippets/snippetsStore';
 import { formatShortcut, withShortcut } from '../../keymap/format';
 import { useEditor, EditorContent, type ChainedCommands, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -1304,6 +1306,19 @@ export function ComposerSheet({
             </div>
           )}
           <EditorContent editor={editor} className="sift-editor" />
+          {editor && !locked && (
+            <SnippetMenu
+              editor={editor}
+              onPick={(text) =>
+                textToHtml(
+                  expandSnippet(text, {
+                    to: recipientRef.current.to[0],
+                    myName: accounts.find((a) => a.id === from)?.display_name ?? undefined,
+                  }),
+                )
+              }
+            />
+          )}
         </div>
 
         {activeMode === 'forward' && forwardedMeta.length > 0 && (

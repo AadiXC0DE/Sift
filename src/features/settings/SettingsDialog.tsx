@@ -13,6 +13,7 @@ import { StoragePanel } from './StoragePanel';
 import { UpdatesPanel } from '../updates/UpdatesPanel';
 import { NotificationSettings } from '../notifications/NotificationSettings';
 import { VipPanel } from '../notifications/VipPanel';
+import { SnippetsPanel } from '../snippets/SnippetsPanel';
 import { RulesPanel } from '../rules/RulesPanel';
 import { toast } from 'sonner';
 import { readSiftError } from '../../lib/siftError';
@@ -279,7 +280,7 @@ export function SettingsDialog({
                   onChange={(v) => void set({ sendAndArchiveDefault: v })}
                 />
               </Row>
-              <Row label="Split inbox by category">
+              <Row label="Split inbox" hint="Separate people from notifications and newsletters.">
                 <Switch checked={settings.splitInbox} onChange={(v) => void set({ splitInbox: v })} />
               </Row>
               {/*
@@ -417,6 +418,7 @@ export function SettingsDialog({
           )}
           {tab === 'VIPs' && <VipPanel accountIds={accountIds} accountNames={accountNames} />}
           {tab === 'Rules' && <RulesPanel accountIds={accountIds} accountNames={accountNames} />}
+          {tab === 'Snippets' && <SnippetsPanel />}
           {tab === 'Privacy' && (
             <>
               <Row
