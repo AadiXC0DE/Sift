@@ -471,7 +471,9 @@ pub async fn undo_gesture(
     // Pending: cancel and restore the exact previous values, atomically. This
     // also clears any snooze timer the same gesture set, so an undone snooze
     // is fully gone.
-    for op in open.iter().filter(|o| o.state == STATE_PENDING) {
+    // The newest first, here and below: when two steps changed the same label,
+    // what the first one found is what has to come back.
+    for op in open.iter().rev().filter(|o| o.state == STATE_PENDING) {
         let op = op.clone();
         let group = gesture_id.to_string();
         let account_id_for_failure = op.account_id.clone();
@@ -518,6 +520,7 @@ pub async fn undo_gesture(
     // is not true.
     for op in open
         .iter()
+        .rev()
         .filter(|o| o.state == "inflight" || o.state == "uncertain")
     {
         let op = op.clone();
@@ -551,7 +554,7 @@ pub async fn undo_gesture(
 
     // Done: enqueue the exact inverse diffs and apply them locally in the same
     // transaction. The store event is emitted by the caller, after this commit.
-    for op in done.iter() {
+    for op in done.iter().rev() {
         let op = op.clone();
         let prior = PreviousState::parse(op.previous_state_json.as_deref());
         if prior.messages.is_empty() {
@@ -1140,6 +1143,39 @@ mod tests {
             .await
             .unwrap();
         }
+    }
+
+    /// “Label them and archive them” is one thing to the user, so one undo
+    /// brings back what was there before the first step.
+    #[tokio::test]
+    async fn several_steps_of_one_gesture_are_undone_together() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path()).unwrap();
+        let acc = db.new_account("a@x.com", None, None).await.unwrap();
+        seed(&db, &acc.id, "t1", &[("m1", true)]).await;
+        let targets = [GestureTarget {
+            account_id: acc.id.clone(),
+            thread_id: "t1".into(),
+        }];
+        let label = ActionKind::AddLabel {
+            label_id: "L1".into(),
+        };
+        // Two of them take the message out of the inbox.
+        for step in [label, ActionKind::Archive, ActionKind::Trash] {
+            apply_gesture(&db, "g1", &targets, &step).await.unwrap();
+        }
+        let labels = || {
+            db.read(|c| {
+                let mut s = c.prepare(
+                    "SELECT label_id FROM message_labels WHERE message_id='m1' ORDER BY label_id",
+                )?;
+                let rows = s.query_map([], |r| r.get::<_, String>(0))?;
+                Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+            })
+        };
+        assert_eq!(labels().await.unwrap(), ["L1", "TRASH", "UNREAD"]);
+        undo_gesture(&db, "g1").await.unwrap();
+        assert_eq!(labels().await.unwrap(), ["INBOX", "UNREAD"]);
     }
 
     #[tokio::test]
