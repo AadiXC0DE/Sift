@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixture/test';
 import {
   fixtureCalls,
@@ -8,6 +9,9 @@ import {
   sidebarLabel,
   sidebarView,
 } from './fixture/helpers';
+
+/** One of the preset times in the snooze menu. */
+const snoozeChoice = (page: Page, name: string) => page.locator('.sift-menu-row', { hasText: name }).first();
 
 test('archive: the row leaves Inbox, persists as archived and stays gone after a reload', async ({
   page,
@@ -166,12 +170,13 @@ test('P6.5 the list snooze toast Undo restores the conversation exactly', async 
 
   await app.row('blue-01').click();
   await pressList(page, 'h');
+  await snoozeChoice(page, 'Tomorrow').click();
 
   await expect.poll(async () => (await persistedThread(page, 'blue-01')).snoozedUntil).toBeTruthy();
   expect((await persistedThread(page, 'blue-01')).labelIds).not.toContain('INBOX');
   await expect(app.row('blue-01')).toHaveCount(0);
 
-  const toast = page.locator('[data-sonner-toast]', { hasText: 'Snoozed until Tomorrow 08:00' }).first();
+  const toast = page.locator('[data-sonner-toast]', { hasText: 'Snoozed until tomorrow, 8:00 AM' }).first();
   await expect(toast).toBeVisible();
   await toast.getByRole('button', { name: 'Undo (z)' }).click();
 
@@ -188,6 +193,7 @@ test('P6.5 Unsnooze returns the conversation to the Inbox', async ({ page, app }
   // Snooze first so the membership that Unsnooze restores is one this app set.
   await app.row('blue-01').click();
   await pressList(page, 'h');
+  await snoozeChoice(page, 'Tomorrow').click();
   await expect.poll(async () => (await persistedThread(page, 'blue-01')).snoozedUntil).toBeTruthy();
   expect((await persistedThread(page, 'blue-01')).labelIds).not.toContain('INBOX');
 
@@ -215,12 +221,10 @@ test('P6.5 the snooze popover states the local-device semantics and the wake pol
 
   await app.row('blue-01').click();
   await page.getByTestId('thread-snooze').click();
-  const popover = page.getByText('Sift must be running and online to wake this.');
-  await expect(popover).toBeVisible();
   // The configured policy is what the popover promises (defaultSettings: unread).
-  await expect(page.getByText('Wakes unread.')).toBeVisible();
+  await expect(page.getByText('Comes back unread while Sift is running and online.')).toBeVisible();
 
-  await page.locator('button', { hasText: 'Tomorrow 08:00' }).first().click();
+  await snoozeChoice(page, 'Tomorrow').click();
   const call = (await fixtureCalls(page, 'snooze_set')).at(-1);
   expect(call?.wakeUnread).toBe(true);
   expect((call?.targets as { accountId: string; threadId: string }[])[0]).toEqual({
@@ -235,7 +239,7 @@ test('P6.5 the wake policy the popover promises follows the configured setting',
 
   await app.row('blue-01').click();
   await page.getByTestId('thread-snooze').click();
-  await expect(page.getByText('Wakes unread.')).toBeVisible();
+  await expect(page.getByText(/Comes back unread/)).toBeVisible();
   await page.keyboard.press('Escape');
 
   // Turning the policy off is what the popover must then promise.
@@ -246,8 +250,8 @@ test('P6.5 the wake policy the popover promises follows the configured setting',
   await expect(dialog).toBeHidden();
 
   await page.getByTestId('thread-snooze').click();
-  await expect(page.getByText('Wakes read.')).toBeVisible();
-  await page.locator('button', { hasText: 'Tomorrow 08:00' }).first().click();
+  await expect(page.getByText(/Comes back read/)).toBeVisible();
+  await snoozeChoice(page, 'Tomorrow').click();
 
   const call = (await fixtureCalls(page, 'snooze_set')).at(-1);
   expect(call?.wakeUnread).toBe(false);

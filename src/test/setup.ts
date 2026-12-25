@@ -26,7 +26,7 @@ class RO {
 }
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = RO;
 class IO {
-  constructor(_callback: unknown) {}
+  constructor() {}
   observe() {}
   unobserve() {}
   disconnect() {}

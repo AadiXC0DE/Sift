@@ -1458,6 +1458,12 @@ const handlers: Record<string, (args: Args) => unknown> = {
     } satisfies MessageBody;
   },
   settings_get: () => database().settings,
+  shortcuts_get: () => JSON.parse(localStorage.getItem('fixture:shortcuts') ?? 'null'),
+  shortcuts_set: (args) => {
+    localStorage.setItem('fixture:shortcuts', JSON.stringify(args.keymap));
+    return args.keymap;
+  },
+  mailto_take: () => null,
   settings_set: (args) => {
     const patch = (args.patch ?? {}) as Partial<Settings>;
     db.settings = { ...database().settings, ...patch };

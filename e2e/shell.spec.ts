@@ -35,7 +35,7 @@ test('shell: the command palette archives every selected thread', async ({ page,
   await expect(page.getByText('2 selected')).toBeVisible();
 
   await page.keyboard.press('Meta+k');
-  const palette = page.getByPlaceholder('Type a command or search…');
+  const palette = page.getByPlaceholder('Type a command or search mail…');
   await expect(palette).toBeVisible();
   await palette.fill('Archive');
   await page.keyboard.press('Enter');
