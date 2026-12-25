@@ -1395,6 +1395,7 @@ I'll countersign it tomorrow."),
                 labels: vec![],
             },
             ask("what is my passport number?"),
+            ask("How long do I have to terminate the contract?"),
             Task::CatchUp {
                 account_ids: fake.accounts.clone(),
             },

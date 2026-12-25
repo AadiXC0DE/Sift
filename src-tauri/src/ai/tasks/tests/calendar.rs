@@ -106,3 +106,31 @@ async fn free_times_go_along_only_when_the_wish_is_about_meeting() {
     );
     assert!(sent[1].1.get("free_times").is_none());
 }
+
+/// Gets ready for a meeting of the demo calendar with a real model:
+/// `SIFT_JUDGE_MODEL=opus cargo test --lib judge_prepare -- --ignored --nocapture`
+#[tokio::test]
+#[ignore = "needs Claude Code or Codex, signed in"]
+async fn judge_prepare() {
+    let mut fake = fake(&[]).await;
+    let model = std::env::var("SIFT_JUDGE_MODEL").unwrap_or("sonnet".into());
+    fake.config.provider = Some(if model.starts_with("gpt") {
+        Provider::Codex
+    } else {
+        Provider::ClaudeCode
+    });
+    fake.config.model = model;
+    for title in ["Booking screens with Tern", "Quarter numbers"] {
+        let output = fake.prepare(title).await.unwrap();
+        println!(
+            "
+=== {title}
+{}
+",
+            output.text
+        );
+        for s in &output.sources {
+            println!("[{}] {}: {} ({})", s.n, s.from, s.subject, s.thread_id);
+        }
+    }
+}

@@ -32,7 +32,9 @@ pub(super) async fn free_times(
     }
     let user = crate::calendar::system_zone();
     // A draft without times is better than one with wrong times.
-    let free = feed::free_time(&state.db, None, user).await.unwrap_or_default();
+    let free = feed::free_time(&state.db, None, user)
+        .await
+        .unwrap_or_default();
     Ok(free
         .filter(|days| !days.is_empty())
         .map(|days| slots::as_data(&days, user)))

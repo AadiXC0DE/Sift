@@ -89,7 +89,10 @@ async fn archived_mail_does_not_use_up_the_limit() {
         .await
         .unwrap();
     }
-    let plan = fake.act("archive everything from shop", false).await.unwrap();
+    let plan = fake
+        .act("archive everything from shop", false)
+        .await
+        .unwrap();
     assert_eq!(plan["targets"].as_array().unwrap().len(), 5);
     assert_eq!(plan["more"], false);
 }

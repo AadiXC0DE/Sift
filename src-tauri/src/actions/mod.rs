@@ -1211,7 +1211,10 @@ mod tests {
             .unwrap();
         assert!(labels[0].1.contains("INBOX"), "{labels:?}");
         assert!(!labels[1].1.contains("INBOX"), "{labels:?}");
-        assert!(!labels.iter().any(|(_, l)| l.contains("TRASH")), "{labels:?}");
+        assert!(
+            !labels.iter().any(|(_, l)| l.contains("TRASH")),
+            "{labels:?}"
+        );
     }
 
     #[tokio::test]

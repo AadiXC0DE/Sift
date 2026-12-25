@@ -58,6 +58,10 @@ const PREPARE = `Mei wants to walk through the booking screens and settle her th
 - Leila: her photos for the case study are ready to use [2]
 * Send Mei the changed screens before you meet [1]`;
 
+/** Claude's own words from `judge_prepare`; only the weekday follows the clock of the tests. */
+const PREPARE_NUMBERS = `The meeting on Thursday at 15:00 with Samuel Osei is about the Q4 numbers. After the December hours were fixed, the totals now add up [1][2], so what's left is probably confirming the figures as final.
+- Samuel Osei: confirmed the totals add up and corrected row 14 in the shared sheet from Tern to Brightline [2]. You haven't replied yet, so it may be worth checking his correction before Thursday.`;
+
 const OPEN_WITH = `* Countersign the contract for the second phase and send it back this week, so the first payment can be released [1]
 * Say whether the new kick-off time works, a day later than planned [2]`;
 
@@ -106,6 +110,8 @@ const DEMO_SUMMARY = `Priya has found a farmhouse outside Lisbon for the team of
 - Friday stays free of sessions so people can see the city.
 * Confirm the €12,000 budget to Priya before Friday.
 * Send Priya the guest list so she can pass the names to the owner.`;
+const DEMO_NOTICE =
+  "Either side can terminate the second-phase agreement with Brightline by giving 45 days notice [2]. There's no deadline for terminating; the notice period is what applies, in the contract Jonas Weber sent on Friday with the start date moved to 2 March [1].";
 const DEMO_ANSWER =
   'The Brightline contract for the second phase needs your countersignature. Jonas Weber sent it today as brightline-phase-2.pdf and asked you to sign and return it this week so finance can release the first payment [1]. He changed the start date to 2 March and says everything else is as agreed [1].';
 
@@ -118,7 +124,14 @@ function plan(wish: string, rows: ThreadRow[]): AiPlan {
   if (/^(what|who)/.test(wish)) return { kind: 'answer' };
   const steps: AiStep[] = [{ what: /delete/.test(wish) ? 'trash' : 'archive', label: '', until: null }];
   if (/read/.test(wish)) steps.unshift({ what: 'markRead', label: '', until: null });
-  const found = /nothing/.test(wish) ? [] : rows.filter((r) => r.labelIds.includes('INBOX')).slice(2, 9);
+  const inbox = rows.filter((r) => r.labelIds.includes('INBOX'));
+  const found = /nothing/.test(wish)
+    ? []
+    : demo && /newsletters/.test(wish)
+      ? inbox.filter(
+          (r) => /news|digest|weekly|offers|events/.test(r.participants[0]?.e ?? '') && r.unreadCount > 0,
+        )
+      : inbox.slice(2, 9);
   return {
     kind: 'act',
     open: / this /.test(wish),
@@ -261,6 +274,21 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
             },
           };
         case 'prepare': {
+          const numbers = threads().find((t) => t.id === 'w-numbers');
+          if (numbers && task.event.uid !== 'demo-1') {
+            const cited = ['You', 'Samuel Osei'].map((from, i) => ({
+              n: i + 1,
+              accountId: numbers.accountId,
+              threadId: numbers.id,
+              messageId: `w-numbers-${i + 1}`,
+              from,
+              subject: numbers.subject,
+              at: numbers.lastMessageAt - (1 - i) * 3_600_000,
+            }));
+            onEvent.onmessage({ kind: 'sources', sources: cited });
+            await pause(100);
+            return { text: await write(id, PREPARE_NUMBERS, onEvent), sources: cited };
+          }
           const own = ['w-review', 'w-photos'].flatMap((t) => threads().filter((x) => x.id === t));
           const sources = (own.length ? own : threads().slice(0, 2)).map((t, i) => ({
             n: i + 1,
@@ -296,9 +324,14 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
         case 'rewrite':
           return { text: await write(id, 'Friday works.', onEvent) };
         case 'ask': {
+          const terminate = demo && /terminate/.test(task.question);
           onEvent.onmessage({
             kind: 'searching',
-            searches: demo ? ['signature OR countersign OR contract'] : ['invoice', 'subject:receipt'],
+            searches: terminate
+              ? ['contract notice period', 'contract termination notice', 'cancellation']
+              : demo
+                ? ['signature OR countersign OR contract']
+                : ['invoice', 'subject:receipt'],
           });
           await pause(60);
           const contract = threads().find((t) => t.id === 'w-contract');
@@ -311,11 +344,11 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
             subject: t.subject,
             at: t.lastMessageAt,
           }));
-          if (contract && /terminate/.test(task.question)) {
+          if (contract && terminate) {
             const file = { ...sources[0], n: 2, file: 'brightline-phase-2.pdf' };
             onEvent.onmessage({ kind: 'sources', sources: [...sources, file] });
-            const text = 'Either side can end the agreement with 45 days notice [2].';
-            return { text: await write(id, text, onEvent), sources: [file], rows: [contract] };
+            const text = DEMO_NOTICE;
+            return { text: await write(id, text, onEvent), sources: [...sources, file], rows: [contract] };
           }
           onEvent.onmessage({ kind: 'sources', sources });
           const text = await write(

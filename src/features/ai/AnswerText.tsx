@@ -29,15 +29,17 @@ export function AnswerText({
           // A number Sift did not hand out points nowhere, so it is not shown.
           const source = sources.find((s) => s.n === n);
           return source ? (
-            <button
-              key={`${i}-${n}`}
-              className={named ? 'sift-cite' : 'sift-cite num'}
-              title={`${source.from}: ${source.file ?? source.subject}`}
-              aria-label={`Open message ${n}, from ${source.from}${source.file ? `, with ${source.file}` : ''}`}
-              onClick={() => onSource?.(source)}
-            >
-              {named ? (source.file ?? source.from.split(/[\s@]/)[0]) : n}
-            </button>
+            <Fragment key={`${i}-${n}`}>
+              {' '}
+              <button
+                className={named ? 'sift-cite' : 'sift-cite num'}
+                title={`${source.from}: ${source.file ?? source.subject}`}
+                aria-label={`Open message ${n}, from ${source.from}${source.file ? `, with ${source.file}` : ''}`}
+                onClick={() => onSource?.(source)}
+              >
+                {named ? (source.file ?? source.from.split(/[\s@]/)[0]) : n}
+              </button>
+            </Fragment>
           ) : null;
         })
       ),

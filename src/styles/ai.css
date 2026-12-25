@@ -62,7 +62,6 @@
   min-width: 17px;
   height: 17px;
   padding: 0 4px;
-  margin-left: 4px;
   font-size: 11px;
   line-height: 15px;
   color: var(--fg-2);
@@ -499,8 +498,9 @@
   line-height: 1.5;
   color: var(--fg-2);
 }
-.sift-reply-offer .sift-link {
-  margin-right: 12px;
+.sift-reply-offer > span {
+  display: flex;
+  gap: 16px;
 }
 @keyframes sift-arrive {
   from {

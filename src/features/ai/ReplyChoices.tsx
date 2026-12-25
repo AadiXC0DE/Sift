@@ -32,8 +32,10 @@ export function useReadyReplies(thread: ThreadDetail | null | undefined, away: b
   const mayRead = useAiFor(thread?.accountId) != null;
   const key = thread ? summaryKey(thread) : '';
   const asked = useReplies((s) => s.ready[key]);
-  // Prepared when the mail arrived: no need to ask.
-  const ready = (on ? thread?.prepared?.replies : undefined) ?? asked;
+  // Prepared when the mail arrived: no need to ask. Something to do without a
+  // reply is worth another look, this time with what the attached files say.
+  const prepared = on ? thread?.prepared : undefined;
+  const ready = prepared && (prepared.replies.length || !prepared.waiting) ? prepared.replies : asked;
   const wanted = on && mayRead && !away && !ready && !!thread && worthAnswering(thread);
   const accountId = thread?.accountId;
   const threadId = thread?.id;
@@ -101,13 +103,15 @@ export function ReplyChoices({
       <p className="sift-reply-offer">
         Have new mail read before you open it? The list then says what each person wants, and a reply is
         ready. Sift sends that mail to {aiName(status.provider)} as it arrives, at most {status.prepareLimit}{' '}
-        messages a day.{' '}
-        <button className="sift-link" onClick={() => settle(true)}>
-          Turn on
-        </button>{' '}
-        <button className="sift-link" onClick={() => settle(false)}>
-          No thanks
-        </button>
+        messages a day.
+        <span>
+          <button className="sift-link" onClick={() => settle(true)}>
+            Turn on
+          </button>
+          <button className="sift-link" onClick={() => settle(false)}>
+            No thanks
+          </button>
+        </span>
       </p>
     );
   }
