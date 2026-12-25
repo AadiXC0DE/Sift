@@ -2,6 +2,7 @@
 //
 //   pnpm exec tsx scripts/release-metadata.ts \
 //     --bundle-dir src-tauri/target/universal-apple-darwin/release/bundle \
+//     --installers-dir installers \
 //     --out-dir release-assets --tag "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
 //
 //   pnpm exec tsx scripts/release-metadata.ts --verify release-assets
@@ -20,6 +21,7 @@ import {
   buildChecksums,
   buildManifest,
   discoverBundle,
+  discoverInstallers,
   requireUsablePublicKey,
   secretMaterialProblem,
   sha256,
@@ -85,6 +87,8 @@ function generate(): void {
   const notes = notesPath ? readFileSync(notesPath, 'utf8').trim() : undefined;
 
   const artifacts = discoverBundle(bundleDir);
+  const installersDir = argValue('--installers-dir');
+  const installers = installersDir ? discoverInstallers(installersDir) : [];
   const archiveBytes = readFileSync(artifacts.archive);
   const dmgBytes = readFileSync(artifacts.dmg);
   const signatureBytes = readFileSync(artifacts.signatureFile);
@@ -92,8 +96,15 @@ function generate(): void {
   const signatureCheck = verifyArtifactSignature(pubkey, signatureField, archiveBytes);
   if (!signatureCheck.ok) fail(`updater archive signature rejected: ${signatureCheck.reason}`);
 
+  for (const { path, signatureBox } of installers) {
+    const field = Buffer.from(signatureBox, 'utf8').toString('base64');
+    const check = verifyArtifactSignature(pubkey, field, readFileSync(path));
+    if (!check.ok) fail(`${basename(path)} signature rejected: ${check.reason}`);
+  }
+
   const manifest = buildManifest({
     version,
+    installers,
     repo,
     tag,
     archiveName: basename(artifacts.archive),
@@ -108,12 +119,15 @@ function generate(): void {
   copyFileSync(artifacts.dmg, join(outDir, basename(artifacts.dmg)));
   copyFileSync(artifacts.archive, join(outDir, basename(artifacts.archive)));
   copyFileSync(artifacts.signatureFile, join(outDir, basename(artifacts.signatureFile)));
+  const extraFiles = installers.flatMap((i) => [i.path, i.signatureFile]);
+  for (const path of extraFiles) copyFileSync(path, join(outDir, basename(path)));
   writeFileSync(join(outDir, 'latest.json'), manifestText);
 
   const rows = [
     { name: basename(artifacts.dmg), sha256: sha256(dmgBytes) },
     { name: basename(artifacts.archive), sha256: sha256(archiveBytes) },
     { name: basename(artifacts.signatureFile), sha256: sha256(signatureBytes) },
+    ...extraFiles.map((path) => ({ name: basename(path), sha256: sha256(readFileSync(path)) })),
     { name: 'latest.json', sha256: sha256(Buffer.from(manifestText, 'utf8')) },
   ];
   const sumsText = buildChecksums(rows);

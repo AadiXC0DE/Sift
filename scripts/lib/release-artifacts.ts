@@ -52,23 +52,58 @@ function exactlyOne(dir: string, suffix: string, what: string): string {
   return matches[0];
 }
 
+/** One Windows or Linux installer that doubles as its own updater payload. */
+export interface ExtraInstaller {
+  path: string;
+  signatureFile: string;
+  signatureBox: string;
+  /** Keys in latest.json; the updater tries `<target>-<installer>` first. */
+  targets: string[];
+}
+
+const INSTALLER_TARGETS: [suffix: string, targets: string[]][] = [
+  ['-setup.exe', ['windows-x86_64', 'windows-x86_64-nsis']],
+  ['.AppImage', ['linux-x86_64', 'linux-x86_64-appimage']],
+  ['.deb', ['linux-x86_64-deb']],
+  ['.rpm', ['linux-x86_64-rpm']],
+];
+
+/**
+ * Every Windows and Linux installer under `dir`. Each platform's full set is
+ * required: a release that silently lost one would strand those users.
+ */
+export function discoverInstallers(dir: string): ExtraInstaller[] {
+  const files = readdirSync(dir, { recursive: true, encoding: 'utf8' });
+  return INSTALLER_TARGETS.map(([suffix, targets]) => {
+    const matches = files.filter((name) => name.endsWith(suffix)).map((name) => join(dir, name));
+    if (matches.length !== 1)
+      throw new Error(`expected one *${suffix} under ${dir}, found ${matches.length}`);
+    const path = matches[0];
+    return { path, targets, ...readSignature(path) };
+  });
+}
+
+function readSignature(artifact: string): { signatureFile: string; signatureBox: string } {
+  const signatureFile = `${artifact}.sig`;
+  if (!existsSync(signatureFile))
+    throw new Error(`${artifact} has no signature: ${signatureFile} is missing`);
+  const text = readFileSync(signatureFile, 'utf8').trim();
+  // Tauri writes base64 of the minisign box; fixture/standalone minisign files
+  // may contain the box itself. Normalize before encoding the manifest once.
+  const signatureBox = text.startsWith('untrusted comment:')
+    ? text
+    : Buffer.from(text, 'base64').toString('utf8');
+  decodeSignatureBox(signatureBox);
+  const secret = secretMaterialProblem(signatureBox);
+  if (secret) throw new Error(`${signatureFile}: ${secret}`);
+  return { signatureFile, signatureBox };
+}
+
 /** Locate the signed universal DMG and updater archive produced by `tauri build`. */
 export function discoverBundle(bundleDir: string): BundleArtifacts {
   const dmg = exactlyOne(join(bundleDir, 'dmg'), '.dmg', 'DMG');
   const archive = exactlyOne(join(bundleDir, 'macos'), '.app.tar.gz', 'updater archive');
-  const signatureFile = `${archive}.sig`;
-  if (!existsSync(signatureFile))
-    throw new Error(`updater archive has no signature: ${signatureFile} is missing`);
-  const signatureText = readFileSync(signatureFile, 'utf8').trim();
-  // Tauri writes base64 of the minisign box; fixture/standalone minisign files
-  // may contain the box itself. Normalize before encoding the manifest once.
-  const signatureBox = signatureText.startsWith('untrusted comment:')
-    ? signatureText
-    : Buffer.from(signatureText, 'base64').toString('utf8');
-  decodeSignatureBox(signatureBox);
-  const secret = secretMaterialProblem(signatureBox);
-  if (secret) throw new Error(`${signatureFile}: ${secret}`);
-  return { dmg, archive, signatureFile, signatureBox };
+  return { dmg, archive, ...readSignature(archive) };
 }
 
 export function assetUrl(repo: string, tag: string, name: string): string {
@@ -113,12 +148,21 @@ export function buildManifest(input: {
   signatureBox: string;
   pubDate: string;
   notes?: string;
+  installers?: ExtraInstaller[];
 }): ReleaseManifest {
   const url = assetUrl(input.repo, input.tag, input.archiveName);
   const signature = Buffer.from(input.signatureBox, 'utf8').toString('base64');
   const platforms: Record<string, { signature: string; url: string }> = {};
   for (const target of PLATFORM_TARGETS as readonly PlatformTarget[]) {
     platforms[target] = { signature, url };
+  }
+  for (const installer of input.installers ?? []) {
+    for (const target of installer.targets) {
+      platforms[target] = {
+        signature: Buffer.from(installer.signatureBox, 'utf8').toString('base64'),
+        url: assetUrl(input.repo, input.tag, basename(installer.path)),
+      };
+    }
   }
   return { version: input.version, notes: input.notes, pub_date: input.pubDate, platforms };
 }

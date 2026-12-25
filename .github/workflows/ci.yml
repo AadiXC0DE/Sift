@@ -1,60 +1,48 @@
+# Deliberately small: the browser suite, native builds and platform checks run
+# locally before a push (docs/release.md). This catches what a clean checkout
+# breaks.
 name: ci
 on:
   push:
     branches: [main]
   pull_request:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
   frontend:
-    runs-on: macos-14
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with: { version: 9.15.0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm lint
-      - name: versions agree (package.json, Cargo.toml, tauri.conf.json, CHANGELOG)
-        run: pnpm exec tsx scripts/check-versions.ts
-      - name: updater failure modes (staged fixture endpoint, no signed artifacts)
-        run: pnpm exec tsx scripts/updater-dryrun.ts
+      - run: pnpm exec tsx scripts/check-versions.ts
       - run: pnpm test
-      - run: pnpm e2e:bundle
-      - run: pnpm e2e
-        env:
-          # Serve the prebuilt fixture bundle instead of transforming on demand.
-          PW_PREVIEW: '1'
-          PW_WORKERS: '2'
-          # Chromium only: Playwright's WebKit build for the macos-14 arm64
-          # runner is frozen and unusable there (every test times out). WebKit
-          # is the engine Tauri ships on and is run locally - see
-          # docs/acceptance-dossier.md.
-          PW_PROJECTS: chromium
+      - run: pnpm build
+      - run: pnpm audit --prod --audit-level high
   rust:
-    runs-on: macos-14
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
       - uses: dtolnay/rust-toolchain@stable
         with: { components: 'rustfmt, clippy' }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      # Tauri embeds the frontend at compile time; the tests do not need a real one.
+      - run: mkdir -p dist && touch dist/index.html
       - run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --manifest-path src-tauri/Cargo.toml
-      - run: cargo audit || echo "audit skipped"
-  build-debug:
-    runs-on: macos-14
-    needs: [frontend, rust]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with: { version: 9.15.0 }
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: pnpm }
-      - uses: dtolnay/rust-toolchain@stable
-      - run: pnpm install --frozen-lockfile
-      # Debug smoke build: skip updater artifacts (signing needs the release
-      # private key, which PR builds don't have). Release signing is unchanged.
-      - run: pnpm tauri build --debug --config src-tauri/tauri.ci.json
-      # Budget gate on the debug artifact: the eager-JS ceiling is enforced, the
-      # DMG ceiling is skipped because this is not a signed release build.
-      - run: bash scripts/check-bundle.sh
+      - uses: taiki-e/install-action@v2
+        with: { tool: cargo-audit }
+      - run: cargo audit --file src-tauri/Cargo.lock

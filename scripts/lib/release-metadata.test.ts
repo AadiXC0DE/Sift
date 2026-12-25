@@ -1,7 +1,7 @@
 // End-to-end checks for scripts/release-metadata.ts against a synthetic,
 // fixture-signed bundle. No real signing key or release artifact is involved.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -166,6 +166,36 @@ describe('release-metadata pipeline', () => {
     },
     60_000,
   );
+
+  it('covers Windows and Linux, and refuses an incomplete set', () => {
+    const fixture = fixtureBundle();
+    writeConfig(fixture.config, fixture.key.pubkeyField);
+    const installers = join(fixture.dir, 'installers');
+    const names = ['Sift_x64-setup.exe', 'Sift_amd64.AppImage', 'Sift_amd64.deb', 'Sift.x86_64.rpm'];
+    names.forEach((name, i) => {
+      mkdirSync(join(installers, String(i)), { recursive: true });
+      const bytes = Buffer.from(`installer ${name}`);
+      writeFileSync(join(installers, String(i), name), bytes);
+      writeFileSync(join(installers, String(i), `${name}.sig`), signBox(fixture.key, bytes, name));
+    });
+    const out = join(fixture.dir, 'out');
+    const args = ['--bundle-dir', fixture.bundle, '--installers-dir', installers, '--out-dir', out];
+    args.push('--config', fixture.config, '--repo', REPO, '--tag', TAG);
+    expect(run(args)).toMatchObject({ status: 0, stderr: '' });
+    const { platforms } = JSON.parse(readFileSync(join(out, 'latest.json'), 'utf8')) as {
+      platforms: Record<string, { url: string }>;
+    };
+    expect(platforms['windows-x86_64'].url).toContain('Sift_x64-setup.exe');
+    expect(platforms['linux-x86_64'].url).toContain('.AppImage');
+    expect(platforms['linux-x86_64-deb'].url).toContain('.deb');
+    const sums = parseChecksums(readFileSync(join(out, 'SHA256SUMS'), 'utf8')).map((row) => row.name);
+    expect(sums).toEqual(expect.arrayContaining(names));
+
+    rmSync(join(installers, '2'), { recursive: true });
+    const incomplete = run(args);
+    expect(incomplete.status).toBe(1);
+    expect(incomplete.stderr).toContain('expected one *.deb');
+  }, 60_000);
 
   it('refuses to generate metadata while the updater key is a placeholder', () => {
     const fixture = fixtureBundle();

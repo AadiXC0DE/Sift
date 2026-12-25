@@ -50,7 +50,8 @@ function block(selector: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (sel.trim() !== selector) continue;
-    for (const [, name, value] of body.matchAll(/(--[\w-]+):\s*([^;]+);/g)) out[name] = value.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')').trim();
+    for (const [, name, value] of body.matchAll(/(--[\w-]+):\s*([^;]+);/g))
+      out[name] = value.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')').trim();
   }
   return out;
 }
