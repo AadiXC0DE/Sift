@@ -20,6 +20,27 @@ pub const MAX_BASENAME_BYTES: usize = 180;
 /// NUL and control characters, then separators. Returns `None` when nothing
 /// usable is left (empty, `.`, `..`).
 pub fn sanitize(raw: &str) -> Option<String> {
+    sanitize_for(raw, cfg!(windows))
+}
+
+/// Characters Windows refuses in a file name.
+const WINDOWS_FORBIDDEN: &[char] = &['<', '>', ':', '"', '|', '?', '*'];
+
+/// Names Windows reserves for devices, with or without an extension.
+fn is_windows_device(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or(name)
+        .trim_end()
+        .to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.ends_with(|c: char| c.is_ascii_digit()))
+}
+
+fn sanitize_for(raw: &str, windows: bool) -> Option<String> {
     let last = raw.rsplit(['/', '\\']).next().unwrap_or(raw);
     let mut cleaned = String::with_capacity(last.len());
     for ch in last.chars() {
@@ -28,12 +49,22 @@ pub fn sanitize(raw: &str) -> Option<String> {
         }
         match ch {
             '/' | '\\' => cleaned.push('_'),
+            c if windows && WINDOWS_FORBIDDEN.contains(&c) => cleaned.push('_'),
             _ => cleaned.push(ch),
         }
     }
-    let trimmed = cleaned.trim_end_matches(' ');
+    // Windows silently drops trailing dots and spaces, so the file on disk
+    // would not have the name recorded for it.
+    let trimmed = if windows {
+        cleaned.trim_end_matches([' ', '.'])
+    } else {
+        cleaned.trim_end_matches(' ')
+    };
     if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
         return None;
+    }
+    if windows && is_windows_device(trimmed) {
+        return Some(format!("_{trimmed}"));
     }
     Some(trimmed.to_string())
 }
@@ -143,13 +174,89 @@ pub fn known_extension(mime: &str) -> Option<&'static str> {
     })
 }
 
-/// Extensions whose contents macOS will hand to an interpreter or installer.
+/// Extensions some desktop hands to an interpreter or installer. One list for
+/// every platform: a warning too many is cheaper than one too few.
 /// These require an explicit confirmation result before a system open.
 const EXECUTABLE_EXTENSIONS: &[&str] = &[
-    "app", "action", "bash", "bat", "bin", "command", "com", "csh", "deb", "dmg", "dylib", "exe",
-    "fish", "hta", "jar", "js", "jsc", "ksh", "lnk", "mpkg", "msi", "osa", "php", "pif", "pkg",
-    "pl", "ps1", "py", "rb", "reg", "rpm", "run", "scpt", "scptd", "scr", "sh", "so", "terminal",
-    "tool", "vbs", "wdgt", "workflow", "wsf", "xip", "zsh",
+    "action",
+    "app",
+    "appimage",
+    "application",
+    "appref-ms",
+    "appx",
+    "appxbundle",
+    "bash",
+    "bat",
+    "bin",
+    "chm",
+    "cmd",
+    "com",
+    "command",
+    "cpl",
+    "csh",
+    "deb",
+    "desktop",
+    "dmg",
+    "dylib",
+    "exe",
+    "fish",
+    "flatpakref",
+    "gadget",
+    "hta",
+    "img",
+    "inf",
+    "iso",
+    "jar",
+    "js",
+    "jsc",
+    "jse",
+    "ksh",
+    "library-ms",
+    "lnk",
+    "mpkg",
+    "msc",
+    "msi",
+    "msix",
+    "msixbundle",
+    "msp",
+    "osa",
+    "php",
+    "pif",
+    "pkg",
+    "pl",
+    "ps1",
+    "psm1",
+    "py",
+    "rb",
+    "reg",
+    "rpm",
+    "run",
+    "scf",
+    "scpt",
+    "scptd",
+    "scr",
+    "sct",
+    "search-ms",
+    "settingcontent-ms",
+    "sh",
+    "snap",
+    "so",
+    "terminal",
+    "tool",
+    "url",
+    "vb",
+    "vbe",
+    "vbs",
+    "vhd",
+    "vhdx",
+    "wdgt",
+    "workflow",
+    "ws",
+    "wsf",
+    "wsh",
+    "xip",
+    "xll",
+    "zsh",
 ];
 
 /// True when opening this name would execute code or run an installer.
@@ -237,5 +344,35 @@ mod tests {
         assert!(is_executable_like("script.sh"));
         assert!(!is_executable_like("invoice.pdf"));
         assert!(!is_executable_like("photo.jpeg"));
+    }
+
+    #[test]
+    fn windows_names_are_legal_and_keep_their_extension() {
+        let win = |raw: &str| sanitize_for(raw, true);
+        assert_eq!(win("\"Q1\": plan?.pdf").as_deref(), Some("_Q1__ plan_.pdf"));
+        assert_eq!(win("notes. .").as_deref(), Some("notes"));
+        assert_eq!(win("con.txt").as_deref(), Some("_con.txt"));
+        assert_eq!(win("COM1").as_deref(), Some("_COM1"));
+        assert_eq!(win("comet.txt").as_deref(), Some("comet.txt"));
+        assert_eq!(win("...").as_deref(), None);
+        // Elsewhere these are ordinary characters.
+        assert_eq!(
+            sanitize_for("\"Q1\": plan?.pdf", false).as_deref(),
+            Some("\"Q1\": plan?.pdf")
+        );
+    }
+
+    #[test]
+    fn executables_of_every_desktop_are_recognised() {
+        for name in [
+            "setup.EXE",
+            "run.cmd",
+            "Sift.AppImage",
+            "x.desktop",
+            "a.dmg",
+        ] {
+            assert!(is_executable_like(name), "{name}");
+        }
+        assert!(!is_executable_like("report.pdf"));
     }
 }

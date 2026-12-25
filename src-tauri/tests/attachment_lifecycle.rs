@@ -580,7 +580,11 @@ async fn filename_matrix_covers_unicode_quotes_traversal_and_missing_names() {
             "a3",
             Some("\"report\" 2026.pdf"),
             "application/pdf",
-            "\"report\" 2026.pdf",
+            if cfg!(windows) {
+                "_report_ 2026.pdf"
+            } else {
+                "\"report\" 2026.pdf"
+            },
         ),
         ("a4", None, "application/pdf", "attachment-a4.pdf"),
         ("a5", Some("../../x"), "application/octet-stream", "x"),
