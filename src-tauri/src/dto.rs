@@ -172,6 +172,44 @@ pub struct ThreadsQuery {
     pub unread_only: bool,
     #[serde(default)]
     pub has_attachment: bool,
+    /// One part of the split inbox; `None` shows them all.
+    #[serde(default)]
+    pub split: Option<InboxSplit>,
+}
+
+/// The parts of the split inbox. The rule that assigns them is the
+/// `thread_splits` view (migration 0018).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum InboxSplit {
+    People,
+    Notifications,
+    Newsletters,
+}
+
+impl InboxSplit {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::People => "people",
+            Self::Notifications => "notifications",
+            Self::Newsletters => "newsletters",
+        }
+    }
+}
+
+/// Unread inbox conversations in each split.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SplitCounts {
+    pub people: i64,
+    pub notifications: i64,
+    pub newsletters: i64,
+}
+
+/// Reusable text the composer inserts with `;name`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Snippet {
+    pub name: String,
+    pub body: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

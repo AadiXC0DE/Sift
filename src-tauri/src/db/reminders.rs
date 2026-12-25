@@ -23,6 +23,8 @@ pub struct ReminderRow {
     pub account_id: String,
     pub thread_id: String,
     pub remind_at: i64,
+    /// A follow-up: it completes itself when somebody answers first.
+    pub until_reply: bool,
     pub delivered_at: Option<i64>,
     pub completed_at: Option<i64>,
     /// `scheduled` until the deadline passes, then `due` until delivery is
@@ -62,13 +64,33 @@ pub(crate) fn upsert_conn(
     account_id: &str,
     thread_id: &str,
     remind_at: i64,
+    until_reply: bool,
     now: i64,
 ) -> Result<()> {
     c.execute(
-        "INSERT INTO reminders (account_id, thread_id, remind_at, delivered_at, completed_at, created_at) \
-         VALUES (?1, ?2, ?3, NULL, NULL, ?4) \
-         ON CONFLICT(account_id, thread_id) DO UPDATE SET remind_at=?3, delivered_at=NULL, completed_at=NULL",
-        params![account_id, thread_id, remind_at, now],
+        "INSERT INTO reminders (account_id, thread_id, remind_at, delivered_at, completed_at, created_at, until_reply) \
+         VALUES (?1, ?2, ?3, NULL, NULL, ?4, ?5) \
+         ON CONFLICT(account_id, thread_id) DO UPDATE SET remind_at=?3, delivered_at=NULL, completed_at=NULL, \
+           created_at=?4, until_reply=?5",
+        params![account_id, thread_id, remind_at, now, until_reply],
+    )?;
+    Ok(())
+}
+
+/// Somebody else wrote into a conversation: a follow-up that was only waiting
+/// for an answer is done. Mail older than the follow-up is history, not a
+/// reply, and an ordinary reminder is never touched.
+pub(crate) fn complete_on_reply_conn(
+    c: &Connection,
+    account_id: &str,
+    thread_id: &str,
+    received_at: i64,
+    now: i64,
+) -> Result<()> {
+    c.execute(
+        "UPDATE reminders SET completed_at=?4 WHERE account_id=?1 AND thread_id=?2 \
+         AND until_reply=1 AND completed_at IS NULL AND created_at < ?3",
+        params![account_id, thread_id, received_at, now],
     )?;
     Ok(())
 }
@@ -129,7 +151,7 @@ impl Db {
     ) -> Result<()> {
         let (a, t) = (account_id.to_string(), thread_id.to_string());
         let now = super::now_ms();
-        self.write(move |c| upsert_conn(c, &a, &t, remind_at, now))
+        self.write(move |c| upsert_conn(c, &a, &t, remind_at, false, now))
             .await
     }
 
@@ -139,12 +161,13 @@ impl Db {
         &self,
         targets: &[(String, String)],
         remind_at: i64,
+        until_reply: bool,
     ) -> Result<()> {
         let targets = targets.to_vec();
         let now = super::now_ms();
         self.write_tx(move |tx| {
             for (a, t) in &targets {
-                upsert_conn(tx, a, t, remind_at, now)?;
+                upsert_conn(tx, a, t, remind_at, until_reply, now)?;
             }
             Ok(())
         })
@@ -271,7 +294,7 @@ impl Db {
             }
             let sql = format!(
                 "SELECT r.account_id, r.thread_id, r.remind_at, r.delivered_at, r.completed_at, \
-                        t.subject, t.unread_count \
+                        t.subject, t.unread_count, r.until_reply \
                  FROM reminders r \
                  LEFT JOIN threads t ON t.account_id=r.account_id AND t.id=r.thread_id \
                  WHERE {where_sql} \
@@ -290,6 +313,7 @@ impl Db {
                             account_id: r.get(0)?,
                             thread_id: r.get(1)?,
                             remind_at,
+                            until_reply: r.get(7)?,
                             delivered_at,
                             completed_at,
                             state: state_of(remind_at, delivered_at, completed_at, now).to_string(),
@@ -396,6 +420,7 @@ mod tests {
         db.reminders_upsert(
             &[("a".into(), "t1".into()), ("a".into(), "t2".into())],
             first,
+            false,
         )
         .await
         .unwrap();

@@ -25,6 +25,15 @@ pub async fn threads_query(
     state.db.threads_query(query).await
 }
 
+/// Unread counts for the split inbox tabs.
+#[tauri::command]
+pub async fn split_counts(
+    state: State<'_, AppState>,
+    account_ids: Vec<String>,
+) -> Result<crate::dto::SplitCounts, SiftError> {
+    state.db.split_counts(&account_ids).await.map_err(db_err)
+}
+
 pub async fn thread_row_for(
     db: &crate::db::Db,
     account_id: &str,

@@ -112,7 +112,7 @@ async fn p8_2_a_due_reminder_is_delivered_exactly_once() {
     let recorder = Recorder::new(true, true);
     let now = sift::db::now_ms();
     // The deadline has arrived: this is the row the UI shows as due.
-    db.reminders_upsert(&[(acc.clone(), "t1".to_string())], now - 1_000)
+    db.reminders_upsert(&[(acc.clone(), "t1".to_string())], now - 1_000, false)
         .await
         .unwrap();
 
@@ -161,7 +161,7 @@ async fn p8_2_a_denied_reminder_stays_visible_and_undelivered() {
     let (_dir, db, acc) = fixture().await;
     let recorder = Recorder::new(false, false);
     let now = sift::db::now_ms();
-    db.reminders_upsert(&[(acc.clone(), "t1".to_string())], now - 1_000)
+    db.reminders_upsert(&[(acc.clone(), "t1".to_string())], now - 1_000, false)
         .await
         .unwrap();
 
@@ -211,7 +211,7 @@ async fn p8_2_a_banner_the_os_refuses_is_not_marked_delivered() {
     let (_dir, db, acc) = fixture().await;
     let recorder = Recorder::new(true, false);
     let now = sift::db::now_ms();
-    db.reminders_upsert(&[(acc.clone(), "t1".to_string())], now - 1_000)
+    db.reminders_upsert(&[(acc.clone(), "t1".to_string())], now - 1_000, false)
         .await
         .unwrap();
     let outcome =
@@ -229,7 +229,7 @@ async fn p8_2_deleting_the_target_or_the_account_cancels_the_reminder() {
     let (_dir, db, acc) = fixture().await;
     let now = sift::db::now_ms();
     // The UI path: a time the user picked, validated and stored.
-    sift::reminders::set(&db, &[target(&acc)], now + 60_000)
+    sift::reminders::set(&db, &[target(&acc)], now + 60_000, false)
         .await
         .unwrap();
     assert_eq!(
@@ -238,7 +238,7 @@ async fn p8_2_deleting_the_target_or_the_account_cancels_the_reminder() {
     );
     // A deadline already behind the clock is refused by the same path.
     assert_eq!(
-        sift::reminders::set(&db, &[target(&acc)], now - 60_000)
+        sift::reminders::set(&db, &[target(&acc)], now - 60_000, false)
             .await
             .unwrap_err()
             .code(),
@@ -287,6 +287,7 @@ async fn p8_2_deleting_the_target_or_the_account_cancels_the_reminder() {
             thread_id: "t2".into(),
         }],
         now + 120_000,
+        false,
     )
     .await
     .unwrap();

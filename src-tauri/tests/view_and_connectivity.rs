@@ -59,6 +59,7 @@ async fn view_ids(db: &Db, account: &str, view: View) -> Vec<String> {
             limit: 50,
             unread_only: false,
             has_attachment: false,
+            split: None,
         })
         .await
         .unwrap();
@@ -163,6 +164,7 @@ async fn p46_connectivity_is_per_account_and_cached_reads_never_block() {
             limit: 10,
             unread_only: false,
             has_attachment: false,
+            split: None,
         })
         .await
         .unwrap();

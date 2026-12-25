@@ -65,6 +65,7 @@ pub async fn set(
     db: &Db,
     targets: &[GestureTarget],
     remind_at: i64,
+    until_reply: bool,
 ) -> Result<Vec<ReminderRow>, SiftError> {
     validate(remind_at, crate::db::now_ms())?;
     let pairs: Vec<(String, String)> = targets
@@ -91,7 +92,7 @@ pub async fn set(
             return Err(SiftError::NotFound("thread".into()));
         }
     }
-    db.reminders_upsert(&pairs, remind_at)
+    db.reminders_upsert(&pairs, remind_at, until_reply)
         .await
         .map_err(db_error)?;
     let accounts: Vec<String> = pairs.iter().map(|(a, _)| a.clone()).collect();
@@ -245,7 +246,7 @@ mod tests {
             account_id: "a".into(),
             thread_id: "t1".into(),
         }];
-        let rows = set(&db, &targets, crate::db::now_ms() + 60_000)
+        let rows = set(&db, &targets, crate::db::now_ms() + 60_000, false)
             .await
             .unwrap();
         assert_eq!(rows.len(), 1);
@@ -280,6 +281,7 @@ mod tests {
                 thread_id: "gone".into(),
             }],
             crate::db::now_ms() + 60_000,
+            false,
         )
         .await
         .unwrap_err();

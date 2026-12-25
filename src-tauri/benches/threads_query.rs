@@ -36,6 +36,7 @@ fn bench_threads_query(c: &mut Criterion) {
         limit: 100,
         unread_only: false,
         has_attachment: false,
+        split: None,
     };
     c.bench_function("threads_inbox_page_100k", |b| {
         b.iter(|| {

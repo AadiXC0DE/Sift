@@ -93,6 +93,10 @@ static MIGRATIONS: &[(&str, &str)] = &[
         "0017_fts_rows",
         include_str!("migrations/0017_fts_rows.sql"),
     ),
+    (
+        "0018_split_and_followups",
+        include_str!("migrations/0018_split_and_followups.sql"),
+    ),
 ];
 
 #[derive(Clone)]

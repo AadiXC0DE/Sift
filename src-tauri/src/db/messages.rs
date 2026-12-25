@@ -133,6 +133,15 @@ pub(crate) fn messages_upsert_conn(c: &rusqlite::Connection, m: &MsgUpsert) -> R
     // later by the rule worker, outside the first-page path. Only genuinely
     // new mail that arrives after the account's first sync is queued.
     if !was_known {
+        if !m.is_sent_by_me && !m.is_draft {
+            crate::db::reminders::complete_on_reply_conn(
+                c,
+                &m.account_id,
+                &m.thread_id,
+                m.internal_date,
+                super::now_ms(),
+            )?;
+        }
         crate::db::rules::queue_new_message_conn(c, &m.account_id, &m.id, super::now_ms())?;
     }
     Ok(())

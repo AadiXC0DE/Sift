@@ -84,6 +84,11 @@ pub(crate) fn recompute_thread_conn(c: &rusqlite::Connection, a: &str, t: &str) 
     c.execute("INSERT INTO threads (account_id,id,subject,snippet,last_message_at,first_message_at,message_count,unread_count,is_starred,has_attachments,participants,label_ids,in_inbox,in_trash,in_spam,is_draft_only) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(account_id,id) DO UPDATE SET subject=excluded.subject, snippet=excluded.snippet, last_message_at=excluded.last_message_at, first_message_at=excluded.first_message_at, message_count=excluded.message_count, unread_count=excluded.unread_count, is_starred=excluded.is_starred, has_attachments=excluded.has_attachments, participants=excluded.participants, label_ids=excluded.label_ids, in_inbox=excluded.in_inbox, in_trash=excluded.in_trash, in_spam=excluded.in_spam, is_draft_only=excluded.is_draft_only",
         params![a,t,subject,snippet,max_d.unwrap_or(0),min_d.unwrap_or(0),mc,uc,starred,has_att,parts_json,labels_json,in_inbox,all_trash,all_spam,is_draft_only])?;
+    c.execute(
+        "UPDATE threads SET split=(SELECT v.split FROM thread_splits v WHERE v.account_id=?1 AND v.thread_id=?2)
+         WHERE account_id=?1 AND id=?2",
+        params![a, t],
+    )?;
     Ok(())
 }
 
@@ -228,6 +233,11 @@ impl Db {
         } else {
             ""
         };
+        // The value comes from an enum, never from the caller's text.
+        let extra_split = q
+            .split
+            .map(|split| format!(" AND t.split='{}'", split.as_str()))
+            .unwrap_or_default();
         let keyset_clause = if cursor.is_some() {
             format!(" AND {keyset}")
         } else {
@@ -236,7 +246,7 @@ impl Db {
         let sql = format!(
             "SELECT t.*, (SELECT r.remind_at FROM reminders r WHERE r.account_id=t.account_id \
                 AND r.thread_id=t.id AND r.completed_at IS NULL) AS reminder_at \
-         FROM threads t WHERE t.account_id IN ({placeholders}) AND {where_c}{extra_unread}{extra_att}{keyset_clause} ORDER BY {order} LIMIT ?"
+         FROM threads t WHERE t.account_id IN ({placeholders}) AND {where_c}{extra_unread}{extra_att}{extra_split}{keyset_clause} ORDER BY {order} LIMIT ?"
         );
         let account_ids = q.account_ids.clone();
         let key = cursor.map(|c| c.key);
@@ -296,6 +306,38 @@ impl Db {
         })
         .await
         .map_err(internal)
+    }
+}
+
+impl Db {
+    /// Unread inbox conversations per split, for the tab badges.
+    pub async fn split_counts(&self, account_ids: &[String]) -> Result<crate::dto::SplitCounts> {
+        let ids = account_ids.to_vec();
+        self.read(move |c| {
+            let mut counts = crate::dto::SplitCounts::default();
+            if ids.is_empty() {
+                return Ok(counts);
+            }
+            let holes = vec!["?"; ids.len()].join(",");
+            let (inbox, _) = Self::view_where(&View::Inbox);
+            let mut stmt = c.prepare(&format!(
+                "SELECT t.split, count(*) FROM threads t
+                 WHERE t.account_id IN ({holes}) AND {inbox} AND t.unread_count>0 GROUP BY t.split"
+            ))?;
+            let rows = stmt.query_map(rusqlite::params_from_iter(ids), |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+            })?;
+            for row in rows {
+                let (split, n) = row?;
+                match split.as_str() {
+                    "notifications" => counts.notifications = n,
+                    "newsletters" => counts.newsletters = n,
+                    _ => counts.people += n,
+                }
+            }
+            Ok(counts)
+        })
+        .await
     }
 }
 
@@ -363,6 +405,7 @@ mod tests {
             limit: 50,
             unread_only: false,
             has_attachment: false,
+            split: None,
         };
         let sent = db.threads_query(q(View::Sent)).await.unwrap();
         assert_eq!(sent.rows.len(), 1);

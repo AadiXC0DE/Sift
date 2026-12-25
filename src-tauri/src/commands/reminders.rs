@@ -46,8 +46,10 @@ pub async fn reminder_set(
     state: State<'_, AppState>,
     targets: Vec<GestureTarget>,
     remind_at: i64,
+    until_reply: Option<bool>,
 ) -> Result<Vec<ReminderRow>, SiftError> {
-    let rows = crate::reminders::set(&state.db, &targets, remind_at).await?;
+    let rows =
+        crate::reminders::set(&state.db, &targets, remind_at, until_reply.unwrap_or(false)).await?;
     emit_reminder_state(&app, &rows);
     Ok(rows)
 }

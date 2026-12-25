@@ -762,6 +762,7 @@ async fn p7_t26_same_timestamp_threads_across_accounts_page_once() {
                 limit: 100,
                 unread_only: false,
                 has_attachment: false,
+                split: None,
             })
             .await
             .unwrap();
@@ -836,6 +837,7 @@ async fn p7_t27_snoozed_pages_by_wake_time_not_by_date() {
                 limit: 100,
                 unread_only: false,
                 has_attachment: false,
+                split: None,
             })
             .await
             .unwrap();
@@ -907,6 +909,7 @@ async fn p7_t28_cursors_reject_a_different_scope_query_or_sort() {
             limit: 10,
             unread_only: false,
             has_attachment: false,
+            split: None,
         })
         .await
         .is_ok());
@@ -947,6 +950,7 @@ async fn p7_t28_cursors_reject_a_different_scope_query_or_sort() {
                 limit: 10,
                 unread_only: false,
                 has_attachment: false,
+                split: None,
             })
             .await
             .expect_err(reason);
