@@ -5,6 +5,7 @@ import { Kbd } from '../../ui/Kbd';
 import { aiName, useAi, useAiFor } from './aiStore';
 import { ai, type ReplyIdea } from './ipc';
 import { summaryKey } from './Summary';
+import { usePrepares } from '../prepared/state';
 
 const MAX_KEPT = 50;
 /** Long enough that stepping through mail with the keyboard asks nothing. */
@@ -27,10 +28,12 @@ const worthAnswering = (t: ThreadDetail): boolean => {
 
 /** The replies that are ready for a conversation, prepared while it is read. */
 export function useReadyReplies(thread: ThreadDetail | null | undefined, away: boolean): ReplyIdea[] {
-  const on = useAi((s) => s.status?.provider != null && s.status.readyReplies);
+  const on = usePrepares();
   const mayRead = useAiFor(thread?.accountId) != null;
   const key = thread ? summaryKey(thread) : '';
-  const ready = useReplies((s) => s.ready[key]);
+  const asked = useReplies((s) => s.ready[key]);
+  // Prepared when the mail arrived: no need to ask.
+  const ready = (on ? thread?.prepared?.replies : undefined) ?? asked;
   const wanted = on && mayRead && !away && !ready && !!thread && worthAnswering(thread);
   const accountId = thread?.accountId;
   const threadId = thread?.id;
@@ -89,15 +92,16 @@ export function ReplyChoices({
     } catch {
       /* asked again next time */
     }
-    if (on) void ai.update({ readyReplies: true }).then(useAi.getState().apply, () => setAsked(false));
+    if (on) void ai.update({ prepareInbox: true }).then(useAi.getState().apply, () => setAsked(false));
   };
   if (!status?.provider || !mayRead || !worthAnswering(thread)) return null;
-  if (!status.readyReplies) {
+  if (!status.prepareInbox) {
     if (asked) return null;
     return (
       <p className="sift-reply-offer">
-        Have a reply ready when you open mail from a person? Sift then sends that conversation to{' '}
-        {aiName(status.provider)}, at most 50 times a day.{' '}
+        Have new mail read before you open it? The list then says what each person wants, and a reply is
+        ready. Sift sends that mail to {aiName(status.provider)} as it arrives, at most {status.prepareLimit}{' '}
+        messages a day.{' '}
         <button className="sift-link" onClick={() => settle(true)}>
           Turn on
         </button>{' '}

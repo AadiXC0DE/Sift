@@ -9,6 +9,7 @@ import { AiError, CHATGPT_USAGE } from './AiError';
 import { aiName, useAi } from './aiStore';
 import { ChatGptMark } from './ChatGptMark';
 import { OtherApps } from './OtherApps';
+import { PrepareSettings } from '../prepared/PrepareSettings';
 import { useAiRun } from './useAiRun';
 import { ai, type AiConnection, type AiModel, type AiStatus } from './ipc';
 
@@ -353,20 +354,7 @@ function Connected({ status }: { status: AiStatus }) {
         </select>
       </label>
 
-      <div className="sift-setting">
-        <span className="sift-ai-style">
-          Have replies ready
-          <small>
-            When you open mail from a person, Sift sends that conversation and offers replies. At most 50 a
-            day.
-          </small>
-        </span>
-        <Switch
-          checked={status.readyReplies}
-          ariaLabel="Have replies ready"
-          onChange={(on) => void update({ readyReplies: on })}
-        />
-      </div>
+      <PrepareSettings status={status} />
 
       <label className="sift-ai-style">
         How you write
@@ -409,8 +397,8 @@ function Connected({ status }: { status: AiStatus }) {
       </div>
 
       <p>
-        Nothing is sent until you ask for a summary, a draft or an answer, and nothing is ever sent as mail
-        for you.{' '}
+        {status.prepareInbox ? 'Other than new mail, nothing' : 'Nothing'} is sent until you ask for a
+        summary, a draft or an answer, and nothing is ever sent as mail for you.{' '}
         <button className="sift-link" onClick={() => openUrl(HOW_IT_WORKS)}>
           What is sent
         </button>

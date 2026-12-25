@@ -2,6 +2,7 @@ import { api } from '../../app/ipc/commands';
 import { runGlobalAction } from '../../app/useGlobalShortcuts';
 import { SUMMARIZE, useAi } from '../ai/aiStore';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
+import { prepares, showWaiting } from '../prepared/state';
 import { useAccounts } from '../../stores/accountsStore';
 import { useLabels } from '../../stores/labelsStore';
 import { useSettings } from '../../stores/settingsStore';
@@ -111,6 +112,16 @@ for (const [action, title] of Object.entries(APP_COMMANDS)) {
     run: () => runGlobalAction(action),
   });
 }
+// With prepared mail the same key shows what is already known.
+regs.get('catchUp')!.when = () => !prepares();
+registerCommand({
+  id: 'waiting',
+  title: 'Show what waits for you',
+  section: 'App',
+  binding: 'global:catchUp',
+  when: prepares,
+  run: showWaiting,
+});
 for (const [kind, title] of [
   ['spam', 'Go to Spam'],
   ['trash', 'Go to Trash'],

@@ -8,6 +8,8 @@ export interface UndoEntry {
   gestureId: string;
   at: number;
   label: string;
+  /** Takes it back here, for what is not a change to mail. */
+  undo?: () => Promise<void>;
 }
 
 const undoStack: UndoEntry[] = [];
@@ -25,8 +27,8 @@ export function undoGroups(): UndoEntry[] {
  * Undo must act on that exact gesture rather than on whatever happens to be on
  * top of the stack (P6.5).
  */
-export function registerUndo(gestureId: string, label: string): void {
-  undoStack.push({ gestureId, at: Date.now(), label });
+export function registerUndo(gestureId: string, label: string, undo?: () => Promise<void>): void {
+  undoStack.push({ gestureId, at: Date.now(), label, undo });
   pruneUndo();
 }
 
@@ -45,8 +47,10 @@ function dropGesture(gestureId: string): void {
  * of that same gesture rather than as separate undos that may not exist.
  */
 export async function undoGesture(gestureId: string): Promise<void> {
+  const own = undoStack.find((e) => e.gestureId === gestureId)?.undo;
   dropGesture(gestureId);
   try {
+    if (own) return await own();
     const { failures } = await api.action_undo({ gestureId });
     if (failures?.length) {
       toast.error(
@@ -131,7 +135,7 @@ export function dispatchAction(action: ThreadAction, opts?: { silent?: boolean }
 /** Undo the most recent gesture from the keyboard binding or the palette. */
 export async function undoLast(): Promise<void> {
   pruneUndo();
-  const top = undoStack.pop();
+  const top = undoStack.at(-1);
   if (!top) return;
   await undoGesture(top.gestureId);
 }

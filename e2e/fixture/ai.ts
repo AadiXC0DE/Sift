@@ -10,6 +10,7 @@ import type {
   AiStatus,
   AiTask,
 } from '../../src/features/ai/ipc';
+import { preparedToday } from './prepared';
 import type { Channel } from './tauri-core';
 
 const params = new URLSearchParams(window.location.search);
@@ -25,7 +26,9 @@ let status: AiStatus = {
   excludedAccounts: [],
   hasClaudeCode: true,
   hasCodex: true,
-  readyReplies: params.has('ready'),
+  prepareInbox: params.has('ready'),
+  prepareLimit: 100,
+  prepared: preparedToday(),
   chatgptAccounts: [],
   onThisComputer: false,
 };
@@ -137,7 +140,9 @@ const REPLIES = [
   },
 ];
 
-export function aiCommands(threads: () => ThreadRow[]) {
+export const aiStatus = (): AiStatus => ({ ...status, prepared: preparedToday() });
+
+export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: AiStatus) => void) {
   let allowed = false;
   const mcpStatus = () => ({
     allowed,
@@ -150,7 +155,7 @@ export function aiCommands(threads: () => ThreadRow[]) {
       allowed = args.on === true;
       return mcpStatus();
     },
-    ai_status: () => status,
+    ai_status: aiStatus,
     ai_connect: async (args: Record<string, unknown>) => {
       const connection = args.connection as AiConnection;
       await pause(150);
@@ -188,8 +193,10 @@ export function aiCommands(threads: () => ThreadRow[]) {
             { id: 'gpt-small', name: 'GPT Small' },
           ],
     ai_update: (args: Record<string, unknown>) => {
+      const before = status;
       status = { ...status, ...(args.preferences as Partial<AiStatus>) };
-      return status;
+      if ('prepareInbox' in (args.preferences as object) || status.prepareInbox) onPreferences(before);
+      return aiStatus();
     },
     ai_cancel: (args: Record<string, unknown>) => void cancelled.add(args.id as string),
     ai_run: async (args: Record<string, unknown>): Promise<AiOutput> => {

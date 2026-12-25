@@ -85,6 +85,15 @@ describe('P6.3/P6.5 gesture undo stack', () => {
     expect(mocks.api.action_undo).toHaveBeenCalledWith({ gestureId: 's-9' });
   });
 
+  it('takes back what has an undo of its own there, once', async () => {
+    const own = vi.fn().mockResolvedValue(undefined);
+    registerUndo('d-1', 'Done', own);
+    await undoLast();
+    expect(own).toHaveBeenCalledOnce();
+    expect(mocks.api.action_undo).not.toHaveBeenCalledWith({ gestureId: 'd-1' });
+    expect(undoGroups().some((g) => g.gestureId === 'd-1')).toBe(false);
+  });
+
   it('unsnooze calls snooze_clear with account-qualified targets', async () => {
     await unsnoozeTargets([{ accountId: 'a', threadId: 't1' }]);
 

@@ -138,7 +138,8 @@ export const ThreadRowView = memo(function ThreadRowView({
   // A conversation the reader sent is headed by its recipients, not by the
   // account that sent it (P3.6).
   const headline =
-    (row.labelIds.includes('SENT') && !row.labelIds.includes('INBOX') && accountLabel
+    ((row.waiting === 'them' || (row.labelIds.includes('SENT') && !row.labelIds.includes('INBOX'))) &&
+    accountLabel
       ? recipientsLabel(row.participants, [accountLabel])
       : null) ?? participantsLabel(row.participants, 1);
   const people = (
@@ -149,6 +150,16 @@ export const ThreadRowView = memo(function ThreadRowView({
   );
   const subject = decodeRfc2047(row.subject) || '(No subject)';
   const beside = row.matchedFile ? '' : decodeRfc2047(row.snippet);
+  const text =
+    row.line && !row.matchedFile ? (
+      <span className="sift-row-text" data-prepared title={row.line}>
+        <b>{subject}</b> <span>{row.line}</span>
+      </span>
+    ) : (
+      <span className="sift-row-text">
+        <b>{subject}</b> {beside}
+      </span>
+    );
   const date = <span className="sift-row-date num">{formatRowDate(row.lastMessageAt)}</span>;
   const flags = (
     <>
@@ -194,6 +205,7 @@ export const ThreadRowView = memo(function ThreadRowView({
       }}
     >
       {showStripe && accountLabel ? <span className="sr-only">Account: {accountLabel}</span> : null}
+      {row.waiting === 'them' && <span className="sr-only">No answer yet: </span>}
       {/* The one mark on a row: unread, in the colour of its account. */}
       <span
         aria-hidden
@@ -207,9 +219,7 @@ export const ThreadRowView = memo(function ThreadRowView({
       {compact ? (
         <>
           {people}
-          <span className="sift-row-text">
-            <b>{subject}</b> {beside}
-          </span>
+          {text}
           {flags}
           {date}
         </>
@@ -220,9 +230,7 @@ export const ThreadRowView = memo(function ThreadRowView({
             {date}
           </div>
           <div>
-            <span className="sift-row-text">
-              <b>{subject}</b> {beside}
-            </span>
+            {text}
             {chips.map((c) => (
               <Chip key={c} label={names[labelKey(row.accountId, c)] ?? c} leaf />
             ))}

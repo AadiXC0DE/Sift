@@ -81,7 +81,8 @@ export interface Label {
   depth: number;
 }
 export type View =
-  | { kind: 'inbox' }
+  /** `waiting`: only what waits for the user, see features/prepared. */
+  | { kind: 'inbox'; waiting?: true }
   | { kind: 'starred' }
   | { kind: 'snoozed' }
   | { kind: 'sent' }
@@ -129,7 +130,7 @@ export interface ThreadsQuery {
   /** One part of the split inbox; absent shows every conversation. */
   split?: InboxSplit | null;
 }
-export type InboxSplit = 'people' | 'notifications' | 'newsletters';
+export type InboxSplit = 'people' | 'notifications' | 'newsletters' | 'waiting';
 /** Unread inbox conversations in each split. */
 export type SplitCounts = Record<InboxSplit, number>;
 /** Reusable text the composer inserts with `;name`. */
@@ -159,6 +160,10 @@ export interface ThreadRow {
   reminderAt?: number | null;
   /** Search only: the attached file with the words, when the mail does not say them. */
   matchedFile?: string;
+  /** What is new, in one line, when that was prepared. Shown for the snippet. */
+  line?: string;
+  /** Who is waited for, when that is known. */
+  waiting?: 'you' | 'them';
   serverOnly?: boolean;
 }
 export interface ThreadsPage {
@@ -297,6 +302,8 @@ export interface ThreadDetail {
   subject: string;
   labelIds: string[];
   messages: MessageMeta[];
+  /** Ready before the conversation was opened, if nothing newer has arrived. */
+  prepared?: { replies: { label: string; text: string }[]; waiting: boolean };
 }
 export interface MessageBody {
   messageId: string;

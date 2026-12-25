@@ -38,9 +38,11 @@ import { ReplyChoices, useReadyReplies } from '../ai/ReplyChoices';
 import { Translation, ownLanguage } from '../ai/Translation';
 import { Summary, hasSummary, summaryKey } from '../ai/Summary';
 import { InvitationCard } from '../calendar/InvitationCard';
+import { canBeDone, markDone } from '../prepared/done';
 import { AttachmentStrip } from './AttachmentStrip';
 import { readSiftError } from '../../lib/siftError';
 import { withShortcut } from '../../keymap/format';
+import { useKeymapStore } from '../../keymap/keymapStore';
 import { formatMessageDate } from '../../lib/dates';
 import { decodeRfc2047 } from '../../lib/rfc2047';
 import { labelKey, useLabels } from '../../stores/labelsStore';
@@ -471,6 +473,7 @@ export function ThreadView({
             else useSelection.getState().clearKeepFocus();
           },
           archive: () => runThreadMail('archive'),
+          done: () => void markDone('thread'),
           trash: () => runThreadMail('trash'),
           spam: () => runThreadMail('spam'),
           star: () => runThreadMail('star', { starOn: !detail.messages.some((m) => m.isStarred) }),
@@ -858,6 +861,7 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
   const [labelOpen, setLabelOpen] = useState(false);
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [pickerMode, setPickerMode] = useState<'label' | 'move'>('label');
+  const doneKey = useKeymapStore((s) => s.keymap['list:done']?.[0]);
   useEffect(() => {
     api
       .labels_list(accountId)
@@ -955,6 +959,9 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
           { label: 'Reply', hint: 'r', action: () => onReply('reply') },
           { label: 'Reply all', hint: 'a', action: () => onReply('reply_all') },
           { label: 'Forward', hint: 'f', action: () => onReply('forward') },
+          ...(canBeDone(detail)
+            ? [{ label: 'Mark as done', hint: doneKey, action: () => void markDone('thread') }]
+            : []),
           // Not-junk and untrash are only offered where they mean something
           // (P8.5): a control that cannot apply to this conversation is absent
           // rather than present and inert.

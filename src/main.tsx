@@ -10,6 +10,7 @@ import './styles/mail.css';
 import './styles/ai.css';
 import './styles/calendar.css';
 import './styles/cleanup.css';
+import './styles/prepared.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

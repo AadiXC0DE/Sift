@@ -1,0 +1,58 @@
+/* What waits for the user: at the end of the inbox tabs, or below them when
+   the list is too narrow for both. */
+.sift-splits-waiting {
+  margin-left: auto;
+}
+@container (max-width: 519px) {
+  .sift-splits:has(.sift-splits-waiting) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .sift-splits > .sift-splits-waiting {
+    flex: 0 0 calc(100% + 36px);
+    order: 1;
+    padding: 0 14px 0 22px;
+    margin: -1px -14px 0 -22px;
+    border-top: 1px solid var(--border);
+  }
+  /* The mark of the tab above stays on top of that line. */
+  .sift-splits:has(.sift-splits-waiting) > button {
+    z-index: 1;
+  }
+  .sift-splits-waiting > button {
+    height: 32px;
+  }
+}
+/* A line that says something gets most of the room, and the subject what the
+   line leaves over. */
+.sift-row-text[data-prepared] {
+  display: flex;
+  gap: 8px;
+}
+.sift-row-text[data-prepared] > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sift-row-text[data-prepared] > b {
+  flex: 1 1 38%;
+  max-width: max-content;
+  margin-right: 0;
+}
+.sift-row-text[data-prepared] > span {
+  flex: 1 1 62%;
+  max-width: max-content;
+}
+/* Its labels have the same claim on that room, and lose it in a narrow list. */
+@container (max-width: 439px) {
+  .sift-row-text[data-prepared] ~ span {
+    display: none !important;
+  }
+}
+.sift-no-answer {
+  display: flex;
+  align-items: flex-end;
+  padding: 0 14px 4px 22px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-2);
+}

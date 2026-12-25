@@ -16,8 +16,16 @@ export interface AiStatus {
   style: string;
   /** Mail accounts whose messages are never sent to a model. */
   excludedAccounts: string[];
-  /** Have replies ready when mail from a person is opened. */
-  readyReplies: boolean;
+  /** Prepare new mail from people: a line for the list, and replies. */
+  prepareInbox: boolean;
+  /** Messages a day that may be prepared. */
+  prepareLimit: number;
+  prepared: {
+    /** Messages prepared today. */
+    used: number;
+    /** Why nothing is prepared at the moment. */
+    paused: string | null;
+  };
   hasClaudeCode: boolean;
   hasCodex: boolean;
   /** ChatGPT accounts used before, the last one first. */
@@ -171,8 +179,11 @@ export const ai = {
   connect: (id: string, connection: AiConnection) => call<AiStatus>('ai_connect', { id, connection }),
   disconnect: () => call<{ status: AiStatus; confirmed: boolean }>('ai_disconnect'),
   models: () => call<AiModel[]>('ai_models'),
-  update: (preferences: Partial<Pick<AiStatus, 'model' | 'style' | 'excludedAccounts' | 'readyReplies'>>) =>
-    call<AiStatus>('ai_update', { preferences }),
+  update: (
+    preferences: Partial<
+      Pick<AiStatus, 'model' | 'style' | 'excludedAccounts' | 'prepareInbox' | 'prepareLimit'>
+    >,
+  ) => call<AiStatus>('ai_update', { preferences }),
   run: (id: string, task: AiTask, onEvent: (event: AiEvent) => void) => {
     const channel = new Channel<AiEvent>();
     channel.onmessage = onEvent;

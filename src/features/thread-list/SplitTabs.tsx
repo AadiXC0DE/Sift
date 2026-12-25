@@ -3,6 +3,7 @@ import { api } from '../../app/ipc/commands';
 import { on } from '../../app/ipc/events';
 import { useUi } from '../../stores/uiStore';
 import { useAiConnected } from '../ai/aiStore';
+import { usePrepares } from '../prepared/state';
 import type { InboxSplit, SplitCounts } from '../../app/ipc/types';
 
 export const SPLITS: { value: InboxSplit; label: string }[] = [
@@ -11,20 +12,27 @@ export const SPLITS: { value: InboxSplit; label: string }[] = [
   { value: 'newsletters', label: 'Newsletters' },
 ];
 
+const WHOLE = [{ value: null, label: 'Inbox' }];
+
 /** The parts of the split inbox, each with its own unread count. */
 export function SplitTabs({
   accountIds,
+  split = true,
   value,
   onChange,
   extras = false,
 }: {
   accountIds: string[];
-  value: InboxSplit;
-  onChange: (split: InboxSplit) => void;
+  /** False when the inbox is one list; then only what waits is set apart. */
+  split?: boolean;
+  /** `null` is the whole inbox. */
+  value: InboxSplit | null;
+  onChange: (split: InboxSplit | null) => void;
   /** Offer “Catch up” when enough people wrote, and “Clean up” beside newsletters. */
   extras?: boolean;
 }) {
   const connected = useAiConnected();
+  const prepares = usePrepares();
   const [counts, setCounts] = useState<SplitCounts | null>(null);
   const key = accountIds.join(',');
   useEffect(() => {
@@ -54,13 +62,21 @@ export function SplitTabs({
 
   return (
     <div className="sift-splits" role="group" aria-label="Inbox split">
-      {SPLITS.map((s) => (
+      {(split ? SPLITS : WHOLE).map((s) => (
         <button key={s.value} aria-pressed={value === s.value} onClick={() => onChange(s.value)}>
           {s.label}
-          {!!counts?.[s.value] && <span className="num">{counts[s.value]}</span>}
+          {s.value && !!counts?.[s.value] && <span className="num">{counts[s.value]}</span>}
         </button>
       ))}
-      {extras && connected && value === 'people' && (counts?.people ?? 0) > 2 && (
+      {extras && prepares && (
+        <div className="sift-splits-waiting">
+          <button aria-pressed={value === 'waiting'} onClick={() => onChange('waiting')}>
+            Waiting for you
+            {!!counts?.waiting && <span className="num">{counts.waiting}</span>}
+          </button>
+        </div>
+      )}
+      {extras && connected && !prepares && value === 'people' && (counts?.people ?? 0) > 2 && (
         <button className="sift-splits-extra" onClick={() => useUi.getState().setUtility('catch_up')}>
           Catch up
         </button>

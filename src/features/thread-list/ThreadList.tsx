@@ -37,6 +37,9 @@ import { Popover } from '../../ui/Popover';
 import { hasBlockingSurface } from '../../ui/overlayStack';
 import { LabelPicker } from '../actions/LabelPicker';
 import { SplitTabs } from './SplitTabs';
+import { markDone } from '../prepared/done';
+import { usePrepares } from '../prepared/state';
+import { NO_ANSWER_HEIGHT, NoAnswerHeading } from '../prepared/NoAnswerHeading';
 import { EmptyTrashButton } from './EmptyTrashButton';
 import type { InboxSplit, Label } from '../../app/ipc/types';
 import { useKeymap } from '../../keymap/engine';
@@ -57,8 +60,19 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   const setOpenThread = useView((s) => s.setOpenThread);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [hasAtt, setHasAtt] = useState(false);
-  const splitOn = useSettings((s) => s.settings.splitInbox) && view.kind === 'inbox';
+  const inbox = view.kind === 'inbox';
+  const splitOn = useSettings((s) => s.settings.splitInbox) && inbox;
   const [split, setSplit] = useState<InboxSplit>('people');
+  const prepares = usePrepares();
+  const waiting = prepares && inbox && view.waiting === true;
+  const tabs = splitOn || (prepares && inbox);
+  const shownSplit = waiting ? 'waiting' : splitOn ? split : null;
+  const showSplit = (next: InboxSplit | null) => {
+    if (next && next !== 'waiting') setSplit(next);
+    if ((next === 'waiting') !== waiting) {
+      useView.getState().setView(next === 'waiting' ? { kind: 'inbox', waiting: true } : { kind: 'inbox' });
+    }
+  };
   const [pickerHost, setPickerHost] = useState<null | { kind: ListPickerKind; groups: TargetGroup[] }>(null);
   const [hostLabels, setHostLabels] = useState<Label[]>([]);
   const [labelName, setLabelName] = useState<string | null>(null);
@@ -89,7 +103,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   }: ThreadsWindowResult = useThreadsWindow(view, {
     unreadOnly,
     hasAttachment: hasAtt,
-    split: splitOn ? split : null,
+    split: shownSplit,
     paused: ownResults || view.kind === 'drafts',
   });
 
@@ -157,10 +171,13 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
     for (const id of ids) void api.sync_now(id).catch(() => {});
   }, [scope, accounts]);
 
+  // The user's own mail without an answer comes last, under a heading that is
+  // part of its first row.
+  const headed = waiting ? rows.findIndex((r) => r.waiting === 'them') : -1;
   const virtual = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => rowH,
+    estimateSize: (index) => (index === headed ? rowH + NO_ANSWER_HEIGHT : rowH),
     getItemKey: useCallback((index: number) => keys[index] ?? `row-${index}`, [keys]),
     overscan: 8,
   });
@@ -291,6 +308,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
       setAnnounce(`Selected ${keys.length} conversations`);
     },
     archive: () => void runMailCommand('archive', 'list'),
+    done: () => void markDone('list'),
     trash: () => void runMailCommand('trash', 'list'),
     spam: () => void runMailCommand('spam', 'list'),
     star: () => void runMailCommand('star', 'list'),
@@ -369,7 +387,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
     if (!el || !anchor) return;
     const index = rows.findIndex((r) => rowKey(r) === anchor.key);
     if (index < 0) return;
-    el.scrollTop = index * rowH + anchor.offset;
+    el.scrollTop = index * rowH + (headed >= 0 && index > headed ? NO_ANSWER_HEIGHT : 0) + anchor.offset;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshRevision]);
 
@@ -410,6 +428,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
 
   // Density changes invalidate every measured row. Reset measurement, then put
   // the previously top visible row and its offset back where they were.
+  useEffect(() => virtual.measure(), [headed, virtual]);
   const prevRowH = useRef(rowH);
   useEffect(() => {
     const prev = prevRowH.current;
@@ -553,7 +572,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
           alignItems: 'center',
           gap: 8,
           padding: '0 14px 0 22px',
-          borderBottom: splitOn ? undefined : '1px solid var(--border)',
+          borderBottom: tabs ? undefined : '1px solid var(--border)',
           flexShrink: 0,
           minWidth: 0,
           overflow: 'hidden',
@@ -602,7 +621,15 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
         </button>
         {view.kind === 'trash' && <EmptyTrashButton accountIds={scopedIds} />}
       </div>
-      {splitOn && <SplitTabs accountIds={includedScope} value={split} onChange={setSplit} extras />}
+      {tabs && (
+        <SplitTabs
+          accountIds={includedScope}
+          split={splitOn}
+          value={shownSplit}
+          onChange={showSplit}
+          extras
+        />
+      )}
       {view.kind === 'search' && <Answer />}
       {rows.length > 0 && <SyncInlineBar progress={progress} />}
       {error && rows.length > 0 && (
@@ -643,7 +670,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
           // the keyboard and reports the active row through aria-activedescendant
           // instead of holding focus on each row.
           tabIndex={0}
-          aria-label={title}
+          aria-label={waiting ? 'Waiting for you' : title}
           aria-multiselectable
           aria-activedescendant={activeDescendant}
           onMouseOver={(e) => {
@@ -663,7 +690,13 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
                 <style>{'@keyframes sift-fade { from { opacity: 0; } }'}</style>
                 <EmptyState
                   icon={<Sun size={24} />}
-                  line={splitOn ? 'Nothing left in this split.' : "You're all caught up."}
+                  line={
+                    waiting
+                      ? 'Nobody is waiting for you.'
+                      : splitOn
+                        ? 'Nothing left in this split.'
+                        : "You're all caught up."
+                  }
                   sub={emptySub}
                 />
               </div>
@@ -687,10 +720,11 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
                       top: 0,
                       left: 0,
                       width: '100%',
-                      height: rowH,
+                      height: vi.size,
                       transform: `translateY(${vi.start}px)`,
                     }}
                   >
+                    {vi.index === headed && <NoAnswerHeading />}
                     <ThreadRowView
                       row={r}
                       focused={vi.index === focusedIndex}
@@ -725,7 +759,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
             className="sift-row-action-layer"
             // Nothing covers the date until the pointer or Tab asks for it.
             data-idle={hoveredKey == null || undefined}
-            style={{ top: actionItem.start, height: rowH }}
+            style={{ top: actionItem.end - rowH, height: rowH }}
           >
             <RowActions
               row={rows[actionIndex]}

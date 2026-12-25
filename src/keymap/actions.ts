@@ -20,6 +20,7 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'global', action: 'search', title: 'Search', section: 'Navigate' },
 
   { scope: 'list', action: 'archive', title: 'Archive', section: 'Conversations' },
+  { scope: 'list', action: 'done', title: 'Mark as done', section: 'Conversations' },
   { scope: 'list', action: 'trash', title: 'Move to Trash', section: 'Conversations' },
   { scope: 'list', action: 'spam', title: 'Mark as spam', section: 'Conversations' },
   { scope: 'list', action: 'star', title: 'Star or unstar', section: 'Conversations' },
@@ -82,6 +83,7 @@ export const actionId = (a: { scope: Scope; action: string }): string => `${a.sc
  */
 export const mirroredInThread = new Set([
   'archive',
+  'done',
   'trash',
   'spam',
   'star',

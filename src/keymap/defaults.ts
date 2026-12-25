@@ -15,6 +15,7 @@ export const siftKeymap: Keymap = {
   'list:selectAll': ['⌘a'],
   'global:search': ['/'],
   'list:archive': ['e'],
+  'list:done': ['d'],
   'list:trash': ['#', '⌫', 'del'],
   'list:spam': ['!'],
   'list:star': ['s'],

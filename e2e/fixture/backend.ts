@@ -16,7 +16,8 @@
  *   cursor would return page one again and the paging tests would see
  *   duplicates.
  */
-import { aiCommands, aiControl } from './ai';
+import { aiCommands, aiControl, aiStatus } from './ai';
+import { preparedControl, preparedInbox } from './prepared';
 import { calendarCommands, calendarControl } from './calendar';
 import { cleanupCommands } from './cleanup';
 import { demoDatabase } from './demo';
@@ -382,6 +383,14 @@ function splitOf(t: FixtureThread): string {
 }
 
 function pageOf(query: ThreadsQuery, source: FixtureThread[]): ThreadsPage {
+  if (query.split === 'waiting') {
+    const rows = prepared
+      .waiting(query.accountIds)
+      .filter(
+        (t) => (!query.unread_only || t.unreadCount > 0) && (!query.has_attachment || t.hasAttachments),
+      );
+    return { rows, generation: 1 };
+  }
   const limit = Math.min(MAX_LIMIT, Math.max(1, Number(query.limit) || 100));
   const key = queryKey(query);
   const cursor = query.cursor ? decodeCursor(query.cursor, key, query.accountIds) : null;
@@ -423,6 +432,11 @@ function foundRow(t: FixtureThread, q: string): ThreadRow {
 // ---------------------------------------------------------------------------
 // Mutation helpers
 // ---------------------------------------------------------------------------
+
+const isPerson = (t: FixtureThread) =>
+  splitOf(t) === 'people' && !messagesOf(t.accountId, t.id).some((m) => m.listUnsubscribe);
+const prepared = preparedInbox(database, isPerson, aiStatus);
+if (new URLSearchParams(window.location.search).has('ready')) prepared.all();
 
 function threadRows(): FixtureThread[] {
   return database().threads;
@@ -469,6 +483,7 @@ function afterMutation(accountIds: string[], threadIds: string[]): void {
 /** IPC boundary for thread rows: the fixture-only search text never leaves. */
 function toThreadRow(t: FixtureThread): ThreadRow {
   const row: ThreadRow = {
+    ...prepared.rowParts(t),
     accountId: t.accountId,
     id: t.id,
     subject: t.subject,
@@ -674,6 +689,7 @@ function threadDetail(accountId: string, threadId: string): ThreadDetail {
     subject: t.subject,
     labelIds: [...t.labelIds],
     messages: messagesOf(accountId, threadId).map(stripMessage),
+    ...prepared.detail(t),
   };
 }
 
@@ -907,7 +923,8 @@ function notifyThread(accountId: string, t: FixtureThread): void {
 }
 
 const handlers: Record<string, (args: Args) => unknown> = {
-  ...aiCommands(threadRows),
+  ...aiCommands(threadRows, prepared.changed),
+  ...prepared.commands,
   ...calendarCommands({
     enqueue: (accountId, subject, to) => {
       const localId = `answer-${database().nextOpId}`;
@@ -1345,6 +1362,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
     };
     database().outbox.push(op);
     persist();
+    if (d.threadId) emit('store:threads', { account_id: d.accountId, thread_ids: [d.threadId] });
     emitOutboxState(op.accountId);
     return { opId: op.op_id, notBefore };
   },
@@ -1372,6 +1390,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
     if (!d) throw new Error('draft_missing');
     d.state = 'editing';
     persist();
+    if (d.threadId) emit('store:threads', { account_id: d.accountId, thread_ids: [d.threadId] });
     emitOutboxState(op.accountId);
     return toDraftDto(d);
   },
@@ -1542,7 +1561,8 @@ const handlers: Record<string, (args: Args) => unknown> = {
     return pending ? JSON.parse(pending) : null;
   },
   split_counts: (args) => {
-    const counts = { people: 0, notifications: 0, newsletters: 0 };
+    const waiting = prepared.count(args.accountIds as string[]);
+    const counts = { people: 0, notifications: 0, newsletters: 0, waiting };
     for (const t of threadRows()) {
       if (!(args.accountIds as string[]).includes(t.accountId) || !t.unreadCount) continue;
       if (viewMatches(t, { kind: 'inbox' })) counts[splitOf(t) as keyof typeof counts] += 1;
@@ -1932,6 +1952,7 @@ export interface FixtureControl {
     unimplemented: () => string[];
     ai: typeof aiControl;
     calendar: typeof calendarControl;
+    prepared: typeof preparedControl;
     mutateThread: (accountId: string, threadId: string, patch: Partial<FixtureThread>) => void;
     injectNewMail: (accountId: string, id: string, subject: string) => void;
     reset: () => void;
@@ -2064,6 +2085,7 @@ export function installControl(): void {
       unimplemented: () => [...unimplemented],
       ai: aiControl,
       calendar: calendarControl,
+      prepared: preparedControl,
       mutateThread: (accountId, threadId, patch) => {
         const t = findThread(accountId, threadId);
         if (!t) throw new Error('thread_not_found');
@@ -2111,6 +2133,7 @@ export function installControl(): void {
         };
         database().threads.push(t);
         afterMutation([accountId], [id]);
+        prepared.arrived();
         // The runtime notifies after the metadata commit, exactly once per
         // message unless a burst was grouped (P8.4).
         notifyThread(accountId, t);

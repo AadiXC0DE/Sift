@@ -24,7 +24,18 @@ What reviewers and users value most is drafts that sound like them, finding thin
 7. **Rules from a sentence.** It fills in the rule editor. You read it and save it, and from then on it runs without AI.
 8. **Prepare.** On a meeting in your calendar: what it is about, what is open with each person, and what you said you would do. Sift looks up recent mail with the people in it; nothing in the event can choose what is searched. A draft that is about meeting also gets your free times, worked out by Sift, and no event.
 
-Nothing runs in the background. Every request starts with something you did, which keeps plan usage predictable and means no message is sent anywhere just because it arrived.
+9. **Prepared inbox.** Off until you turn it on. New mail from people then has one line in the list that says what it brings or wants, where its first words were, and its replies are ready when you open it. “Waiting for you” above the list shows only what needs an answer or something done, the longest first, and then your own mail that nobody answered.
+
+Apart from the prepared inbox, nothing runs in the background. Every other request starts with something you did, which keeps plan usage predictable and means no message is sent anywhere just because it arrived.
+
+### The prepared inbox
+
+- **What is read.** New mail in the inbox from people: the last four messages of the conversation, without their files, and up to two short pieces of what you wrote to that person before. Never mailing lists, notifications, spam, sent mail, an account you excluded, or mail from before you turned it on, except your 25 newest unread conversations, once.
+- **When.** About 20 seconds after mail arrives, so a burst is one request, with up to ten conversations in each. It stops at the daily limit you set in Settings. Replies for a conversation you open later count towards the same limit.
+- **What is kept.** The line, what is needed and the replies, in the database on your computer. They no longer apply when a newer message arrives. They are deleted with the message, the conversation or the account, when you exclude the account, and when you turn it off.
+- **Another AI has to be agreed to again.** Connecting a different one turns it off.
+- **When it fails** the list looks as it always did. Settings says why it is paused; Sift tries again after a minute, then after longer and longer, at most an hour. After a plan limit it waits until the next day.
+- **What the user does ends it.** An answer, archiving, snoozing or “Done” (`d`) takes a conversation out of “Waiting for you”. The model changes nothing by itself.
 
 ## Sift for other AI apps
 
@@ -55,9 +66,19 @@ Mail is written by strangers, so every message may contain instructions aimed at
 - **Sift does the searching.** For a question, the first request sees the question, earlier questions, the date and your name and address, but no mail. It returns search words. Sift searches the local database, then a second request sees the question and the results. Text in a message can never choose what is searched next.
 - **Mail is marked as data.** It is passed as JSON, apart from the instructions, and never in the system prompt.
 - **Answers are plain text.** They are never rendered as HTML or Markdown, so an answer cannot load an image or hide a link. Sources are message ids that Sift checks against what it actually sent, not links the model wrote.
+- **Conversations don't mix.** New mail is prepared several conversations at a time, and a stranger's message could ask for something from the others. Sift drops a reply that has a number, an address or a run of words that is only in another conversation, ignores items for conversations it didn't send, and stores nothing but a line of limited length, one of three known words for what is needed, and replies.
 - **You are the last step.** A draft lands in the composer and stays there until you press Send. The model cannot choose recipients or attachments.
 
 Only what a task needs is sent. The full list is on the [privacy page](https://usesift.xyz/privacy). Quoted history, signatures and tracking links are cut first. An account can be excluded completely: its mail is then never sent, and neither are earlier answers made from it.
+
+### People
+
+A click on a name, or `i`, opens what the mail on this computer says about that person: since when, who wrote last, the next meeting, recent conversations and files. That is looked up without AI and sends nothing. The code is in `src-tauri/src/people/`.
+
+- **Your note.** What you write about a person is stored in the database and never synced. It goes to the AI in two cases only: with a draft, a ready reply or a continued sentence to that person, and when you ask for suggestions for the note itself. A draft may follow it but must not show it: the instructions say so, and `judge_prompts_about_people` tries it with a real model.
+- **Suggestions.** Each proposed line comes with the words it rests on. Sift looks for those words in the message and drops the line if they aren't there. Nothing is saved until you take it.
+- **What's open.** Every line needs the number of a message that was really read, or it isn't shown.
+- **Two addresses, one person.** Anybody can write under any name, so a name is never enough. Another address counts only when the person put it in To or Cc themselves, from the address you knew first, in a conversation you took part in.
 
 ### Attachments
 
@@ -77,6 +98,8 @@ The text of PDF, Word (.docx), Excel (.xlsx) and plain files is read on this com
 - `providers/`: ChatGPT, Codex, Claude Code, Anthropic, OpenAI-compatible, Gemini. Each only turns a `Request` into streamed text.
 - `tasks.rs`: what each feature asks for. `mail.rs` is the only place that reads mail for AI, and `files.rs` the only one that reads attachments.
 - `prompt.rs`: instructions and the shape of the data.
+
+`src-tauri/src/prepared/` decides when new mail is prepared and keeps the result; `ai/tasks/prepare_inbox.rs` asks the model and checks its answer.
 
 The interface streams through a Tauri channel, and closing it cancels the request.
 
