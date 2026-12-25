@@ -89,6 +89,10 @@ static MIGRATIONS: &[(&str, &str)] = &[
         "0016_cache_retention",
         include_str!("migrations/0016_cache_retention.sql"),
     ),
+    (
+        "0017_fts_rows",
+        include_str!("migrations/0017_fts_rows.sql"),
+    ),
 ];
 
 #[derive(Clone)]
@@ -384,23 +388,35 @@ impl Db {
         .await?
     }
 
+    /// Run `f` as one write: serialized with every other writer and atomic.
+    ///
+    /// The closure runs inside a transaction that commits only when it returns
+    /// `Ok`. Besides making multi-statement closures all-or-nothing, this is
+    /// what keeps them cheap: in autocommit mode each statement is its own
+    /// commit, and storing one message used to cost a dozen of them.
     pub async fn write<T, F>(&self, f: F) -> Result<T>
+    where
+        F: FnOnce(&Connection) -> Result<T> + Send + 'static,
+        T: Send + 'static,
+    {
+        self.write_tx(move |tx| f(tx)).await
+    }
+
+    /// Serialized like [`Db::write`], but the closure manages its own
+    /// transaction, for the few callers that decide to roll back while still
+    /// returning a value.
+    pub async fn write_manual<T, F>(&self, f: F) -> Result<T>
     where
         F: FnOnce(&Connection) -> Result<T> + Send + 'static,
         T: Send + 'static,
     {
         let _guard = self.write_lock.lock().await;
         let pool = self.pool.clone();
-        // Hold the async guard across spawn_blocking via an owned permit: instead hold a
-        // synchronous mutex around the actual write. We keep the async lock held by
-        // blocking the thread briefly - acceptable and guarantees serialization.
-        let res = tokio::task::spawn_blocking(move || {
+        tokio::task::spawn_blocking(move || {
             let conn = pool.get().map_err(|e| anyhow::anyhow!(e.to_string()))?;
             f(&conn)
         })
-        .await?;
-        drop(_guard);
-        res
+        .await?
     }
 
     pub fn pool(&self) -> &Pool<SqliteConnectionManager> {

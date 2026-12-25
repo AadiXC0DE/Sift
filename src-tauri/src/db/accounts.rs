@@ -116,7 +116,11 @@ impl Db {
                 params![id],
             )?;
             // FTS is a virtual table: delete its rows by the account key too.
-            c.execute("DELETE FROM messages_fts WHERE account_id=?", params![id])?;
+            c.execute(
+                "DELETE FROM messages_fts WHERE rowid IN (SELECT id FROM fts_rows WHERE account_id=?)",
+                params![id],
+            )?;
+            c.execute("DELETE FROM fts_rows WHERE account_id=?", params![id])?;
             c.execute("DELETE FROM accounts WHERE id=?", params![id])?;
             Ok(draft_ids)
         })

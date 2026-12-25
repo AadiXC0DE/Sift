@@ -83,8 +83,8 @@ fn word_like(value: &str) -> bool {
 /// `EXISTS` fragment for one FTS expression, correlated to the message row.
 fn fts_exists(b: &mut Builder, expression: String) {
     b.raw(
-        "EXISTS (SELECT 1 FROM messages_fts f WHERE f.account_id=m.account_id AND f.message_id=m.id \
-         AND f.rowid IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ",
+        "EXISTS (SELECT 1 FROM fts_rows f WHERE f.account_id=m.account_id AND f.message_id=m.id \
+         AND f.id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ",
     );
     b.text(expression);
     b.raw("))");

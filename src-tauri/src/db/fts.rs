@@ -72,7 +72,7 @@ impl Db {
         let (aid, mid) = (r.account_id.clone(), r.message_id.clone());
         self.write(move |c| {
             c.execute(
-                "DELETE FROM messages_fts WHERE account_id=? AND message_id=?",
+                "DELETE FROM messages_fts WHERE rowid IN (SELECT id FROM fts_rows WHERE account_id=? AND message_id=?)",
                 params![aid, mid],
             )?;
             Ok(())

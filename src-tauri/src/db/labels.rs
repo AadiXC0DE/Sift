@@ -69,7 +69,7 @@ impl Db {
     /// heard of, and a wake could never remove it.
     pub async fn labels_adopt_created(&self, l: &Label) -> Result<()> {
         let l = l.clone();
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let tx = c.unchecked_transaction()?;
             let placeholders: Vec<String> = tx
                 .prepare(

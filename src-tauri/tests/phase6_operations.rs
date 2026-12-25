@@ -686,7 +686,7 @@ async fn p6_6_ten_thousand_label_operations_stay_countable() {
     let acc = account(&db).await;
     let account_id = acc.id.clone();
     let started = std::time::Instant::now();
-    db.write(move |c| {
+    db.write_manual(move |c| {
         let tx = c.unchecked_transaction()?;
         {
             let mut st = tx.prepare(

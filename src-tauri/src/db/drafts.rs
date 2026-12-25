@@ -305,7 +305,7 @@ impl Db {
         if incoming.local_id.trim().is_empty() {
             incoming.local_id = uuid::Uuid::now_v7().to_string();
         }
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let tx = c.unchecked_transaction()?;
             let ctx = resolve_context(&tx, &incoming)?;
             let now = super::now_ms();
@@ -683,7 +683,7 @@ impl Db {
         schedule: SendSchedule,
     ) -> Result<crate::dto::SendHandle> {
         let schedule = schedule.clone();
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let tx = c.unchecked_transaction()?;
             let payload: String = tx
                 .query_row(
@@ -738,7 +738,7 @@ impl Db {
     /// The draft's scheduling metadata is cleared with it, so a reopened draft
     /// never claims a time it no longer has.
     pub async fn drafts_send_now(&self, op_id: i64) -> Result<crate::dto::SendHandle> {
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let tx = c.unchecked_transaction()?;
             let payload: String = tx
                 .query_row(
@@ -791,7 +791,7 @@ impl Db {
     /// outbox. Returns `true` when an operation was actually cancelled.
     pub async fn drafts_cancel_pending_send(&self, local_id: &str) -> Result<bool> {
         let id = local_id.to_string();
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let tx = c.unchecked_transaction()?;
             let op_id: Option<i64> = tx
                 .query_row(
@@ -880,7 +880,7 @@ impl Db {
         let p = prepared.clone();
         let schedule = schedule.clone();
         let not_before = schedule.not_before;
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let tx = c.unchecked_transaction()?;
             let key = crate::outbox::send_operation_key(&p.draft_id, p.revision);
             // Double Send: the operation already exists and owns this revision.
@@ -1048,7 +1048,7 @@ impl Db {
     /// claim that landed first wins, and the caller is told which state it
     /// lost to instead of a bare failure.
     pub async fn drafts_cancel_send_detailed(&self, op_id: i64) -> Result<SendCancel> {
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let tx = c.unchecked_transaction()?;
             let row: Option<(String, String)> = tx
                 .query_row(
@@ -1209,7 +1209,7 @@ impl Db {
     ) -> Result<ReconcileReport> {
         let account = account_id.to_string();
         let remote = remote.to_vec();
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let tx = c.unchecked_transaction()?;
             let mut locals: Vec<Draft> = tx
                 .prepare(&format!(

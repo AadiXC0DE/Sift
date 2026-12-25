@@ -412,7 +412,7 @@ impl Db {
 
     pub async fn outbox_enqueue_op(&self, op: &NewOp) -> Result<QueuedOp> {
         let op = op.clone();
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let tx = c.unchecked_transaction()?;
             let queued = insert_op(&tx, &op)?;
             tx.commit()?;
@@ -424,7 +424,7 @@ impl Db {
     /// Enqueue, coalescing an identical label diff from the same gesture.
     pub async fn outbox_enqueue_label_diff(&self, op: &NewOp) -> Result<QueuedOp> {
         let op = op.clone();
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let tx = c.unchecked_transaction()?;
             let queued = match coalesce_label_op(&tx, &op)? {
                 Some(id) => QueuedOp { id, created: false },
@@ -653,7 +653,7 @@ impl Db {
     /// that will never succeed). Dependents can never run and are cancelled.
     pub async fn outbox_mark_failed(&self, id: i64, code: &str, error: &str) -> Result<()> {
         let (code, error) = (code.to_string(), error.to_string());
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let now = super::now_ms();
             let tx = c.unchecked_transaction()?;
             tx.execute(
@@ -673,7 +673,7 @@ impl Db {
     pub async fn outbox_mark_uncertain(&self, id: i64, code: &str, error: &str) -> Result<()> {
         let (code, error) = (code.to_string(), error.to_string());
         let delay = RECONCILE_DELAYS_MS[0];
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let now = super::now_ms();
             let tx = c.unchecked_transaction()?;
             tx.execute(
@@ -733,7 +733,7 @@ impl Db {
     /// was already claimed (or finished) and the mail must not be called back.
     pub async fn outbox_cancel(&self, id: i64, code: &str, error: &str) -> Result<bool> {
         let (code, error) = (code.to_string(), error.to_string());
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let now = super::now_ms();
             let tx = c.unchecked_transaction()?;
             let changed = tx.execute(
@@ -767,7 +767,7 @@ impl Db {
     pub async fn outbox_cancel_group(&self, undo_group: &str) -> Result<Vec<Op>> {
         let group = undo_group.to_string();
         let now = super::now_ms();
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let tx = c.unchecked_transaction()?;
             let sql = format!(
                 "SELECT {OP_COLUMNS} FROM outbox_ops WHERE undo_group=? AND state='{STATE_PENDING}'"
@@ -1031,7 +1031,7 @@ impl Db {
     /// duplicate-risk acknowledgement: Sift cannot prove the provider did not
     /// accept the message, so it never makes that decision for the user.
     pub async fn outbox_retry(&self, id: i64, acknowledge_duplicate_risk: bool) -> Result<Op> {
-        self.write(move |c| {
+        self.write_manual(move |c| {
             let now = super::now_ms();
             let tx = c.unchecked_transaction()?;
             let sql = format!("SELECT {OP_COLUMNS} FROM outbox_ops WHERE id=?");

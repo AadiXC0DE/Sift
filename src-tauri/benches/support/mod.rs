@@ -39,7 +39,7 @@ pub fn seed() -> Fixture {
 
 async fn seed_rows(db: &Db, accounts: &[String]) -> anyhow::Result<()> {
     let accounts = accounts.to_vec();
-    db.write(move |conn| {
+    db.write_manual(move |conn| {
         let tx = conn.unchecked_transaction()?;
         let mut message = tx.prepare(
             "INSERT INTO messages (id,account_id,thread_id,internal_date,from_name,from_email,
@@ -136,6 +136,10 @@ async fn seed_rows(db: &Db, accounts: &[String]) -> anyhow::Result<()> {
         drop(fts);
         drop(label);
         drop(thread);
+        tx.execute_batch(
+            "INSERT INTO fts_rows (id,account_id,message_id)
+             SELECT rowid,account_id,message_id FROM messages_fts",
+        )?;
         tx.commit()?;
         Ok(())
     })

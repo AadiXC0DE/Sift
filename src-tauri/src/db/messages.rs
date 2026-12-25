@@ -108,11 +108,25 @@ pub(crate) fn messages_upsert_conn(c: &rusqlite::Connection, m: &MsgUpsert) -> R
         m.from_name.clone().unwrap_or_default(),
         m.from_email.clone().unwrap_or_default()
     );
-    let updated = c.execute("UPDATE messages_fts SET subject=?3, from_text=?4, to_text=?5 WHERE account_id=?1 AND message_id=?2",
-        params![m.account_id, m.id, m.subject, from_t, m.to_json])?;
-    if updated == 0 {
-        c.execute("INSERT INTO messages_fts (message_id,account_id,subject,from_text,to_text,body) VALUES (?,?,?,?,?,'')",
-          params![m.id, m.account_id, m.subject, from_t, m.to_json])?;
+    let known = c.execute(
+        "INSERT OR IGNORE INTO fts_rows (account_id,message_id) VALUES (?,?)",
+        params![m.account_id, m.id],
+    )? == 0;
+    let row: i64 = c.query_row(
+        "SELECT id FROM fts_rows WHERE account_id=? AND message_id=?",
+        params![m.account_id, m.id],
+        |r| r.get(0),
+    )?;
+    if known {
+        c.execute(
+            "UPDATE messages_fts SET subject=?2, from_text=?3, to_text=?4 WHERE rowid=?1",
+            params![row, m.subject, from_t, m.to_json],
+        )?;
+    } else {
+        c.execute(
+            "INSERT INTO messages_fts (rowid,message_id,account_id,subject,from_text,to_text,body) VALUES (?,?,?,?,?,?,'')",
+            params![row, m.id, m.account_id, m.subject, from_t, m.to_json],
+        )?;
     }
     // Rules evaluate newly ingested mail *after* the metadata commit (P8.3):
     // the queue row is written here, in the same transaction, and drained
@@ -128,10 +142,11 @@ impl Db {
     /// Upsert one message keyed by its full identity `(account_id, id)`. The
     /// provider id alone is not unique across accounts (DB-02).
     pub async fn messages_upsert(&self, m: MsgUpsert) -> Result<()> {
-        let account_id = m.account_id.clone();
-        let thread_id = m.thread_id.clone();
-        self.write(move |c| messages_upsert_conn(c, &m)).await?;
-        self.recompute_thread(&account_id, &thread_id).await
+        self.write(move |c| {
+            messages_upsert_conn(c, &m)?;
+            crate::db::threads::recompute_thread_conn(c, &m.account_id, &m.thread_id)
+        })
+        .await
     }
 
     /// Delete one message and its account-qualified children. The FTS row, the
@@ -149,7 +164,11 @@ impl Db {
                 params![aid, id],
             )?;
             c.execute(
-                "DELETE FROM messages_fts WHERE account_id=? AND message_id=?",
+                "DELETE FROM messages_fts WHERE rowid IN (SELECT id FROM fts_rows WHERE account_id=? AND message_id=?)",
+                params![aid, id],
+            )?;
+            c.execute(
+                "DELETE FROM fts_rows WHERE account_id=? AND message_id=?",
                 params![aid, id],
             )?;
             Ok(())

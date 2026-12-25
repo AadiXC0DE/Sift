@@ -313,9 +313,10 @@ mod tests {
 
     #[test]
     fn keeps_unicode_and_quotes() {
+        // Quotes are legal everywhere but on Windows, which has its own test.
         assert_eq!(
-            basename(Some("Résumé \"final\".pdf"), "", "x"),
-            "Résumé \"final\".pdf"
+            sanitize_for("Résumé \"final\".pdf", false).as_deref(),
+            Some("Résumé \"final\".pdf")
         );
     }
 

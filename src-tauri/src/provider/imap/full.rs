@@ -10,7 +10,7 @@ use super::{
 use crate::db::imap::FolderCursor;
 use crate::dto::Label;
 use crate::errors::SiftError;
-use crate::provider::{Cursor, SyncSink};
+use crate::provider::{Cursor, MetadataBatch, SyncSink};
 use std::collections::HashSet;
 
 const CHUNK: usize = 500;
@@ -156,6 +156,8 @@ async fn sync_folder(
         };
         let mut thread_ids = vec![];
         let mut uid_rows = vec![];
+        let mut messages = vec![];
+        let mut attachments = vec![];
         let mut snip_targets: Vec<SnipTarget> = vec![];
         for item in &items {
             let extra: Vec<String> = extra_labels.iter().map(|s| s.to_string()).collect();
@@ -187,23 +189,26 @@ async fn sync_folder(
                         }
                     }
                 }
-                let (tid, mid) = (up.thread_id.clone(), up.id.clone());
-                if let Err(e) = sink.upsert_message(up).await {
-                    log::warn!(target: "sift::imap", "upsert failed: {e}");
-                    continue;
-                }
-                for att in att_rows {
-                    if let Err(e) = sink.store_attachment(att).await {
-                        log::warn!(target: "sift::imap", "attachment row failed: {e}");
-                    }
-                }
-                thread_ids.push(tid);
-                uid_rows.push((item.uid as i64, mid));
+                thread_ids.push(up.thread_id.clone());
+                uid_rows.push((item.uid as i64, up.id.clone()));
+                messages.push(up);
+                attachments.append(&mut att_rows);
             }
         }
-        sink.imap_put_uids(account_id, role, &uid_rows)
-            .await
-            .map_err(|e| SiftError::app("db", e.to_string(), false))?;
+        // One transaction per chunk. The checkpoint in it is the unchanged
+        // frontier; it only advances below, over rows that are really stored.
+        let batch = MetadataBatch {
+            account_id: account_id.to_string(),
+            cursor: cur.clone(),
+            messages,
+            attachments,
+            uid_pairs: uid_rows,
+        };
+        if let Err(e) = sink.commit_metadata_batch(&batch).await {
+            // One unusable row must not hold back its whole chunk.
+            log::warn!(target: "sift::imap", "batch failed, storing rows one by one: {e}");
+            store_individually(sink, role, batch).await?;
+        }
         message::fetch_snippet_groups(pool, folder, account_id, sink, &snip_targets, cancel).await;
         done += chunk.len() as i64;
         // Advance the frontier only over rows that are now stored: a UID whose
@@ -249,4 +254,32 @@ async fn sync_folder(
         .await
         .map_err(|e| SiftError::app("db", e.to_string(), false))?;
     Ok(cur)
+}
+
+/// The slow path for a chunk whose batch was refused: every row that can be
+/// stored is, and only those are recorded as present.
+async fn store_individually(
+    sink: &dyn SyncSink,
+    role: &str,
+    batch: MetadataBatch,
+) -> Result<(), SiftError> {
+    let mut stored = vec![];
+    for (message, pair) in batch.messages.into_iter().zip(batch.uid_pairs) {
+        match sink.upsert_message(message).await {
+            Ok(()) => stored.push(pair),
+            Err(e) => log::warn!(target: "sift::imap", "upsert failed: {e}"),
+        }
+    }
+    let ids: HashSet<&str> = stored.iter().map(|(_, id)| id.as_str()).collect();
+    for attachment in batch.attachments {
+        if !ids.contains(attachment.message_id.as_str()) {
+            continue;
+        }
+        if let Err(e) = sink.store_attachment(attachment).await {
+            log::warn!(target: "sift::imap", "attachment row failed: {e}");
+        }
+    }
+    sink.imap_put_uids(&batch.account_id, role, &stored)
+        .await
+        .map_err(|e| SiftError::app("db", e.to_string(), false))
 }

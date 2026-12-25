@@ -74,7 +74,7 @@ impl Db {
             let capped: String = t.chars().take(50_000).collect();
             self.write(move |c| {
                 c.execute(
-                    "UPDATE messages_fts SET body=? WHERE account_id=? AND message_id=?",
+                    "UPDATE messages_fts SET body=? WHERE rowid=(SELECT id FROM fts_rows WHERE account_id=? AND message_id=?)",
                     params![capped, aid2, mid2],
                 )?;
                 Ok(())
