@@ -48,6 +48,9 @@ jobs:
           SIFT_GOOGLE_CLIENT_ID: ${{ secrets.SIFT_GOOGLE_CLIENT_ID }}
           SIFT_GOOGLE_CLIENT_SECRET: ${{ secrets.SIFT_GOOGLE_CLIENT_SECRET }}
       - if: matrix.name == 'macos'
+        name: a smaller disk image
+        run: bash scripts/compress-dmg.sh --bundle-dir src-tauri/target/universal-apple-darwin/release/bundle
+      - if: matrix.name == 'macos'
         name: macOS size, signature and architecture gates
         run: |
           bash scripts/check-bundle.sh \

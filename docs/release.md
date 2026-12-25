@@ -27,14 +27,14 @@ git commit -am "Sift 2.1.0" && git tag v2.1.0 && git push origin main v2.1.0
 
 The release stays a draft until these pass:
 
-| Check                                                                                   | Script                                 |
-| --------------------------------------------------------------------------------------- | -------------------------------------- |
-| Versions, changelog and tag agree                                                       | `check-versions.ts`                    |
-| macOS: both architectures, ad-hoc signature, DMG under 20 MiB, startup JS under 250 KiB | `verify-release.sh`, `check-bundle.sh` |
-| All five installers exist, and each updater signature matches Sift's public key         | `release-metadata.ts`                  |
-| The uploaded files, downloaded again, match `SHA256SUMS`                                | `release-metadata.ts --verify-remote`  |
-| The updater refuses bad signatures, wrong platforms and older versions                  | `updater-dryrun.ts`                    |
-| The previous release can still be downloaded, for rolling back                          | `verify-release.sh --rollback-check`   |
+| Check                                                                                   | Script                                                    |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Versions, changelog and tag agree                                                       | `check-versions.ts`                                       |
+| macOS: both architectures, ad-hoc signature, DMG under 20 MiB, startup JS under 250 KiB | `compress-dmg.sh`, `verify-release.sh`, `check-bundle.sh` |
+| All five installers exist, and each updater signature matches Sift's public key         | `release-metadata.ts`                                     |
+| The uploaded files, downloaded again, match `SHA256SUMS`                                | `release-metadata.ts --verify-remote`                     |
+| The updater refuses bad signatures, wrong platforms and older versions                  | `updater-dryrun.ts`                                       |
+| The previous release can still be downloaded, for rolling back                          | `verify-release.sh --rollback-check`                      |
 
 Afterwards, update the Homebrew cask in `AadiXC0DE/homebrew-tap` (a copy is in `Casks/sift.rb`) with the new version and the DMG's checksum.
 
