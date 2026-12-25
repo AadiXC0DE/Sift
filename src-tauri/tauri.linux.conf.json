@@ -17,7 +17,8 @@
     "targets": ["appimage", "deb", "rpm"],
     "shortDescription": "Fast, quiet email for Gmail",
     "linux": {
-      "deb": { "section": "mail", "recommends": ["gnome-keyring"] }
+      "deb": { "section": "mail", "recommends": ["gnome-keyring", "libunity9"] },
+      "rpm": { "recommends": ["libunity"] }
     }
   }
 }
