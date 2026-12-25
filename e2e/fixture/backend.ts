@@ -17,6 +17,7 @@
  *   duplicates.
  */
 import { aiCommands, aiControl } from './ai';
+import { cleanupCommands } from './cleanup';
 import { demoDatabase } from './demo';
 import type {
   Account,
@@ -891,6 +892,7 @@ function notifyThread(accountId: string, t: FixtureThread): void {
 
 const handlers: Record<string, (args: Args) => unknown> = {
   ...aiCommands(threadRows),
+  ...cleanupCommands(database),
   accounts_list: () => database().accounts,
   accounts_add_google: (args) => {
     const loginHint = typeof args.loginHint === 'string' ? args.loginHint : 'demo@example.test';

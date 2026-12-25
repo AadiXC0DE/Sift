@@ -48,6 +48,8 @@ export function runGlobalAction(action: string): void {
       return ui.setUtility('ask');
     case 'catchUp':
       return ui.setUtility('catch_up');
+    case 'cleanUp':
+      return ui.setUtility('clean_up');
     case 'palette':
       return ui.setPalette(true);
     case 'settings':

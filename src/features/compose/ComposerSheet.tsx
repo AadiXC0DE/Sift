@@ -293,14 +293,16 @@ export function ComposerSheet({
   // ---- account selection -------------------------------------------------
   useEffect(() => {
     if (activeMode !== 'new' || from || !accounts.length) return;
-    const id = resolveComposeAccount({
-      scope: accountScope,
-      accounts,
-      enabledIds,
-      lastSender: readLastSender(),
-    });
+    const id =
+      accounts.find((a) => a.id === prefill?.accountId)?.id ??
+      resolveComposeAccount({
+        scope: accountScope,
+        accounts,
+        enabledIds,
+        lastSender: readLastSender(),
+      });
     if (id) setFrom(id);
-  }, [activeMode, from, accounts, accountScope, enabledIds]);
+  }, [activeMode, from, accounts, accountScope, enabledIds, prefill]);
 
   useEffect(() => {
     idFields.current = { ...idFields.current, accountId: from };

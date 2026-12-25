@@ -3,6 +3,20 @@ import { api } from '../../app/ipc/commands';
 import { readSiftError } from '../../lib/siftError';
 import { useUi } from '../../stores/uiStore';
 
+/** Open the email a list asks for, from the address it writes to. The user sends it. */
+export function writeUnsubscribeEmail(accountId: string, mailto: string): void {
+  const link = new URL(mailto);
+  useUi.getState().setCompose({
+    mode: 'new',
+    prefill: {
+      accountId,
+      to: [decodeURIComponent(link.pathname)],
+      subject: link.searchParams.get('subject') ?? 'unsubscribe',
+      body: link.searchParams.get('body') ?? '',
+    },
+  });
+}
+
 /**
  * Unsubscribe from a message's list. Resolves to true only when the sender
  * confirmed a one-click request. When the list needs a web page or an email,
@@ -23,19 +37,10 @@ export async function unsubscribe(accountId: string, messageId: string): Promise
         duration: 15_000,
       });
     } else if (mailto) {
-      const link = new URL(mailto);
       toast('This list unsubscribes by email', {
         action: {
           label: 'Write it',
-          onClick: () =>
-            useUi.getState().setCompose({
-              mode: 'new',
-              prefill: {
-                to: [decodeURIComponent(link.pathname)],
-                subject: link.searchParams.get('subject') ?? 'unsubscribe',
-                body: link.searchParams.get('body') ?? '',
-              },
-            }),
+          onClick: () => writeUnsubscribeEmail(accountId, mailto),
         },
         duration: 15_000,
       });

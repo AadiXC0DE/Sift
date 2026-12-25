@@ -84,6 +84,7 @@ const APP_COMMANDS: Record<string, string> = {
   search: 'Search mail',
   ask: 'Ask your mail',
   catchUp: 'Catch up on unread mail',
+  cleanUp: 'Clean up mailing lists',
   goInbox: 'Go to Inbox',
   goStarred: 'Go to Starred',
   goSnoozed: 'Go to Snoozed',

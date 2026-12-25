@@ -25,6 +25,8 @@ export interface ComposeRequest {
 }
 
 export interface ComposePrefill {
+  /** The account to write from, when it matters which. */
+  accountId?: string;
   to?: string[];
   cc?: string[];
   bcc?: string[];

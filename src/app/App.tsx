@@ -29,6 +29,9 @@ import { usePaneGeometry } from './usePaneGeometry';
 
 // Not needed for the first paint, so each stays out of the startup bundle.
 const Palette = React.lazy(() => import('../features/palette/Palette').then((m) => ({ default: m.Palette })));
+const CleanUpView = React.lazy(() =>
+  import('../features/cleanup/CleanUpView').then((m) => ({ default: m.CleanUpView })),
+);
 const ComposerSheet = React.lazy(() =>
   import('../features/compose/ComposerSheet').then((m) => ({ default: m.ComposerSheet })),
 );
@@ -122,6 +125,10 @@ export function App() {
                   <AskView accountIds={scopedIds} onClose={() => setUtility(null)} />
                 ) : utility === 'catch_up' ? (
                   <CatchUpView accountIds={scopedIds} onClose={() => setUtility(null)} />
+                ) : utility === 'clean_up' ? (
+                  <Suspense fallback={null}>
+                    <CleanUpView accountIds={scopedIds} onClose={() => setUtility(null)} />
+                  </Suspense>
                 ) : utility === 'reminders' ? (
                   <RemindersView accountIds={scopedIds} onOpenThread={openInScope} />
                 ) : (

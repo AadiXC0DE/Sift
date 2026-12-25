@@ -4,7 +4,8 @@
  */
 import mail from '../../src-tauri/assets/demo-mail.json';
 import type { Address, AttachmentMeta } from '../../src/app/ipc/types';
-import { account, FIXED_NOW, label, seedDatabase, type FixtureDb } from './dataset';
+import { demoListMail } from './cleanup';
+import { account, FIXED_NOW, label, seedDatabase, type FixtureDb, type FixtureMessage } from './dataset';
 
 const HOUR = 3_600_000;
 const SYSTEM = ['INBOX', 'STARRED', 'SENT', 'DRAFT', 'ARCHIVE', 'SPAM', 'TRASH'];
@@ -36,7 +37,7 @@ export function demoDatabase(): FixtureDb {
     ...account(a.id, a.email, a.name, a.color, i),
     signature_html: a.signature || null,
   }));
-  const messages = (mail.messages as DemoMessage[]).map((m) => {
+  const messages = (mail.messages as DemoMessage[]).map((m): FixtureMessage => {
     const attachments: AttachmentMeta[] = (m.attachments ?? []).map((a, i) => ({
       id: `${m.id}-a${i}`,
       filename: a.name,
@@ -67,8 +68,12 @@ export function demoDatabase(): FixtureDb {
       bodyState: 'fetched' as const,
       html: m.html,
       text,
+      ...(m.list
+        ? { listUnsubscribe: { url: `https://${m.from[1].split('@')[1]}/leave`, oneClick: true } }
+        : {}),
     };
   });
+  messages.push(...demoListMail());
   db.messages = messages;
   for (const id of new Set(messages.map((m) => m.threadId))) {
     const own = messages.filter((m) => m.threadId === id).sort((a, b) => a.internalDate - b.internalDate);

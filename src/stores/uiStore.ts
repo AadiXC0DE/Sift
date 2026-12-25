@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { ComposeRequest } from '../features/compose/replyContext';
 
-export type UtilityPanel = 'send_later' | 'reminders' | 'ask' | 'catch_up';
+export type UtilityPanel = 'send_later' | 'reminders' | 'ask' | 'catch_up' | 'clean_up';
 /** Panels whose rows open in the reader, which stays beside them. */
 export const readsBeside = (utility: UtilityPanel | null): boolean =>
   utility === 'ask' || utility === 'catch_up';

@@ -16,13 +16,13 @@ export function SplitTabs({
   accountIds,
   value,
   onChange,
-  catchUp = false,
+  extras = false,
 }: {
   accountIds: string[];
   value: InboxSplit;
   onChange: (split: InboxSplit) => void;
-  /** Offer “Catch up” when enough people wrote. */
-  catchUp?: boolean;
+  /** Offer “Catch up” when enough people wrote, and “Clean up” beside newsletters. */
+  extras?: boolean;
 }) {
   const connected = useAiConnected();
   const [counts, setCounts] = useState<SplitCounts | null>(null);
@@ -60,9 +60,14 @@ export function SplitTabs({
           {!!counts?.[s.value] && <span className="num">{counts[s.value]}</span>}
         </button>
       ))}
-      {catchUp && connected && value === 'people' && (counts?.people ?? 0) > 2 && (
+      {extras && connected && value === 'people' && (counts?.people ?? 0) > 2 && (
         <button className="sift-splits-extra" onClick={() => useUi.getState().setUtility('catch_up')}>
           Catch up
+        </button>
+      )}
+      {extras && value === 'newsletters' && (
+        <button className="sift-splits-extra" onClick={() => useUi.getState().setUtility('clean_up')}>
+          Clean up
         </button>
       )}
     </div>
