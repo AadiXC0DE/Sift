@@ -1,5 +1,4 @@
 pub mod actions;
-pub mod ai;
 pub mod app_state;
 pub mod attachments;
 pub mod badge;
