@@ -58,6 +58,7 @@ chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
 rand = "0.10"
 urlencoding = "2"
+dirs = "7"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 [dev-dependencies]
 imap-proto = "0.17"

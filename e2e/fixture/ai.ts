@@ -92,7 +92,18 @@ const DEMO_ANSWER =
   'The Brightline contract for the second phase needs your countersignature. Jonas Weber sent it today as brightline-phase-2.pdf and asked you to sign and return it this week so finance can release the first payment [1]. He changed the start date to 2 March and says everything else is as agreed [1].';
 
 export function aiCommands(threads: () => ThreadRow[]) {
+  let allowed = false;
+  const mcpStatus = () => ({
+    allowed,
+    program: 'C:\\Users\\Nora\\AppData\\Local\\Sift\\sift.exe',
+    lastUse: allowed ? { app: 'Claude Code', at: Date.now() } : null,
+  });
   return {
+    mcp_status: mcpStatus,
+    mcp_allow: (args: Record<string, unknown>) => {
+      allowed = args.on === true;
+      return mcpStatus();
+    },
     ai_status: () => status,
     ai_connect: async (args: Record<string, unknown>) => {
       const connection = args.connection as AiConnection;

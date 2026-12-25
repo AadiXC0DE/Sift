@@ -25,6 +25,16 @@ What reviewers and users value most is drafts that sound like them, finding thin
 
 Nothing runs in the background. Every request starts with something you did, which keeps plan usage predictable and means no message is sent anywhere just because it arrived.
 
+## Sift for other AI apps
+
+`sift mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on standard input and output, so Claude Code, Codex, Cursor and similar apps on the same computer can use your mail. It is off until you turn it on in Settings, AI, which also shows the command for each app.
+
+- It can search, read a conversation, list what is waiting, list accounts and save a draft. It has no way to send, delete, label or archive.
+- Turning it off works at once, and an account you excluded from AI doesn't exist for it.
+- It opens no port and needs no key. What the other app reads goes to the AI that app uses.
+- That app may have tools of its own, such as running commands, and mail is written by strangers. Sift tells it to treat mail as information, but only that app's own permissions can stop it from doing something foolish. Keep them on.
+- The code is in `src-tauri/src/mcp.rs`. It opens the database beside the running app and never migrates or repairs it. New drafts reach Gmail within half a minute while Sift is running.
+
 ## Connecting
 
 | Choice         | How it works                                                                                  | Rules it follows                                                                                                                                                                                       |

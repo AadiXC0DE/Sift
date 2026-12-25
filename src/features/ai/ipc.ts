@@ -100,6 +100,17 @@ export interface AiOutput {
   rule?: RuleIdea;
 }
 
+export interface McpStatus {
+  allowed: boolean;
+  program: string;
+  lastUse: { app: string; at: number } | null;
+}
+
+export const mcp = {
+  status: () => call<McpStatus>('mcp_status'),
+  allow: (on: boolean) => call<McpStatus>('mcp_allow', { on }),
+};
+
 export const ai = {
   status: () => call<AiStatus>('ai_status'),
   connect: (id: string, connection: AiConnection) => call<AiStatus>('ai_connect', { id, connection }),

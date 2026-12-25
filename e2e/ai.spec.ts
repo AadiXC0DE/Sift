@@ -244,3 +244,21 @@ test('connecting an AI does not start a catch-up by itself', async ({ page }) =>
   await page.locator('.sift-ai-view').getByRole('button', { name: 'Catch up' }).click();
   await expect(page.getByRole('heading', { name: 'Waiting for your reply' })).toBeVisible();
 });
+
+test('Settings: other AI apps are off until allowed, then get a command to copy', async ({ page }) => {
+  await page.goto('/e2e/fixture/index.e2e.html');
+  await page.locator('[role=option]').first().waitFor();
+  await page.keyboard.press('Meta+,');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.getByRole('button', { name: 'AI', exact: true }).click();
+  // Nothing is connected in Sift, and accounts can still be kept out.
+  await expect(dialog.getByRole('switch', { name: /^Use AI with/ }).first()).toBeChecked();
+  const allow = dialog.getByRole('switch', { name: 'Let other AI apps use Sift' });
+  await expect(allow).not.toBeChecked();
+  await expect(dialog.getByText('claude mcp add')).toHaveCount(0);
+  await allow.click();
+  await expect(dialog.getByText(/^claude mcp add --scope user sift -- ".*sift\.exe" mcp$/)).toBeVisible();
+  await expect(dialog.getByText(/^Last used by Claude Code/)).toBeVisible();
+  await allow.click();
+  await expect(dialog.getByText('claude mcp add')).toHaveCount(0);
+});

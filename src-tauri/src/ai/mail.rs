@@ -110,7 +110,8 @@ fn db_error(e: anyhow::Error) -> SiftError {
     SiftError::app("db", e.to_string(), false)
 }
 
-async fn read_thread(db: &Db, account: &str, thread: &str) -> Result<Vec<Mail>, SiftError> {
+/// A conversation as far as it is on this computer, oldest first.
+pub async fn read_thread(db: &Db, account: &str, thread: &str) -> Result<Vec<Mail>, SiftError> {
     let (account, thread) = (account.to_string(), thread.to_string());
     db.read(move |c| {
         let mut s = c.prepare(&format!(

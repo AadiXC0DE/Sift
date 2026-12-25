@@ -8,6 +8,7 @@ import { Switch } from '../../ui/Switch';
 import { AiError, CHATGPT_USAGE } from './AiError';
 import { aiName, useAi } from './aiStore';
 import { ChatGptMark } from './ChatGptMark';
+import { OtherApps } from './OtherApps';
 import { useAiRun } from './useAiRun';
 import { ai, type AiConnection, type AiModel, type AiStatus } from './ipc';
 
@@ -28,7 +29,45 @@ export function AiSettings() {
     void useAi.getState().load();
   }, []);
   if (!status) return <Spinner />;
-  return status.provider ? <Connected status={status} /> : <Choose status={status} />;
+  return (
+    <div className="sift-ai-settings">
+      {status.provider ? <Connected status={status} /> : <Choose status={status} />}
+      <MayRead status={status} />
+      <OtherApps />
+    </div>
+  );
+}
+
+/** The accounts any AI may read, Sift's own and other apps. */
+function MayRead({ status }: { status: AiStatus }) {
+  const accounts = useAccounts((s) => s.accounts);
+  const [error, setError] = useState<string | null>(null);
+  const exclude = (excludedAccounts: string[]) =>
+    ai.update({ excludedAccounts }).then(useAi.getState().apply, (e) => setError(readSiftError(e).message));
+  if (accounts.length === 0) return null;
+  return (
+    <>
+      <div className="sift-ai-style">
+        Mail an AI may read
+        <small>Nothing from an account that is off is ever sent to an AI.</small>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {accounts.map((a) => (
+        <div key={a.id} className="sift-setting">
+          <span>{a.email}</span>
+          <Switch
+            checked={!status.excludedAccounts.includes(a.id)}
+            ariaLabel={`Use AI with ${a.email}`}
+            onChange={(on) =>
+              void exclude(
+                on ? status.excludedAccounts.filter((id) => id !== a.id) : [...status.excludedAccounts, a.id],
+              )
+            }
+          />
+        </div>
+      ))}
+    </>
+  );
 }
 
 function Choose({ status }: { status: AiStatus }) {
@@ -59,7 +98,7 @@ function Choose({ status }: { status: AiStatus }) {
   const busy = connecting !== null;
   const keySource = KEYS.find((k) => k.value === keyFor)!;
   return (
-    <div className="sift-ai-settings">
+    <>
       <p>
         Use an AI you already have to summarize, draft and find mail. Sift sends it only what you ask about,
         straight from this computer.{' '}
@@ -201,7 +240,7 @@ function Choose({ status }: { status: AiStatus }) {
           </div>
         </form>
       </section>
-    </div>
+    </>
   );
 }
 
@@ -268,7 +307,7 @@ function Connected({ status }: { status: AiStatus }) {
     : [{ id: status.model, name: status.model }, ...models];
 
   return (
-    <div className="sift-ai-settings">
+    <>
       <section>
         <div>
           <h3>{aiName(provider) === 'your local model' ? 'Local model' : aiName(provider)}</h3>
@@ -341,27 +380,6 @@ function Connected({ status }: { status: AiStatus }) {
         {describe.error && <AiError error={describe.error} onRetry={() => void describeStyle()} />}
       </div>
 
-      <div className="sift-ai-style">
-        Mail it may read
-        <small>Nothing from an account that is off is ever sent to an AI.</small>
-      </div>
-      {accounts.map((a) => (
-        <div key={a.id} className="sift-setting">
-          <span>{a.email}</span>
-          <Switch
-            checked={!status.excludedAccounts.includes(a.id)}
-            ariaLabel={`Use AI with ${a.email}`}
-            onChange={(on) =>
-              void update({
-                excludedAccounts: on
-                  ? status.excludedAccounts.filter((id) => id !== a.id)
-                  : [...status.excludedAccounts, a.id],
-              })
-            }
-          />
-        </div>
-      ))}
-
       <p>
         Nothing is sent until you ask for a summary, a draft or an answer, and nothing is ever sent as mail
         for you.{' '}
@@ -369,6 +387,6 @@ function Connected({ status }: { status: AiStatus }) {
           What is sent
         </button>
       </p>
-    </div>
+    </>
   );
 }

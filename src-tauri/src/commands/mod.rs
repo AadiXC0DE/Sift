@@ -4,6 +4,7 @@ pub mod ai;
 pub mod attachments;
 pub mod compose;
 pub mod mailto;
+pub mod mcp;
 pub mod notifications;
 pub mod outbox;
 pub mod raw_source;

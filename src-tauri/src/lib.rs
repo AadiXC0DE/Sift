@@ -12,6 +12,7 @@ pub mod errors;
 pub mod labels;
 pub mod logging;
 pub mod mailto;
+pub mod mcp;
 pub mod notify;
 pub mod outbox;
 pub mod outgoing;
@@ -316,6 +317,8 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::ai::ai_update,
             commands::ai::ai_run,
             commands::ai::ai_cancel,
+            commands::mcp::mcp_status,
+            commands::mcp::mcp_allow,
             commands::settings::settings_get,
             commands::settings::settings_set,
             commands::settings::shortcuts_get,

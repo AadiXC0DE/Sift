@@ -334,6 +334,38 @@
 .sift-ai-style ~ .sift-setting {
   margin-top: -6px;
 }
+.sift-ai-apps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.sift-ai-apps dl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+.sift-ai-apps dl > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.sift-ai-apps dt {
+  color: var(--fg-2);
+}
+.sift-ai-apps dd {
+  margin: 0;
+}
+.sift-ai-apps code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 .sift-ai-style textarea {
   margin-top: 8px;
   height: auto;

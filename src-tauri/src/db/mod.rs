@@ -367,9 +367,27 @@ impl Db {
         // Startup repair for the outbox, also on the bootstrap connection.
         recover_outbox(&boot)?;
         drop(boot);
+        Self::pooled(path, 4)
+    }
 
+    /// Open the database of an app that may be running. Nothing is created,
+    /// migrated or repaired: the outbox repair of [`Db::open`] would change a
+    /// message that the app is sending right now.
+    pub fn open_beside_app(dir: &Path) -> Result<Self> {
+        let path = dir.join("sift.db");
+        anyhow::ensure!(path.is_file(), "no mailbox in this folder");
+        let db = Self::pooled(path, 1)?;
+        let version = schema_version(&*db.pool.get()?)?;
+        anyhow::ensure!(
+            version == Some(SCHEMA_VERSION),
+            "the mailbox belongs to another version of Sift"
+        );
+        Ok(db)
+    }
+
+    fn pooled(path: std::path::PathBuf, connections: u32) -> Result<Self> {
         let manager = SqliteConnectionManager::file(&path).with_init(init_connection);
-        let pool = Pool::builder().max_size(4).build(manager)?;
+        let pool = Pool::builder().max_size(connections).build(manager)?;
         Ok(Self {
             pool,
             write_lock: Arc::new(tokio::sync::Mutex::new(())),

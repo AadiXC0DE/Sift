@@ -4789,6 +4789,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "criterion",
+ "dirs",
  "encoding_rs",
  "futures",
  "governor",
