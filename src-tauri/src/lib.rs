@@ -1,6 +1,7 @@
 pub mod actions;
 pub mod app_state;
 pub mod attachments;
+pub mod badge;
 pub mod commands;
 pub mod connectivity;
 pub mod db;
@@ -115,6 +116,17 @@ pub fn run() {
     }
 }
 
+/// Windows starts the mail app as `sift.exe mailto:…`. macOS and Linux deliver
+/// links through the deep-link plugin instead.
+fn open_mailto_args(app: &tauri::AppHandle, args: impl IntoIterator<Item = String>) {
+    if !cfg!(windows) {
+        return;
+    }
+    for arg in args.into_iter().filter(|a| mailto::is_mailto(a)) {
+        commands::mailto::handle_url(app, &arg);
+    }
+}
+
 fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
     let builder = tauri::Builder::default();
     let builder = if with_file_log {
@@ -127,7 +139,16 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}))
+        // A second launch hands over its arguments and exits, so it has to bring
+        // the running window forward; otherwise it looks like nothing happened.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            open_mailto_args(app, args);
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -201,6 +222,7 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
                     }
                 }
             }
+            open_mailto_args(app.app_handle(), std::env::args().skip(1));
             // Bringing the app forward from a notification opens what it was
             // about (P8.4). The OS reports focus, not the clicked banner.
             if let Some(window) = app.get_webview_window("main") {

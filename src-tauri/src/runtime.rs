@@ -131,8 +131,7 @@ impl RuntimeHost {
             }),
             badge: Arc::new(move |count| {
                 if let Some(window) = badged.get_webview_window("main") {
-                    let value = if count > 0 { Some(count) } else { None };
-                    let _ = window.set_badge_count(value);
+                    crate::badge::set(&window, count);
                 }
             }),
         }

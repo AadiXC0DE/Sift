@@ -3,12 +3,26 @@ use crate::errors::SiftError;
 #[cfg(not(test))]
 const SERVICE: &str = "com.aadixc0de.sift";
 
+/// Linux has no built-in secret store: it is a desktop service that may be
+/// missing or locked, and that is something the user can fix.
+#[cfg(not(test))]
+fn unavailable(e: keyring::Error) -> SiftError {
+    use keyring::Error::{NoStorageAccess, PlatformFailure};
+    if cfg!(target_os = "linux") && matches!(e, NoStorageAccess(_) | PlatformFailure(_)) {
+        return SiftError::Keyring(format!(
+            "Sift keeps sign-ins in your system keyring, and it could not be opened. \
+             Start or unlock GNOME Keyring or KWallet, then try again. ({e})"
+        ));
+    }
+    SiftError::Keyring(e.to_string())
+}
+
 #[cfg(not(test))]
 pub fn store_refresh_token(email: &str, token: &str) -> Result<(), SiftError> {
     keyring::Entry::new(SERVICE, email)
-        .map_err(|e| SiftError::Keyring(e.to_string()))?
+        .map_err(unavailable)?
         .set_password(token)
-        .map_err(|e| SiftError::Keyring(e.to_string()))
+        .map_err(unavailable)
 }
 
 #[cfg(test)]
@@ -23,12 +37,12 @@ pub fn store_refresh_token(email: &str, token: &str) -> Result<(), SiftError> {
 #[cfg(not(test))]
 pub fn load_refresh_token(email: &str) -> Result<Option<String>, SiftError> {
     match keyring::Entry::new(SERVICE, email)
-        .map_err(|e| SiftError::Keyring(e.to_string()))?
+        .map_err(unavailable)?
         .get_password()
     {
         Ok(v) => Ok(Some(v)),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(SiftError::Keyring(e.to_string())),
+        Err(e) => Err(unavailable(e)),
     }
 }
 
@@ -46,9 +60,9 @@ pub fn imap_key(email: &str) -> String {
 #[cfg(not(test))]
 pub fn store_app_password(email: &str, pw: &str) -> Result<(), SiftError> {
     keyring::Entry::new(SERVICE, &imap_key(email))
-        .map_err(|e| SiftError::Keyring(e.to_string()))?
+        .map_err(unavailable)?
         .set_password(pw)
-        .map_err(|e| SiftError::Keyring(e.to_string()))
+        .map_err(unavailable)
 }
 #[cfg(test)]
 pub fn store_app_password(email: &str, pw: &str) -> Result<(), SiftError> {
@@ -62,12 +76,12 @@ pub fn store_app_password(email: &str, pw: &str) -> Result<(), SiftError> {
 #[cfg(not(test))]
 pub fn load_app_password(email: &str) -> Result<Option<String>, SiftError> {
     match keyring::Entry::new(SERVICE, &imap_key(email))
-        .map_err(|e| SiftError::Keyring(e.to_string()))?
+        .map_err(unavailable)?
         .get_password()
     {
         Ok(v) => Ok(Some(v)),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(SiftError::Keyring(e.to_string())),
+        Err(e) => Err(unavailable(e)),
     }
 }
 #[cfg(test)]
@@ -80,11 +94,11 @@ pub fn delete(email: &str) -> Result<(), SiftError> {
     {
         for key in [email.to_string(), imap_key(email)] {
             match keyring::Entry::new(SERVICE, &key)
-                .map_err(|e| SiftError::Keyring(e.to_string()))?
+                .map_err(unavailable)?
                 .delete_credential()
             {
                 Ok(()) | Err(keyring::Error::NoEntry) => {}
-                Err(e) => return Err(SiftError::Keyring(e.to_string())),
+                Err(e) => return Err(unavailable(e)),
             }
         }
         Ok(())

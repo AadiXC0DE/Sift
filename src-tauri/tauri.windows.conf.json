@@ -15,6 +15,11 @@
   },
   "bundle": {
     "targets": ["nsis"],
-    "createUpdaterArtifacts": false
+    "windows": {
+      "nsis": { "installMode": "currentUser", "installerHooks": "windows/hooks.nsh" }
+    }
+  },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["com.aadixc0de.sift"] } }
   }
 }

@@ -264,11 +264,9 @@ pub async fn app_set_badge(
     count: i64,
 ) -> Result<(), SiftError> {
     let _ = state;
-    // Unread Inbox only, hidden at zero. This is the native macOS dock badge;
-    // the OS styles it, so keep the number meaningful rather than loud.
-    if let Some(w) = app.get_webview_window("main") {
-        let value = if count > 0 { Some(count) } else { None };
-        let _ = w.set_badge_count(value);
+    // Unread Inbox only, hidden at zero.
+    if let Some(window) = app.get_webview_window("main") {
+        crate::badge::set(&window, count);
     }
     Ok(())
 }

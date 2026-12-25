@@ -17,7 +17,7 @@ Found by tracing every setting from the UI to a reader of its value.
 - [x] `afterArchive`: ignored after archiving
 - [x] `darkModeEmails`: ignored by the mail frame
 - [x] `uiFont`: ignored; no font is applied
-- [ ] `splitInbox`: ignored; no split exists
+- [x] `splitInbox`: ignored; no split exists
 - [x] `readingPane`: reset to "right" on every launch
 - [x] `remoteImages`: "ask" is rewritten to "always" on launch, while the README says Sift asks
 - [ ] `snippetLines`, `sidebarLabels`, `messageFont`, `messageFontSize`, `replyDefault`: stored, no UI, no effect
@@ -54,16 +54,16 @@ Found by tracing every setting from the UI to a reader of its value.
 ## 5. New features
 Chosen from what people pay for in Superhuman, Shortwave, Spark and Mimestream,
 limited to what works locally without a Sift server.
-- [ ] Split inbox: People, Notifications, Newsletters, plus custom splits
-- [ ] Snippets with variables, inserted with `;`
-- [ ] Follow-up reminders that clear themselves when a reply arrives
-- [ ] Tracking-pixel report per message
+- [x] Split inbox: People, Notifications, Newsletters
+- [x] Snippets with variables, inserted with `;`
+- [x] Follow-up reminders that clear themselves when a reply arrives
+- [x] Tracking-pixel report per message
 - [ ] Calendar invites shown as a card, with RSVP
 - [ ] Bulk unsubscribe view
 - [x] Command palette covers every action, account and label
 
 ## 6. Design
-- [ ] Refresh tokens, type, list, reader, composer, settings and empty states
+- [x] Refresh tokens, type, list, reader, composer, settings and empty states
 - [x] Contrast check runs with lint (issue 13)
 
 ## 7. Ship

@@ -1,6 +1,6 @@
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[test]
-fn macos_keychain_persists_across_entries() {
+fn native_store_persists_across_entries() {
     let account = format!(
         "native-keyring-test-{}-{}",
         std::process::id(),

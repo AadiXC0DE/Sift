@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Sift",
+        "width": 1100,
+        "height": 720,
+        "minWidth": 720,
+        "minHeight": 480,
+        "visible": true
+      }
+    ]
+  },
+  "bundle": {
+    "targets": ["appimage", "deb", "rpm"],
+    "category": "Office",
+    "shortDescription": "Fast, quiet email for Gmail",
+    "linux": {
+      "deb": { "section": "mail", "recommends": ["gnome-keyring"] }
+    }
+  }
+}
