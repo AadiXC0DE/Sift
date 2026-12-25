@@ -234,7 +234,9 @@ async fn spawn_account_loops(
 }
 
 /// A provider for the account, or `None` when the generation was cancelled
-/// while it was being built.
+/// while it was being built or it could not be built. The reason (a locked
+/// keyring, a failed token refresh) is recorded, so the account says why it is
+/// not syncing.
 async fn provider(
     state: &AppState,
     account_id: &str,
@@ -242,7 +244,11 @@ async fn provider(
 ) -> Option<Arc<dyn Provider>> {
     tokio::select! {
         _ = cancel.cancelled() => None,
-        built = state.provider_for(account_id) => built.ok(),
+        built = state.provider_for(account_id) => built
+            .inspect_err(|e| {
+                state.record_provider_error(account_id, e);
+            })
+            .ok(),
     }
 }
 
@@ -987,6 +993,16 @@ mod tests {
 
     fn unused() -> SiftError {
         SiftError::app("unused", "not used by the runtime loops", false)
+    }
+
+    #[tokio::test]
+    async fn an_account_whose_provider_cannot_be_built_says_why() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = AppState::new(Db::open(dir.path()).unwrap(), dir.path().to_path_buf());
+        let built = provider(&state, "gone", &CancellationToken::new()).await;
+        assert!(built.is_none());
+        let row = state.connectivity.state_for("gone", crate::db::now_ms());
+        assert!(row.last_error.is_some());
     }
 
     /// A provider with no server behind it: it records that work started, then

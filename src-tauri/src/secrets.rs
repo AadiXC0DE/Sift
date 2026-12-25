@@ -10,7 +10,7 @@ fn unavailable(e: keyring::Error) -> SiftError {
     use keyring::Error::{NoStorageAccess, PlatformFailure};
     if cfg!(target_os = "linux") && matches!(e, NoStorageAccess(_) | PlatformFailure(_)) {
         return SiftError::Keyring(format!(
-            "Sift keeps sign-ins in your system keyring, and it could not be opened. \
+            "Sift cannot open your system keyring, where it keeps sign-ins. \
              Start or unlock GNOME Keyring or KWallet, then try again. ({e})"
         ));
     }

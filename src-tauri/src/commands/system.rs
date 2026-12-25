@@ -28,7 +28,10 @@ pub async fn sync_now(
     for aid in ids {
         let provider = match state.provider_for(&aid).await {
             Ok(c) => c,
-            Err(_) => continue,
+            Err(e) => {
+                state.record_provider_error(&aid, &e);
+                continue;
+            }
         };
         // The manual sync belongs to the account's current generation: a
         // removal (or reauth) cancels it, and its late results are dropped

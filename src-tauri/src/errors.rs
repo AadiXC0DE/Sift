@@ -29,7 +29,7 @@ pub enum SiftError {
     Io(#[from] std::io::Error),
     #[error("json: {0}")]
     Json(#[from] serde_json::Error),
-    #[error("keyring: {0}")]
+    #[error("{0}")]
     Keyring(String),
     #[error("oauth: {0}")]
     Oauth(String),
