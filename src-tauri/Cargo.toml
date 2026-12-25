@@ -4,7 +4,7 @@ version = "1.1.1"
 description = "Fast, quiet email for Gmail"
 license = "MIT"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.88"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -23,28 +23,27 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio-util = "0.7"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
-reqwest = { version = "0.12", features = ["json", "rustls-tls", "gzip", "stream"] }
-rusqlite = { version = "0.32", features = ["bundled", "serde_json", "functions"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "form", "query", "rustls-no-provider", "gzip", "stream", "http2", "charset", "system-proxy"] }
+rusqlite = { version = "0.43", features = ["bundled", "serde_json", "functions"] }
 r2d2 = "0.8"
-r2d2_sqlite = "0.25"
+r2d2_sqlite = "0.38"
 # Without a native store for the target, keyring silently uses an in-memory mock.
-keyring = { version = "3", features = ["apple-native", "windows-native"] }
-oauth2 = "5"
-mail-parser = "0.9"
-mail-builder = "0.3"
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
+oauth2 = { version = "5", default-features = false }
+mail-parser = "1"
+mail-builder = "2"
 ammonia = "4"
-zstd = "0.13"
-base64 = "0.22"
+zstd = "0.14"
+base64 = "0.23"
 thiserror = "2"
 anyhow = "1"
 uuid = { version = "1", features = ["v7", "serde"] }
 time = { version = "0.3", features = ["serde", "formatting", "parsing"] }
-governor = "0.6"
+governor = "0.10"
 log = "0.4"
 url = "2"
 futures = "0.3"
 async-trait = "0.1"
-async-compression = { version = "0.4", features = ["tokio", "deflate"] }
 tokio-rustls = "0.26"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-pki-types = "1"
@@ -53,17 +52,17 @@ lettre = { version = "0.11", default-features = false, features = ["tokio1", "to
 hickory-resolver = { version = "0.26", features = ["tokio"] }
 encoding_rs = "0.8"
 chrono = { version = "0.4", features = ["serde"] }
-rand = "0.8"
+rand = "0.10"
 urlencoding = "2"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 [dev-dependencies]
-imap-proto = "0.16"
+imap-proto = "0.17"
 wiremock = "0.6"
 tempfile = "3"
 insta = { version = "1", features = ["json"] }
 tokio-util = "0.7"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
-criterion = { version = "0.5", features = ["html_reports"] }
+criterion = { version = "0.8", features = ["html_reports"] }
 
 [[bench]]
 name = "threads_query"
@@ -86,3 +85,7 @@ opt-level = "s"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# SQLite dominates test time when its C code is built without optimization.
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3

@@ -280,17 +280,25 @@ impl Db {
         })
         .await
     }
-    pub async fn set_snippet(&self, r: &MessageRef, snippet: &str) -> Result<()> {
-        let (aid, mid, sn) = (
-            r.account_id.clone(),
-            r.message_id.clone(),
-            snippet.to_string(),
-        );
+    /// Store previews for one account's messages and refresh their threads, in
+    /// one commit. The list reads the thread's copy of the snippet, so without
+    /// the refresh a new preview stayed invisible until the thread changed.
+    pub async fn set_snippets(&self, account: &str, snippets: Vec<(String, String)>) -> Result<()> {
+        let account = account.to_string();
         self.write(move |c| {
-            c.execute(
-                "UPDATE messages SET snippet=? WHERE account_id=? AND id=?",
-                params![sn, aid, mid],
+            let mut threads = std::collections::BTreeSet::new();
+            let mut update = c.prepare(
+                "UPDATE messages SET snippet=? WHERE account_id=? AND id=? RETURNING thread_id",
             )?;
+            for (id, snippet) in &snippets {
+                let mut rows = update.query(params![snippet, account, id])?;
+                while let Some(row) = rows.next()? {
+                    threads.insert(row.get::<_, String>(0)?);
+                }
+            }
+            for thread in &threads {
+                crate::db::threads::recompute_thread_conn(c, &account, thread)?;
+            }
             Ok(())
         })
         .await

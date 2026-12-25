@@ -261,8 +261,12 @@ impl SyncSink for FlakySink {
     async fn message_flags(&self, r: &sift::dto::MessageRef) -> anyhow::Result<(bool, bool)> {
         self.inner.message_flags(r).await
     }
-    async fn set_snippet(&self, r: &sift::dto::MessageRef, snippet: &str) -> anyhow::Result<()> {
-        self.inner.set_snippet(r, snippet).await
+    async fn set_snippets(
+        &self,
+        account: &str,
+        snippets: Vec<(String, String)>,
+    ) -> anyhow::Result<()> {
+        self.inner.set_snippets(account, snippets).await
     }
     async fn message_exists(&self, r: &sift::dto::MessageRef) -> anyhow::Result<bool> {
         self.inner.message_exists(r).await

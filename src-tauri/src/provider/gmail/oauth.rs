@@ -206,14 +206,10 @@ pub async fn refresh(refresh_token: &str, http: &reqwest::Client) -> Result<Toke
 }
 
 fn random_state() -> String {
-    use rand::Rng;
-    let mut rng = rand::thread_rng();
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    // rand's thread generator is a CSPRNG; `state` guards the redirect.
     (0..48)
-        .map(|_| {
-            let b = rng.gen_range(0..62);
-
-            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"[b as usize] as char
-        })
+        .map(|_| ALPHABET[rand::random_range(0..ALPHABET.len())] as char)
         .collect()
 }
 

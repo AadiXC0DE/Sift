@@ -6,6 +6,8 @@
 //! mail-parser does the charset/transfer/RFC2047 decoding; this module only
 //! reshapes its part graph into the tree `parse_full` expects, tracking IMAP
 //! section numbers (`"1"`, `"1.2"`) as part ids.
+use mail_parser::PartKind;
+
 use crate::provider::gmail::{
     mime,
     types::{Body, Header, Message, MessagePart},
@@ -23,17 +25,18 @@ pub fn parse_raw(raw: &[u8]) -> Option<mime::ParsedMessage> {
 pub fn to_gmail_tree(raw: &[u8]) -> Option<Message> {
     let msg = mail_parser::MessageParser::new().parse(raw)?;
     let mut headers = vec![];
-    for h in msg.headers_raw() {
+    for h in msg.headers().iter() {
+        let name = h.raw_name();
         // Only real field names (printable ASCII, no colon): mail-parser is
         // lenient and will happily "parse" binary garbage into junk fields.
-        if !is_field_name(h.0) {
+        if !is_field_name(name) {
             continue;
         }
         headers.push(Header {
-            name: h.0.to_string(),
+            name: name.to_string(),
             // Trim OWS/CRLF remnants: the Gmail API never includes them in
             // header values, and parse_full compares/round-trips them.
-            value: h.1.trim().to_string(),
+            value: String::from_utf8_lossy(h.raw_value()).trim().to_string(),
         });
     }
     if headers.is_empty() {
@@ -44,10 +47,10 @@ pub fn to_gmail_tree(raw: &[u8]) -> Option<Message> {
     // part, so `parse_full` sees its filename/disposition/body exactly once
     // (a separate container + leaf would duplicate it as an empty root
     // attachment). Multipart roots keep a container payload plus leaves.
-    let payload = match &msg.root_part().body {
-        mail_parser::PartType::Multipart(_) => {
+    let payload = match msg.root_part().kind() {
+        PartKind::Multipart => {
             let mut parts = vec![];
-            walk(&msg, 0, String::new(), &mut parts);
+            walk(msg.root_part(), String::new(), &mut parts);
             MessagePart {
                 part_id: None,
                 mime_type: Some("multipart/mixed".into()),
@@ -58,7 +61,7 @@ pub fn to_gmail_tree(raw: &[u8]) -> Option<Message> {
             }
         }
         _ => {
-            let mut root = leaf(&msg, 0, "1".to_string());
+            let mut root = leaf(msg.root_part(), "1".to_string());
             let mut all_headers = headers;
             if let Some(extra) = root.headers.take() {
                 for h in extra {
@@ -90,82 +93,69 @@ pub fn to_gmail_tree(raw: &[u8]) -> Option<Message> {
 /// Declared MIME of one part, from mail-parser's decoded Content-Type. Falls
 /// back to the parsed body variant when the header is absent or malformed.
 fn mime_of_part(part: &mail_parser::MessagePart<'_>) -> String {
-    use mail_parser::MimeHeaders;
     if let Some(ct) = part.content_type() {
         if let Some(st) = ct.subtype() {
             return format!("{}/{}", ct.ctype(), st).to_lowercase();
         }
         return ct.ctype().to_lowercase();
     }
-    match &part.body {
-        mail_parser::PartType::Text(_) => "text/plain".into(),
-        mail_parser::PartType::Html(_) => "text/html".into(),
-        mail_parser::PartType::Message(_) => "message/rfc822".into(),
-        mail_parser::PartType::Binary(_) | mail_parser::PartType::InlineBinary(_) => {
-            "application/octet-stream".into()
-        }
-        mail_parser::PartType::Multipart(_) => "multipart/mixed".into(),
+    match part.kind() {
+        PartKind::Text => "text/plain".into(),
+        PartKind::Html => "text/html".into(),
+        PartKind::Message(_) => "message/rfc822".into(),
+        PartKind::Binary | PartKind::InlineBinary => "application/octet-stream".into(),
+        PartKind::Multipart => "multipart/mixed".into(),
     }
 }
 
-fn walk(msg: &mail_parser::Message, id: usize, section: String, out: &mut Vec<MessagePart>) {
-    let part = &msg.parts[id];
-    match &part.body {
-        mail_parser::PartType::Multipart(ids) => {
-            for (i, sub) in ids.iter().enumerate() {
-                let n = if section.is_empty() {
-                    format!("{}", i + 1)
-                } else {
-                    format!("{}.{}", section, i + 1)
-                };
-                walk(msg, *sub, n, out);
-            }
-            // Multipart containers carry no content of their own; the
-            // recursion above emitted every leaf with its section number.
-        }
-        _ => {
-            // IMAP section numbering: a non-multipart ROOT's body is section
-            // `1`, matching `proto::walk_parts` (P2.7). Without this a
-            // single-part attachment had an empty part id and no locator.
-            let section = if section.is_empty() {
-                "1".to_string()
+fn walk(part: mail_parser::MessagePart<'_>, section: String, out: &mut Vec<MessagePart>) {
+    if part.is_multipart() {
+        // Containers carry no content of their own; only leaves are emitted.
+        for (i, child) in part.children().enumerate() {
+            let n = if section.is_empty() {
+                format!("{}", i + 1)
             } else {
-                section
+                format!("{}.{}", section, i + 1)
             };
-            out.push(leaf(msg, id, section));
+            walk(child, n, out);
         }
+        return;
     }
+    // IMAP section numbering: a non-multipart ROOT's body is section `1`,
+    // matching `proto::walk_parts` (P2.7).
+    let section = if section.is_empty() {
+        "1".to_string()
+    } else {
+        section
+    };
+    out.push(leaf(part, section));
 }
 
 /// One MIME leaf → Gmail-tree part. Filenames and parameters come from
 /// mail-parser's decoded headers, so RFC 2231 continuations, RFC 2047 words
 /// and quoted/semicolon filenames are correct without any manual splitting
 /// (P2.7).
-fn leaf(msg: &mail_parser::Message, id: usize, section: String) -> MessagePart {
+fn leaf(part: mail_parser::MessagePart<'_>, section: String) -> MessagePart {
     use base64::Engine;
-    use mail_parser::MimeHeaders;
-    let part = &msg.parts[id];
+    let kind = part.kind();
     let mut filename = part.attachment_name().map(str::to_string);
-    if filename.is_none() && matches!(part.body, mail_parser::PartType::Message(_)) {
+    if filename.is_none() && part.is_message() {
         // Forwarded message: surfaced in the attachment strip, opened on demand.
         filename = Some("forwarded-message.eml".into());
     }
     let cid = part.content_id().map(str::to_string);
-    let (bytes, size) = match &part.body {
-        mail_parser::PartType::Text(s) | mail_parser::PartType::Html(s) => {
-            (s.as_bytes().to_vec(), s.len() as i64)
+    let text_like = matches!(kind, PartKind::Text | PartKind::Html);
+    let bytes = match kind {
+        // Transfer encoding and charset are both undone: the tree carries UTF-8.
+        PartKind::Text | PartKind::Html => {
+            part.text().unwrap_or_default().into_owned().into_bytes()
         }
-        mail_parser::PartType::Binary(b) | mail_parser::PartType::InlineBinary(b) => {
-            (b.to_vec(), b.len() as i64)
-        }
-        mail_parser::PartType::Message(nested) => {
-            // The RAW encapsulated message is what section `section` returns.
-            let b = nested.raw_message().to_vec();
-            let n = b.len() as i64;
-            (b, n)
-        }
-        mail_parser::PartType::Multipart(_) => (vec![], 0),
+        PartKind::Multipart => vec![],
+        // The RAW encapsulated message is what section `section` returns.
+        PartKind::Message(nested) => nested.raw().to_vec(),
+        PartKind::Binary | PartKind::InlineBinary => part.decoded().into_owned(),
     };
+    let size = bytes.len() as i64;
     let mut headers = vec![];
     if let Some(c) = cid {
         headers.push(Header {
@@ -173,10 +163,6 @@ fn leaf(msg: &mail_parser::Message, id: usize, section: String) -> MessagePart {
             value: c,
         });
     }
-    let text_like = matches!(
-        &part.body,
-        mail_parser::PartType::Text(_) | mail_parser::PartType::Html(_)
-    );
     match part.content_disposition() {
         Some(disp) => headers.push(Header {
             name: "Content-Disposition".into(),
@@ -193,7 +179,7 @@ fn leaf(msg: &mail_parser::Message, id: usize, section: String) -> MessagePart {
     }
     MessagePart {
         part_id: Some(section),
-        mime_type: Some(mime_of_part(part)),
+        mime_type: Some(mime_of_part(&part)),
         filename,
         headers: if headers.is_empty() {
             None

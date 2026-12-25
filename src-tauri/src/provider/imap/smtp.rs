@@ -153,9 +153,10 @@ pub fn envelope_from_raw(raw: &[u8], fallback_from: &str) -> Result<SendEnvelope
         .map(str::to_string)
         .or_else(|| {
             parsed
-                .header("Sender")
-                .and_then(|h| h.as_text())
-                .map(|s| s.trim().to_string())
+                .sender()
+                .and_then(|list| list.first())
+                .and_then(|m| m.address())
+                .map(str::to_string)
         })
         .filter(|f| f.contains('@'))
         .unwrap_or_else(|| fallback_from.to_string());
@@ -168,7 +169,8 @@ pub fn envelope_from_raw(raw: &[u8], fallback_from: &str) -> Result<SendEnvelope
         (parsed.bcc(), true),
     ] {
         let Some(list) = list else { continue };
-        for a in list.iter() {
+        // Every mailbox, including those inside a named group.
+        for a in list.mailboxes() {
             if let Some(addr) = a.address().map(str::trim).filter(|a| a.contains('@')) {
                 let addr = addr.to_string();
                 if is_bcc && !recipients.iter().any(|r| r.eq_ignore_ascii_case(&addr)) {

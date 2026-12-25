@@ -733,14 +733,12 @@ mod tests {
         // mail-parser reports the id without its angle brackets.
         assert_eq!(
             m.in_reply_to()
-                .as_text()
+                .and_then(|ids| ids.first())
                 .map(crate::outgoing::bare_message_id),
             Some("parent@example.com"),
             "In-Reply-To carries the parent's Message-ID"
         );
-        // `as_text()` reports only the last element of a list header, so the
-        // whole chain is read as a list.
-        let refs: Vec<&str> = m.references().as_text_list().unwrap();
+        let refs: Vec<&str> = m.references().unwrap().iter().collect();
         let refs: Vec<&str> = refs
             .iter()
             .map(|r| crate::outgoing::bare_message_id(r))
@@ -758,7 +756,6 @@ mod tests {
 
     #[test]
     fn p53_attachment_bytes_are_exact_and_filenames_round_trip() {
-        use mail_parser::MimeHeaders;
         let dir = tempfile::tempdir().unwrap();
         let bytes: Vec<u8> = (0..=255u8).cycle().take(5000).collect();
         let path = dir.path().join("payload.bin");
@@ -789,7 +786,7 @@ mod tests {
         let m = parse(&raw);
         let part = m.attachments().next().expect("attachment part");
         assert_eq!(part.attachment_name().unwrap(), "grüße vom Adele.pdf");
-        assert_eq!(part.contents(), bytes.as_slice());
+        assert_eq!(part.decoded().as_ref(), bytes.as_slice());
         // The Unicode filename survives as an encoded-word or RFC 2231
         // parameter, never as a raw 8-bit header.
         assert!(

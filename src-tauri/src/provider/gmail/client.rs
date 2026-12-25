@@ -524,8 +524,7 @@ impl GmailClient {
 }
 
 fn rand_boundary() -> String {
-    use rand::Rng;
-    rand::thread_rng().gen_range(100000..999999).to_string()
+    rand::random_range(100000..999999).to_string()
 }
 
 fn parse_batch_response(

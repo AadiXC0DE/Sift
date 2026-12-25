@@ -211,7 +211,8 @@ pub trait SyncSink: Send + Sync {
     async fn message_thread(&self, r: &MessageRef) -> Result<Option<String>>;
     async fn message_snippet(&self, r: &MessageRef) -> Result<String>;
     async fn message_flags(&self, r: &MessageRef) -> Result<(bool, bool)>;
-    async fn set_snippet(&self, r: &MessageRef, snippet: &str) -> Result<()>;
+    /// Store `(message id, preview)` pairs and refresh their threads.
+    async fn set_snippets(&self, account: &str, snippets: Vec<(String, String)>) -> Result<()>;
     async fn message_exists(&self, r: &MessageRef) -> Result<bool>;
     async fn list_local_messages(&self, account: &str) -> Result<Vec<(String, String)>>;
     // -- bodies / attachments -----------------------------------------------
@@ -377,8 +378,8 @@ impl SyncSink for DbSink {
     async fn message_snippet(&self, r: &MessageRef) -> Result<String> {
         self.db.message_snippet(r).await
     }
-    async fn set_snippet(&self, r: &MessageRef, snippet: &str) -> Result<()> {
-        self.db.set_snippet(r, snippet).await
+    async fn set_snippets(&self, account: &str, snippets: Vec<(String, String)>) -> Result<()> {
+        self.db.set_snippets(account, snippets).await
     }
     async fn message_flags(&self, r: &MessageRef) -> Result<(bool, bool)> {
         self.db.message_flags(r).await
@@ -595,7 +596,8 @@ pub async fn store_parsed(
             .unwrap_or_default();
         let derived: String = derived.chars().take(200).collect();
         if !derived.is_empty() {
-            sink.set_snippet(r, &derived).await?;
+            sink.set_snippets(&r.account_id, vec![(r.message_id.clone(), derived)])
+                .await?;
         }
     }
     Ok(())

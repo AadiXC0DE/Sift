@@ -725,6 +725,7 @@ pub(crate) async fn fetch_snippet_groups(
             }
         };
         let by_uid: HashMap<u32, &SnipTarget> = members.iter().map(|m| (m.uid, *m)).collect();
+        let mut snippets = vec![];
         for (_seq, attrs) in &fetched {
             let uid = attrs.iter().find_map(|a| match a {
                 FetchAttr::Uid(u) => Some(*u),
@@ -740,15 +741,13 @@ pub(crate) async fn fetch_snippet_groups(
                 if let Some(t) = by_uid.get(&uid) {
                     let text = decode_snippet(bytes, &t.enc, &t.charset, t.is_html);
                     if !text.is_empty() {
-                        let _ = sink
-                            .set_snippet(
-                                &crate::dto::MessageRef::new(account_id, &t.message_hex),
-                                &text,
-                            )
-                            .await;
+                        snippets.push((t.message_hex.clone(), text));
                     }
                 }
             }
+        }
+        if let Err(e) = sink.set_snippets(account_id, snippets).await {
+            log::warn!(target: "sift::imap", "previews not stored: {e}");
         }
     }
 }

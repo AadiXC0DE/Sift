@@ -88,6 +88,7 @@ pub mod opener {
 /// so rustls cannot auto-select one and panics inside the IMAP/SMTP connect
 /// future, which silently kills the sign-in command. Safe to call repeatedly;
 /// a second call is a no-op.
+#[allow(deprecated)] // `ring` builds everywhere without a C toolchain; aws-lc-rs does not.
 pub fn install_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
