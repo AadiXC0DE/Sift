@@ -397,7 +397,7 @@ fn bodystructure(m: &FMsg) -> String {
             text("html", 1200, 30)
         );
     }
-    if m.msgid % 3 == 0 {
+    if m.msgid.is_multiple_of(3) {
         format!(
             "({} (\"application\" \"pdf\" (\"name\" \"doc.pdf\") NIL NIL \"base64\" 2100 NIL (\"attachment\" (\"filename\" \"doc.pdf\")) NIL NIL) \"mixed\" (\"boundary\" \"bnd\") NIL NIL NIL)",
             text("html", 900, 22)
@@ -418,7 +418,7 @@ fn header_block(m: &FMsg) -> String {
         internaldate(m.date_offset_h),
         m.msgid
     );
-    if m.msgid % 7 == 0 {
+    if m.msgid.is_multiple_of(7) {
         h.push_str("List-Unsubscribe: <https://example.com/unsub>, <mailto:leave@example.com>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n");
     }
     h.push_str("\r\n");
@@ -1672,7 +1672,7 @@ fn render_body_part(m: &FMsg, spec: &str, st: &State) -> Vec<u8> {
         if let Some(n) = st.behavior.large_full_message_bytes {
             let mut full = header_block(m).into_bytes();
             full.reserve(n);
-            full.extend(std::iter::repeat(b'x').take(n));
+            full.extend(std::iter::repeat_n(b'x', n));
             let bytes = slice_partial(&full, partial);
             let mut out = literal_head("BODY", section, origin, bytes.len());
             out.extend_from_slice(bytes);
@@ -1711,10 +1711,10 @@ fn full_mime(m: &FMsg) -> String {
         internaldate(m.date_offset_h),
         m.msgid
     );
-    if m.msgid % 7 == 0 {
+    if m.msgid.is_multiple_of(7) {
         h.push_str("List-Unsubscribe: <https://example.com/unsub>, <mailto:leave@example.com>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n");
     }
-    let quote = if m.msgid % 3 == 0 {
+    let quote = if m.msgid.is_multiple_of(3) {
         "\r\nOn Monday, someone wrote:\r\n> quoted line here\r\n"
     } else {
         ""
@@ -1736,7 +1736,7 @@ fn full_mime(m: &FMsg) -> String {
         m.msgid % 1000,
         m.msgid % 1000
     );
-    if m.msgid % 5 == 0 {
+    if m.msgid.is_multiple_of(5) {
         // 1x1 transparent PNG, byte-exact for decode tests.
         let png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
         parts.push_str(&format!(
@@ -1757,7 +1757,7 @@ fn section_payload(m: &FMsg, section: &str) -> (String, &'static str) {
         let raw = format!("PDFDATA-{}", m.msgid);
         return (b64.encode(raw.as_bytes()), "base64");
     }
-    if m.has_att && section == "3" && m.msgid % 5 == 0 {
+    if m.has_att && section == "3" && m.msgid.is_multiple_of(5) {
         return (
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
                 .to_string(),
