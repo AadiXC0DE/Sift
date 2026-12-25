@@ -26,6 +26,7 @@ Sift now runs on Windows and Linux as well as macOS, and every switch in Setting
 - With the reading pane off, archive, star and snooze keys did nothing while reading.
 - Mail with no plain-text version could not be found by what it says. Sift indexes the mail you already have once, after updating.
 - The plain-text version of mail you send kept no line breaks.
+- Downloaded attachments could not be previewed without a connection and a working sign-in.
 - App shortcuts such as Ctrl+K did nothing while a field was active.
 - Remote images were blocked with no way to load them.
 - The label menu could add a label but never remove one.
