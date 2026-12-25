@@ -645,7 +645,7 @@ impl Runner<'_> {
     async fn catch_up(&self, account_ids: &[String]) -> Result<Output, SiftError> {
         let accounts = self.allowed(account_ids)?;
         let unread = mail::unread_from_people(&self.state.db, &accounts, MAX_CATCH_UP).await?;
-        let waiting = mail::unanswered(&self.state.db, &accounts, MAX_UNANSWERED).await?;
+        let waiting = mail::unanswered(&self.state.db, &accounts, MAX_UNANSWERED, false).await?;
         let threads: Vec<_> = (unread.iter().map(|t| (t, false)))
             .chain(waiting.iter().map(|t| (t, true)))
             .collect();
@@ -949,6 +949,7 @@ mod tests {
         fn turn_on(&mut self) {
             self.config.prepare_inbox = true;
             self.config.prepare_with = self.config.provider;
+            self.config.prepare_at = self.config.base_url.clone();
         }
 
         /// The real program behind a model's name, for judging prompts.

@@ -14,7 +14,7 @@ import { AnswerText } from '../ai/AnswerText';
 import { useAiFor } from '../ai/aiStore';
 import type { AiSource } from '../ai/ipc';
 import { useAiRun } from '../ai/useAiRun';
-import { inAgenda, showEvent } from '../calendar/AgendaView';
+import { inAgenda, showEvent } from '../calendar/openEvent';
 import { whenText } from '../calendar/days';
 import { openMessage } from '../thread-view/showMessage';
 import { LONGEST_NOTE, type Person, type Place } from './ipc';

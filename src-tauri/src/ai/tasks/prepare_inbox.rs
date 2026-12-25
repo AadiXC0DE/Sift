@@ -90,6 +90,9 @@ impl Runner<'_> {
             });
             let mut numbered = data;
             numbered["n"] = json!(asked.len());
+            if about.settled {
+                numbered["settled"] = json!(true);
+            }
             if mail::has_calendar_file(db, account, &newest.id).await? {
                 numbered["invitation"] = json!(true);
             }
@@ -210,6 +213,7 @@ mod tests {
                 account_id: "a".into(),
                 thread_id: thread.into(),
                 message_id: "m".into(),
+                settled: false,
             },
             sent: sent.into(),
         }

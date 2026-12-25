@@ -144,9 +144,11 @@ export function pickPerson<T extends Contact>(name: string, contacts: T[]): T | 
     return wanted.length > 0 && wanted.every((w) => all.includes(w));
   };
   const matching = contacts.filter(said).sort((a, b) => b.useCount - a.useCount);
-  // Several addresses of one person are fine, several people are not.
-  const people = new Set(matching.map((c) => (c.name || c.email).trim().toLowerCase()));
-  return people.size === 1 ? matching[0] : null;
+  const distinct = (of: (c: T) => string) => new Set(matching.map((c) => of(c).trim().toLowerCase())).size;
+  if (distinct((c) => c.email) === 1) return matching[0];
+  // Several addresses of one person are fine when the user writes to one of
+  // them. Anybody can write to the user under a name that is known.
+  return distinct((c) => c.name || c.email) === 1 && matching[0].useCount > 0 ? matching[0] : null;
 }
 
 const words = (text: string): string[] =>

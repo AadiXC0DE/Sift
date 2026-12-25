@@ -137,7 +137,9 @@ matters most, and repeat neither the sender nor the subject. Don't report that s
 Good lines: “Is Thursday at three still fine?”, “Needs the guest list before Friday”, “Moved to the 12th, same place”, “€840 due Friday”. \
 Write a full thought without a full stop at the end, in the language of that message, even when all the others are in another one.
 
-“needs” is \"reply\" when the sender waits for an answer from “me”: a question, a request, an invitation. It is \"action\" when “me” has to do \
+“needs” is about the whole conversation, not only its newest message: what others still wait for from “me” after everything that was said. A reminder, a thank you or a remark from somebody doesn't answer an earlier question to “me”. \
+With “settled”, “me” has dealt with everything before the newest message, so only that one counts. \
+It is \"reply\" when somebody waits for an answer from “me”: a question, a request, an invitation. It is \"action\" when “me” has to do \
 something else, such as pay, sign or book. With “invitation”, a calendar file came along: if it invites “me” or moves a meeting, “me” accepts or declines with a button next to the message, so that is \"action\" and never \"reply\". It is \"nothing\" for news, thanks, things already settled, and mail to a group that asks nothing of “me” in particular.
 
 “replies” is empty unless “needs” is \"reply\". Then return two or three. {CHOICES}

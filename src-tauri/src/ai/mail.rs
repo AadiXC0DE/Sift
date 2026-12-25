@@ -300,20 +300,27 @@ pub async fn unanswered(
     db: &Db,
     accounts: &[String],
     limit: usize,
+    without_done: bool,
 ) -> Result<Vec<(String, String)>, SiftError> {
     const DAY: i64 = 86_400_000;
     let accounts = accounts.to_vec();
     let now = crate::db::now_ms();
+    let done = if without_done {
+        "AND NOT EXISTS (SELECT 1 FROM prepared p WHERE p.account_id=x.account_id AND p.thread_id=x.thread_id
+           AND p.message_id=x.id AND p.done_at IS NOT NULL)"
+    } else {
+        ""
+    };
     db.read(move |c| {
         let holes = vec!["?"; accounts.len()].join(",");
         // A bare column next to max() comes from the row that has the maximum.
         let mut s = c.prepare(&format!(
             "SELECT x.account_id, x.thread_id FROM (
-               SELECT m.account_id, m.thread_id, max(m.internal_date) AS last, m.is_sent_by_me AS mine
+               SELECT m.account_id, m.thread_id, max(m.internal_date) AS last, m.is_sent_by_me AS mine, m.id AS id
                FROM messages m WHERE m.account_id IN ({holes}) AND m.is_draft=0 AND m.internal_date>{}
                GROUP BY m.account_id, m.thread_id
              ) x JOIN threads t ON t.account_id=x.account_id AND t.id=x.thread_id
-             WHERE x.mine=1 AND x.last<{} AND t.in_trash=0 AND t.in_spam=0
+             WHERE x.mine=1 AND x.last<{} AND t.in_trash=0 AND t.in_spam=0 {done}
              ORDER BY x.last DESC LIMIT {limit}",
             now - 21 * DAY,
             now - 3 * DAY
@@ -387,13 +394,39 @@ pub async fn best_in_thread(
     Ok(mail)
 }
 
-/// Whether a conversation is with people: no mailing list, notification or spam.
+/// Message `m` was written by a person, as far as can be told. A conversation
+/// counts as one with people when the user ever wrote in it, so a mailing list
+/// they answered once needs a look at the message itself.
+pub(crate) const BY_A_PERSON: &str = "COALESCE(m.list_unsubscribe,'')='' AND NOT EXISTS (
+   SELECT 1 FROM (SELECT lower(substr(COALESCE(m.from_email,''), 1, instr(COALESCE(m.from_email,'') || '@', '@') - 1)) AS name)
+   WHERE name LIKE '%notif%' OR name LIKE '%alert%' OR name LIKE 'mailer-daemon%' OR name LIKE 'postmaster%'
+     OR name LIKE '%noreply%' OR name LIKE '%no-reply%' OR name LIKE '%no_reply%'
+     OR name LIKE '%donotreply%' OR name LIKE '%do-not-reply%' OR name LIKE 'auto-confirm%')";
+
+/// Whether the newest message of a conversation is still this one, and its
+/// text is on this computer or can be fetched.
+pub async fn has_text(
+    state: &AppState,
+    account: &str,
+    thread: &str,
+    message: &str,
+) -> Result<bool, SiftError> {
+    let mail = latest(state, account, thread, 1).await?;
+    Ok(mail.last().is_some_and(|m| m.id == message && m.has_body))
+}
+
+/// Whether a conversation is with people, and its newest message by one: no
+/// mailing list, notification or spam.
 pub async fn is_from_people(db: &Db, account: &str, thread: &str) -> Result<bool, SiftError> {
     let (account, thread) = (account.to_string(), thread.to_string());
     db.read(move |c| {
         Ok(c.query_row(
-            "SELECT EXISTS (SELECT 1 FROM threads WHERE account_id=? AND id=?
-               AND split='people' AND in_trash=0 AND in_spam=0)",
+            &format!(
+                "SELECT EXISTS (SELECT 1 FROM threads t JOIN messages m ON m.account_id=t.account_id AND m.id=(
+                   SELECT n.id FROM messages n WHERE n.account_id=t.account_id AND n.thread_id=t.id AND n.is_draft=0
+                   ORDER BY n.internal_date DESC, n.id DESC LIMIT 1)
+                 WHERE t.account_id=? AND t.id=? AND t.split='people' AND t.in_trash=0 AND t.in_spam=0 AND {BY_A_PERSON})"
+            ),
             params![account, thread],
             |r| r.get(0),
         )?)

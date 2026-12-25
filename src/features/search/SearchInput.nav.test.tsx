@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { SearchInput } from './SearchInput';
-import { useSearch } from '../../stores/searchStore';
+import { startAnswer, useSearch } from '../../stores/searchStore';
 import { useView } from '../../stores/viewStore';
 import type { SearchOrigin } from '../../stores/searchStore';
 
@@ -86,5 +86,31 @@ describe('SearchInput mailbox navigation', () => {
 
     expect(useView.getState().view).toEqual({ kind: 'inbox' });
     expect((screen.getByLabelText('Search') as HTMLInputElement).value).toBe('');
+  });
+
+  it('forgets the search when the field is not on screen', () => {
+    const { unmount } = render(<SearchInput captureOrigin={captureOrigin} restoreOrigin={restoreOrigin} />);
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'invoice' } });
+    act(() => {
+      vi.advanceTimersByTime(60);
+    });
+    unmount();
+    useView.getState().setView({ kind: 'inbox' });
+    expect(useSearch.getState()).toMatchObject({ query: '', origin: null });
+  });
+
+  it('asks no AI about the mail of another account until Enter is pressed again', () => {
+    render(<SearchInput captureOrigin={captureOrigin} restoreOrigin={restoreOrigin} />);
+    act(() => {
+      startAnswer('when is the boat trip?');
+    });
+    expect(useSearch.getState().scope).toBe('answer');
+    act(() => {
+      useView.getState().setScope('second');
+    });
+    act(() => {
+      vi.advanceTimersByTime(60);
+    });
+    expect(useSearch.getState()).toMatchObject({ query: 'when is the boat trip?', scope: 'local' });
   });
 });

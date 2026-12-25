@@ -41,7 +41,6 @@ pub async fn run_partial_sync(
                                 .into_iter()
                                 .map(|h| (h.name.to_lowercase(), h.value))
                                 .collect();
-                            let get = |n: &str| hdrs.get(n).cloned().unwrap_or_default();
                             let headers = crate::sync::headers::Headers::read(&hdrs);
                             let internal_date = m
                                 .internal_date

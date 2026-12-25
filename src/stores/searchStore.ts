@@ -165,6 +165,16 @@ export function startAnswer(question: string): number {
   return useSearch.getState().generation;
 }
 
+// Leaving search through mailbox navigation (sidebar, palette, shortcuts)
+// discards the query and its origin: the new mailbox is where the user is, so a
+// later Escape must not yank them back to the pre-search view. Not in the
+// search field, which some views don't show.
+useView.subscribe((now, before) => {
+  if (before.view.kind !== 'search' || now.view.kind === 'search') return;
+  cancelSearchTimer();
+  useSearch.getState().leave();
+});
+
 /** One debounced local request per current query (P7.2). */
 export function scheduleLocalSearch(query: string): void {
   cancelSearchTimer();

@@ -102,8 +102,8 @@ export function ReplyChoices({
     return (
       <p className="sift-reply-offer">
         Have new mail read before you open it? The list then says what each person wants, and a reply is
-        ready. Sift sends that mail to {aiName(status.provider)} as it arrives, at most {status.prepareLimit}{' '}
-        messages a day.
+        ready. Sift sends mail from people to {aiName(status.provider)} as it arrives, and other recent mail
+        when you open it, at most {status.prepareLimit} messages a day.
         <span>
           <button className="sift-link" onClick={() => settle(true)}>
             Turn on

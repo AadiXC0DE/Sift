@@ -208,7 +208,8 @@ pub async fn drafts_send(
         .drafts_enqueue_send(&prepared, &schedule, archive_after_send.unwrap_or(false))
         .await
         .map_err(db_error)?;
-    if let Some(thread) = &draft.thread_id {
+    // Passing it on to somebody else leaves the sender waiting.
+    if let Some(thread) = draft.thread_id.as_ref().filter(|_| draft.mode != "forward") {
         crate::prepared::answered(&state, &draft.account_id, thread, handle.op_id).await?;
     }
     state.kick_outbox(&draft.account_id).await;

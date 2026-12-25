@@ -439,6 +439,219 @@ async fn a_plan_limit_pauses_until_tomorrow() {
     assert_eq!(until.date_naive(), tomorrow);
 }
 
+#[tokio::test]
+async fn what_waits_goes_on_waiting_when_the_sender_writes_again() {
+    let thanks = json!({ "items": [{ "n": 1, "line": "Thanks for the photos", "needs": "nothing", "replies": [] }] });
+    let mut fake = fake(&[&lines(1), "not an answer", &thanks.to_string()]).await;
+    fake.arrives("talk", "Which day suits you?").await;
+    fake.since(MINUTE).await;
+    fake.step().await;
+    assert_eq!(fake.waiting().await[0], "talk");
+
+    // The old line says nothing about the new message, but the question stands.
+    tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+    fake.message("talk", "more", false, "And thanks for the photos!")
+        .await;
+    let waits = |fake: &Fake| {
+        let (db, account) = (fake.state.db.clone(), fake.accounts[0].clone());
+        async move { prepared::of_thread(&db, &account, "talk").await.unwrap() }
+    };
+    let ready = waits(&fake).await.unwrap();
+    assert!(ready.waiting && ready.replies.is_empty());
+    assert_eq!(fake.line_of("talk").await, None);
+    assert_eq!(fake.waiting().await[0], "talk");
+
+    // Not even an answer nobody can read takes it off the list.
+    assert_eq!(fake.step().await, Step::Failed);
+    assert_eq!(fake.waiting().await[0], "talk");
+    prepared::resume(&fake.state.db).await.unwrap();
+    fake.sql("UPDATE prepared SET state='waiting', message_id='more', line='', tries=1")
+        .await;
+    assert_eq!(fake.waiting().await[0], "talk");
+    fake.step().await;
+    assert!(!fake.waiting().await.contains(&"talk".to_string()));
+    let sent = fake.sent().await;
+    let last = &sent.last().unwrap().1["conversations"][0];
+    assert!(last.get("settled").is_none());
+    assert_eq!(last["messages"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn what_was_dealt_with_is_not_brought_up_again() {
+    let mut fake = fake(&[&lines(1), "not an answer", &lines(1)]).await;
+    fake.arrives("talk", "Which day suits you?").await;
+    fake.since(MINUTE).await;
+    fake.step().await;
+    let target = vec![crate::dto::GestureTarget {
+        account_id: fake.accounts[0].clone(),
+        thread_id: "talk".into(),
+    }];
+    prepared::mark_done(&fake.state.db, target, true)
+        .await
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+    fake.message("talk", "more", false, "Thanks!").await;
+    fake.step().await;
+    let sent = fake.sent().await;
+    assert_eq!(sent[1].1["conversations"][0]["settled"], true);
+    assert!(!fake.waiting().await.contains(&"talk".to_string()));
+}
+
+#[tokio::test]
+async fn an_account_starts_with_the_mail_that_comes_after_it_was_added_or_allowed_again() {
+    let mut fake = fake(&[&lines(1)]).await;
+    fake.arrives("while-away", "Hello?").await;
+    let account = fake.accounts[0].clone();
+    fake.config.exclude(vec![account.clone()], 0);
+    tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+    fake.config.exclude(vec![], crate::db::now_ms());
+    fake.since(60 * MINUTE).await;
+    assert_eq!(fake.step().await, Step::Idle);
+
+    // Added long after the switch was turned on: its mail is old.
+    fake.config.prepare_since_for.clear();
+    fake.config.save(&fake.state.db).await.unwrap();
+    let now = crate::db::now_ms();
+    fake.state
+        .db
+        .write(move |c| {
+            Ok(c.execute(
+                "UPDATE accounts SET created_at=? WHERE id=?",
+                params![now, account],
+            )?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(fake.step().await, Step::Idle);
+    assert!(fake.sent().await.is_empty());
+    tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+    fake.arrives("now", "Hello?").await;
+    assert!(matches!(fake.step().await, Step::Prepared { changed, .. } if changed.len() == 1));
+}
+
+#[tokio::test]
+async fn a_list_the_user_wrote_to_once_is_still_a_list() {
+    let mut fake = fake(&[&lines(1)]).await;
+    for (id, change) in [
+        (
+            "list",
+            "UPDATE messages SET list_unsubscribe='<https://l.example/u>' WHERE id='list'",
+        ),
+        (
+            "robot",
+            "UPDATE messages SET from_email='no-reply@shop.example' WHERE id='robot'",
+        ),
+        ("ann", "SELECT 1"),
+    ] {
+        fake.message(id, &format!("{id}-mine"), true, "Hi all")
+            .await;
+        tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+        fake.arrives(id, "News").await;
+        if id != "ann" {
+            fake.sql(change).await;
+        }
+        let account = &fake.accounts[0];
+        assert_eq!(
+            fake.number("SELECT count(*) FROM threads WHERE split='people' AND id IN ('list','robot','ann')")
+                .await,
+            ["list", "robot", "ann"].iter().position(|x| *x == id).unwrap() as i64 + 1
+        );
+        let person = mail::is_from_people(&fake.state.db, account, id).await;
+        assert_eq!(person.unwrap(), id == "ann", "{id}");
+    }
+    fake.since(MINUTE).await;
+    fake.step().await;
+    let sent = fake.sent().await;
+    let all = sent[0].1["conversations"].as_array().unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0]["subject"], "About ann");
+}
+
+#[tokio::test]
+async fn mail_without_its_text_is_left_for_later_and_blocks_nothing() {
+    let mut fake = fake(&[&lines(1), &lines(1)]).await;
+    fake.arrives("fine", "Hello?").await;
+    tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+    fake.arrives("missing", "Only the first words of").await;
+    fake.sql("DELETE FROM bodies WHERE message_id='missing'")
+        .await;
+    fake.since(MINUTE).await;
+    assert!(matches!(fake.step().await, Step::Prepared { changed, .. } if changed.len() == 1));
+    assert_eq!(fake.step().await, Step::Idle);
+    assert_eq!(fake.number("SELECT count(*) FROM prepared").await, 1);
+    assert_eq!(prepared::today(&fake.state.db).await.unwrap().used, 1);
+}
+
+/// Only what is wrong with the mail itself makes Sift stop asking about it, and
+/// only what never reached the AI is taken off the day's count.
+#[tokio::test]
+async fn a_failure_is_blamed_on_the_mail_only_when_it_is_its_fault() {
+    for (status, body, gives_up, used) in [
+        (402, json!({}), false, 0),
+        (403, json!({}), false, 0),
+        (404, json!({}), false, 0),
+        (
+            400,
+            json!({ "error": { "message": "Your credit balance is too low" } }),
+            false,
+            0,
+        ),
+        (413, json!({}), true, 1),
+        (400, json!({}), true, 1),
+        // An answer that breaks off.
+        (200, json!({}), false, 1),
+    ] {
+        let mut fake = fake(&[]).await;
+        fake.arrives("new", "Hello?").await;
+        Mock::given(wiremock::matchers::any())
+            .respond_with(ResponseTemplate::new(status).set_body_json(&body))
+            .mount(&fake.server)
+            .await;
+        fake.since(MINUTE).await;
+        let db = &fake.state.db;
+        // Alone in its request, as after some failures.
+        db.setting_set_raw(
+            "ai_prepare_pause",
+            &json!({ "message": "", "until": 0, "failures": 9 }).to_string(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(fake.step().await, Step::Failed, "{status}");
+        assert_eq!(prepared::today(db).await.unwrap().used, used, "{status}");
+        prepared::resume(db).await.unwrap();
+        let again = fake.step().await;
+        assert_eq!(again == Step::Idle, gives_up, "{status} {body}");
+    }
+}
+
+#[tokio::test]
+async fn the_users_own_mail_that_is_done_makes_room_for_the_next() {
+    let fake = fake(&[]).await;
+    let db = &fake.state.db;
+    let mut targets = vec![];
+    for i in 0..12 {
+        let id = format!("asked{i}");
+        fake.message(&id, &id, true, "Did you get this?").await;
+        if i < 8 {
+            targets.push(crate::dto::GestureTarget {
+                account_id: fake.accounts[0].clone(),
+                thread_id: id,
+            });
+        }
+    }
+    fake.sql(
+        "UPDATE messages SET internal_date=internal_date-432000000+rowid WHERE id LIKE 'asked%'",
+    )
+    .await;
+    assert_eq!(fake.waiting().await.len(), 8);
+    // Whichever eight are marked, others take their place.
+    prepared::mark_done(db, targets, true).await.unwrap();
+    let left = fake.waiting().await;
+    for i in 8..12 {
+        assert!(left.contains(&format!("asked{i}")), "{left:?}");
+    }
+}
+
 /// What the real model writes about the demo mailbox:
 /// `SIFT_JUDGE_ONLY=PrepareInbox cargo test --lib judge_prompts -- --ignored --nocapture`
 #[tokio::test]
@@ -472,6 +685,7 @@ async fn judge_prompts_for_the_prepared_inbox() {
                     account_id: r.get(0)?,
                     thread_id: r.get(1)?,
                     message_id: r.get(2)?,
+                    settled: false,
                 })
             })?;
             Ok(rows.collect::<rusqlite::Result<_>>()?)

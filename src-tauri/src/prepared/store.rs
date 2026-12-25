@@ -2,7 +2,7 @@
 
 use super::{Conversation, Needs, Ready};
 use crate::ai::config::AiConfig;
-use crate::ai::mail;
+use crate::ai::mail::{self, BY_A_PERSON};
 use crate::ai::tasks::ReplyIdea;
 use crate::db::Db;
 use crate::dto::{Address, GestureTarget, ThreadRow, Waiting};
@@ -43,7 +43,7 @@ pub(super) async fn queue_unread(
             "INSERT OR REPLACE INTO prepared (account_id,thread_id,message_id,state)
              SELECT t.account_id, t.id, m.id, 'waiting' FROM threads t
              JOIN messages m ON m.account_id=t.account_id AND m.id={NEWEST}
-             WHERE t.account_id=? AND t.id=? AND m.is_sent_by_me=0"
+             WHERE t.account_id=? AND t.id=? AND m.is_sent_by_me=0 AND {BY_A_PERSON}"
         ))?;
         for (account, thread) in &threads {
             add.execute(params![account, thread])?;
@@ -54,43 +54,44 @@ pub(super) async fn queue_unread(
     .map_err(db_error)
 }
 
-/// What to prepare now, newest first: mail from people that arrived after
-/// `since` and that nothing was said about yet, and what is queued.
+/// What to prepare now, newest first: mail from people that arrived after the
+/// time that counts for its account and that nothing was said about yet, and
+/// what is queued.
 pub(super) async fn next(
     db: &Db,
-    accounts: &[String],
-    since: i64,
+    accounts: Vec<(i64, String)>,
     limit: usize,
 ) -> Result<Vec<Conversation>, SiftError> {
     if accounts.is_empty() {
         return Ok(vec![]);
     }
-    let of = |accounts: &[String]| {
-        accounts
-            .iter()
-            .cloned()
-            .map(Value::Text)
-            .collect::<Vec<_>>()
-    };
-    let mut values = of(accounts);
-    values.extend([Value::Integer(since), Value::Integer(since)]);
-    values.extend(of(accounts));
-    let own = holes(accounts.len());
+    let since = vec!["(?,?)"; accounts.len()].join(",");
+    let values = accounts
+        .into_iter()
+        .flat_map(|(since, id)| [Value::Text(id), Value::Integer(since)]);
+    let values: Vec<Value> = values.collect();
+    // An account that was added later brings old mail with it.
     let sql = format!(
-        "SELECT account_id, thread_id, message_id FROM (
+        "WITH since (account_id, at) AS (VALUES {since})
+         SELECT account_id, thread_id, message_id, EXISTS (
+             SELECT 1 FROM prepared p WHERE p.account_id=x.account_id AND p.thread_id=x.thread_id
+               AND (p.done_at IS NOT NULL OR p.answer_op IS NOT NULL)) AS settled
+         FROM (
            SELECT t.account_id, t.id AS thread_id, m.id AS message_id, m.internal_date AS at
-           FROM threads t JOIN messages m ON m.account_id=t.account_id AND m.id={NEWEST}
-           WHERE t.account_id IN ({own}) AND {IN_INBOX} AND t.split='people' AND t.last_message_at>?
-             AND m.internal_date>? AND m.is_sent_by_me=0
+           FROM since s JOIN accounts a ON a.id=s.account_id JOIN threads t ON t.account_id=s.account_id
+           JOIN messages m ON m.account_id=t.account_id AND m.id={NEWEST}
+           WHERE {IN_INBOX} AND t.split='people' AND t.last_message_at>max(s.at, a.created_at)
+             AND m.internal_date>max(s.at, a.created_at) AND m.is_sent_by_me=0 AND {BY_A_PERSON}
              AND NOT EXISTS (SELECT 1 FROM prepared p
                WHERE p.account_id=t.account_id AND p.thread_id=t.id AND p.message_id=m.id)
            UNION ALL
            SELECT t.account_id, t.id, m.id, m.internal_date
-           FROM prepared p JOIN threads t ON t.account_id=p.account_id AND t.id=p.thread_id
+           FROM since s JOIN prepared p ON p.account_id=s.account_id
+           JOIN threads t ON t.account_id=p.account_id AND t.id=p.thread_id
            JOIN messages m ON m.account_id=p.account_id AND m.id=p.message_id
-           WHERE p.account_id IN ({own}) AND p.state='waiting' AND p.tries<{MAX_TRIES}
-             AND {IN_INBOX} AND t.split='people' AND m.is_sent_by_me=0 AND m.id={NEWEST}
-         ) ORDER BY at DESC LIMIT {limit}"
+           WHERE p.state='waiting' AND p.tries<{MAX_TRIES}
+             AND {IN_INBOX} AND t.split='people' AND m.is_sent_by_me=0 AND {BY_A_PERSON} AND m.id={NEWEST}
+         ) x ORDER BY at DESC LIMIT {limit}"
     );
     db.read(move |c| {
         let mut s = c.prepare(&sql)?;
@@ -99,6 +100,7 @@ pub(super) async fn next(
                 account_id: r.get(0)?,
                 thread_id: r.get(1)?,
                 message_id: r.get(2)?,
+                settled: r.get(3)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -126,11 +128,13 @@ pub(super) async fn keep(
              WHERE EXISTS (SELECT 1 FROM messages WHERE account_id=?1 AND id=?3 AND thread_id=?2)
                AND EXISTS (SELECT 1 FROM threads WHERE account_id=?1 AND id=?2)
              ON CONFLICT(account_id,thread_id) DO UPDATE SET
+               needs=CASE WHEN excluded.state='ready' THEN excluded.needs
+                 WHEN done_at IS NULL AND answer_op IS NULL THEN needs ELSE 'nothing' END,
                done_at=CASE WHEN message_id=excluded.message_id THEN done_at END,
                answer_op=CASE WHEN message_id=excluded.message_id THEN answer_op END,
                tries=CASE WHEN message_id=excluded.message_id THEN tries ELSE 0 END + excluded.tries,
                message_id=excluded.message_id, state=excluded.state, line=excluded.line,
-               needs=excluded.needs, replies=excluded.replies",
+               replies=excluded.replies",
         )?;
         let mut changed = Vec::new();
         for one in asked {
@@ -146,6 +150,7 @@ pub(super) async fn keep(
                     changed.push(one);
                 }
                 None => {
+                    // What it needed before this message it still does.
                     put.execute(params![about.0, about.1, about.2, "waiting", "", "nothing", "[]", 1])?;
                 }
             }
@@ -188,6 +193,16 @@ pub async fn forget(db: &Db, accounts: Option<Vec<String>>) -> Result<(), SiftEr
                 params_from_iter(ids),
             )?,
         };
+        Ok(())
+    })
+    .await
+    .map_err(db_error)
+}
+
+/// Take back what was queued and never prepared.
+pub async fn forget_queue(db: &Db) -> Result<(), SiftError> {
+    db.write(|c| {
+        c.execute("DELETE FROM prepared WHERE state='waiting'", [])?;
         Ok(())
     })
     .await
@@ -268,7 +283,8 @@ pub(super) async fn taken_back(db: &Db, op: i64) -> Result<Option<(String, Strin
     .map_err(db_error)
 }
 
-/// What was prepared for a conversation, if it is still about its newest message.
+/// What was prepared for a conversation. When somebody wrote again since, only
+/// whether it still waits for the user.
 pub async fn of_thread(
     db: &Db,
     account: &str,
@@ -312,7 +328,7 @@ pub async fn waiting(db: &Db, accounts: &[String]) -> Result<Vec<ThreadRow>, Sif
     if accounts.is_empty() {
         return Ok(vec![]);
     }
-    let unanswered = mail::unanswered(db, accounts, MAX_UNANSWERED).await?;
+    let unanswered = mail::unanswered(db, accounts, MAX_UNANSWERED, true).await?;
     let accounts = accounts.to_vec();
     db.read(move |c| {
         let row = crate::db::threads::thread_row_from;
@@ -332,8 +348,7 @@ pub async fn waiting(db: &Db, accounts: &[String]) -> Result<Vec<ThreadRow>, Sif
         let mut s = c.prepare(&format!(
             "SELECT {columns}, m.to_json AS sent_to FROM threads t
              JOIN messages m ON m.account_id=t.account_id AND m.id={NEWEST}
-             WHERE t.account_id=? AND t.id=? AND NOT EXISTS (SELECT 1 FROM prepared p
-               WHERE p.account_id=t.account_id AND p.thread_id=t.id AND p.message_id=m.id AND p.done_at IS NOT NULL)"
+             WHERE t.account_id=? AND t.id=?"
         ))?;
         for (account, thread) in unanswered.iter().rev() {
             let found = s.query_row(params![account, thread], |r| {

@@ -30,12 +30,12 @@ Apart from the prepared inbox, nothing runs in the background. Every other reque
 
 ### The prepared inbox
 
-- **What is read.** New mail in the inbox from people: the last four messages of the conversation, without their files, and up to two short pieces of what you wrote to that person before. Never mailing lists, notifications, spam, sent mail, an account you excluded, or mail from before you turned it on, except your 25 newest unread conversations, once.
-- **When.** About 20 seconds after mail arrives, so a burst is one request, with up to ten conversations in each. It stops at the daily limit you set in Settings. Replies for a conversation you open later count towards the same limit.
-- **What is kept.** The line, what is needed and the replies, in the database on your computer. They no longer apply when a newer message arrives. They are deleted with the message, the conversation or the account, when you exclude the account, and when you turn it off.
-- **Another AI has to be agreed to again.** Connecting a different one turns it off.
+- **What is read.** New mail in the inbox from people: the last four messages of the conversation, without their files, and up to two short pieces of what you wrote to that person before. Never spam, sent mail, an account you excluded, or mail from before you turned it on, except your 25 newest unread conversations, once. Mailing lists and notifications are recognized by simple rules (an unsubscribe address, a sender such as `no-reply@`) and left out, also in a conversation you once wrote in. An account you add or allow again starts with the mail that arrives from then on, and so does everything after you disconnected the AI.
+- **When.** About 20 seconds after mail arrives, so a burst is one request, with up to ten conversations in each. It stops at the daily limit you set in Settings. Mail from people of the last three weeks that you open without prepared replies is sent then, and counts towards the same limit. A request that never reached the AI doesn't count.
+- **What is kept.** The line, what is needed and the replies, in the database on your computer. The line and the replies no longer apply when a newer message arrives. What waited for you goes on waiting until that message was looked at. They are deleted with the message, the conversation or the account, when you exclude the account, and when you turn it off.
+- **Another AI has to be agreed to again.** Connecting a different one turns it off. So does another address for a local model.
 - **When it fails** the list looks as it always did. Settings says why it is paused; Sift tries again after a minute, then after longer and longer, at most an hour. After a plan limit it waits until the next day.
-- **What the user does ends it.** An answer, archiving, snoozing or “Done” (`d`) takes a conversation out of “Waiting for you”. The model changes nothing by itself.
+- **What the user does ends it.** An answer (not forwarding), archiving, snoozing or “Done” (`d`) takes a conversation out of “Waiting for you”. The model changes nothing by itself.
 
 ## Sift for other AI apps
 

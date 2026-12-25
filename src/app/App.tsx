@@ -2,15 +2,12 @@ import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState 
 import { Sidebar } from '../features/sidebar/Sidebar';
 import { ThreadList } from '../features/thread-list/ThreadList';
 import { ThreadView } from '../features/thread-view/ThreadView';
-import { CatchUpView } from '../features/ai/CatchUpView';
-import { AgendaView } from '../features/calendar/AgendaView';
 import { useCalendar } from '../features/calendar/calendarStore';
 import { useAi } from '../features/ai/aiStore';
 import { Onboarding } from '../features/onboarding/Onboarding';
 import { ConnectivityStrip } from '../features/sync/ConnectivityStrip';
-import { SendLaterView } from '../features/send-later/SendLaterView';
+import { LabelPicker } from '../features/actions/lazyLabelPicker';
 import { useScheduled } from '../features/send-later/scheduledStore';
-import { RemindersView } from '../features/reminders/RemindersView';
 import { useReminders } from '../features/reminders/remindersStore';
 import { useNotificationBridge } from '../features/notifications/bridge';
 import { onIdle } from '../lib/idle';
@@ -32,8 +29,14 @@ import { usePaneGeometry } from './usePaneGeometry';
 
 // Not needed for the first paint, so each stays out of the startup bundle.
 const Palette = lazyNow(() => import('../features/palette/Palette').then((m) => m.Palette));
-const CleanUpView = React.lazy(() =>
-  import('../features/cleanup/CleanUpView').then((m) => ({ default: m.CleanUpView })),
+const CleanUpView = lazyNow(() => import('../features/cleanup/CleanUpView').then((m) => m.CleanUpView));
+const CatchUpView = lazyNow(() => import('../features/ai/CatchUpView').then((m) => m.CatchUpView));
+const AgendaView = lazyNow(() => import('../features/calendar/AgendaView').then((m) => m.AgendaView));
+const SendLaterView = lazyNow(() =>
+  import('../features/send-later/SendLaterView').then((m) => m.SendLaterView),
+);
+const RemindersView = lazyNow(() =>
+  import('../features/reminders/RemindersView').then((m) => m.RemindersView),
 );
 const ComposerSheet = lazyNow(() => import('../features/compose/ComposerSheet').then((m) => m.ComposerSheet));
 const SettingsDialog = React.lazy(() =>
@@ -114,29 +117,31 @@ export function App() {
                 }
               >
                 <ConnectivityStrip accountIds={scopedIds} onReconnect={() => openSettings('Accounts')} />
-                {utility === 'send_later' ? (
-                  <SendLaterView
-                    accountIds={scopedIds}
-                    onEditDraft={(draft) => {
-                      setUtility(null);
-                      setCompose({ mode: draft.mode || 'new', draftId: draft.localId });
-                    }}
-                  />
-                ) : utility === 'catch_up' ? (
-                  <CatchUpView accountIds={scopedIds} onClose={() => setUtility(null)} />
-                ) : utility === 'calendar' ? (
-                  <AgendaView accountIds={scopedIds} onClose={() => setUtility(null)} />
-                ) : utility === 'clean_up' ? (
-                  <Suspense fallback={null}>
+                <Suspense fallback={null}>
+                  {utility === 'send_later' ? (
+                    <SendLaterView
+                      accountIds={scopedIds}
+                      onEditDraft={(draft) => {
+                        setUtility(null);
+                        setCompose({ mode: draft.mode || 'new', draftId: draft.localId });
+                      }}
+                    />
+                  ) : utility === 'catch_up' ? (
+                    <CatchUpView accountIds={scopedIds} onClose={() => setUtility(null)} />
+                  ) : utility === 'calendar' ? (
+                    <AgendaView accountIds={scopedIds} onClose={() => setUtility(null)} />
+                  ) : utility === 'clean_up' ? (
                     <CleanUpView accountIds={scopedIds} onClose={() => setUtility(null)} />
-                  </Suspense>
-                ) : utility === 'reminders' ? (
-                  <RemindersView accountIds={scopedIds} onOpenThread={openInScope} />
-                ) : (
-                  <ThreadList
-                    onOpenDraft={(draft) => setCompose({ mode: draft.mode || 'new', draftId: draft.localId })}
-                  />
-                )}
+                  ) : utility === 'reminders' ? (
+                    <RemindersView accountIds={scopedIds} onOpenThread={openInScope} />
+                  ) : (
+                    <ThreadList
+                      onOpenDraft={(draft) =>
+                        setCompose({ mode: draft.mode || 'new', draftId: draft.localId })
+                      }
+                    />
+                  )}
+                </Suspense>
               </div>
             )}
             {showList && showThread && panes.layout !== 'off' && <PaneDivider panes={panes} />}
@@ -178,6 +183,8 @@ function usePrefetchedOverlays(): void {
     return onIdle(() => {
       Palette.preload();
       ComposerSheet.preload();
+      LabelPicker.preload();
+      for (const View of [AgendaView, CatchUpView, CleanUpView, SendLaterView, RemindersView]) View.preload();
       void useAi.getState().load();
       void useCalendar.getState().load();
     });

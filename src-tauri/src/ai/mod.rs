@@ -53,6 +53,19 @@ pub(crate) fn failed(message: impl Into<String>, retryable: bool) -> SiftError {
     SiftError::app("ai_failed", message, retryable)
 }
 
+/// This one request can't be answered, however often it is sent.
+pub(crate) fn unusable(message: impl Into<String>) -> SiftError {
+    SiftError::app(UNUSABLE, message, false)
+}
+
+/// It reached the AI, and no complete answer came back.
+pub(crate) fn interrupted(message: impl Into<String>) -> SiftError {
+    SiftError::app(INTERRUPTED, message, true)
+}
+
+pub(crate) const UNUSABLE: &str = "ai_unusable";
+pub(crate) const INTERRUPTED: &str = "ai_interrupted";
+
 /// Parse a structured answer. Models without native JSON output sometimes wrap
 /// it in a code fence or a sentence, so the outermost object is what counts.
 pub fn parse_json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, SiftError> {
@@ -63,12 +76,7 @@ pub fn parse_json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, SiftE
         .map(|(start, end)| &text[start..=end]);
     object
         .and_then(|json| serde_json::from_str(json).ok())
-        .ok_or_else(|| {
-            failed(
-                "The answer came back in a form Sift can’t read. Try again.",
-                true,
-            )
-        })
+        .ok_or_else(|| interrupted("The answer came back in a form Sift can’t read. Try again."))
 }
 
 #[cfg(test)]

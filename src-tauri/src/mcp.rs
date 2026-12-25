@@ -296,7 +296,7 @@ impl Server {
             }
             "whats_waiting" => {
                 let unread = mail::unread_from_people(db, &ids, 25).await?;
-                let unanswered = mail::unanswered(db, &ids, 10).await?;
+                let unanswered = mail::unanswered(db, &ids, 10, false).await?;
                 Ok(json!({
                     "unread_from_people": self.newest(db, &unread).await?,
                     "sent_without_an_answer": self.newest(db, &unanswered).await?,

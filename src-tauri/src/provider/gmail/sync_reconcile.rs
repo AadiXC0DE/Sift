@@ -74,7 +74,6 @@ pub async fn run_reconcile(
                     .into_iter()
                     .map(|h| (h.name.to_lowercase(), h.value))
                     .collect();
-                let get = |n: &str| hdrs.get(n).cloned().unwrap_or_default();
                 let headers = crate::sync::headers::Headers::read(&hdrs);
                 let subject = headers.subject.clone();
                 let up = MsgUpsert {

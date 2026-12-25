@@ -3,6 +3,7 @@ import { Command } from 'cmdk';
 import { api } from '../../app/ipc/commands';
 import { toast } from 'sonner';
 import { readSiftError } from '../../lib/siftError';
+import { takeTyped } from '../../lib/typeAhead';
 import { advanceFrom } from '../thread-list/listCommands';
 import { dispatchAction } from './dispatch';
 import type { Label } from '../../app/ipc/types';
@@ -22,7 +23,7 @@ export function LabelPicker({
   mode: 'label' | 'move';
   onDone: () => void;
 }) {
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(takeTyped);
   const name = q.trim();
   const filtered = useMemo(
     () => labels.filter((l) => l.kind === 'user' && l.name.toLowerCase().includes(name.toLowerCase())),

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { create } from 'zustand';
 import { X } from 'lucide-react';
 import { api } from '../../app/ipc/commands';
 import { readSiftError } from '../../lib/siftError';
@@ -14,7 +13,6 @@ import {
   clock,
   clockRange,
   dayHeading,
-  dayKey,
   guestText,
   nowIndex,
   startOfDay,
@@ -22,29 +20,8 @@ import {
   whenText,
 } from './days';
 import { calendar, type AgendaEvent, type Answer } from './ipc';
+import { DAYS, rowKey, useOpenEvent } from './openEvent';
 import { Prepare } from './Prepare';
-
-const DAYS = 8;
-
-/** Which event is open. Kept, so reading a message full width does not lose it. */
-const useOpenEvent = create<{ key: string | null; preparing: boolean }>(() => ({
-  key: null,
-  preparing: false,
-}));
-
-type Shown = Pick<AgendaEvent, 'calendarId' | 'uid' | 'start' | 'firstDay' | 'lastDay'>;
-const todayKey = () => dayKey(new Date());
-
-/** Whether the agenda goes far enough to show an event. */
-export const inAgenda = (e: Shown): boolean =>
-  e.lastDay >= todayKey() && e.firstDay < dayKey(new Date(startOfDay(Date.now(), DAYS)));
-
-/** Open the agenda at an event. */
-export function showEvent(e: Shown): void {
-  const day = e.firstDay > todayKey() ? e.firstDay : todayKey();
-  useOpenEvent.setState({ key: rowKey(e, day), preparing: false });
-  useUi.getState().setUtility('calendar');
-}
 
 /** Today and the week after it, from the calendars the user added. */
 export function AgendaView({ accountIds, onClose }: { accountIds: string[]; onClose: () => void }) {
@@ -147,9 +124,6 @@ export function AgendaView({ accountIds, onClose }: { accountIds: string[]; onCl
 }
 
 /** An event over several days has a row on each of them. */
-const rowKey = (e: Pick<AgendaEvent, 'calendarId' | 'uid' | 'start'>, day: string) =>
-  `${e.calendarId}/${e.uid}/${e.start}/${day}`;
-
 function NowLine({ now }: { now: number }) {
   return (
     <li className="sift-agenda-now" aria-label={`Now, ${clock(now)}`}>

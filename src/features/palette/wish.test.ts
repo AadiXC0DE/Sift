@@ -37,4 +37,12 @@ describe('who a name means', () => {
     );
     expect(pickPerson('hannah', [hannah])).toBe(hannah);
   });
+  it('is never a stranger who only uses that name', () => {
+    const boss = contact('Ann Lee', 'ann@work.example', 0);
+    const fraud = contact('Ann Lee', 'ann.lee@free.example', 0);
+    expect(pickPerson('ann', [boss, fraud])).toBeNull();
+    expect(pickPerson('ann', [fraud, { ...boss, useCount: 3 }])?.email).toBe('ann@work.example');
+    // The same address, known to two accounts.
+    expect(pickPerson('ann', [boss, { ...boss }])).toBe(boss);
+  });
 });

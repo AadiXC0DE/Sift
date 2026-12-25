@@ -30,7 +30,6 @@ export function SearchInput({
   const q = useSearch((s) => s.query);
   const connected = useAiConnected();
   const scope = useView((s) => s.accountScope);
-  const viewKind = useView((s) => s.view.kind);
   const inputRef = useRef<HTMLInputElement>(null);
   const restoreRef = useRef(restoreOrigin);
   restoreRef.current = restoreOrigin;
@@ -56,7 +55,7 @@ export function SearchInput({
     const search = useSearch.getState();
     if (!search.query.trim()) return;
     if (search.scope === 'server') startServerSearch();
-    else if (search.scope === 'answer') void askMail(search.query);
+    // Other mail is only sent to an AI when Enter is pressed for it.
     else scheduleLocalSearch(search.query);
   }, [scope]);
 
@@ -70,20 +69,6 @@ export function SearchInput({
       useView.getState().setView({ kind: 'inbox' });
     }
   };
-
-  // Leaving search through mailbox navigation (sidebar, palette, shortcuts)
-  // discards the query and its origin: the new mailbox is where the user is,
-  // so a later Escape must not yank them back to the pre-search view.
-  const lastKind = useRef(viewKind);
-  useEffect(() => {
-    const prev = lastKind.current;
-    lastKind.current = viewKind;
-    if (prev === 'search' && viewKind !== 'search') {
-      cancelSearchTimer();
-      useSearch.getState().setQuery('');
-      useSearch.getState().leave();
-    }
-  }, [viewKind]);
 
   return (
     <input

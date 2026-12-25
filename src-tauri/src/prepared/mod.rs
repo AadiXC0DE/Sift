@@ -9,11 +9,12 @@
 mod store;
 
 pub(crate) use store::{count_waiting, ROW_COLUMNS};
-pub use store::{forget, mark_done, of_thread, waiting};
+pub use store::{forget, forget_queue, mark_done, of_thread, waiting};
 
 use crate::ai::config::AiConfig;
 use crate::ai::providers::chatgpt::Session;
 use crate::ai::tasks::{self, ReplyIdea};
+use crate::ai::{mail, INTERRUPTED, UNUSABLE};
 use crate::app_state::AppState;
 use crate::db::{now_ms, Db};
 use crate::errors::SiftError;
@@ -25,6 +26,9 @@ use store::db_error;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Notify;
 
+/// How many are looked at for each one that is prepared: the text of some
+/// can't be fetched at the moment, and those must not stand in the way.
+const CANDIDATES: usize = 3;
 /// Conversations in one request.
 const BATCH: usize = 10;
 /// Unread conversations prepared when it is turned on.
@@ -48,6 +52,8 @@ pub struct Conversation {
     pub thread_id: String,
     /// Its newest message.
     pub message_id: String,
+    /// The user dealt with everything before that message.
+    pub settled: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -186,6 +192,8 @@ pub async fn resume(db: &Db) -> Result<(), SiftError> {
 pub async fn begin(db: &Db, config: &mut AiConfig, unread: bool) -> Result<(), SiftError> {
     config.prepare_since = now_ms();
     config.prepare_with = config.provider;
+    config.prepare_at = config.base_url.clone();
+    config.prepare_since_for.clear();
     resume(db).await?;
     if unread {
         let accounts = allowed(db, config).await?;
@@ -261,8 +269,24 @@ pub async fn step(state: &AppState, session: &Session) -> Result<Step, SiftError
     // After a failure fewer at a time: one message a model can't handle must
     // not hold up the others for ever.
     let size = (BATCH >> failures.min(4)).max(1);
+    if today(db).await?.used >= config.prepare_limit {
+        return Ok(Step::Idle);
+    }
     let accounts = allowed(db, &config).await?;
-    let mut batch = store::next(db, &accounts, config.prepare_since, size).await?;
+    let since: Vec<_> = accounts
+        .into_iter()
+        .map(|id| (config.since(&id), id))
+        .collect();
+    let mut batch = Vec::new();
+    for one in store::next(db, since, size * CANDIDATES).await? {
+        if batch.len() == size {
+            break;
+        }
+        // Without its text there is nothing to go by. It is tried again later.
+        if mail::has_text(state, &one.account_id, &one.thread_id, &one.message_id).await? {
+            batch.push(one);
+        }
+    }
     let more = batch.len() == size;
     if batch.is_empty() {
         return Ok(Step::Idle);
@@ -283,7 +307,8 @@ pub async fn step(state: &AppState, session: &Session) -> Result<Step, SiftError
         Err(failed) => {
             let code = failed.error.code();
             log::warn!("preparing the inbox failed: {code}");
-            if !failed.answered {
+            let reached = failed.answered || matches!(code.as_str(), UNUSABLE | INTERRUPTED);
+            if !reached {
                 give_back(db, batch.len()).await?;
             }
             let mut message = failed.error.to_string();
@@ -293,9 +318,9 @@ pub async fn step(state: &AppState, session: &Session) -> Result<Step, SiftError
             } else {
                 now_ms() + (60_000 << failures.min(6)).min(LONGEST_PAUSE_MS)
             };
-            let its_own_fault =
-                failed.answered || (code == "ai_failed" && !failed.error.is_retryable());
-            if size == 1 && its_own_fault {
+            // Not when the plan, the key or the connection is what's wrong: then
+            // all of it waits until that is put right.
+            if size == 1 && (failed.answered || code == UNUSABLE) {
                 store::give_up(db, batch.remove(0)).await?;
             }
             let pause = Pause {

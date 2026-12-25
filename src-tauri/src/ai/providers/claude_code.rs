@@ -7,7 +7,7 @@
 
 use super::program::{self, EmptyFolder};
 use super::Model;
-use crate::ai::{failed, OnText, Request};
+use crate::ai::{failed, interrupted, OnText, Request};
 use crate::errors::SiftError;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -40,7 +40,7 @@ pub async fn account() -> Result<String, SiftError> {
     command.args(["auth", "status"]).stdin(Stdio::null());
     let output = tokio::time::timeout(Duration::from_secs(20), command.output())
         .await
-        .map_err(|_| failed("Claude Code didn’t answer. Try again.", true))?
+        .map_err(|_| interrupted("Claude Code didn’t answer. Try again."))?
         .map_err(|_| missing())?;
     let Ok(status) = serde_json::from_slice::<Value>(&output.stdout) else {
         return Err(failed(
@@ -144,7 +144,7 @@ pub async fn run(model: &str, request: &Request, on_text: OnText<'_>) -> Result<
         loop {
             let line = tokio::time::timeout(SILENCE, lines.next_line())
                 .await
-                .map_err(|_| failed("Claude Code stopped answering. Try again.", true))??;
+                .map_err(|_| interrupted("Claude Code stopped answering. Try again."))??;
             let Some(line) = line else { break };
             if let Ok(event) = serde_json::from_str::<Value>(&line) {
                 outcome.take(&event, on_text);
@@ -208,12 +208,11 @@ impl Outcome {
                         false,
                     )
                 } else {
-                    failed("Claude Code couldn’t finish. Try again.", true)
+                    interrupted("Claude Code couldn’t finish. Try again.")
                 })
             }
-            None => Err(failed(
+            None => Err(interrupted(
                 "Claude Code stopped before finishing. Try again.",
-                true,
             )),
         }
     }

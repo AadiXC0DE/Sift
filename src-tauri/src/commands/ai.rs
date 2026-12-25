@@ -167,6 +167,7 @@ pub async fn ai_connect(
     }
     let _one_at_a_time = ai.settings.lock().await;
     let mut config = AiConfig::load(&state.db).await?;
+    let was_connected = config.provider.is_some();
     config.account = account;
     config.base_url = base_url;
     if config.provider != Some(provider) || !models.iter().any(|m| m.id == config.model) {
@@ -174,8 +175,13 @@ pub async fn ai_connect(
     }
     config.provider = Some(provider);
     // It was turned on for somebody else's AI: that has to be decided again.
-    let other = config.prepare_inbox && config.prepare_with != Some(provider);
+    let other = config.prepare_inbox && !config.agreed();
     config.prepare_inbox &= !other;
+    if !was_connected {
+        // What came while nothing was connected is left alone.
+        config.prepare_since = crate::db::now_ms();
+        prepared::forget_queue(&state.db).await?;
+    }
     config.save(&state.db).await?;
     if other {
         prepared::forget(&state.db, None).await?;
@@ -285,7 +291,7 @@ pub async fn ai_update(
     }
     let excluding = preferences.excluded_accounts.is_some();
     if let Some(excluded) = preferences.excluded_accounts {
-        config.excluded_accounts = excluded;
+        config.exclude(excluded, crate::db::now_ms());
     }
     if let Some(limit) = preferences.prepare_limit {
         config.prepare_limit = limit.clamp(1, 1_000);

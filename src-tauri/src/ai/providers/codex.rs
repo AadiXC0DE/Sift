@@ -13,7 +13,7 @@
 
 use super::program::{self, EmptyFolder};
 use super::Model;
-use crate::ai::{failed, OnText, Request};
+use crate::ai::{failed, interrupted, unusable, OnText, Request, UNUSABLE};
 use crate::errors::SiftError;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -87,7 +87,7 @@ fn missing() -> SiftError {
 }
 
 fn stopped() -> SiftError {
-    failed("Codex stopped before finishing. Try again.", true)
+    interrupted("Codex stopped before finishing. Try again.")
 }
 
 /// A running program and the conversation with it.
@@ -146,7 +146,7 @@ impl Codex {
         loop {
             let line = tokio::time::timeout(SILENCE, self.lines.next_line())
                 .await
-                .map_err(|_| failed("Codex stopped answering. Try again.", true))??;
+                .map_err(|_| interrupted("Codex stopped answering. Try again."))??;
             let line = line.ok_or_else(stopped)?;
             if let Ok(message) = serde_json::from_str(&line) {
                 return Ok(message);
@@ -350,7 +350,9 @@ impl Answer {
 }
 
 fn acted() -> SiftError {
-    failed(
+    // The mail itself may have asked for it, so it is not sent for ever.
+    SiftError::app(
+        UNUSABLE,
         "Codex tried to do more than write, so Sift stopped it. Nothing was changed.",
         true,
     )
@@ -373,7 +375,7 @@ fn explain(info: &Value) -> SiftError {
             "Codex needs you to sign in again. Run “codex login” in a terminal.",
             false,
         ),
-        "contextWindowExceeded" => failed("This is too long for the model.", false),
+        "contextWindowExceeded" => unusable("This is too long for the model."),
         "modelNotFound" => failed(
             "This model isn’t available to you. Choose another in Settings.",
             false,
@@ -381,13 +383,14 @@ fn explain(info: &Value) -> SiftError {
         "rateLimitExceeded" | "serverOverloaded" => {
             failed("ChatGPT is busy. Wait a little and try again.", true)
         }
-        "httpConnectionFailed"
-        | "responseStreamConnectionFailed"
-        | "responseStreamDisconnected" => failed(
+        "httpConnectionFailed" | "responseStreamConnectionFailed" => failed(
             "Couldn’t reach ChatGPT. Check your connection and try again.",
             true,
         ),
-        _ => failed("Codex couldn’t finish. Try again.", true),
+        "responseStreamDisconnected" => {
+            interrupted("Couldn’t reach ChatGPT. Check your connection and try again.")
+        }
+        _ => interrupted("Codex couldn’t finish. Try again."),
     }
 }
 

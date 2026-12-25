@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import type { MessageBody, ThreadDetail, Address, ActionKind, MessageMeta } from '../../app/ipc/types';
 import type { ComposeContext, ComposeRequest } from '../compose/replyContext';
@@ -26,7 +26,7 @@ import { Menu } from '../../ui/Menu';
 import type { MenuItem } from '../../ui/Menu';
 import { toast } from 'sonner';
 import { SnoozeButton } from '../snooze/SnoozePopover';
-import { LabelPicker } from '../actions/LabelPicker';
+import { LabelPicker } from '../actions/lazyLabelPicker';
 import { on } from '../../app/ipc/events';
 import type { Label } from '../../app/ipc/types';
 import { Button } from '../../ui/Button';
@@ -42,6 +42,7 @@ import { AttachmentStrip } from './AttachmentStrip';
 import { PersonName } from '../people/PersonName';
 import { ABOUT_SENDER, cardId, isMine, usePersonCard } from '../people/personStore';
 import { useShowMessage } from './showMessage';
+import { lazyNow } from '../../lib/lazyNow';
 import { readSiftError } from '../../lib/siftError';
 import { withShortcut } from '../../keymap/format';
 import { useKeymapStore } from '../../keymap/keymapStore';
@@ -51,13 +52,14 @@ import { labelKey, useLabels } from '../../stores/labelsStore';
 import { cacheGet } from './bodyCache';
 import { fetchBodiesNewestFirst, idsNewestFirst, pollBody, type BodyOutcome } from './bodyFetch';
 import { FindBar } from './FindBar';
-import { ViewSourceDialog } from './ViewSourceDialog';
-import { PrintDialog } from './PrintDialog';
 import { saveEmlMenuItem } from './saveEml';
 import { ReminderDialog } from '../reminders/ReminderDialog';
 import { useReminders } from '../reminders/remindersStore';
 import type { ReminderRow } from '../mail-utilities/ipc';
 import { formatInZone, timezoneName } from '../mail-utilities/time';
+
+const ViewSourceDialog = lazyNow(() => import('./ViewSourceDialog').then((m) => m.ViewSourceDialog));
+const PrintDialog = lazyNow(() => import('./PrintDialog').then((m) => m.PrintDialog));
 
 /**
  * Thread metadata is paginated at 50 messages (P9.2): a 200-message
@@ -859,34 +861,36 @@ export function ThreadView({
         />
       </div>
       <FindBar open={findOpen} onClose={() => setFindOpen(false)} />
-      {utility?.kind === 'source' && (
-        <ViewSourceDialog
-          open
-          onClose={() => setUtility(null)}
-          accountId={detail.accountId}
-          messageId={utility.messageId}
-          subject={decodeRfc2047(detail.subject)}
-        />
-      )}
-      {utility?.kind === 'print' &&
-        (() => {
-          const m = detail.messages.find((x) => x.id === utility.messageId);
-          if (!m) return null;
-          const body = bodyFor(m.id);
-          return (
-            <PrintDialog
-              open
-              onClose={() => setUtility(null)}
-              subject={decodeRfc2047(detail.subject)}
-              from={addrText(m.from)}
-              to={m.to.map(addrText).join(', ')}
-              cc={m.cc.map(addrText)}
-              date={m.internalDate}
-              html={body?.html}
-              text={body?.text}
-            />
-          );
-        })()}
+      <Suspense fallback={null}>
+        {utility?.kind === 'source' && (
+          <ViewSourceDialog
+            open
+            onClose={() => setUtility(null)}
+            accountId={detail.accountId}
+            messageId={utility.messageId}
+            subject={decodeRfc2047(detail.subject)}
+          />
+        )}
+        {utility?.kind === 'print' &&
+          (() => {
+            const m = detail.messages.find((x) => x.id === utility.messageId);
+            if (!m) return null;
+            const body = bodyFor(m.id);
+            return (
+              <PrintDialog
+                open
+                onClose={() => setUtility(null)}
+                subject={decodeRfc2047(detail.subject)}
+                from={addrText(m.from)}
+                to={m.to.map(addrText).join(', ')}
+                cc={m.cc.map(addrText)}
+                date={m.internalDate}
+                html={body?.html}
+                text={body?.text}
+              />
+            );
+          })()}
+      </Suspense>
       <ReminderDialog
         target={utility?.kind === 'reminder' ? { accountId: detail.accountId, threadId: detail.id } : null}
         subject={decodeRfc2047(detail.subject)}

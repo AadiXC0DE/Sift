@@ -35,7 +35,7 @@ import { unsnoozeTargets } from '../snooze/snoozeActions';
 import { api } from '../../app/ipc/commands';
 import { Popover } from '../../ui/Popover';
 import { hasBlockingSurface } from '../../ui/overlayStack';
-import { LabelPicker } from '../actions/LabelPicker';
+import { LabelPicker } from '../actions/lazyLabelPicker';
 import { SplitTabs } from './SplitTabs';
 import { markDone } from '../prepared/done';
 import { usePrepares } from '../prepared/state';

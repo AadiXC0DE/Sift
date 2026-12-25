@@ -397,8 +397,8 @@ function Connected({ status }: { status: AiStatus }) {
       </div>
 
       <p>
-        {status.prepareInbox ? 'Other than new mail, nothing' : 'Nothing'} is sent until you ask for a
-        summary, a draft or an answer, and nothing is ever sent as mail for you.{' '}
+        {status.prepareInbox ? 'Other than new mail and mail you open, nothing' : 'Nothing'} is sent until you
+        ask for a summary, a draft or an answer, and nothing is ever sent as mail for you.{' '}
         <button className="sift-link" onClick={() => openUrl(HOW_IT_WORKS)}>
           What is sent
         </button>

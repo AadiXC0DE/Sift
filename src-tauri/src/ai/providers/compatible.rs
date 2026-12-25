@@ -1,7 +1,7 @@
 //! The OpenAI chat-completions shape: Gemini, Ollama, LM Studio and others.
 
 use super::{check, client, list_models, offline, read_events, Model};
-use crate::ai::{failed, OnText, Request};
+use crate::ai::{failed, interrupted, unusable, OnText, Request};
 use crate::errors::SiftError;
 use serde_json::json;
 
@@ -32,9 +32,8 @@ pub async fn run(
     let mut end = String::new();
     read_events(check(call.send().await.map_err(offline)?).await?, |event| {
         if !event["error"].is_null() {
-            return Err(failed(
+            return Err(interrupted(
                 "The model stopped before finishing. Try again.",
-                true,
             ));
         }
         if event == "[DONE]" && end.is_empty() {
@@ -56,22 +55,19 @@ pub async fn run(
     match end.as_str() {
         "stop" => {}
         "length" => {
-            return Err(failed(
+            return Err(unusable(
                 "The answer got too long for this model. Try something more specific.",
-                false,
             ))
         }
         _ => {
-            return Err(failed(
+            return Err(interrupted(
                 "The model stopped before finishing. Try again.",
-                true,
             ))
         }
     }
     if text.trim().is_empty() {
-        return Err(failed(
+        return Err(interrupted(
             "The model returned nothing. Try again or choose another model.",
-            true,
         ));
     }
     Ok(text)

@@ -1,8 +1,8 @@
 -- 0021_prepared
 --
 -- What an AI said about new mail before the user looked at it. One row for a
--- conversation, about one message: when a newer one arrives the row no longer
--- applies. It goes with its message, its conversation and its account.
+-- conversation, about one message. It goes with its message, its conversation
+-- and its account.
 CREATE TABLE prepared (
   account_id  TEXT NOT NULL,
   thread_id   TEXT NOT NULL,
@@ -27,15 +27,26 @@ CREATE TABLE prepared (
 );
 CREATE INDEX prepared_message_idx ON prepared(account_id, message_id);
 
--- The rows that still apply. `waiting` means: for the user.
+-- The rows that still apply: until the user writes. When somebody else does,
+-- the line and the replies no longer fit, but what waited for the user goes on
+-- waiting until the newer message was looked at. `waiting` means: for the user.
 CREATE VIEW prepared_now AS
-SELECT p.account_id, p.thread_id, p.message_id, p.line, p.needs, p.replies,
-  p.needs IN ('reply','action') AND p.done_at IS NULL AND (p.answer_op IS NULL OR EXISTS (
-    SELECT 1 FROM outbox_ops o WHERE o.id=p.answer_op AND o.state IN ('failed','cancelled')
+SELECT account_id, thread_id, message_id, needs,
+  CASE WHEN newest THEN NULLIF(line,'') END AS line,
+  CASE WHEN newest THEN replies ELSE '[]' END AS replies,
+  needs IN ('reply','action') AND done_at IS NULL AND (answer_op IS NULL OR EXISTS (
+    SELECT 1 FROM outbox_ops o WHERE o.id=answer_op AND o.state IN ('failed','cancelled')
   )) AS waiting
-FROM prepared p
-WHERE p.state='ready' AND p.message_id=(
-  SELECT m.id FROM messages m
-  WHERE m.account_id=p.account_id AND m.thread_id=p.thread_id AND m.is_draft=0
-  ORDER BY m.internal_date DESC, m.id DESC LIMIT 1
+FROM (
+  SELECT p.*, NOT EXISTS (
+    SELECT 1 FROM messages n
+    WHERE n.account_id=p.account_id AND n.thread_id=p.thread_id AND n.is_draft=0
+      AND (n.internal_date, n.id) > (m.internal_date, m.id)
+  ) AS newest
+  FROM prepared p JOIN messages m ON m.account_id=p.account_id AND m.id=p.message_id
+  WHERE p.state<>'seen' AND NOT EXISTS (
+    SELECT 1 FROM messages n
+    WHERE n.account_id=p.account_id AND n.thread_id=p.thread_id AND n.is_draft=0 AND n.is_sent_by_me=1
+      AND (n.internal_date, n.id) > (m.internal_date, m.id)
+  )
 );
