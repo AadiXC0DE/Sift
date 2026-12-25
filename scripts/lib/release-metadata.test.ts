@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { makeFixtureKey, signBox, signatureField, type FixtureKey } from './fixture-signing';
+import { makeFixtureKey, signBox, type FixtureKey } from './fixture-signing';
 import { parseChecksums } from './release-artifacts';
 import { verifyArtifactSignature } from './updater';
 
@@ -14,12 +14,17 @@ const REPO = 'AadiXC0DE/Sift';
 const VERSION = JSON.parse(readFileSync('package.json', 'utf8')).version as string;
 const TAG = `v${VERSION}`;
 const ARCHIVE = 'Sift.app.tar.gz';
+// Run through Node directly: `pnpm` is a shell script on Windows.
+const TSX = 'node_modules/tsx/dist/cli.mjs';
 
-function run(args: string[], env: Record<string, string> = {}): { status: number; stdout: string; stderr: string } {
+function run(
+  args: string[],
+  env: Record<string, string> = {},
+): { status: number; stdout: string; stderr: string } {
   try {
     return {
       status: 0,
-      stdout: execFileSync('pnpm', ['exec', 'tsx', 'scripts/release-metadata.ts', ...args], {
+      stdout: execFileSync(process.execPath, [TSX, 'scripts/release-metadata.ts', ...args], {
         encoding: 'utf8',
         env: { ...process.env, ...env },
       }),
@@ -35,31 +40,39 @@ function run(args: string[], env: Record<string, string> = {}): { status: number
  * Stub `gh` so the post-upload verification runs without GitHub: `release view`
  * returns a fixture release, `release download` copies the fixture assets.
  */
-function stubGh(dir: string, release: unknown, assets: Record<string, Buffer>): { bin: string; env: Record<string, string> } {
-  const bin = join(dir, 'stub-bin');
+function stubGh(
+  dir: string,
+  release: unknown,
+  assets: Record<string, Buffer>,
+): { env: Record<string, string> } {
   const fixture = join(dir, 'stub-gh');
   mkdirSync(join(fixture, 'assets'), { recursive: true });
   writeFileSync(join(fixture, 'release.json'), JSON.stringify(release));
   for (const [name, bytes] of Object.entries(assets)) writeFileSync(join(fixture, 'assets', name), bytes);
-  mkdirSync(bin, { recursive: true });
+  const script = join(fixture, 'gh.mjs');
   writeFileSync(
-    join(bin, 'gh'),
-    [
-      '#!/bin/bash',
-      'if [ "$1" = "release" ] && [ "$2" = "view" ]; then cat "$GH_FIXTURE/release.json"; exit 0; fi',
-      'if [ "$1" = "release" ] && [ "$2" = "download" ]; then',
-      '  while [ $# -gt 0 ]; do if [ "$1" = "--dir" ]; then dir="$2"; fi; shift; done',
-      '  cp "$GH_FIXTURE"/assets/* "$dir"/; exit 0',
-      'fi',
-      'echo "stub gh: unsupported $*" >&2; exit 1',
-      '',
-    ].join('\n'),
-    { mode: 0o755 },
+    script,
+    `import { cpSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const here = dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+if (args[0] === 'release' && args[1] === 'view') {
+  process.stdout.write(readFileSync(join(here, 'release.json'), 'utf8'));
+} else if (args[0] === 'release' && args[1] === 'download') {
+  cpSync(join(here, 'assets'), args[args.indexOf('--dir') + 1], { recursive: true });
+} else {
+  console.error('stub gh: unsupported ' + args.join(' '));
+  process.exit(1);
+}
+`,
   );
-  return { bin, env: { PATH: `${bin}:${process.env.PATH ?? ''}`, GH_FIXTURE: fixture } };
+  return { env: { SIFT_GH_SCRIPT: script } };
 }
 
-function releaseAssets(files: Record<string, Buffer>): { name: string; url: string; state: string; size: number }[] {
+function releaseAssets(
+  files: Record<string, Buffer>,
+): { name: string; url: string; state: string; size: number }[] {
   return Object.entries(files).map(([name, bytes]) => ({
     name,
     url: `https://github.com/${REPO}/releases/download/${TAG}/${name}`,
@@ -88,58 +101,90 @@ function writeConfig(path: string, pubkey: string): void {
 }
 
 describe('release-metadata pipeline', () => {
-  it.each(['minisign', 'tauri'])('generates verified metadata from %s signatures and rejects a tampered archive', (format) => {
-    const fixture = fixtureBundle();
-    if (format === 'tauri') {
-      const sig = join(fixture.bundle, 'macos', `${ARCHIVE}.sig`);
-      writeFileSync(sig, Buffer.from(readFileSync(sig, 'utf8')).toString('base64'));
-    }
-    writeConfig(fixture.config, fixture.key.pubkeyField);
-    const archive = fixture.archive;
-    const out = join(fixture.dir, 'out');
+  it.each(['minisign', 'tauri'])(
+    'generates verified metadata from %s signatures and rejects a tampered archive',
+    (format) => {
+      const fixture = fixtureBundle();
+      if (format === 'tauri') {
+        const sig = join(fixture.bundle, 'macos', `${ARCHIVE}.sig`);
+        writeFileSync(sig, Buffer.from(readFileSync(sig, 'utf8')).toString('base64'));
+      }
+      writeConfig(fixture.config, fixture.key.pubkeyField);
+      const archive = fixture.archive;
+      const out = join(fixture.dir, 'out');
 
-    const generated = run([
-      '--bundle-dir', fixture.bundle,
-      '--out-dir', out,
-      '--config', fixture.config,
-      '--repo', REPO,
-      '--tag', TAG,
-      '--pub-date', '2026-09-13T00:00:00Z',
-    ]);
-    expect(generated.stderr).toBe('');
-    expect(generated.status).toBe(0);
-    expect(generated.stdout).toContain(`latest.json v${VERSION} -> ${TAG}`);
+      const generated = run([
+        '--bundle-dir',
+        fixture.bundle,
+        '--out-dir',
+        out,
+        '--config',
+        fixture.config,
+        '--repo',
+        REPO,
+        '--tag',
+        TAG,
+        '--pub-date',
+        '2026-09-13T00:00:00Z',
+      ]);
+      expect(generated.stderr).toBe('');
+      expect(generated.status).toBe(0);
+      expect(generated.stdout).toContain(`latest.json v${VERSION} -> ${TAG}`);
 
-    const manifest: unknown = JSON.parse(readFileSync(join(out, 'latest.json'), 'utf8'));
-    const parsed = manifest as { version: string; platforms: Record<string, { signature: string; url: string }> };
-    expect(parsed.version).toBe(VERSION);
-    expect(Object.keys(parsed.platforms).sort()).toEqual(['darwin-aarch64', 'darwin-universal', 'darwin-x86_64']);
-    for (const platform of Object.values(parsed.platforms)) {
-      expect(platform.url).toBe(`https://github.com/${REPO}/releases/download/${TAG}/${ARCHIVE}`);
-      expect(verifyArtifactSignature(fixture.key.pubkeyField, platform.signature, archive)).toEqual({ ok: true });
-    }
-    
+      const manifest: unknown = JSON.parse(readFileSync(join(out, 'latest.json'), 'utf8'));
+      const parsed = manifest as {
+        version: string;
+        platforms: Record<string, { signature: string; url: string }>;
+      };
+      expect(parsed.version).toBe(VERSION);
+      expect(Object.keys(parsed.platforms).sort()).toEqual([
+        'darwin-aarch64',
+        'darwin-universal',
+        'darwin-x86_64',
+      ]);
+      for (const platform of Object.values(parsed.platforms)) {
+        expect(platform.url).toBe(`https://github.com/${REPO}/releases/download/${TAG}/${ARCHIVE}`);
+        expect(verifyArtifactSignature(fixture.key.pubkeyField, platform.signature, archive)).toEqual({
+          ok: true,
+        });
+      }
 
-    const rows = parseChecksums(readFileSync(join(out, 'SHA256SUMS'), 'utf8'));
-    expect(rows.map((row) => row.name).sort()).toEqual(
-      [`Sift_${VERSION}_universal.dmg`, ARCHIVE, `${ARCHIVE}.sig`, 'latest.json'].sort(),
-    );
+      const rows = parseChecksums(readFileSync(join(out, 'SHA256SUMS'), 'utf8'));
+      expect(rows.map((row) => row.name).sort()).toEqual(
+        [`Sift_${VERSION}_universal.dmg`, ARCHIVE, `${ARCHIVE}.sig`, 'latest.json'].sort(),
+      );
 
-    const verified = run(['--verify', out, '--config', fixture.config, '--repo', REPO, '--tag', TAG]);
-    expect(verified.stderr).toBe('');
-    expect(verified.status).toBe(0);
+      const verified = run(['--verify', out, '--config', fixture.config, '--repo', REPO, '--tag', TAG]);
+      expect(verified.stderr).toBe('');
+      expect(verified.status).toBe(0);
 
-    // A byte flip after generation must be caught by the same verification.
-    writeFileSync(join(out, ARCHIVE), Buffer.concat([archive, Buffer.from('tampered')]));
-    const tampered = run(['--verify', out, '--config', fixture.config, '--repo', REPO, '--tag', TAG]);
-    expect(tampered.status).toBe(1);
-    expect(tampered.stderr).toContain('sha256');
-  }, 60_000);
+      // A byte flip after generation must be caught by the same verification.
+      writeFileSync(join(out, ARCHIVE), Buffer.concat([archive, Buffer.from('tampered')]));
+      const tampered = run(['--verify', out, '--config', fixture.config, '--repo', REPO, '--tag', TAG]);
+      expect(tampered.status).toBe(1);
+      expect(tampered.stderr).toContain('sha256');
+    },
+    60_000,
+  );
 
   it('refuses to generate metadata while the updater key is a placeholder', () => {
     const fixture = fixtureBundle();
-    writeConfig(fixture.config, Buffer.from('untrusted comment: replace with real updater public key', 'utf8').toString('base64'));
-    const result = run(['--bundle-dir', fixture.bundle, '--out-dir', join(fixture.dir, 'out'), '--config', fixture.config, '--repo', REPO, '--tag', TAG]);
+    writeConfig(
+      fixture.config,
+      Buffer.from('untrusted comment: replace with real updater public key', 'utf8').toString('base64'),
+    );
+    const result = run([
+      '--bundle-dir',
+      fixture.bundle,
+      '--out-dir',
+      join(fixture.dir, 'out'),
+      '--config',
+      fixture.config,
+      '--repo',
+      REPO,
+      '--tag',
+      TAG,
+    ]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('placeholder');
     expect(result.stderr).toContain('pnpm tauri signer generate -w ~/.tauri/sift.key');
@@ -148,7 +193,18 @@ describe('release-metadata pipeline', () => {
   it('refuses a release tag that disagrees with package.json', () => {
     const fixture = fixtureBundle();
     writeConfig(fixture.config, makeFixtureKey().pubkeyField);
-    const result = run(['--bundle-dir', fixture.bundle, '--out-dir', join(fixture.dir, 'out'), '--config', fixture.config, '--repo', REPO, '--tag', 'v9.9.9']);
+    const result = run([
+      '--bundle-dir',
+      fixture.bundle,
+      '--out-dir',
+      join(fixture.dir, 'out'),
+      '--config',
+      fixture.config,
+      '--repo',
+      REPO,
+      '--tag',
+      'v9.9.9',
+    ]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('version consistency');
   }, 60_000);
@@ -160,39 +216,70 @@ describe('post-upload verification (draft release)', () => {
     writeConfig(fixture.config, fixture.key.pubkeyField);
     const out = join(fixture.dir, 'out');
     const generated = run([
-      '--bundle-dir', fixture.bundle,
-      '--out-dir', out,
-      '--config', fixture.config,
-      '--repo', REPO,
-      '--tag', TAG,
-      '--pub-date', '2026-09-13T00:00:00Z',
+      '--bundle-dir',
+      fixture.bundle,
+      '--out-dir',
+      out,
+      '--config',
+      fixture.config,
+      '--repo',
+      REPO,
+      '--tag',
+      TAG,
+      '--pub-date',
+      '2026-09-13T00:00:00Z',
     ]);
     expect(generated.status).toBe(0);
     const files = Object.fromEntries(
-      parseChecksums(readFileSync(join(out, 'SHA256SUMS'), 'utf8')).map((row) => [row.name, readFileSync(join(out, row.name))]),
+      parseChecksums(readFileSync(join(out, 'SHA256SUMS'), 'utf8')).map((row) => [
+        row.name,
+        readFileSync(join(out, row.name)),
+      ]),
     );
     files.SHA256SUMS = readFileSync(join(out, 'SHA256SUMS'));
     return { fixture, out, files };
   }
 
-  const args = (out: string, config: string) => ['--verify-remote', '--out-dir', out, '--config', config, '--repo', REPO, '--tag', TAG];
+  const args = (out: string, config: string) => [
+    '--verify-remote',
+    '--out-dir',
+    out,
+    '--config',
+    config,
+    '--repo',
+    REPO,
+    '--tag',
+    TAG,
+  ];
 
-  it.each(['tagged', 'untagged'])('accepts a %s draft whose uploaded bytes match SHA256SUMS', (format) => {
-    const { fixture, out, files } = staged();
-    const assets = releaseAssets(files).map(asset => ({ ...asset,
-      url: format === 'untagged' ? asset.url.replace(`/download/${TAG}/`, '/download/untagged-1f904d34ded62e050600/') : asset.url,
-    }));
-    const stub = stubGh(fixture.dir, { isDraft: true, tagName: TAG, assets }, files);
-    const result = run(args(out, fixture.config), stub.env);
-    expect(result.stderr).toBe('');
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain('verified');
-  }, 60_000);
+  it.each(['tagged', 'untagged'])(
+    'accepts a %s draft whose uploaded bytes match SHA256SUMS',
+    (format) => {
+      const { fixture, out, files } = staged();
+      const assets = releaseAssets(files).map((asset) => ({
+        ...asset,
+        url:
+          format === 'untagged'
+            ? asset.url.replace(`/download/${TAG}/`, '/download/untagged-1f904d34ded62e050600/')
+            : asset.url,
+      }));
+      const stub = stubGh(fixture.dir, { isDraft: true, tagName: TAG, assets }, files);
+      const result = run(args(out, fixture.config), stub.env);
+      expect(result.stderr).toBe('');
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('verified');
+    },
+    60_000,
+  );
 
   it('rejects an uploaded asset whose bytes were truncated', () => {
     const { fixture, out, files } = staged();
     const truncated = { ...files, [ARCHIVE]: files[ARCHIVE].subarray(0, 16) };
-    const stub = stubGh(fixture.dir, { isDraft: true, tagName: TAG, assets: releaseAssets(truncated) }, truncated);
+    const stub = stubGh(
+      fixture.dir,
+      { isDraft: true, tagName: TAG, assets: releaseAssets(truncated) },
+      truncated,
+    );
     const result = run(args(out, fixture.config), stub.env);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('sha256');
@@ -208,7 +295,15 @@ describe('post-upload verification (draft release)', () => {
 
   it('rejects an unexpected asset on the release', () => {
     const { fixture, out, files } = staged();
-    const assets = [...releaseAssets(files), { name: 'notes.txt', url: `https://github.com/${REPO}/releases/download/${TAG}/notes.txt`, state: 'uploaded', size: 1 }];
+    const assets = [
+      ...releaseAssets(files),
+      {
+        name: 'notes.txt',
+        url: `https://github.com/${REPO}/releases/download/${TAG}/notes.txt`,
+        state: 'uploaded',
+        size: 1,
+      },
+    ];
     const stub = stubGh(fixture.dir, { isDraft: true, tagName: TAG, assets }, files);
     const result = run(args(out, fixture.config), stub.env);
     expect(result.status).toBe(1);

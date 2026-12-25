@@ -46,14 +46,28 @@ async function startFixture(archive: Buffer): Promise<{ server: Server; base: st
   return { server, base: `http://127.0.0.1:${port}`, state };
 }
 
-async function fetchDecision(base: string, target: string, pubkey: string, expectedSha256?: string): Promise<UpdateDecision> {
+async function fetchDecision(
+  base: string,
+  target: string,
+  pubkey: string,
+  expectedSha256?: string,
+): Promise<UpdateDecision> {
   let manifestText: unknown;
   try {
     const response = await fetch(`${base}/latest.json`);
-    if (!response.ok) return { install: false, code: 'unreachable', message: `metadata endpoint returned ${response.status}` };
+    if (!response.ok)
+      return {
+        install: false,
+        code: 'unreachable',
+        message: `metadata endpoint returned ${response.status}`,
+      };
     manifestText = JSON.parse(await response.text());
   } catch (err) {
-    return { install: false, code: 'unreachable', message: `metadata endpoint failed: ${(err as Error).message}` };
+    return {
+      install: false,
+      code: 'unreachable',
+      message: `metadata endpoint failed: ${(err as Error).message}`,
+    };
   }
   const url = (manifestText as { platforms?: Record<string, { url?: string }> }).platforms?.[target]?.url;
   let download: { bytes: Buffer; expectedSha256?: string } | null = null;
@@ -134,7 +148,8 @@ async function main(): Promise<void> {
     {
       name: 'signature-from-unknown-key',
       expect: 'bad-signature',
-      run: async (endpoint) => fetchDecision(endpoint, 'darwin-aarch64', otherKey.pubkeyField, sha256(archive)),
+      run: async (endpoint) =>
+        fetchDecision(endpoint, 'darwin-aarch64', otherKey.pubkeyField, sha256(archive)),
     },
     {
       name: 'placeholder-pubkey-refuses-everything',
@@ -151,7 +166,10 @@ async function main(): Promise<void> {
       name: 'wrong-platform',
       expect: 'wrong-platform',
       run: async (endpoint, fixture) => {
-        fixture.manifest = { version: '1.0.1', platforms: { 'win32-x64': { signature: signatureField, url: `${endpoint}/${ARCHIVE_NAME}` } } };
+        fixture.manifest = {
+          version: '1.0.1',
+          platforms: { 'win32-x64': { signature: signatureField, url: `${endpoint}/${ARCHIVE_NAME}` } },
+        };
         return fetchDecision(endpoint, 'darwin-aarch64', key.pubkeyField);
       },
     },
@@ -175,7 +193,11 @@ async function main(): Promise<void> {
       name: 'bad-version-not-newer',
       expect: 'bad-version',
       run: async (endpoint, fixture) => {
-        fixture.manifest = { ...validManifest, version: CURRENT_VERSION, platforms: platformFor(endpoint, signatureField) };
+        fixture.manifest = {
+          ...validManifest,
+          version: CURRENT_VERSION,
+          platforms: platformFor(endpoint, signatureField),
+        };
         return fetchDecision(endpoint, 'darwin-aarch64', key.pubkeyField, sha256(archive));
       },
     },
@@ -183,7 +205,11 @@ async function main(): Promise<void> {
       name: 'bad-version-downgrade',
       expect: 'bad-version',
       run: async (endpoint, fixture) => {
-        fixture.manifest = { ...validManifest, version: '0.9.9', platforms: platformFor(endpoint, signatureField) };
+        fixture.manifest = {
+          ...validManifest,
+          version: '0.9.9',
+          platforms: platformFor(endpoint, signatureField),
+        };
         return fetchDecision(endpoint, 'darwin-aarch64', key.pubkeyField, sha256(archive));
       },
     },
@@ -196,7 +222,10 @@ async function main(): Promise<void> {
       name: 'unreachable-asset-url',
       expect: 'unreachable',
       run: async (endpoint, fixture) => {
-        fixture.manifest = { ...validManifest, platforms: { 'darwin-aarch64': { signature: signatureField, url: `${endpoint}/missing.tar.gz` } } };
+        fixture.manifest = {
+          ...validManifest,
+          platforms: { 'darwin-aarch64': { signature: signatureField, url: `${endpoint}/missing.tar.gz` } },
+        };
         return fetchDecision(endpoint, 'darwin-aarch64', key.pubkeyField, sha256(archive));
       },
     },
@@ -243,7 +272,9 @@ async function main(): Promise<void> {
     console.error(`updater dry-run: ${failures} scenario(s) did not behave as required`);
     process.exit(1);
   }
-  console.log(`updater dry-run ok: ${rows.length} scenarios, every rejected update left ${CURRENT_VERSION} installed`);
+  console.log(
+    `updater dry-run ok: ${rows.length} scenarios, every rejected update left ${CURRENT_VERSION} installed`,
+  );
 }
 
 main().catch((err: unknown) => {

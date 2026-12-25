@@ -11,11 +11,9 @@ export function makeFixtureKey(): FixtureKey {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   const raw = publicKey.export({ format: 'der', type: 'spki' }).subarray(12);
   const keyId = randomBytes(8);
-  const file = `untrusted comment: minisign public key ${keyId.toString('hex').toUpperCase()}\n${Buffer.concat([
-    Buffer.from('ED', 'utf8'),
-    keyId,
-    raw,
-  ]).toString('base64')}\n`;
+  const file = `untrusted comment: minisign public key ${keyId.toString('hex').toUpperCase()}\n${Buffer.concat(
+    [Buffer.from('ED', 'utf8'), keyId, raw],
+  ).toString('base64')}\n`;
   return { privateKey, keyId, pubkeyField: Buffer.from(file, 'utf8').toString('base64') };
 }
 

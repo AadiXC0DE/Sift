@@ -12,7 +12,9 @@ import { decodePublicKeyField, publicKeyProblem } from './lib/updater';
 const args = process.argv.slice(2);
 const configFlag = args.indexOf('--config');
 const configPath = configFlag === -1 ? DEFAULT_CONFIG : args[configFlag + 1];
-const positional = args.filter((arg, index) => !arg.startsWith('--') && (configFlag === -1 || index !== configFlag + 1));
+const positional = args.filter(
+  (arg, index) => !arg.startsWith('--') && (configFlag === -1 || index !== configFlag + 1),
+);
 const keyPath = positional[0];
 if (!keyPath) {
   console.error('usage: set-updater-pubkey <path-to-minisign-public-key>');
@@ -28,7 +30,9 @@ if (/secret key/i.test(content) || /PRIVATE KEY/.test(content)) {
   process.exit(1);
 }
 if (!content.includes('minisign public key')) {
-  console.error(`${keyPath} is not a minisign public key file (expected an "untrusted comment: minisign public key ..." line)`);
+  console.error(
+    `${keyPath} is not a minisign public key file (expected an "untrusted comment: minisign public key ..." line)`,
+  );
   process.exit(1);
 }
 const field = Buffer.from(content, 'utf8').toString('base64');
@@ -46,6 +50,8 @@ if (!/"pubkey":\s*"[^"]*"/.test(raw)) {
 }
 writeFileSync(configPath, raw.replace(/"pubkey":\s*"[^"]*"/, `"pubkey": "${field}"`));
 console.log(`wrote ${configPath} (key id ${key.keyId}, comment: ${key.comment})`);
-console.log('next: store the private key and its password as TAURI_SIGNING_PRIVATE_KEY / TAURI_SIGNING_PRIVATE_KEY_PASSWORD');
+console.log(
+  'next: store the private key and its password as TAURI_SIGNING_PRIVATE_KEY / TAURI_SIGNING_PRIVATE_KEY_PASSWORD',
+);
 // Re-read the written config so a broken edit fails here instead of in CI.
 requireUsablePublicKey(configPath);

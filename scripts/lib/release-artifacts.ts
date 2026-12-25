@@ -27,7 +27,8 @@ export function sha256(data: Buffer): string {
  * secret-key file markers themselves (and PEM blocks) count.
  */
 export function secretMaterialProblem(text: string): string | null {
-  if (/encrypted secret key|minisign secret key/i.test(text)) return 'generated output contains a minisign secret key';
+  if (/encrypted secret key|minisign secret key/i.test(text))
+    return 'generated output contains a minisign secret key';
   if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text)) return 'generated output contains a PEM private key';
   return null;
 }
@@ -44,8 +45,10 @@ function exactlyOne(dir: string, suffix: string, what: string): string {
   const matches = readdirSync(dir)
     .filter((name) => name.endsWith(suffix))
     .map((name) => join(dir, name));
-  if (matches.length === 0) throw new Error(`${what}: no *${suffix} under ${dir} (build with createUpdaterArtifacts)`);
-  if (matches.length > 1) throw new Error(`${what}: ${matches.length} candidates under ${dir}: ${matches.join(', ')}`);
+  if (matches.length === 0)
+    throw new Error(`${what}: no *${suffix} under ${dir} (build with createUpdaterArtifacts)`);
+  if (matches.length > 1)
+    throw new Error(`${what}: ${matches.length} candidates under ${dir}: ${matches.join(', ')}`);
   return matches[0];
 }
 
@@ -54,7 +57,8 @@ export function discoverBundle(bundleDir: string): BundleArtifacts {
   const dmg = exactlyOne(join(bundleDir, 'dmg'), '.dmg', 'DMG');
   const archive = exactlyOne(join(bundleDir, 'macos'), '.app.tar.gz', 'updater archive');
   const signatureFile = `${archive}.sig`;
-  if (!existsSync(signatureFile)) throw new Error(`updater archive has no signature: ${signatureFile} is missing`);
+  if (!existsSync(signatureFile))
+    throw new Error(`updater archive has no signature: ${signatureFile} is missing`);
   const signatureText = readFileSync(signatureFile, 'utf8').trim();
   // Tauri writes base64 of the minisign box; fixture/standalone minisign files
   // may contain the box itself. Normalize before encoding the manifest once.
@@ -75,7 +79,10 @@ export function assetUrl(repo: string, tag: string, name: string): string {
  * Reject anything that is not an uploaded release asset: no website source
  * archives, no other tag, no other repository.
  */
-export function urlProblem(url: string, expected: { repo: string; tag: string; name: string }): string | null {
+export function urlProblem(
+  url: string,
+  expected: { repo: string; tag: string; name: string },
+): string | null {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -195,7 +202,8 @@ export function verifyAssets(input: VerifyAssetsInput): VerifyAssetsReport {
       continue;
     }
     const actual = sha256(bytes);
-    if (actual !== row.sha256) problems.push(`${row.name}: sha256 ${actual} does not match published ${row.sha256}`);
+    if (actual !== row.sha256)
+      problems.push(`${row.name}: sha256 ${actual} does not match published ${row.sha256}`);
   }
   if (input.files) {
     for (const name of Object.keys(input.files)) {

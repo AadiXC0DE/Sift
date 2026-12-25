@@ -34,12 +34,7 @@ export type ReleaseManifest = {
 };
 
 export type RejectCode =
-  | 'bad-metadata'
-  | 'bad-version'
-  | 'wrong-platform'
-  | 'unreachable'
-  | 'truncated-asset'
-  | 'bad-signature';
+  'bad-metadata' | 'bad-version' | 'wrong-platform' | 'unreachable' | 'truncated-asset' | 'bad-signature';
 
 export type UpdateDecision =
   | { install: false; code: RejectCode; message: string }
@@ -63,7 +58,8 @@ export type MinisignPublicKey = { algorithm: 'Ed' | 'ED'; keyId: string; key: Bu
 
 function algorithmOf(bytes: Buffer): 'Ed' | 'ED' {
   const pair = bytes.toString('latin1', 0, 2);
-  if (pair !== 'Ed' && pair !== 'ED') throw new Error(`unsupported minisign algorithm ${JSON.stringify(pair)}`);
+  if (pair !== 'Ed' && pair !== 'ED')
+    throw new Error(`unsupported minisign algorithm ${JSON.stringify(pair)}`);
   return pair;
 }
 
@@ -73,7 +69,8 @@ export function decodePublicKeyField(field: string): MinisignPublicKey {
   const lines = text.split('\n');
   if (lines.length < 2) throw new Error('updater public key has no key line');
   const payload = decodeBase64Strict(lines[1].trim(), 'updater public key body');
-  if (payload.length !== 42) throw new Error(`updater public key body is ${payload.length} bytes, expected 42`);
+  if (payload.length !== 42)
+    throw new Error(`updater public key body is ${payload.length} bytes, expected 42`);
   return {
     algorithm: algorithmOf(payload),
     keyId: payload.subarray(2, 10).toString('hex'),
@@ -92,7 +89,8 @@ export function publicKeyProblem(field: string | undefined): string | null {
     return `updater public key is invalid: ${(err as Error).message}`;
   }
   for (const marker of PLACEHOLDER_MARKERS) {
-    if (decodedText.toLowerCase().includes(marker)) return `updater public key is still the placeholder (${decodedText.trim()})`;
+    if (decodedText.toLowerCase().includes(marker))
+      return `updater public key is still the placeholder (${decodedText.trim()})`;
   }
   try {
     decodePublicKeyField(field);
@@ -134,14 +132,22 @@ export function signatureFieldFromBox(boxText: string): string {
 }
 
 function ed25519VerifyRaw(message: Buffer, key: Buffer, signature: Buffer): boolean {
-  const publicKey = createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, key]), format: 'der', type: 'spki' });
+  const publicKey = createPublicKey({
+    key: Buffer.concat([ED25519_SPKI_PREFIX, key]),
+    format: 'der',
+    type: 'spki',
+  });
   return ed25519Verify(null, message, publicKey, signature);
 }
 
 export type SignatureCheck = { ok: true } | { ok: false; reason: string };
 
 /** Verify `data` against the base64 signature field using the configured public key field. */
-export function verifyArtifactSignature(pubkeyField: string, signatureField: string, data: Buffer): SignatureCheck {
+export function verifyArtifactSignature(
+  pubkeyField: string,
+  signatureField: string,
+  data: Buffer,
+): SignatureCheck {
   let pubkey: MinisignPublicKey;
   let signature: MinisignSignature;
   try {
@@ -161,7 +167,10 @@ export function verifyArtifactSignature(pubkeyField: string, signatureField: str
     return { ok: false, reason: `signature box invalid: ${(err as Error).message}` };
   }
   if (signature.keyId !== pubkey.keyId) {
-    return { ok: false, reason: `signature key id ${signature.keyId} does not match public key ${pubkey.keyId}` };
+    return {
+      ok: false,
+      reason: `signature key id ${signature.keyId} does not match public key ${pubkey.keyId}`,
+    };
   }
   const signed = signature.prehashed ? createHash('blake2b512').update(data).digest() : data;
   if (!ed25519VerifyRaw(signed, pubkey.key, signature.signature)) {
@@ -186,7 +195,11 @@ function urlProblemInManifest(url: string, allowInsecureLoopback: boolean): stri
   try {
     const parsed = new URL(url);
     if (parsed.protocol === 'https:') return null;
-    if (allowInsecureLoopback && parsed.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname)) {
+    if (
+      allowInsecureLoopback &&
+      parsed.protocol === 'http:' &&
+      ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname)
+    ) {
       return null;
     }
     return `not an https url (${url})`;
@@ -197,14 +210,16 @@ function urlProblemInManifest(url: string, allowInsecureLoopback: boolean): stri
 
 export function parseManifest(value: unknown, options: ManifestParseOptions = {}): ReleaseManifest {
   const allowInsecureLoopback = options.allowInsecureLoopback === true;
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('latest.json is not an object');
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    throw new Error('latest.json is not an object');
   const raw = value as Record<string, unknown>;
   const version = typeof raw.version === 'string' ? raw.version.trim() : '';
   parseVersion(version);
   if (typeof raw.pub_date !== 'undefined' && typeof raw.pub_date !== 'string') {
     throw new Error('pub_date is not a string');
   }
-  if (typeof raw.notes !== 'undefined' && typeof raw.notes !== 'string') throw new Error('notes is not a string');
+  if (typeof raw.notes !== 'undefined' && typeof raw.notes !== 'string')
+    throw new Error('notes is not a string');
   const platforms = raw.platforms;
   if (typeof platforms !== 'object' || platforms === null || Array.isArray(platforms)) {
     throw new Error('platforms is not an object');
@@ -213,9 +228,11 @@ export function parseManifest(value: unknown, options: ManifestParseOptions = {}
   if (entries.length === 0) throw new Error('platforms is empty');
   const parsed: Record<string, ReleasePlatform> = {};
   for (const [target, platform] of entries) {
-    if (typeof platform !== 'object' || platform === null) throw new Error(`platforms.${target} is not an object`);
+    if (typeof platform !== 'object' || platform === null)
+      throw new Error(`platforms.${target} is not an object`);
     const { signature, url } = platform as Record<string, unknown>;
-    if (typeof signature !== 'string' || signature === '') throw new Error(`platforms.${target}.signature is missing`);
+    if (typeof signature !== 'string' || signature === '')
+      throw new Error(`platforms.${target}.signature is missing`);
     if (typeof url !== 'string') throw new Error(`platforms.${target}.url is missing`);
     const problem = urlProblemInManifest(url, allowInsecureLoopback);
     if (problem) throw new Error(`platforms.${target}.url ${problem}`);
@@ -253,7 +270,11 @@ export function evaluateUpdate(input: UpdateInput): UpdateDecision {
   try {
     manifest = parseManifest(input.manifest, { allowInsecureLoopback: input.allowInsecureLoopback });
   } catch (err) {
-    return { install: false, code: 'bad-metadata', message: `update metadata rejected: ${(err as Error).message}` };
+    return {
+      install: false,
+      code: 'bad-metadata',
+      message: `update metadata rejected: ${(err as Error).message}`,
+    };
   }
   if (compareVersions(manifest.version, input.currentVersion) <= 0) {
     return {

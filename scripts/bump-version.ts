@@ -27,6 +27,8 @@ for (const source of VERSION_SOURCES) {
 }
 const documented = changelogVersion(readFileSync(CHANGELOG_PATH, 'utf8'));
 if (documented !== v) {
-  console.log(`${CHANGELOG_PATH}: add a "## v${v}" heading (currently ${documented ? `v${documented}` : 'missing'})`);
+  console.log(
+    `${CHANGELOG_PATH}: add a "## v${v}" heading (currently ${documented ? `v${documented}` : 'missing'})`,
+  );
 }
 console.log(`bumped to ${v}`);

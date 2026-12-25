@@ -29,6 +29,9 @@ import {
 import { verifyArtifactSignature } from './lib/updater';
 import { checkVersionConsistency, readSourceVersion, VERSION_SOURCES } from './lib/version-sources';
 
+/** The GitHub CLI. `SIFT_GH_SCRIPT` lets tests stand in a Node script for it. */
+const GH = process.env.SIFT_GH_SCRIPT ? [process.execPath, process.env.SIFT_GH_SCRIPT] : ['gh'];
+
 const DEFAULT_BUNDLE_DIR = 'src-tauri/target/universal-apple-darwin/release/bundle';
 const DEFAULT_OUT_DIR = 'release-assets';
 
@@ -120,7 +123,8 @@ function generate(): void {
 
   // Verify the generated rows against the exact bytes staged for upload.
   const report = verifyAssets({ dir: outDir, repo, tag, pubkey });
-  if (report.problems.length > 0) fail(`generated metadata failed verification:\n  - ${report.problems.join('\n  - ')}`);
+  if (report.problems.length > 0)
+    fail(`generated metadata failed verification:\n  - ${report.problems.join('\n  - ')}`);
 
   console.log(`latest.json v${version} -> ${tag} (${repo})`);
   for (const [target, platform] of Object.entries(manifest.platforms)) {
@@ -133,33 +137,38 @@ function generate(): void {
 function verifyLocal(): void {
   const parsed: unknown = JSON.parse(readFileSync(join(verifyDir as string, 'latest.json'), 'utf8'));
   const metadataVersion =
-    typeof parsed === 'object' && parsed !== null && typeof (parsed as Record<string, unknown>).version === 'string'
+    typeof parsed === 'object' &&
+    parsed !== null &&
+    typeof (parsed as Record<string, unknown>).version === 'string'
       ? ((parsed as Record<string, unknown>).version as string)
       : null;
   assertVersionsMatch(metadataVersion);
   const report = verifyAssets({ dir: verifyDir as string, repo, tag, pubkey });
-  if (report.problems.length > 0) fail(`metadata verification failed:\n  - ${report.problems.join('\n  - ')}`);
+  if (report.problems.length > 0)
+    fail(`metadata verification failed:\n  - ${report.problems.join('\n  - ')}`);
   console.log(`verified latest.json + SHA256SUMS in ${verifyDir} (${report.files.length} files)`);
 }
 
 type ReleaseAsset = { name: string; url: string; state: string; size: number };
 
 function ghJson(args: string[]): unknown {
-  const output = execFileSync('gh', args, { encoding: 'utf8', env: process.env });
+  const output = execFileSync(GH[0], [...GH.slice(1), ...args], { encoding: 'utf8', env: process.env });
   return JSON.parse(output);
 }
 
 function verifyRemote(): void {
   const localDir = argValue('--out-dir') ?? DEFAULT_OUT_DIR;
   const local = verifyAssets({ dir: localDir, repo, tag, pubkey });
-  if (local.problems.length > 0) fail(`local metadata failed verification:\n  - ${local.problems.join('\n  - ')}`);
+  if (local.problems.length > 0)
+    fail(`local metadata failed verification:\n  - ${local.problems.join('\n  - ')}`);
   const expected = new Set([...local.files, 'SHA256SUMS']);
 
   const release = ghJson(['release', 'view', tag, '--repo', repo, '--json', 'isDraft,tagName,assets']);
   if (typeof release !== 'object' || release === null) fail(`gh returned no release for ${tag}`);
   const { isDraft, tagName, assets } = release as { isDraft?: unknown; tagName?: unknown; assets?: unknown };
   if (tagName !== tag) fail(`draft tag ${tagName} does not match ${tag}`);
-  if (isDraft !== true) fail(`release ${tag} is not a draft; refusing to verify a published release in place`);
+  if (isDraft !== true)
+    fail(`release ${tag} is not a draft; refusing to verify a published release in place`);
   if (!Array.isArray(assets)) fail(`release ${tag} has no asset list`);
 
   const seen = new Set<string>();
@@ -178,15 +187,20 @@ function verifyRemote(): void {
   }
 
   const downloadDir = mkdtempSync(join(tmpdir(), 'sift-release-'));
-  execFileSync('gh', ['release', 'download', tag, '--repo', repo, '--dir', downloadDir, '--clobber'], {
-    encoding: 'utf8',
-    env: process.env,
-  });
+  execFileSync(
+    GH[0],
+    [...GH.slice(1), 'release', 'download', tag, '--repo', repo, '--dir', downloadDir, '--clobber'],
+    {
+      encoding: 'utf8',
+      env: process.env,
+    },
+  );
   const downloaded: Record<string, Buffer> = {};
   for (const name of expected) downloaded[name] = readFileSync(join(downloadDir, name));
 
   const remote = verifyAssets({ dir: downloadDir, repo, tag, pubkey, files: downloaded });
-  if (remote.problems.length > 0) fail(`downloaded assets failed verification:\n  - ${remote.problems.join('\n  - ')}`);
+  if (remote.problems.length > 0)
+    fail(`downloaded assets failed verification:\n  - ${remote.problems.join('\n  - ')}`);
   const localVersion = local.manifest?.version;
   if (remote.manifest?.version !== localVersion) {
     fail(`downloaded latest.json is v${remote.manifest?.version} but local metadata is v${localVersion}`);

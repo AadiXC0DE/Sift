@@ -96,7 +96,10 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export function checkVersionConsistency(input: ConsistencyInput = {}): ConsistencyReport {
-  const versions = VERSION_SOURCES.map((source) => ({ label: source.label, version: readSourceVersion(source).version }));
+  const versions = VERSION_SOURCES.map((source) => ({
+    label: source.label,
+    version: readSourceVersion(source).version,
+  }));
   const changelog = changelogVersion(readFileSync(input.changelogPath ?? CHANGELOG_PATH, 'utf8'));
   const problems: string[] = [];
 
@@ -112,10 +115,14 @@ export function checkVersionConsistency(input: ConsistencyInput = {}): Consisten
   }
   if (!changelog) problems.push(`${input.changelogPath ?? CHANGELOG_PATH}: no "## vX.Y.Z" release heading`);
   if (changelog && expected && changelog !== expected) {
-    problems.push(`${input.changelogPath ?? CHANGELOG_PATH} documents v${changelog} but ${versions[0].label} is ${expected}`);
+    problems.push(
+      `${input.changelogPath ?? CHANGELOG_PATH} documents v${changelog} but ${versions[0].label} is ${expected}`,
+    );
   }
   if (input.metadataVersion && expected && input.metadataVersion !== expected) {
-    problems.push(`generated metadata version ${input.metadataVersion} does not match ${versions[0].label} ${expected}`);
+    problems.push(
+      `generated metadata version ${input.metadataVersion} does not match ${versions[0].label} ${expected}`,
+    );
   }
   if (input.tag) {
     const tagVersion = input.tag.replace(/^v/, '');

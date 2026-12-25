@@ -21,8 +21,6 @@ function vars(block: string): Record<string, string> {
   return out;
 }
 const lightBlock = css.split(':root')[1]?.split(':root')[0] ?? '';
-const darkBlock =
-  css.split('[data-theme="dark"]')[1]?.split('}')[0] ?? css.split(':root[data-theme="dark"]')[1] ?? '';
 const light = vars(lightBlock);
 const dark = vars(css);
 // Resolve var(--nX) indirections for fg/bg
