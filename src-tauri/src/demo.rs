@@ -16,9 +16,18 @@ pub async fn seed_if_enabled(db: &Db) -> Result<bool> {
     if !is_demo() {
         return Ok(false);
     }
+    seed(db).await
+}
+
+/// The seeding itself, independent of the environment: tests run in one
+/// process, so a variable set for one of them switches demo mode on for all.
+async fn seed(db: &Db) -> Result<bool> {
     if !db.accounts_list().await?.is_empty() {
         return Ok(false);
     }
+    // Show the split inbox, and leave nothing queued: demo mail never syncs.
+    db.settings_set(serde_json::json!({ "splitInbox": true, "markAsRead": "manual" }))
+        .await?;
     let now = crate::db::now_ms();
     let ada = db
         .new_account("ada@acme.com", Some("Ada Lovelace".into()), None)
@@ -624,12 +633,11 @@ mod tests {
 
     #[tokio::test]
     async fn demo_seed_builds_browsable_mailbox() {
-        std::env::set_var("SIFT_DEMO", "1");
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open(dir.path()).unwrap();
-        assert!(seed_if_enabled(&db).await.unwrap());
+        assert!(seed(&db).await.unwrap());
         // idempotent
-        assert!(!seed_if_enabled(&db).await.unwrap());
+        assert!(!seed(&db).await.unwrap());
         let accs = db.accounts_list().await.unwrap();
         assert_eq!(accs.len(), 2);
         let inbox: i64 = db
@@ -659,6 +667,5 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(snoozed, 2);
-        std::env::remove_var("SIFT_DEMO");
     }
 }
