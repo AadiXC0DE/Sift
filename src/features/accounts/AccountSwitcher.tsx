@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React from 'react';
+import { withShortcut } from '../../keymap/format';
 import { useAccounts } from '../../stores/accountsStore';
 import { useView } from '../../stores/viewStore';
 import { Avatar } from '../../ui/Avatar';
@@ -8,28 +9,6 @@ export function AccountSwitcher() {
   const accounts = useAccounts((s) => s.accounts);
   const scope = useView((s) => s.accountScope);
   const setScope = useView((s) => s.setScope);
-  const refresh = useAccounts((s) => s.refresh);
-
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey)) return;
-      if (e.key === '0') {
-        e.preventDefault();
-        setScope('all');
-      }
-      const n = parseInt(e.key, 10);
-      if (n >= 1 && n <= 9 && accounts[n - 1]) {
-        e.preventDefault();
-        setScope(accounts[n - 1].id);
-      }
-    };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [accounts, setScope]);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
 
   if (accounts.length <= 1) {
     const a = accounts[0];
@@ -103,7 +82,7 @@ export function AccountSwitcher() {
             fontSize: 11.5,
             fontWeight: 700,
           }}
-          title="All accounts (⌘0)"
+          title={withShortcut('All accounts', '⌘0')}
         >
           All
         </button>
@@ -118,7 +97,7 @@ export function AccountSwitcher() {
               data-account-tab={a.id}
               aria-label={`${a.display_name ?? a.email} — ${a.email}`}
               onClick={() => setScope(a.id)}
-              title={`${a.email} (⌘${i + 1})`}
+              title={withShortcut(a.email, i < 9 ? `⌘${i + 1}` : undefined)}
               style={{
                 position: 'relative',
                 padding: 0,

@@ -19,6 +19,8 @@ export function labelKey(accountId: string, labelId: string): string {
 interface LabelsState {
   /** `${accountId}\0${labelId}` -> display name. */
   names: Record<string, string>;
+  /** The same index holding the whole label, for the palette. */
+  labels: Record<string, Label>;
   /** Index an already-fetched label list for one account. */
   apply: (accountId: string, labels: Label[]) => void;
   /** Fetch and index the labels of accounts that are not loaded yet. */
@@ -48,11 +50,20 @@ function subscribe(): void {
 
 export const useLabels = create<LabelsState>((set) => ({
   names: {},
-  apply: (accountId, labels) =>
+  labels: {},
+  apply: (accountId, list) =>
     set((s) => {
-      const names = { ...s.names };
-      for (const l of labels) names[labelKey(accountId, l.id)] = l.name;
-      return { names };
+      const prefix = labelKey(accountId, '');
+      const others = <T>(map: Record<string, T>) =>
+        Object.fromEntries(Object.entries(map).filter(([key]) => !key.startsWith(prefix)));
+      // Replacing the account's entries is what makes a deleted label go away.
+      const names = others(s.names);
+      const labels = others(s.labels);
+      for (const l of list) {
+        names[labelKey(accountId, l.id)] = l.name;
+        labels[labelKey(accountId, l.id)] = l;
+      }
+      return { names, labels };
     }),
   ensure: (accountIds) => {
     subscribe();
@@ -77,5 +88,5 @@ export const useLabels = create<LabelsState>((set) => ({
 export function resetLabelIndex(): void {
   loaded.clear();
   inflight.clear();
-  useLabels.setState({ names: {} });
+  useLabels.setState({ names: {}, labels: {} });
 }

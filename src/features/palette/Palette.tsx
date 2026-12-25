@@ -1,143 +1,82 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Command as Cmdk } from 'cmdk';
-import { filterCommands } from './registry';
+import { useKeymapStore } from '../../keymap/keymapStore';
+import { useView } from '../../stores/viewStore';
 import { Kbd } from '../../ui/Kbd';
+import { filterCommands, type Command } from './registry';
+// Registers the mail actions; the palette must offer them whoever opened it.
+import '../thread-list/listCommands';
 
-export function Palette({
-  onClose,
-  onCompose,
-  onSettings,
-}: {
-  onClose: () => void;
-  onCompose: () => void;
-  onSettings: () => void;
-}) {
-  useEffect(() => {
-    (window as unknown as { __paletteOpen?: boolean }).__paletteOpen = true;
-    return () => {
-      (window as unknown as { __paletteOpen?: boolean }).__paletteOpen = false;
-    };
-  }, []);
+const MAX_RESULTS = 40;
+
+export function Palette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
-  const results = useMemo(() => filterCommands(q).slice(0, 30), [q]);
-  const [hi, setHi] = useState(0);
-  const ref = useRef<HTMLDivElement>(null);
+  const keymap = useKeymapStore((s) => s.keymap);
+  const query = q.trim();
+  const results = useMemo(() => filterCommands(query).slice(0, MAX_RESULTS), [query]);
+  // Sections group the unfiltered list; ranked results stay in rank order.
+  const sections = useMemo(() => {
+    if (query) return [{ name: null, commands: results }];
+    const groups = new Map<string, Command[]>();
+    for (const c of results) groups.set(c.section, [...(groups.get(c.section) ?? []), c]);
+    return [...groups].map(([name, commands]) => ({ name, commands }));
+  }, [query, results]);
 
-  useEffect(() => {
-    setHi(0);
-  }, [q]);
-
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setHi((v) => Math.min(results.length - 1, v + 1));
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setHi((v) => Math.max(0, v - 1));
-      }
-      if (e.key === 'Enter') {
-        const c = results[hi];
-        if (c) {
-          if (c.id === 'compose') onCompose();
-          else if (c.id === 'settings') onSettings();
-          else void c.run();
-          if (!e.metaKey) onClose();
-        } else if (q) {
-          // free text -> search
-          import('../../stores/viewStore').then(({ useView }) =>
-            useView.getState().setView({ kind: 'search', q }),
-          );
-          onClose();
-        }
-      }
-    };
-    window.addEventListener('keydown', h, true);
-    return () => window.removeEventListener('keydown', h, true);
-  }, [results, hi, q, onClose, onCompose, onSettings]);
-
-  useEffect(() => {
-    const el = ref.current?.querySelector('input');
-    el?.focus();
-  }, []);
+  const run = (action: () => void | Promise<void>) => {
+    // Close first: a command may open the next surface, which must end up on top.
+    onClose();
+    void action();
+  };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgb(0 0 0 / .2)', zIndex: 60 }} onClick={onClose}>
+    <div className="sift-palette-scrim" onClick={onClose}>
       <div
-        ref={ref}
+        className="sift-palette"
+        role="dialog"
+        aria-label="Command palette"
         onClick={(e) => e.stopPropagation()}
-        style={{
-          width: 560,
-          maxWidth: '92vw',
-          margin: '15vh auto 0',
-          background: 'var(--bg-elevated)',
-          boxShadow: 'var(--shadow-dialog)',
-          borderRadius: 8,
-          overflow: 'hidden',
-        }}
       >
-        <Cmdk label="Command palette" shouldFilter={false}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              padding: '10px 12px',
-              borderBottom: '1px solid var(--border)',
-            }}
-          >
-            <span style={{ color: 'var(--fg-3)', marginRight: 8 }}>⌘K</span>
-            <Cmdk.Input
-              value={q}
-              onValueChange={setQ}
-              placeholder="Type a command or search…"
-              style={{
-                flex: 1,
-                border: 'none',
-                outline: 'none',
-                fontSize: 14,
-                background: 'transparent',
-                color: 'var(--fg)',
-              }}
-            />
-          </div>
-          <Cmdk.List style={{ maxHeight: 380, overflowY: 'auto', padding: 6 }}>
-            {results.map((c, i) => (
-              <Cmdk.Item
-                key={c.id}
-                value={c.id}
-                onSelect={() => {
-                  void c.run();
-                  onClose();
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '8px 10px',
-                  borderRadius: 6,
-                  background: i === hi ? 'var(--bg-row-focus)' : 'transparent',
-                  fontSize: 13,
-                  cursor: 'default',
-                }}
-                onMouseEnter={() => setHi(i)}
-              >
-                <span>
-                  <span style={{ color: 'var(--fg-3)', fontSize: 11, marginRight: 8 }}>{c.section}</span>
-                  {c.title}
-                </span>
-                {c.shortcut && <Kbd>{c.shortcut}</Kbd>}
-              </Cmdk.Item>
+        <Cmdk
+          label="Command palette"
+          shouldFilter={false}
+          loop
+          onKeyDown={(e) => {
+            // The key that opened the palette also closes it.
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+              e.preventDefault();
+              onClose();
+            }
+          }}
+        >
+          <Cmdk.Input autoFocus value={q} onValueChange={setQ} placeholder="Type a command or search mail…" />
+          <Cmdk.List className="sift-palette-list">
+            {sections.map(({ name, commands }) => (
+              <React.Fragment key={name ?? 'results'}>
+                {name && <div className="sift-palette-section">{name}</div>}
+                {commands.map((c) => {
+                  const key = c.binding && keymap[c.binding]?.[0];
+                  return (
+                    <Cmdk.Item
+                      key={c.id}
+                      value={c.id}
+                      className="sift-palette-item"
+                      onSelect={() => run(c.run)}
+                    >
+                      <span>{name || c.section === 'App' ? c.title : `${c.section}: ${c.title}`}</span>
+                      {key && <Kbd>{key}</Kbd>}
+                    </Cmdk.Item>
+                  );
+                })}
+              </React.Fragment>
             ))}
-            {results.length === 0 && (
-              <div style={{ padding: 16, fontSize: 13, color: 'var(--fg-3)' }}>
-                No match. Press ↩ to search for “{q}”
-              </div>
+            {query && (
+              <Cmdk.Item
+                value="search-mail"
+                className="sift-palette-item"
+                onSelect={() => run(() => useView.getState().setView({ kind: 'search', q: query }))}
+              >
+                <span>Search mail for “{query}”</span>
+              </Cmdk.Item>
             )}
           </Cmdk.List>
         </Cmdk>

@@ -27,18 +27,12 @@ export function SearchInput({
   const restoreRef = useRef(restoreOrigin);
   restoreRef.current = restoreOrigin;
 
-  // `/` focuses the field from anywhere in the shell.
+  // The keymap and the palette ask for the field by event, so the binding stays
+  // remappable.
   useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === '/' && !e.metaKey && !e.ctrlKey) {
-        const t = e.target as HTMLElement | null;
-        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-        e.preventDefault();
-        inputRef.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
+    const focus = () => inputRef.current?.focus();
+    document.addEventListener('sift:focus-search', focus);
+    return () => document.removeEventListener('sift:focus-search', focus);
   }, []);
 
   // A pending debounce must never outlive the field or follow the user into a

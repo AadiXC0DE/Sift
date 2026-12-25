@@ -1,20 +1,35 @@
+import { api } from '../../app/ipc/commands';
+import { runGlobalAction } from '../../app/useGlobalShortcuts';
+import { useAccounts } from '../../stores/accountsStore';
+import { useLabels } from '../../stores/labelsStore';
+import { useSettings } from '../../stores/settingsStore';
+import { SETTINGS_TABS, useUi } from '../../stores/uiStore';
+import { useView } from '../../stores/viewStore';
+
 export interface Command {
   id: string;
   title: string;
   section: string;
-  shortcut?: string;
+  /** Keymap id (`list:archive`); the palette shows whatever it is bound to. */
+  binding?: string;
   when: () => boolean;
   run: () => void | Promise<void>;
 }
 
-const regs: Command[] = [];
+const regs = new Map<string, Command>();
+const providers: (() => Command[])[] = [];
 
 export function registerCommand(c: Command): void {
-  regs.push(c);
+  regs.set(c.id, c);
+}
+
+/** Commands that depend on live data, such as one per account or label. */
+export function registerCommandProvider(provide: () => Command[]): void {
+  providers.push(provide);
 }
 
 export function allCommands(): Command[] {
-  return regs.filter((c) => {
+  return [...regs.values(), ...providers.flatMap((provide) => provide())].filter((c) => {
     try {
       return c.when();
     } catch {
@@ -29,7 +44,13 @@ export function filterCommands(q: string): Command[] {
   if (!query) return cmds;
   // fuzzy: subsequence score, prefix bonus
   return cmds
-    .map((c) => ({ c, s: score(c.title.toLowerCase(), query) }))
+    .map((c) => ({
+      c,
+      s: Math.max(
+        score(c.title.toLowerCase(), query),
+        score(`${c.section} ${c.title}`.toLowerCase(), query) / 2,
+      ),
+    }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s)
     .map((x) => x.c);
@@ -38,6 +59,9 @@ export function filterCommands(q: string): Command[] {
 function score(title: string, q: string): number {
   if (title === q) return 1000;
   if (title.startsWith(q)) return 500 + q.length;
+  // A word that starts with the query beats letters scattered across the title.
+  if (title.includes(` ${q}`)) return 400;
+  if (title.includes(q)) return 200;
   // subsequence
   let ti = 0,
     qi = 0,
@@ -52,96 +76,96 @@ function score(title: string, q: string): number {
   return qi === q.length ? s : 0;
 }
 
-// Default registrations (features add more at import time)
-import { useView } from '../../stores/viewStore';
-import { undoLast } from '../actions/dispatch';
-import { api } from '../../app/ipc/commands';
-
-registerCommand({
-  id: 'go-inbox',
-  title: 'Go to Inbox',
-  section: 'Go to',
-  shortcut: 'g i',
-  when: () => true,
-  run: () => useView.getState().setView({ kind: 'inbox' }),
-});
-registerCommand({
-  id: 'go-starred',
-  title: 'Go to Starred',
-  section: 'Go to',
-  shortcut: 'g s',
-  when: () => true,
-  run: () => useView.getState().setView({ kind: 'starred' }),
-});
-registerCommand({
-  id: 'go-snoozed',
-  title: 'Go to Snoozed',
-  section: 'Go to',
-  when: () => true,
-  run: () => useView.getState().setView({ kind: 'snoozed' }),
-});
-registerCommand({
-  id: 'go-sent',
-  title: 'Go to Sent',
-  section: 'Go to',
-  when: () => true,
-  run: () => useView.getState().setView({ kind: 'sent' }),
-});
-registerCommand({
-  id: 'go-archive',
-  title: 'Go to Archive',
-  section: 'Go to',
-  when: () => true,
-  run: () => useView.getState().setView({ kind: 'archive' }),
-});
-registerCommand({
-  id: 'go-all-mail',
-  title: 'Go to All Mail',
-  section: 'Go to',
-  shortcut: 'g m',
-  when: () => true,
-  run: () => useView.getState().setView({ kind: 'all_mail' }),
-});
-registerCommand({
-  id: 'compose',
-  title: 'Compose',
-  section: 'Compose',
-  shortcut: 'c',
-  when: () => true,
-  run: () => {
-    document.dispatchEvent(new CustomEvent('sift:compose'));
-  },
-});
-registerCommand({
-  id: 'sync',
-  title: 'Sync now',
-  section: 'General',
-  shortcut: '⌘R',
-  when: () => true,
-  run: () => void api.sync_now(),
-});
-registerCommand({
-  id: 'undo',
-  title: 'Undo last action',
-  section: 'General',
-  shortcut: 'z',
-  when: () => true,
-  run: () => void undoLast(),
-});
-registerCommand({
-  id: 'settings',
-  title: 'Open Settings',
-  section: 'General',
-  shortcut: '⌘,',
-  when: () => true,
-  run: () => {
-    document.dispatchEvent(new CustomEvent('sift:settings'));
-  },
-});
+// App commands come from the same action list and runner as the keyboard, so a
+// command can never exist in one and do nothing in the other.
+const APP_COMMANDS: Record<string, string> = {
+  compose: 'Compose',
+  search: 'Search mail',
+  goInbox: 'Go to Inbox',
+  goStarred: 'Go to Starred',
+  goSnoozed: 'Go to Snoozed',
+  goSent: 'Go to Sent',
+  goDrafts: 'Go to Drafts',
+  goArchive: 'Go to Archive',
+  goAllMail: 'Go to All Mail',
+  syncNow: 'Sync now',
+  undo: 'Undo last action',
+  toggleSidebar: 'Show or hide sidebar',
+  cyclePane: 'Change reading pane',
+  settings: 'Open Settings',
+  help: 'Keyboard shortcuts',
+};
+for (const [action, title] of Object.entries(APP_COMMANDS)) {
+  registerCommand({
+    id: action,
+    title,
+    section: action.startsWith('go') ? 'Go to' : 'App',
+    binding: `global:${action}`,
+    when: () => true,
+    run: () => runGlobalAction(action),
+  });
+}
+for (const [kind, title] of [
+  ['spam', 'Go to Spam'],
+  ['trash', 'Go to Trash'],
+] as const) {
+  registerCommand({
+    id: `go-${kind}`,
+    title,
+    section: 'Go to',
+    when: () => true,
+    run: () => useView.getState().setView({ kind }),
+  });
+}
+for (const theme of ['light', 'dark', 'system'] as const) {
+  registerCommand({
+    id: `theme-${theme}`,
+    title: `Use ${theme} theme`,
+    section: 'App',
+    when: () => useSettings.getState().settings.theme !== theme,
+    run: () => useSettings.getState().set({ theme }),
+  });
+}
+for (const tab of SETTINGS_TABS) {
+  registerCommand({
+    id: `settings-${tab}`,
+    title: tab,
+    section: 'Settings',
+    when: () => true,
+    run: () => useUi.getState().openSettings(tab),
+  });
+}
 registerCommand({
   id: 'diag',
   title: 'Export diagnostics',
-  section: 'General',
+  section: 'App',
   when: () => true,
   run: () => void api.diagnostics_export(),
 });
+registerCommandProvider(() => {
+  const { accounts } = useAccounts.getState();
+  if (accounts.length < 2) return [];
+  return accounts.map((a, i) => ({
+    id: `account-${a.id}`,
+    title: `Show only ${a.email}`,
+    section: 'Accounts',
+    binding: `global:account${i + 1}`,
+    when: () => true,
+    run: () => useView.getState().setScope(a.id),
+  }));
+});
+registerCommandProvider(() =>
+  Object.values(useLabels.getState().labels)
+    .filter((l) => l.kind === 'user' && l.visible)
+    .map((l) => ({
+      id: `label-${l.account_id}-${l.id}`,
+      title: l.name,
+      section: 'Labels',
+      when: () => true,
+      run: () => {
+        // A label belongs to one account; showing it means showing that account.
+        useView.getState().setScope(l.account_id);
+        useView.getState().setView({ kind: 'label', labelId: l.id });
+      },
+    })),
+);
