@@ -569,6 +569,22 @@ mod tests {
         assert!(e.to_string().contains("larger"), "{e}");
     }
 
+    /// `SIFT_CALENDAR=https://… cargo test --lib a_real_calendar -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore = "needs an address in SIFT_CALENDAR"]
+    async fn a_real_calendar() {
+        let s = setup().await;
+        let address = std::env::var("SIFT_CALENDAR").unwrap();
+        add(&s.db, &address, "", "blue").await.unwrap();
+        println!("{:?}", store::calendars(&s.db).await.unwrap());
+        println!("changed since: {}", refresh(&s.db).await.unwrap());
+        let now = crate::db::now_ms();
+        let user = super::super::system_zone();
+        for e in agenda(&s.db, now, now + 60 * 86_400_000, user).await.unwrap() {
+            println!("{} {} {:?}", e.when.first_day, e.title, e.repeats);
+        }
+    }
+
     #[test]
     fn only_a_full_https_address_is_accepted() {
         let ok = |a: &str| check_address(a).map(|u| u.to_string());

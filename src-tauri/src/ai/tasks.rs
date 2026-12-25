@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashSet;
 
+mod calendar;
+pub use calendar::EventRef;
+
 /// Most messages a question may read, and most conversations in a catch-up.
 const MAX_SOURCES: usize = 12;
 const MAX_CATCH_UP: usize = 25;
@@ -68,6 +71,11 @@ pub enum Task {
     Rule {
         wish: String,
         labels: Vec<String>,
+    },
+    /// Get ready for a meeting: what is open with the people in it.
+    Prepare {
+        account_ids: Vec<String>,
+        event: EventRef,
     },
 }
 
@@ -227,6 +235,9 @@ pub async fn run(
                     mail::sent_to(&state.db, &account_id, person, thread_id.as_deref()).await?;
                 data["earlier_mail"] = earlier.iter().map(|m| clip(&m.text, 1_500)).collect();
             }
+            if let Some(free) = calendar::free_times(state, &wish).await? {
+                data["free_times"] = free;
+            }
             runner
                 .text(prompt::draft(thread_id.is_some()), data, false)
                 .await
@@ -271,6 +282,7 @@ pub async fn run(
             runner.text(prompt::translate(), data, true).await
         }
         Task::Rule { wish, labels } => runner.rule(&wish, &labels).await,
+        Task::Prepare { account_ids, event } => runner.prepare(&account_ids, &event).await,
     }
 }
 
@@ -692,6 +704,8 @@ mod tests {
         let event = serde_json::to_value(Event::Text { delta: "x".into() }).unwrap();
         assert_eq!(event, json!({ "kind": "text", "delta": "x" }));
     }
+
+    mod calendar;
 
     use wiremock::{Mock, MockServer, Request as Seen, ResponseTemplate};
 

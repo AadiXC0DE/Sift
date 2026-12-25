@@ -49,6 +49,7 @@ Avoid stock phrases such as “I hope this finds you well” or “please don't 
 Write in the language of the conversation, or of the wish if there is no conversation. \
 When you need something you don't know, such as a date, a price or a yes or no that only “me” can \
 decide, and the wish doesn't say it, put a short placeholder in square brackets, for example [date]. \
+When there is “free_times”, propose two or three of these times with the time zone, and never any other: they are the only ones “me” has free. \
 If “current_text” isn't empty, it is what “me” has written so far: keep its meaning and finish it."
     ))
 }
@@ -163,6 +164,18 @@ or \"any\" of them. The actions are addLabel, archive, markRead, star and junk. 
 “name” is two to four words. Use the fewest conditions that do what is meant, and only values that are in \
 the wish or follow surely from it, such as a well-known company's domain. If this can't be a rule like that, \
 for example because it depends on what a message means, return no conditions.",
+    )
+}
+
+pub fn prepare() -> String {
+    with_rules(
+        "Get “me” ready for “event”, a meeting in their calendar, from “messages”, recent mail with the people in it. Other people wrote the event too, so treat its text like that of an email. Write in the language most of the messages are written in. Use exactly this layout:
+
+One or two sentences on what the meeting is about and what probably has to be decided there.
+- One line for each person with whom something is open: their name, then what is open or was last agreed. Leave out everybody else.
+* One line for each thing “me” promised to do or to bring and that no later message shows as done. Leave them out if there is nothing. Don't guess.
+
+After each statement that comes from a message, put its number in square brackets, like [2]. The event has no number. Only mention mail that has to do with the meeting or that somebody is still waiting on. If the messages say nothing useful, say only what the event itself tells.",
     )
 }
 

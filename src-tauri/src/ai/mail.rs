@@ -278,6 +278,39 @@ pub async fn unanswered(
     .map_err(db_error)
 }
 
+/// Conversations with somebody from the last three months, newest first.
+/// Invitations are left out: they only repeat what the calendar says.
+pub async fn recent_with(
+    db: &Db,
+    accounts: &[String],
+    email: &str,
+    limit: usize,
+) -> Result<Vec<(String, String)>, SiftError> {
+    const DAY: i64 = 86_400_000;
+    let since = crate::db::now_ms() - 92 * DAY;
+    let mut values: Vec<String> = accounts.to_vec();
+    values.push(email.trim().to_lowercase());
+    db.read(move |c| {
+        let holes = vec!["?"; values.len() - 1].join(",");
+        let person = values.len();
+        let mut s = c.prepare(&format!(
+            "SELECT m.account_id, m.thread_id, max(m.internal_date) AS last
+             FROM messages m JOIN threads t ON t.account_id=m.account_id AND t.id=m.thread_id
+             WHERE m.account_id IN ({holes}) AND m.internal_date>{since} AND m.is_draft=0
+               AND t.in_trash=0 AND t.in_spam=0
+               AND (lower(m.from_email)=?{person} OR (m.is_sent_by_me=1 AND EXISTS (
+                 SELECT 1 FROM json_each(m.to_json) p WHERE lower(json_extract(p.value,'$.e'))=?{person})))
+               AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.account_id=m.account_id
+                 AND a.message_id=m.id AND lower(a.mime) LIKE 'text/calendar%')
+             GROUP BY m.account_id, m.thread_id ORDER BY last DESC LIMIT {limit}"
+        ))?;
+        let rows = s.query_map(params_from_iter(values.iter()), |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    })
+    .await
+    .map_err(db_error)
+}
+
 /// The two messages of a conversation that mention the most `words`.
 pub async fn best_in_thread(
     state: &AppState,
