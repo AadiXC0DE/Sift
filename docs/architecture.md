@@ -49,6 +49,16 @@ three connections: the sync worker, the IDLE slot, and one bounded foreground
 lease that user-initiated fetches borrow and release after a short idle period.
 See [`oauth.md`](oauth.md) if you want to enable the Google sign-in button.
 
+## Calendar
+
+`src-tauri/src/calendar/` reads calendars and never writes to one: an app password
+gives access to mail only. An invitation in a message becomes a card, and its
+answer is an iTIP reply (RFC 5546, RFC 6047) sent through the outbox like any
+other message. A calendar is added by its private address, which is a password in
+all but name: it is kept in the keychain, used only over https, and cut out of the
+copy in the database and of every error. Repeating events are worked out in wall
+clock time (`recur.rs`) and turned into moments by `zone.rs`.
+
 ## Startup
 
 The Rust `setup` hook opens the database (bootstrap connection first, then the

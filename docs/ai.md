@@ -22,6 +22,7 @@ What reviewers and users value most is drafts that sound like them, finding thin
 5. **Catch up.** Unread mail from people, in the order it needs you, with one line each, and mail you sent that nobody answered.
 6. **Translate.** A message in your language, in its place.
 7. **Rules from a sentence.** It fills in the rule editor. You read it and save it, and from then on it runs without AI.
+8. **Prepare.** On a meeting in your calendar: what it is about, what is open with each person, and what you said you would do. Sift looks up recent mail with the people in it; nothing in the event can choose what is searched. A draft that is about meeting also gets your free times, worked out by Sift, and no event.
 
 Nothing runs in the background. Every request starts with something you did, which keeps plan usage predictable and means no message is sent anywhere just because it arrived.
 
