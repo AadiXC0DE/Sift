@@ -222,6 +222,9 @@ pub trait SyncSink: Send + Sync {
         limit: i64,
         min_date: i64,
     ) -> Result<Vec<MessageRef>>;
+    /// This body could not be fetched: leave it for a while, longer each time,
+    /// so that it does not hold up the others.
+    async fn defer_body(&self, r: &MessageRef) -> Result<()>;
     async fn store_body(&self, b: BodyPut) -> Result<()>;
     async fn store_attachment(&self, a: AttPut) -> Result<()>;
     // -- account state --------------------------------------------------------
@@ -238,6 +241,17 @@ pub trait SyncSink: Send + Sync {
     async fn imap_uid_map(&self, account: &str, role: &str) -> Result<Vec<(i64, String)>>;
     async fn uids_for_message(&self, account: &str, message_id: &str)
         -> Result<Vec<(String, i64)>>;
+    /// Messages the user deleted for good that Gmail still has.
+    async fn queued_deletes(&self, account: &str)
+        -> Result<std::collections::HashSet<String>>;
+    /// Bring the user's labels in line with the folders Gmail lists, as
+    /// `(name, id)`. Returns the labels Gmail does not list although stored
+    /// messages have them.
+    async fn imap_sync_labels(
+        &self,
+        account: &str,
+        folders: &[(String, String)],
+    ) -> Result<Vec<String>>;
     // -- progress ---------------------------------------------------------------
     fn progress(&self, status: SyncStatus);
     /// Thread rows changed (list refresh). Emitted per sync chunk so the
@@ -417,6 +431,9 @@ impl SyncSink for DbSink {
     ) -> Result<Vec<MessageRef>> {
         self.db.next_bodies_to_fetch(account, limit, min_date).await
     }
+    async fn defer_body(&self, r: &MessageRef) -> Result<()> {
+        self.db.defer_body(r).await
+    }
     async fn store_body(&self, b: BodyPut) -> Result<()> {
         self.db.bodies_put(b).await
     }
@@ -473,6 +490,19 @@ impl SyncSink for DbSink {
     ) -> Result<Vec<(String, i64)>> {
         self.db.uids_for_message(account, message_id).await
     }
+    async fn queued_deletes(
+        &self,
+        account: &str,
+    ) -> Result<std::collections::HashSet<String>> {
+        self.db.queued_deletes(account).await
+    }
+    async fn imap_sync_labels(
+        &self,
+        account: &str,
+        folders: &[(String, String)],
+    ) -> Result<Vec<String>> {
+        self.db.imap_sync_labels(account, folders).await
+    }
     fn progress(&self, status: SyncStatus) {
         if let Some(f) = &self.events {
             f(SyncEvent::Progress(status));
@@ -521,18 +551,12 @@ pub async fn store_parsed(
     // Inline `sift-att://` references are account-qualified: the scheme
     // resolves within one account and validates ownership.
     let url_path = format!("{}/{}", r.account_id, r.message_id);
-    let html = parsed.html.clone();
     let text = parsed.text.clone();
-    let (final_html, remote, trackers, dark_safe) = if let Some(h) = html {
-        let s = crate::render::sanitize::sanitize(&url_path, &h);
-        (Some(s.html), s.remote_images, 0, s.dark_safe)
-    } else if let Some(t) = text.clone() {
-        let (h, _) = crate::render::text::to_html(&t);
-        let s = crate::render::sanitize::sanitize(&url_path, &h);
-        (Some(s.html), s.remote_images, 0, s.dark_safe)
-    } else {
-        (None, 0, 0, true)
-    };
+    let (final_html, remote, trackers, dark_safe) =
+        match crate::render::message_html(&url_path, parsed.html.as_deref(), text.as_deref()) {
+            Some(s) => (Some(s.html), s.remote_images, 0, s.dark_safe),
+            None => (None, 0, 0, true),
+        };
     for p in parsed.attachments.iter().chain(parsed.inline.iter()) {
         // A metadata-only parse (BODYSTRUCTURE walk) carries no bytes at all;
         // a genuinely zero-byte attachment has no bytes *and* declares size 0.

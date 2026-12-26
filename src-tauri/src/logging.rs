@@ -50,7 +50,10 @@ pub fn redact(s: &str) -> String {
     let mut out = s.to_string();
     for marker in ["ya29.", "1//"] {
         while let Some(i) = out.find(marker) {
-            let end = (i + 40).min(out.len());
+            let end = out[i..]
+                .char_indices()
+                .nth(40)
+                .map_or(out.len(), |(n, _)| i + n);
             out.replace_range(i..end, "[REDACTED]");
         }
     }
