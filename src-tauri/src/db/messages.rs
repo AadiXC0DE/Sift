@@ -75,6 +75,8 @@ impl Default for MsgUpsert {
 
 /// One message upsert on an existing connection/transaction (P4.5), so a
 /// partial-sync batch can write every row and its checkpoint atomically.
+/// A message stored again without a preview keeps the one it has: over IMAP the
+/// preview is a second request, and a search makes only the first.
 /// The thread row is NOT recomputed here: the batch recomputes each affected
 /// thread once, inside the same transaction (`recompute_thread_conn`).
 pub(crate) fn messages_upsert_conn(c: &rusqlite::Connection, m: &MsgUpsert) -> Result<()> {
@@ -88,7 +90,7 @@ pub(crate) fn messages_upsert_conn(c: &rusqlite::Connection, m: &MsgUpsert) -> R
         |r| r.get(0),
     )?;
     c.execute("INSERT INTO messages (id,account_id,thread_id,history_id,internal_date,from_name,from_email,to_json,cc_json,bcc_json,reply_to,subject,snippet,rfc_message_id,in_reply_to,references_json,list_unsubscribe,list_unsubscribe_post,list_unsubscribe_post_value,auth_results,auth_results_trusted,size_estimate,has_attachments,is_unread,is_starred,is_draft,is_sent_by_me,label_ids,body_state) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE((SELECT body_state FROM messages WHERE account_id=? AND id=?),'none'))
-        ON CONFLICT(account_id,id) DO UPDATE SET account_id=excluded.account_id, thread_id=excluded.thread_id, history_id=excluded.history_id, internal_date=excluded.internal_date, from_name=excluded.from_name, from_email=excluded.from_email, to_json=excluded.to_json, cc_json=excluded.cc_json, bcc_json=excluded.bcc_json, reply_to=excluded.reply_to, subject=excluded.subject, snippet=excluded.snippet, label_ids=excluded.label_ids, is_unread=excluded.is_unread, is_starred=excluded.is_starred, is_draft=excluded.is_draft, has_attachments=MAX(messages.has_attachments, excluded.has_attachments), list_unsubscribe=COALESCE(excluded.list_unsubscribe, messages.list_unsubscribe), list_unsubscribe_post=MAX(messages.list_unsubscribe_post, excluded.list_unsubscribe_post), list_unsubscribe_post_value=COALESCE(excluded.list_unsubscribe_post_value, messages.list_unsubscribe_post_value), auth_results=COALESCE(excluded.auth_results, messages.auth_results), auth_results_trusted=MAX(messages.auth_results_trusted, excluded.auth_results_trusted)",
+        ON CONFLICT(account_id,id) DO UPDATE SET account_id=excluded.account_id, thread_id=excluded.thread_id, history_id=excluded.history_id, internal_date=excluded.internal_date, from_name=excluded.from_name, from_email=excluded.from_email, to_json=excluded.to_json, cc_json=excluded.cc_json, bcc_json=excluded.bcc_json, reply_to=excluded.reply_to, subject=excluded.subject, snippet=CASE WHEN excluded.snippet='' THEN messages.snippet ELSE excluded.snippet END, label_ids=excluded.label_ids, is_unread=excluded.is_unread, is_starred=excluded.is_starred, is_draft=excluded.is_draft, has_attachments=MAX(messages.has_attachments, excluded.has_attachments), list_unsubscribe=COALESCE(excluded.list_unsubscribe, messages.list_unsubscribe), list_unsubscribe_post=MAX(messages.list_unsubscribe_post, excluded.list_unsubscribe_post), list_unsubscribe_post_value=COALESCE(excluded.list_unsubscribe_post_value, messages.list_unsubscribe_post_value), auth_results=COALESCE(excluded.auth_results, messages.auth_results), auth_results_trusted=MAX(messages.auth_results_trusted, excluded.auth_results_trusted)",
         params![m.id,m.account_id,m.thread_id,m.history_id,m.internal_date,m.from_name,m.from_email,m.to_json,m.cc_json,m.bcc_json,m.reply_to,m.subject,m.snippet,m.rfc_message_id,m.in_reply_to,m.references_json,m.list_unsubscribe,m.list_unsubscribe_post as i32,m.list_unsubscribe_post_value,m.auth_results,m.auth_results_trusted as i32,m.size_estimate,m.has_attachments as i32,m.is_unread as i32,m.is_starred as i32,m.is_draft as i32,m.is_sent_by_me as i32,labels_json,m.account_id,m.id])?;
     c.execute(
         "DELETE FROM message_labels WHERE account_id=? AND message_id=?",
@@ -259,10 +261,35 @@ impl Db {
     ) -> Result<Vec<MessageRef>> {
         let (a, l, m) = (account.to_string(), limit, min_date);
         self.read(move |c| -> anyhow::Result<Vec<MessageRef>> {
-      let mut s = c.prepare("SELECT id FROM messages WHERE account_id=? AND body_state='none' AND internal_date>=? ORDER BY internal_date DESC LIMIT ?")?;
-      let v: Vec<String> = s.query_map(params![a,m,l], |r| r.get(0))?.collect::<Result<Vec<String>, rusqlite::Error>>()?;
+      let mut s = c.prepare("SELECT id FROM messages m WHERE account_id=? AND body_state='none' AND internal_date>=?
+        AND NOT EXISTS (SELECT 1 FROM body_retries r WHERE r.account_id=m.account_id AND r.message_id=m.id AND r.not_before>?)
+        ORDER BY internal_date DESC LIMIT ?")?;
+      let v: Vec<String> = s.query_map(params![a,m,super::now_ms(),l], |r| r.get(0))?.collect::<Result<Vec<String>, rusqlite::Error>>()?;
       Ok(v.into_iter().map(|message_id| MessageRef::new(a.clone(), message_id)).collect())
     }).await
+    }
+
+    /// Leave a body that could not be fetched alone: ten minutes the first
+    /// time, four times longer each time after that, a day at most.
+    pub async fn defer_body(&self, r: &MessageRef) -> Result<()> {
+        const FIRST_MS: i64 = 10 * 60_000;
+        const LONGEST_MS: i64 = 24 * 3_600_000;
+        let (aid, mid) = (r.account_id.clone(), r.message_id.clone());
+        self.write(move |c| {
+            let tries: i64 = c.query_row(
+                "INSERT INTO body_retries (account_id,message_id,tries,not_before) VALUES (?,?,1,0)
+                 ON CONFLICT(account_id,message_id) DO UPDATE SET tries=tries+1 RETURNING tries",
+                params![aid, mid],
+                |r| r.get(0),
+            )?;
+            let wait = (FIRST_MS << (2 * (tries - 1)).min(20)).min(LONGEST_MS);
+            c.execute(
+                "UPDATE body_retries SET not_before=? WHERE account_id=? AND message_id=?",
+                params![super::now_ms() + wait, aid, mid],
+            )?;
+            Ok(())
+        })
+        .await
     }
 
     pub async fn message_flags(&self, r: &MessageRef) -> Result<(bool, bool)> {

@@ -1,14 +1,13 @@
 //! IMAP full sync (Phase 11 task 6): newest-first metadata from `\All`
-//! (+ `\Trash`/`\Junk` for those views), snippet pass for the newest 5,000,
+//! (+ `\Trash`/`\Junk`/`\Drafts` for those views), snippet pass for the newest 5,000,
 //! progressive `store:threads` per 500-UID chunk. Idempotent: stored UIDs are
 //! diffed, so a restart resumes without re-fetching.
 use super::{
     conn::ImapPool,
-    folders::FolderMap,
-    message::{self, section_is_html, MetaItem, SnipTarget},
+    folders::{FolderMap, SYNCED},
+    message::{self, MetaItem, Rows},
 };
 use crate::db::imap::FolderCursor;
-use crate::dto::Label;
 use crate::errors::SiftError;
 use crate::provider::{Cursor, MetadataBatch, SyncSink};
 use std::collections::HashSet;
@@ -24,25 +23,13 @@ pub async fn run_full_sync(
     cancel: tokio_util::sync::CancellationToken,
 ) -> Result<Cursor, SiftError> {
     // System labels keep their REST ids: every sidebar query works unchanged.
-    let mut labels: Vec<Label> = super::provider::sys_labels(account_id);
-    for (i, (name, id)) in folders.user.iter().enumerate() {
-        labels.push(Label {
-            account_id: account_id.into(),
-            id: id.clone(),
-            name: name.clone(),
-            kind: "user".into(),
-            color_bg: None,
-            color_fg: None,
-            visible: true,
-            unread_count: 0,
-            total_count: 0,
-            sort_order: 200 + i as i64,
-            ..Default::default()
-        });
-    }
-    sink.upsert_labels(&labels)
+    let db_err = |e: anyhow::Error| SiftError::app("db", e.to_string(), false);
+    sink.upsert_labels(&super::provider::sys_labels(account_id))
         .await
-        .map_err(|e| SiftError::app("db", e.to_string(), false))?;
+        .map_err(db_err)?;
+    sink.imap_sync_labels(account_id, &folders.user)
+        .await
+        .map_err(db_err)?;
     sink.progress(crate::dto::SyncStatus {
         account_id: account_id.into(),
         phase: "listing".into(),
@@ -53,20 +40,44 @@ pub async fn run_full_sync(
     });
 
     let mut cursors = vec![];
-    // \All first (snippets), then Trash/Junk without snippets.
-    for (role, extra) in [
-        ("all", vec![]),
-        ("trash", vec!["TRASH"]),
-        ("junk", vec!["SPAM"]),
-    ] {
+    // Messages known from a folder that Gmail has numbered anew since.
+    let mut forgotten: Vec<String> = vec![];
+    for (role, label) in SYNCED {
         if cancel.is_cancelled() {
             return Err(SiftError::app("cancelled", "full sync cancelled", false));
         }
         let name = folders.name_for_role(role).ok_or_else(|| {
             SiftError::app("imap_protocol", format!("no folder for {role}"), true)
         })?;
-        let cur = sync_folder(pool, sink, account_id, role, name, &extra, true, &cancel).await?;
+        let cur = sync_folder(
+            pool,
+            sink,
+            account_id,
+            role,
+            name,
+            label,
+            &mut forgotten,
+            &cancel,
+        )
+        .await?;
         cursors.push(cur);
+    }
+    // Their numbers could not be compared, so what was deleted in the meantime
+    // shows only now: it is in no folder any more.
+    for id in forgotten {
+        let message = crate::dto::MessageRef::new(account_id, &id);
+        let holders = sink
+            .uids_for_message(account_id, &id)
+            .await
+            .map_err(db_err)?;
+        if !holders.is_empty() {
+            continue;
+        }
+        if let Some(thread) = sink.message_thread(&message).await.map_err(db_err)? {
+            sink.delete_message(&message, &thread)
+                .await
+                .map_err(db_err)?;
+        }
     }
     sink.set_sync_state(account_id, "partial")
         .await
@@ -88,8 +99,8 @@ async fn sync_folder(
     account_id: &str,
     role: &str,
     folder: &str,
-    extra_labels: &[&str],
-    with_snippets: bool,
+    folder_label: Option<&str>,
+    forgotten: &mut Vec<String>,
     cancel: &tokio_util::sync::CancellationToken,
 ) -> Result<FolderCursor, SiftError> {
     // EXAMINE is read-only; label/flag writes use their own SELECT in ops.
@@ -100,6 +111,24 @@ async fn sync_folder(
         let uids = w.conn().uid_search_all().await?;
         (info, uids)
     };
+    let db_err = |e: anyhow::Error| SiftError::app("db", e.to_string(), false);
+    let mut before = sink
+        .imap_get_folder(account_id, role)
+        .await
+        .map_err(db_err)?;
+    if before
+        .as_ref()
+        .is_some_and(|b| b.uidvalidity != info.uidvalidity as i64)
+    {
+        // The same numbers name other messages now. Mail stays, but which UID
+        // it has must be learned again.
+        let known = sink.imap_uid_map(account_id, role).await.map_err(db_err)?;
+        forgotten.extend(known.into_iter().map(|(_, id)| id));
+        sink.imap_clear_folder(account_id, role)
+            .await
+            .map_err(db_err)?;
+        before = None;
+    }
     let mut cur = FolderCursor {
         role: role.into(),
         name: folder.into(),
@@ -130,6 +159,11 @@ async fn sync_folder(
         .filter(|u| !stored.contains(&(*u as i64)))
         .collect();
     missing.sort_unstable_by(|a, b| b.cmp(a));
+    // Messages from an earlier pass were read when the server was at that
+    // pass's MODSEQ. Keeping it makes the next tick fetch what changed on them.
+    if !stored.is_empty() {
+        cur.highestmodseq = before.and_then(|b| b.highestmodseq);
+    }
     // The checkpoint is the LOWEST UID not yet fetched, never the server's
     // UIDNEXT: chunks commit newest-first, so a checkpoint taken from the
     // server would let a later partial tick skip everything this interrupted
@@ -154,62 +188,25 @@ async fn sync_folder(
             let mut w = pool.with_selected_worker(folder, true, cancel).await?;
             message::fetch_meta(w.conn(), chunk).await?
         };
-        let mut thread_ids = vec![];
-        let mut uid_rows = vec![];
-        let mut messages = vec![];
-        let mut attachments = vec![];
-        let mut snip_targets: Vec<SnipTarget> = vec![];
-        for item in &items {
-            let extra: Vec<String> = extra_labels.iter().map(|s| s.to_string()).collect();
-            if let Some(mut up) =
-                message::meta_to_upsert(account_id, item, String::new(), &extra, false)
-            {
-                // Attachment meta rows (content fetched lazily on open).
-                // Stored AFTER the message row: attachments.message_id is a
-                // foreign key and the write would fail otherwise.
-                let mut att_rows = vec![];
-                if let Some(bs) = &item.structure {
-                    att_rows = message::attachment_rows(account_id, &up.id, bs);
-                    if !att_rows.is_empty() {
-                        up.has_attachments = true;
-                    }
-                }
-                if with_snippets && snippeted < SNIPPET_BUDGET {
-                    if let Some(bs) = &item.structure {
-                        if let Some((section, enc, charset)) = message::snippet_section(bs) {
-                            snip_targets.push(SnipTarget {
-                                uid: item.uid,
-                                message_hex: up.id.clone(),
-                                section: section.clone(),
-                                enc,
-                                charset,
-                                is_html: section_is_html(bs, &section),
-                            });
-                            snippeted += 1;
-                        }
-                    }
-                }
-                thread_ids.push(up.thread_id.clone());
-                uid_rows.push((item.uid as i64, up.id.clone()));
-                messages.push(up);
-                attachments.append(&mut att_rows);
-            }
-        }
+        let mut rows = Rows::read(sink, account_id, &items, folder_label).await?;
+        let thread_ids = rows.thread_ids();
+        rows.snippets.truncate(SNIPPET_BUDGET - snippeted);
+        snippeted += rows.snippets.len();
         // One transaction per chunk. The checkpoint in it is the unchanged
         // frontier; it only advances below, over rows that are really stored.
         let batch = MetadataBatch {
             account_id: account_id.to_string(),
             cursor: cur.clone(),
-            messages,
-            attachments,
-            uid_pairs: uid_rows,
+            messages: rows.messages,
+            attachments: rows.attachments,
+            uid_pairs: rows.uid_pairs,
         };
         if let Err(e) = sink.commit_metadata_batch(&batch).await {
             // One unusable row must not hold back its whole chunk.
             log::warn!(target: "sift::imap", "batch failed, storing rows one by one: {e}");
             store_individually(sink, role, batch).await?;
         }
-        message::fetch_snippet_groups(pool, folder, account_id, sink, &snip_targets, cancel).await;
+        message::fetch_snippet_groups(pool, folder, account_id, sink, &rows.snippets, cancel).await;
         done += chunk.len() as i64;
         // Advance the frontier only over rows that are now stored: a UID whose
         // upsert failed stays in `missing` and is retried, never skipped.
@@ -240,15 +237,10 @@ async fn sync_folder(
         });
         sink.threads_changed(account_id, &thread_ids);
     }
-    // Refresh cursor post-scan (UIDNEXT may have moved). Every UID this pass
-    // saw is stored, so the checkpoint may finally be the server's value.
-    let end = {
-        let w = pool.with_selected_worker(folder, true, cancel).await?;
-        w.info().clone()
-    };
-    cur.uidnext = end.uidnext as i64;
-    cur.highestmodseq = end.highestmodseq.map(|v| v as i64);
-    cur.exists_count = end.exists as i64;
+    // The checkpoint is what the server said before the listing. Mail that came
+    // in since is above it, and a change that was made since has a higher
+    // MODSEQ, so the next tick finds both.
+    cur.uidnext = info.uidnext as i64;
     cur.last_full_scan = Some(crate::db::now_ms());
     sink.imap_set_folder(account_id, &cur)
         .await

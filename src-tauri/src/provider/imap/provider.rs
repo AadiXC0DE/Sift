@@ -10,7 +10,7 @@ use super::{
     errors as imap_errors,
     folders::{self, FolderMap},
     ids::{self, ImapSection},
-    message,
+    labels, message,
     proto::{BodyStruct, FetchAttr},
 };
 use crate::db::Db;
@@ -22,7 +22,7 @@ use crate::provider::{
     SentInfo, SyncSink, ThreadRef, WatchEvent,
 };
 use async_trait::async_trait;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
@@ -380,7 +380,7 @@ impl FetchCtx {
                         "UIDVALIDITY changed for role {role}; invalidating cached UIDs"
                     );
                     self.db
-                        .imap_invalidate_epoch(&self.account_id, role, Some(epoch as i64))
+                        .imap_invalidate_epoch(&self.account_id, role)
                         .await
                         .map_err(db_err)?;
                     continue;
@@ -693,12 +693,26 @@ pub struct GmailImapProvider {
     db: Db,
     budget: StdMutex<BudgetState>,
     polls: StdMutex<u64>,
+    label_list: StdMutex<LabelList>,
     /// The one bounded foreground connection per account (P1.5).
     foreground: Arc<TokioMutex<Foreground>>,
     /// In-flight attachment downloads keyed by message+part, so a repeated
     /// click joins the running transfer.
     inflight: Arc<StdMutex<HashMap<String, Arc<SharedFetch>>>>,
 }
+
+/// What is known about the folder list, which is where labels made in Gmail
+/// show up.
+#[derive(Default)]
+struct LabelList {
+    read_at: Option<Instant>,
+    /// Labels that messages have and the list lacks, already looked into.
+    unlisted: HashSet<String>,
+}
+
+/// How long the folder list is taken as current. A label that shows up on a
+/// message before that is looked up at once.
+const LABEL_LIST_FOR: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Default)]
 struct BudgetState {
@@ -714,6 +728,7 @@ impl GmailImapProvider {
             db,
             budget: StdMutex::new(BudgetState::default()),
             polls: StdMutex::new(0),
+            label_list: StdMutex::new(LabelList::default()),
             foreground: Arc::new(TokioMutex::new(Foreground::new())),
             inflight: Arc::new(StdMutex::new(HashMap::new())),
         }
@@ -747,6 +762,122 @@ impl GmailImapProvider {
         let map = folders::discover(conn.as_mut().expect("connected")).await?;
         *self.folders.lock().await = Some(map.clone());
         Ok(map)
+    }
+
+    /// Fetch and store messages a search found, with their previews, by UID.
+    /// The UIDs are not recorded: a message that has just arrived is still new
+    /// to the sync, which announces it.
+    async fn store_hits(
+        &self,
+        folder: &str,
+        uids: &[u32],
+        sink: &dyn SyncSink,
+    ) -> Result<HashMap<u32, ThreadRef>, SiftError> {
+        if uids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let cancel = no_cancel_token();
+        let items = {
+            let mut w = self
+                .pool
+                .with_selected_worker(folder, true, &cancel)
+                .await?;
+            message::fetch_meta(w.conn(), uids).await?
+        };
+        let rows = message::Rows::read(sink, &self.account_id, &items, None).await?;
+        let mut found = HashMap::new();
+        for (message, (uid, _)) in rows.messages.into_iter().zip(&rows.uid_pairs) {
+            let hit = ThreadRef {
+                thread_id: message.thread_id.clone(),
+                message_id: message.id.clone(),
+            };
+            sink.upsert_message(message).await.map_err(db_err)?;
+            found.insert(*uid as u32, hit);
+        }
+        for attachment in rows.attachments {
+            sink.store_attachment(attachment).await.map_err(db_err)?;
+        }
+        message::fetch_snippet_groups(
+            &self.pool,
+            folder,
+            &self.account_id,
+            sink,
+            &rows.snippets,
+            &cancel,
+        )
+        .await;
+        Ok(found)
+    }
+
+    /// Ask Gmail for the folder list and keep it.
+    async fn read_folders(&self) -> Result<FolderMap, SiftError> {
+        let mut conn = self.pool.worker().await?;
+        let map = folders::discover(conn.as_mut().expect("connected")).await?;
+        *self.folders.lock().await = Some(map.clone());
+        Ok(map)
+    }
+
+    /// Bring the labels in line with Gmail's: every ten minutes, and as soon as
+    /// a message has a label Sift does not know. Returns the threads whose
+    /// labels changed.
+    async fn refresh_labels(
+        &self,
+        sink: &dyn SyncSink,
+    ) -> Result<Vec<(String, String)>, SiftError> {
+        let due = {
+            let list = self.label_list.lock().unwrap();
+            list.read_at.is_none_or(|at| at.elapsed() > LABEL_LIST_FOR)
+        };
+        if !due
+            && !self
+                .db
+                .imap_label_unknown(&self.account_id)
+                .await
+                .map_err(db_err)?
+        {
+            return Ok(vec![]);
+        }
+        let folders = self.read_folders().await?;
+        let unlisted = sink
+            .imap_sync_labels(&self.account_id, &folders.user)
+            .await
+            .map_err(db_err)?;
+        let news: Vec<String> = {
+            let mut list = self.label_list.lock().unwrap();
+            list.read_at = Some(Instant::now());
+            let known = std::mem::replace(&mut list.unlisted, unlisted.iter().cloned().collect());
+            unlisted
+                .into_iter()
+                .filter(|id| !known.contains(id))
+                .collect()
+        };
+        // Deleted in Gmail, or hidden from IMAP: the messages tell which.
+        let mut messages = HashSet::new();
+        for id in &news {
+            messages.extend(
+                self.db
+                    .label_messages(&self.account_id, id)
+                    .await
+                    .map_err(db_err)?,
+            );
+        }
+        if messages.is_empty() {
+            return Ok(vec![]);
+        }
+        let changed = super::partial::refresh_messages(
+            &self.pool,
+            sink,
+            &self.account_id,
+            &folders.all,
+            &messages,
+            &no_cancel_token(),
+        )
+        .await?;
+        // The labels nobody has any more lose their row.
+        sink.imap_sync_labels(&self.account_id, &folders.user)
+            .await
+            .map_err(db_err)?;
+        Ok(changed)
     }
 
     pub async fn caps(&self) -> Caps {
@@ -878,7 +1009,7 @@ impl Provider for GmailImapProvider {
                 false,
             ));
         }
-        let from = id.strip_prefix("imap:").unwrap_or(id);
+        let from = labels::name_of(id);
         if from.eq_ignore_ascii_case("INBOX")
             || matches!(
                 from,
@@ -898,35 +1029,29 @@ impl Provider for GmailImapProvider {
                 false,
             ));
         }
-        let encoded_from = super::proto::encode_utf7_mailbox(from);
-        let encoded_to = super::proto::encode_utf7_mailbox(name);
-        {
+        let renamed = {
             let mut guard = self.pool.worker().await?;
             let conn = guard.as_mut().expect("connected");
-            match conn.rename(&encoded_from, &encoded_to).await {
-                Ok(()) => {}
-                // A server that cascaded the parent's rename has already moved
-                // this folder: the requested end state is the one Sift has, so
-                // this is a no-op rather than a failure the user must read.
-                Err(SiftError::App { message, .. })
-                    if message.to_uppercase().contains("NONEXISTENT")
-                        || message.to_uppercase().contains("TRYCREATE") => {}
-                Err(e) => return Err(e),
-            }
-        }
+            conn.rename(from, name).await
+        };
         // The discovered mapping is now stale; refresh it before anything else
         // reads a folder name, so a following operation cannot address the old
         // one.
-        {
-            let mut guard = self.pool.worker().await?;
-            let conn = guard.as_mut().expect("connected");
-            if let Ok(map) = folders::discover(conn).await {
-                *self.folders.lock().await = Some(map);
-            }
+        let folders = self.read_folders().await;
+        match renamed {
+            Ok(()) => {}
+            // A server that cascaded the parent's rename has already moved
+            // this folder: the requested end state is the one Sift has, so
+            // this is a no-op rather than a failure the user must read. It has
+            // to be there under the new name, though.
+            Err(SiftError::App { message, .. })
+                if message.to_uppercase().contains("NONEXISTENT")
+                    && folders.is_ok_and(|f| f.user.iter().any(|(n, _)| n == name)) => {}
+            Err(e) => return Err(e),
         }
         Ok(Label {
             account_id: self.account_id.clone(),
-            id: format!("imap:{name}"),
+            id: labels::id_of(name),
             name: name.into(),
             kind: "user".into(),
             visible: true,
@@ -938,7 +1063,7 @@ impl Provider for GmailImapProvider {
     /// Delete a user label's folder (P8.5). Gmail keeps the messages; only the
     /// folder (the label) goes away.
     async fn delete_label(&self, id: &str) -> Result<(), SiftError> {
-        let name = id.strip_prefix("imap:").unwrap_or(id);
+        let name = labels::name_of(id);
         if name.eq_ignore_ascii_case("INBOX") || crate::labels::is_system_label(name) {
             return Err(SiftError::app(
                 "unsupported_operation",
@@ -946,11 +1071,10 @@ impl Provider for GmailImapProvider {
                 false,
             ));
         }
-        let encoded = super::proto::encode_utf7_mailbox(name);
         {
             let mut guard = self.pool.worker().await?;
             let conn = guard.as_mut().expect("connected");
-            match conn.delete_folder(&encoded).await {
+            match conn.delete_folder(name).await {
                 Ok(()) => {}
                 // Already absent is the requested end state.
                 Err(SiftError::App { message, .. })
@@ -959,45 +1083,40 @@ impl Provider for GmailImapProvider {
                 Err(e) => return Err(e),
             }
         }
-        {
-            let mut guard = self.pool.worker().await?;
-            let conn = guard.as_mut().expect("connected");
-            if let Ok(map) = folders::discover(conn).await {
-                *self.folders.lock().await = Some(map);
-            }
-        }
+        let _ = self.read_folders().await;
         Ok(())
     }
 
     async fn create_label(&self, name: &str) -> Result<Label, SiftError> {
-        let folders = self.folders_cached().await?;
-        // IMAP folder names travel UTF-7; the label id uses the decoded name.
-        let encoded = super::proto::encode_utf7_mailbox(name);
         {
             let mut guard = self.pool.worker().await?;
             let conn = guard.as_mut().expect("connected");
-            match conn.create(&encoded).await {
+            match conn.create(name).await {
                 Ok(()) => {}
-                Err(SiftError::App { code, .. }) if code == "imap_error" => {
-                    // Best-effort idempotency is handled by callers checking
-                    // existing labels first; surface anything else.
-                    return Err(SiftError::app("imap_error", "CREATE failed", false));
-                }
+                // Made in Gmail before: this is the label that was asked for.
+                Err(SiftError::App { message, .. }) if super::ops::already_exists(&message) => {}
                 Err(e) => return Err(e),
             }
         }
-        // Refresh the cached map so the new folder resolves immediately.
-        {
-            let mut guard = self.pool.worker().await?;
-            let conn = guard.as_mut().expect("connected");
-            if let Ok(map) = folders::discover(conn).await {
-                *self.folders.lock().await = Some(map);
-            }
-        }
-        let _ = folders;
+        // Gmail takes "receipts" and "Receipts" for one label, so the name is
+        // the one it lists.
+        let listed = self
+            .read_folders()
+            .await
+            .map(|f| f.user)
+            .unwrap_or_default();
+        let name = listed
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .find(|n| *n == name)
+            .or_else(|| {
+                let same = |n: &&str| n.to_lowercase() == name.to_lowercase();
+                listed.iter().map(|(n, _)| n.as_str()).find(same)
+            })
+            .unwrap_or(name);
         Ok(Label {
             account_id: self.account_id.clone(),
-            id: format!("imap:{name}"),
+            id: labels::id_of(name),
             name: name.into(),
             kind: "user".into(),
             color_bg: None,
@@ -1016,12 +1135,7 @@ impl Provider for GmailImapProvider {
         cancel: tokio_util::sync::CancellationToken,
     ) -> Result<Cursor, SiftError> {
         // Fresh discovery: folders may have changed since caching.
-        let folders = {
-            let mut guard = self.pool.worker().await?;
-            let map = folders::discover(guard.as_mut().expect("connected")).await?;
-            *self.folders.lock().await = Some(map.clone());
-            map
-        };
+        let folders = self.read_folders().await?;
         super::full::run_full_sync(&self.pool, sink, &self.account_id, &folders, cancel).await
     }
 
@@ -1036,7 +1150,7 @@ impl Provider for GmailImapProvider {
         };
         let folders = self.folders_cached().await?;
         let mut prev = HashMap::new();
-        for role in ["all", "trash", "junk"] {
+        for (role, _) in folders::SYNCED {
             // Prefer the stored cursor (survives restarts); fall back to the
             // snapshot embedded in history_id.
             let stored = sink
@@ -1059,7 +1173,7 @@ impl Provider for GmailImapProvider {
             polls.is_multiple_of(10)
         };
         let cancel = tokio_util::sync::CancellationToken::new();
-        super::partial::run_partial_sync(
+        let outcome = super::partial::run_partial_sync(
             &self.pool,
             sink,
             &self.account_id,
@@ -1068,7 +1182,25 @@ impl Provider for GmailImapProvider {
             force,
             &cancel,
         )
-        .await
+        .await;
+        if outcome.as_ref().is_err_and(is_folder_missing) {
+            // Another language in Gmail gives its folders other names. The next
+            // tick asks for them.
+            *self.folders.lock().await = None;
+        }
+        let mut outcome = outcome?;
+        if let PartialOutcome::Synced {
+            changed_threads, ..
+        } = &mut outcome
+        {
+            // The mail of this tick is stored and must be announced, whatever
+            // becomes of the labels.
+            match self.refresh_labels(sink).await {
+                Ok(changed) => changed_threads.extend(changed),
+                Err(e) => log::warn!(target: "sift::imap", "labels not refreshed: {e}"),
+            }
+        }
+        Ok(outcome)
     }
 
     async fn fetch_body(&self, message_id: &str) -> Result<ParsedMessage, SiftError> {
@@ -1117,7 +1249,7 @@ impl Provider for GmailImapProvider {
         // Foreground fetch_body is never budgeted.
         if let Some(until) = self.budget.lock().unwrap().paused_until {
             if std::time::Instant::now() < until {
-                return Err(SiftError::app("imap_transient", "backfill paused", true));
+                return Err(SiftError::app("backfill_paused", "backfill paused", true));
             }
         }
         let (today, used) = self.budget_today().await;
@@ -1494,49 +1626,42 @@ impl Provider for GmailImapProvider {
         super::ops::draft_delete(&self.pool, &self.db, &folders, &self.account_id, remote_id).await
     }
 
-    /// Drafts the Drafts mailbox holds, read locally (P5.2).
+    /// Drafts that were written or changed somewhere else (P5.2).
     ///
-    /// The folder is part of normal sync, so listing drafts costs no network
-    /// round trip: one query joins the uid map to the synced message rows for
-    /// the identity and the RFC Message-ID that reconciliation matches on.
+    /// The folder is part of normal sync, so this reads the synced rows. Only a
+    /// draft whose content is not here yet costs a request, and it is reported
+    /// when that arrived: an empty copy would replace what was written.
     async fn draft_list(&self) -> Result<Vec<crate::dto::RemoteDraft>, SiftError> {
-        let uidvalidity = self
-            .db
-            .imap_get_folder(&self.account_id, "drafts")
-            .await
-            .ok()
-            .flatten()
-            .map(|c| c.uidvalidity)
-            .unwrap_or_default();
-        let account = self.account_id.clone();
-        let rows: Vec<(i64, String, Option<String>)> = self
-            .db
-            .read(move |c| {
-                Ok(c.prepare(
-                    "SELECT u.uid, u.message_id, m.rfc_message_id FROM imap_uids u \
-                     LEFT JOIN messages m ON m.account_id=u.account_id AND m.id=u.message_id \
-                     WHERE u.account_id=? AND u.role='drafts' ORDER BY u.uid",
-                )?
-                .query_map(rusqlite::params![account], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-                })?
-                .collect::<Result<Vec<_>, _>>()?)
-            })
-            .await
-            .map_err(|e| SiftError::app("db", e.to_string(), false))?;
-        Ok(rows
-            .into_iter()
-            .map(|(uid, hex, rfc)| crate::dto::RemoteDraft {
-                remote_draft_id: super::ops::encode_draft_locator(
-                    uidvalidity as u32,
-                    uid as u32,
-                    &hex,
-                ),
-                message_id: Some(hex),
-                thread_id: None,
-                rfc_message_id: rfc,
-            })
-            .collect())
+        /// Drafts fetched in one go; the next tick goes on.
+        const FETCH_AT_ONCE: usize = 10;
+        let folders = self.folders_cached().await?;
+        let sink = crate::provider::DbSink::new(self.db.clone());
+        let mut out = vec![];
+        let mut fetched = 0;
+        for draft in super::drafts::changed_elsewhere(
+            &self.pool,
+            &self.db,
+            &folders.drafts,
+            &self.account_id,
+        )
+        .await?
+        {
+            if !draft.has_body {
+                if fetched == FETCH_AT_ONCE {
+                    continue;
+                }
+                fetched += 1;
+                let (raw, _) = self.fetch_raw_worker(&draft.message_id).await?;
+                let Some(parsed) = super::convert::parse_raw(&raw) else {
+                    continue;
+                };
+                crate::provider::store_parsed(&sink, &draft.message(&self.account_id), &parsed)
+                    .await
+                    .map_err(db_err)?;
+            }
+            out.push(draft.into());
+        }
+        Ok(out)
     }
 
     async fn server_search(
@@ -1552,42 +1677,50 @@ impl Provider for GmailImapProvider {
         // The raw search, and every metadata FETCH that follows it, run in
         // \All: the lease is re-taken per chunk so the mailbox is always the
         // one this search was issued against (P4.3).
-        let uids = {
+        let mut uids = {
             let mut w = self
                 .pool
                 .with_selected_worker(name, true, &no_cancel_token())
                 .await?;
             w.conn().uid_search_raw(q).await?
         };
+        // The newest first, and `limit` conversations of them.
+        uids.sort_unstable_by(|a, b| b.cmp(a));
+        let stored: HashMap<i64, String> = sink
+            .imap_uid_map(&self.account_id, "all")
+            .await
+            .map_err(db_err)?
+            .into_iter()
+            .collect();
         let mut out = vec![];
-        let mut count = 0u32;
+        let mut threads = HashSet::new();
         for chunk in uids.chunks(50) {
-            if count >= limit {
-                break;
-            }
-            let items = {
-                let mut w = self
-                    .pool
-                    .with_selected_worker(name, true, &no_cancel_token())
-                    .await?;
-                message::fetch_meta(w.conn(), chunk).await?
-            };
-            for item in &items {
-                if count >= limit {
-                    break;
+            // A stored message is as current as the sync keeps it, with the
+            // changes that still wait for Gmail. Only the others are fetched.
+            let unknown: Vec<u32> = chunk
+                .iter()
+                .copied()
+                .filter(|uid| !stored.contains_key(&(*uid as i64)))
+                .collect();
+            let mut found = self.store_hits(name, &unknown, sink).await?;
+            for uid in chunk {
+                if threads.len() >= limit as usize {
+                    return Ok(out);
                 }
-                let extra: Vec<String> = vec![];
-                if let Some(up) =
-                    message::meta_to_upsert(&self.account_id, item, String::new(), &extra, false)
-                {
-                    let tid = up.thread_id.clone();
-                    let mid = up.id.clone();
-                    let _ = sink.upsert_message(up).await;
-                    out.push(ThreadRef {
-                        thread_id: tid,
-                        message_id: mid,
-                    });
-                    count += 1;
+                let hit = match stored.get(&(*uid as i64)) {
+                    Some(id) => sink
+                        .message_thread(&crate::dto::MessageRef::new(&self.account_id, id))
+                        .await
+                        .map_err(db_err)?
+                        .map(|thread_id| ThreadRef {
+                            thread_id,
+                            message_id: id.clone(),
+                        }),
+                    None => found.remove(uid),
+                };
+                if let Some(hit) = hit {
+                    threads.insert(hit.thread_id.clone());
+                    out.push(hit);
                 }
             }
         }
@@ -1610,7 +1743,7 @@ impl Provider for GmailImapProvider {
             super::idle::idle_loop(
                 pool,
                 tx,
-                std::time::Duration::from_secs(25 * 60),
+                std::time::Duration::from_secs(28 * 60),
                 std::time::Duration::from_secs(30),
             )
             .await;

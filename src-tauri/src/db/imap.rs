@@ -135,33 +135,22 @@ impl Db {
     /// Invalidate a folder's cached UID epoch after a UIDVALIDITY change
     /// (P1.4).
     ///
-    /// Drops ONLY the `imap_uids` rows for that folder and records the new
-    /// epoch. Message bodies, cached attachment files and mail on the server
-    /// are never touched. Passing `None` leaves the stored epoch as-is.
-    pub async fn imap_invalidate_epoch(
-        &self,
-        account_id: &str,
-        role: &str,
-        uidvalidity: Option<i64>,
-    ) -> Result<()> {
+    /// Drops ONLY the `imap_uids` rows for that folder. Message bodies, cached
+    /// attachment files and mail on the server are never touched. The stored
+    /// epoch stays, so the next sync sees the difference and reads the folder
+    /// anew.
+    pub async fn imap_invalidate_epoch(&self, account_id: &str, role: &str) -> Result<()> {
         let (a, r) = (account_id.to_string(), role.to_string());
         self.write(move |db| {
             db.execute(
                 "DELETE FROM imap_uids WHERE account_id=? AND role=?",
                 params![a, r],
             )?;
-            if let Some(v) = uidvalidity {
-                db.execute(
-                    "UPDATE imap_folders SET uidvalidity=? WHERE account_id=? AND role=?",
-                    params![v, a, r],
-                )?;
-            }
             Ok(())
         })
         .await
     }
 
-    /// Every folder/uid holding a message (for resolving op targets).
     /// Forget the UID map rows of messages that no longer exist locally.
     ///
     /// `imap_uids` has no foreign key to `messages`, so a permanent delete
@@ -187,6 +176,46 @@ impl Db {
         .await
     }
 
+    /// Where a message is: folder, UID and the UIDVALIDITY that UID belongs to,
+    /// All Mail first.
+    pub async fn uid_locations(
+        &self,
+        account_id: &str,
+        message_id: &str,
+    ) -> Result<Vec<(String, u32, u32)>> {
+        let (a, m) = (account_id.to_string(), message_id.to_string());
+        self.read(move |db| {
+            let mut s = db.prepare(
+                "SELECT u.role, u.uid, f.uidvalidity FROM imap_uids u \
+                 JOIN imap_folders f ON f.account_id=u.account_id AND f.role=u.role \
+                 WHERE u.account_id=? AND u.message_id=? ORDER BY u.role<>'all'",
+            )?;
+            let rows = s.query_map(params![a, m], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
+        })
+        .await
+    }
+
+    /// Messages the user deleted for good, as long as Gmail was not told. Their
+    /// rows are gone, and a sync must not bring them back meanwhile.
+    pub async fn queued_deletes(
+        &self,
+        account_id: &str,
+    ) -> Result<std::collections::HashSet<String>> {
+        let a = account_id.to_string();
+        self.read(move |db| {
+            let mut s = db.prepare(
+                "SELECT json_extract(m.value,'$.id') FROM outbox_ops o, json_each(o.payload,'$.messages') m \
+                 WHERE o.account_id=? AND o.kind='delete' AND o.state IN ('pending','inflight') \
+                   AND json_extract(m.value,'$.id') IS NOT NULL",
+            )?;
+            let rows = s.query_map(params![a], |r| r.get(0))?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
+        })
+        .await
+    }
+
+    /// Every folder/uid holding a message.
     pub async fn uids_for_message(
         &self,
         account_id: &str,

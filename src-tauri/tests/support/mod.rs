@@ -3,3 +3,4 @@
 #![allow(dead_code)] // compiled per test binary; items used across different suites.
 pub mod fake_imap;
 pub mod fake_smtp;
+pub mod imap_args;

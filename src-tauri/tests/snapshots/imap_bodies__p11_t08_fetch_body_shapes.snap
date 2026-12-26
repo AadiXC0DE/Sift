@@ -1,87 +1,87 @@
 ---
 source: tests/imap_bodies.rs
-assertion_line: 102
+assertion_line: 103
 expression: rows
 ---
 [
     (
-        "Paper draft",
+        "Re: Roadmap thoughts",
         Some(
-            "donald@acme.com",
+            "margaret@initech.com",
+        ),
+        false,
+        0,
+    ),
+    (
+        "Trajectory tables",
+        Some(
+            "ben@initech.com",
+        ),
+        false,
+        0,
+    ),
+    (
+        "Design feedback",
+        Some(
+            "margaret@example.org",
         ),
         true,
         0,
     ),
     (
-        "Re: Kernel sync notes",
+        "Re: Contract v2",
         Some(
-            "jean@example.org",
-        ),
-        false,
-        0,
-    ),
-    (
-        "Re: Hiring loop",
-        Some(
-            "alan@initech.com",
-        ),
-        false,
-        0,
-    ),
-    (
-        "Invoice #2471",
-        Some(
-            "alan@example.org",
+            "claude@globex.io",
         ),
         true,
         0,
     ),
     (
-        "Re: Security review",
+        "Re: Compiler milestone",
         Some(
-            "donald@example.org",
+            "ben@acme.com",
         ),
         false,
         0,
     ),
     (
-        "Offsite notes",
+        "Oncall handoff",
         Some(
-            "john@globex.io",
-        ),
-        false,
-        0,
-    ),
-    (
-        "Paper draft",
-        Some(
-            "donald@initech.com",
+            "frances@globex.io",
         ),
         true,
         0,
     ),
     (
-        "Invoice #2475",
+        "Test plan",
         Some(
-            "donald@example.org",
+            "john@acme.com",
         ),
         false,
         0,
     ),
     (
-        "Compiler milestone",
+        "Invoice #1411",
         Some(
-            "john@example.org",
+            "ada@initech.com",
         ),
         false,
-        1,
+        0,
     ),
     (
-        "Re: Launch checklist",
+        "Launch checklist",
         Some(
-            "katherine@example.org",
+            "alan@globex.io",
         ),
-        true,
+        false,
+        0,
+    ),
+    (
+        "Security review",
+        Some(
+            "grace@initech.com",
+        ),
+        false,
         0,
     ),
 ]

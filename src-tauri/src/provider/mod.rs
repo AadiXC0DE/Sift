@@ -242,8 +242,7 @@ pub trait SyncSink: Send + Sync {
     async fn uids_for_message(&self, account: &str, message_id: &str)
         -> Result<Vec<(String, i64)>>;
     /// Messages the user deleted for good that Gmail still has.
-    async fn queued_deletes(&self, account: &str)
-        -> Result<std::collections::HashSet<String>>;
+    async fn queued_deletes(&self, account: &str) -> Result<std::collections::HashSet<String>>;
     /// Bring the user's labels in line with the folders Gmail lists, as
     /// `(name, id)`. Returns the labels Gmail does not list although stored
     /// messages have them.
@@ -490,10 +489,7 @@ impl SyncSink for DbSink {
     ) -> Result<Vec<(String, i64)>> {
         self.db.uids_for_message(account, message_id).await
     }
-    async fn queued_deletes(
-        &self,
-        account: &str,
-    ) -> Result<std::collections::HashSet<String>> {
+    async fn queued_deletes(&self, account: &str) -> Result<std::collections::HashSet<String>> {
         self.db.queued_deletes(account).await
     }
     async fn imap_sync_labels(

@@ -51,10 +51,11 @@ impl Ctx {
     /// The newest messages in All Mail, as their ids.
     fn some(&self, count: usize) -> Vec<u64> {
         let state = self.fake.state.lock().unwrap();
-        let mut found: Vec<(u32, u64)> = (state.msgs.values())
-            .filter_map(|m| Some((*m.folders.get("all")?, m.msgid)))
+        let mut found: Vec<(i64, u64)> = (state.msgs.values())
+            .filter(|m| m.folders.contains_key("all"))
+            .map(|m| (m.date_offset_h, m.msgid))
             .collect();
-        found.sort_unstable_by(|a, b| b.cmp(a));
+        found.sort_unstable();
         found.into_iter().take(count).map(|(_, id)| id).collect()
     }
 

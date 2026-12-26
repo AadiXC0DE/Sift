@@ -126,6 +126,126 @@ impl Db {
         .await
     }
 
+    /// Bring an IMAP account's user labels in line with the folders Gmail lists,
+    /// as `(name, id)`.
+    ///
+    /// A label the messages have but Gmail does not list stays, and gets a row
+    /// if it has none: it was hidden from IMAP, or it is about to be removed.
+    /// Those are returned. The colour of a label is the user's and is kept.
+    ///
+    /// While a label change waits to reach Gmail the list there is out of date
+    /// and nothing is touched.
+    pub async fn imap_sync_labels(
+        &self,
+        account_id: &str,
+        folders: &[(String, String)],
+    ) -> Result<Vec<String>> {
+        for (name, id) in folders {
+            let known = self.label_id_by_name(account_id, name).await?;
+            if known.is_some_and(|k| k.starts_with("sift-local:")) {
+                self.labels_adopt_created(&Label {
+                    account_id: account_id.into(),
+                    id: id.clone(),
+                    name: name.clone(),
+                    kind: "user".into(),
+                    visible: true,
+                    sort_order: 200,
+                    ..Default::default()
+                })
+                .await?;
+            }
+        }
+        let (a, folders) = (account_id.to_string(), folders.to_vec());
+        self.write_tx(move |c| {
+            let waiting: bool = c.query_row(
+                "SELECT EXISTS(SELECT 1 FROM outbox_ops WHERE account_id=? AND state IN ('pending','inflight') \
+                   AND kind IN ('create_label','label_rename','label_delete'))",
+                params![a],
+                |r| r.get(0),
+            )?;
+            if waiting {
+                return Ok(vec![]);
+            }
+            let mut put = c.prepare(
+                "INSERT INTO labels (account_id,id,name,kind,sort_order) VALUES (?,?,?,'user',?) \
+                 ON CONFLICT(account_id,id) DO UPDATE SET name=excluded.name, sort_order=excluded.sort_order",
+            )?;
+            for (i, (name, id)) in folders.iter().enumerate() {
+                put.execute(params![a, id, name, 200 + i as i64])?;
+            }
+            // The labels messages have, one index lookup for each label.
+            let used: Vec<String> = c
+                .prepare(
+                    "WITH RECURSIVE used(id) AS ( \
+                       SELECT min(label_id) FROM message_labels WHERE account_id=?1 AND label_id>='imap:' \
+                       UNION ALL \
+                       SELECT (SELECT min(label_id) FROM message_labels WHERE account_id=?1 AND label_id>used.id) \
+                       FROM used WHERE used.id<'imap;' \
+                     ) SELECT id FROM used WHERE id<'imap;'",
+                )?
+                .query_map(params![a], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            let listed: std::collections::HashSet<&str> =
+                folders.iter().map(|(_, id)| id.as_str()).collect();
+            let unlisted: Vec<String> = used
+                .into_iter()
+                .filter(|id| !listed.contains(id.as_str()))
+                .collect();
+            for id in &unlisted {
+                c.execute(
+                    "INSERT OR IGNORE INTO labels (account_id,id,name,kind,sort_order) VALUES (?,?,?,'user',900)",
+                    params![a, id, crate::provider::imap::labels::name_of(id)],
+                )?;
+            }
+            let rows: Vec<String> = c
+                .prepare("SELECT id FROM labels WHERE account_id=? AND kind='user' AND id LIKE 'imap:%'")?
+                .query_map(params![a], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            for id in rows {
+                if !listed.contains(id.as_str()) && !unlisted.contains(&id) {
+                    c.execute(
+                        "DELETE FROM labels WHERE account_id=? AND id=?",
+                        params![a, id],
+                    )?;
+                }
+            }
+            Ok(unlisted)
+        })
+        .await
+    }
+
+    /// Whether a message has a label of an IMAP account that has no row yet.
+    pub async fn imap_label_unknown(&self, account_id: &str) -> Result<bool> {
+        let a = account_id.to_string();
+        self.read(move |c| {
+            Ok(c.query_row(
+                "WITH RECURSIVE used(id) AS ( \
+                   SELECT min(label_id) FROM message_labels WHERE account_id=?1 AND label_id>='imap:' \
+                   UNION ALL \
+                   SELECT (SELECT min(label_id) FROM message_labels WHERE account_id=?1 AND label_id>used.id) \
+                   FROM used WHERE used.id<'imap;' \
+                 ) SELECT EXISTS(SELECT 1 FROM used WHERE id<'imap;' \
+                     AND NOT EXISTS (SELECT 1 FROM labels l WHERE l.account_id=?1 AND l.id=used.id))",
+                params![a],
+                |r| r.get(0),
+            )?)
+        })
+        .await
+    }
+
+    /// The messages that have this label.
+    pub async fn label_messages(&self, account_id: &str, label_id: &str) -> Result<Vec<String>> {
+        let (a, l) = (account_id.to_string(), label_id.to_string());
+        self.read(move |c| {
+            let mut s = c.prepare(
+                "SELECT message_id FROM message_labels WHERE account_id=? AND label_id=?",
+            )?;
+            let rows = s.query_map(params![a, l], |r| r.get(0))?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
+        })
+        .await
+    }
+
     /// Create-or-adopt a local label row under a placeholder id. Returns the
     /// id other rows should reference until the remote create completes.
     pub async fn labels_ensure_local(&self, account_id: &str, name: &str) -> Result<String> {

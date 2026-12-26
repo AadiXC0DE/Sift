@@ -284,6 +284,22 @@ impl SyncSink for FlakySink {
             .next_bodies_to_fetch(account, limit, min_date)
             .await
     }
+    async fn defer_body(&self, r: &sift::dto::MessageRef) -> anyhow::Result<()> {
+        self.inner.defer_body(r).await
+    }
+    async fn queued_deletes(
+        &self,
+        account: &str,
+    ) -> anyhow::Result<std::collections::HashSet<String>> {
+        self.inner.queued_deletes(account).await
+    }
+    async fn imap_sync_labels(
+        &self,
+        account: &str,
+        folders: &[(String, String)],
+    ) -> anyhow::Result<Vec<String>> {
+        self.inner.imap_sync_labels(account, folders).await
+    }
     async fn store_body(&self, b: sift::db::bodies::BodyPut) -> anyhow::Result<()> {
         self.inner.store_body(b).await
     }

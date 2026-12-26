@@ -44,7 +44,7 @@ async fn p11_t05_full_sync_2k() {
     let sift::provider::Cursor::Imap { folders: curs } = cursor else {
         panic!("want IMAP cursor");
     };
-    assert_eq!(curs.len(), 3);
+    assert_eq!(curs.len(), 4);
 
     // all messages, threads, labels, attachments present
     let nm: i64 = db

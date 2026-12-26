@@ -7,7 +7,8 @@
 //! UID EXPUNGE CREATE APPEND(+APPENDUID) IDLE/DONE NOOP LOGOUT.
 //! Seeded from `fixtures/mailbox-imap-2k.json`; failures scripted by
 //! password value or explicit flags (see [`Behavior`]).
-use sift::provider::imap::proto::decode_utf7_mailbox;
+use super::imap_args::{self, label_to_wire, quote, Arg, SYSTEM};
+use sift::provider::imap::proto::{decode_utf7_mailbox, encode_utf7_mailbox};
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -76,10 +77,31 @@ pub struct Behavior {
     /// Serve a whole-message `BODY[]` of at least this many bytes (proves the
     /// 8 MiB framing cap does not bound a legitimate message literal).
     pub large_full_message_bytes: Option<usize>,
+    /// With `fragmented_literals`: the pause between two fragments, for a line
+    /// that is slow but alive.
+    pub fragment_delay_ms: u64,
+    /// These messages have a BODY[] that Gmail fails to serve.
+    pub broken_bodies: HashSet<u64>,
+}
+
+/// Something that happens on the server just before it answers a command.
+pub struct Before {
+    prefix: String,
+    act: Box<dyn FnOnce(&mut State) + Send>,
+}
+
+impl std::fmt::Debug for Before {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "before {}", self.prefix)
+    }
 }
 
 #[derive(Debug, Default)]
 pub struct State {
+    /// The user's labels, by their real names. Gmail lists them as folders.
+    pub user_labels: Vec<String>,
+    /// See [`FakeGmail::before`].
+    pub before: Vec<Before>,
     pub msgs: HashMap<u64, FMsg>,
     pub next_uid: HashMap<String, u32>,
     pub uidvalidity: HashMap<String, u32>,
@@ -197,6 +219,54 @@ impl FakeGmail {
                 },
             );
         }
+        let mut names: Vec<String> = (st.msgs.values())
+            .flat_map(|m| m.labels.iter())
+            .filter(|l| *l != "UNREAD" && !SYSTEM.iter().any(|(_, id)| id == l))
+            .cloned()
+            .collect();
+        names.sort();
+        names.dedup();
+        st.user_labels = names;
+    }
+
+    /// Do something on the server right before it answers the next command that
+    /// starts with `prefix`: mail that comes in while a sync is running.
+    pub fn before(&self, prefix: &str, act: impl FnOnce(&mut State) + Send + 'static) {
+        self.state.lock().unwrap().before(prefix, act);
+    }
+
+    /// Number a folder anew, as Gmail does now and then: another UIDVALIDITY,
+    /// and every UID names another message than before.
+    pub fn renumber(&self, folder: &str) {
+        let mut st = self.state.lock().unwrap();
+        *st.uidvalidity.get_mut(folder).unwrap() += 1;
+        let mut ids: Vec<(u32, u64)> = (st.msgs.values())
+            .filter_map(|m| Some((*m.folders.get(folder)?, m.msgid)))
+            .collect();
+        ids.sort_unstable();
+        ids.reverse();
+        for (i, (_, id)) in ids.iter().enumerate() {
+            let m = st.msgs.get_mut(id).unwrap();
+            m.folders.insert(folder.into(), i as u32 + 1);
+        }
+        st.next_uid.insert(folder.into(), ids.len() as u32 + 1);
+    }
+
+    /// A draft saved somewhere else: in Drafts and in All Mail, with the header
+    /// a real one has.
+    pub fn save_draft(&self, subject: &str, rfc_message_id: &str) -> u64 {
+        let mut st = self.state.lock().unwrap();
+        let id = st.deliver("all", "Me", subject, vec!["DRAFT".into()], false);
+        let uid = st.next_uid["drafts"];
+        st.next_uid.insert("drafts".into(), uid + 1);
+        let m = st.msgs.get_mut(&id).unwrap();
+        m.folders.insert("drafts".into(), uid);
+        m.flags.push("\\Draft".into());
+        st.headers.insert(
+            id,
+            format!("From: Me <user@gmail.com>\r\nTo: bob@example.com\r\nSubject: {subject}\r\nMessage-ID: {rfc_message_id}\r\n\r\n"),
+        );
+        id
     }
 
     /// Serve exact bytes for one `(msgid, section)` on section FETCHes.
@@ -266,42 +336,7 @@ impl FakeGmail {
         unread: bool,
     ) -> u64 {
         let mut st = self.state.lock().unwrap();
-        let msgid = st.msgs.keys().max().copied().unwrap_or(0) + 7919;
-        st.modseq += 1;
-        let ms_seed = st.modseq;
-        let uid = *st.next_uid.get(folder).unwrap_or(&1);
-        st.next_uid.insert(folder.into(), uid + 1);
-        let mut flags = vec![];
-        if !unread {
-            flags.push("\\Seen".to_string());
-        }
-        let mut folders = HashMap::new();
-        folders.insert(folder.into(), uid);
-        st.msgs.insert(
-            msgid,
-            FMsg {
-                msgid,
-                thrid: msgid,
-                folders,
-                flags,
-                labels,
-                modseq: ms_seed,
-                from_name: from.into(),
-                from_email: format!("{}@example.com", from.to_lowercase()),
-                subject: subject.into(),
-                date_offset_h: 0,
-                size: 4096,
-                has_att: false,
-            },
-        );
-        let exists = st
-            .msgs
-            .values()
-            .filter(|m| m.folders.contains_key(folder))
-            .count();
-        let line = format!("* {exists} EXISTS");
-        st.idle_txs.retain(|tx| tx.send(line.clone()).is_ok());
-        msgid
+        st.deliver(folder, from, subject, labels, unread)
     }
 
     pub fn set_flag(&self, msgid: u64, flag: &str, on: bool) {
@@ -330,6 +365,139 @@ impl FakeGmail {
         v.sort_unstable();
         v
     }
+}
+
+impl State {
+    /// See [`FakeGmail::before`].
+    pub fn before(&mut self, prefix: &str, act: impl FnOnce(&mut State) + Send + 'static) {
+        self.before.push(Before {
+            prefix: prefix.into(),
+            act: Box::new(act),
+        });
+    }
+
+    /// See [`FakeGmail::deliver`].
+    pub fn deliver(
+        &mut self,
+        folder: &str,
+        from: &str,
+        subject: &str,
+        labels: Vec<String>,
+        unread: bool,
+    ) -> u64 {
+        let msgid = self.msgs.keys().max().copied().unwrap_or(0) + 7919;
+        self.modseq += 1;
+        let uid = *self.next_uid.get(folder).unwrap_or(&1);
+        self.next_uid.insert(folder.into(), uid + 1);
+        let mut flags = vec![];
+        if !unread {
+            flags.push("\\Seen".to_string());
+        }
+        self.msgs.insert(
+            msgid,
+            FMsg {
+                msgid,
+                thrid: msgid,
+                folders: [(folder.to_string(), uid)].into(),
+                flags,
+                labels,
+                modseq: self.modseq,
+                from_name: from.into(),
+                from_email: format!("{}@example.com", from.to_lowercase()),
+                subject: subject.into(),
+                date_offset_h: 0,
+                size: 4096,
+                has_att: false,
+            },
+        );
+        let exists = self
+            .msgs
+            .values()
+            .filter(|m| m.folders.contains_key(folder))
+            .count();
+        let line = format!("* {exists} EXISTS");
+        self.idle_txs.retain(|tx| tx.send(line.clone()).is_ok());
+        msgid
+    }
+
+    /// Change a message as another client would.
+    pub fn touch(&mut self, msgid: u64, change: impl FnOnce(&mut FMsg)) {
+        self.modseq += 1;
+        let m = self.msgs.get_mut(&msgid).unwrap();
+        change(m);
+        m.modseq = self.modseq;
+    }
+
+    /// The UIDNEXT of a folder: above every UID it ever gave out.
+    fn uidnext(&self, folder: &str) -> u32 {
+        let used = self.msgs.values().filter_map(|m| m.folders.get(folder));
+        let above = used.max().map_or(1, |uid| uid + 1);
+        above.max(self.next_uid.get(folder).copied().unwrap_or(1))
+    }
+
+    /// CREATE, RENAME or DELETE of a label, on `(name)` or `(from, to)`.
+    fn change_labels(&mut self, verb: &str, names: &[String]) -> Result<(), String> {
+        let exists = |name: &str, all: &[String]| {
+            all.iter().any(|l| l.to_lowercase() == name.to_lowercase())
+        };
+        match (verb, names) {
+            ("CREATE", [name]) => {
+                if exists(name, &self.user_labels) {
+                    return Err("[ALREADYEXISTS] Duplicate folder name".into());
+                }
+                self.user_labels.push(name.clone());
+            }
+            ("RENAME", [from, to]) => {
+                if !self.user_labels.contains(from) {
+                    return Err("[NONEXISTENT] Unknown Mailbox".into());
+                }
+                if exists(to, &self.user_labels) {
+                    return Err("[ALREADYEXISTS] Duplicate folder name".into());
+                }
+                // What is nested below goes along.
+                let below = format!("{from}/");
+                let renamed = |name: &str| match name.strip_prefix(&below) {
+                    Some(rest) => format!("{to}/{rest}"),
+                    None if name == from => to.clone(),
+                    None => name.to_string(),
+                };
+                for l in &mut self.user_labels {
+                    *l = renamed(l);
+                }
+                self.modseq += 1;
+                for m in self.msgs.values_mut() {
+                    let new: Vec<String> = m.labels.iter().map(|l| renamed(l)).collect();
+                    if new != m.labels {
+                        m.labels = new;
+                        m.modseq = self.modseq;
+                    }
+                }
+            }
+            ("DELETE", [name]) => {
+                if !self.user_labels.contains(name) {
+                    return Err("[NONEXISTENT] Unknown Mailbox".into());
+                }
+                self.user_labels.retain(|l| l != name);
+                self.modseq += 1;
+                for m in self.msgs.values_mut() {
+                    if m.labels.contains(name) {
+                        m.labels.retain(|l| l != name);
+                        m.modseq = self.modseq;
+                    }
+                }
+            }
+            _ => return Err("[CANNOT] wrong number of names".into()),
+        }
+        Ok(())
+    }
+}
+
+/// INTERNALDATE as the protocol has it: `12-Aug-2026 12:00:00 +0000`.
+fn imap_date(offset_h: i64) -> String {
+    let date = internaldate(offset_h);
+    let rest = date.split_once(", ").unwrap().1;
+    let parts: Vec<&str> = rest.splitn(4, ' ').collect();
+    format!("{}-{}-{} {}", parts[0], parts[1], parts[2], parts[3])
 }
 
 fn internaldate(offset_h: i64) -> String {
@@ -370,20 +538,12 @@ fn sanitize_command(verb: &str, rest: &str) -> String {
     format!("{verb} {rest}")
 }
 
-fn quote(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
+/// Unread is no label in Gmail but a flag that is missing.
 fn gm_label_list(labels: &[String]) -> String {
     let parts: Vec<String> = labels
         .iter()
-        .map(|l| {
-            if l.starts_with('\\') {
-                l.clone()
-            } else {
-                quote(l)
-            }
-        })
+        .filter(|l| *l != "UNREAD")
+        .map(|l| label_to_wire(l))
         .collect();
     format!("({})", parts.join(" "))
 }
@@ -489,9 +649,32 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
         if read_line(&mut r, &mut buf).await.unwrap_or(0) == 0 {
             return;
         }
-        let line = String::from_utf8_lossy(&buf).trim_end().to_string();
+        let mut line = String::from_utf8_lossy(&buf).trim_end().to_string();
         if line.is_empty() {
             continue;
+        }
+        // A synchronizing literal: the client waits for `+`, then sends the
+        // bytes and the rest of the command. APPEND reads its own.
+        while !line.to_ascii_uppercase().contains(" APPEND ") {
+            let Some(size) = line
+                .strip_suffix('}')
+                .and_then(|l| l.rsplit_once('{'))
+                .and_then(|(_, n)| n.parse::<usize>().ok())
+            else {
+                break;
+            };
+            w.write_all(b"+ go ahead\r\n").await.unwrap();
+            let mut bytes = vec![0u8; size];
+            if tokio::io::AsyncReadExt::read_exact(&mut r, &mut bytes)
+                .await
+                .is_err()
+                || read_line(&mut r, &mut buf).await.unwrap_or(0) == 0
+            {
+                return;
+            }
+            line.push_str("\r\n");
+            line.push_str(&String::from_utf8_lossy(&bytes));
+            line.push_str(String::from_utf8_lossy(&buf).trim_end());
         }
         // IDLE data phase is handled inline below; DONE arrives as a line.
         let mut parts = line.splitn(3, ' ');
@@ -507,7 +690,16 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
             let mut st = state.lock().unwrap();
             // Sanitized structure only: LOGIN credentials and literal bodies
             // must never enter the recorded log (P1.2).
-            st.commands_seen.push(sanitize_command(&verb, &rest));
+            let command = sanitize_command(&verb, &rest);
+            if let Some(i) = st
+                .before
+                .iter()
+                .position(|b| command.starts_with(&b.prefix))
+            {
+                let hook = st.before.remove(i);
+                (hook.act)(&mut st);
+            }
+            st.commands_seen.push(command);
             st.cmd_count += 1;
             if st.behavior.transient_first_n > 0 {
                 st.behavior.transient_first_n -= 1;
@@ -628,9 +820,19 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                             quote(&name)
                         ));
                     }
-                    // [Gmail] container (noselect) + a user label folder
+                    // [Gmail] container (noselect), Gmail's own labels that are
+                    // folders too, and the user's labels.
                     out.push_str("* LIST (\\HasChildren \\Noselect) \"/\" \"[Gmail]\"\r\n");
-                    out.push_str("* LIST (\\HasNoChildren) \"/\" \"Receipts\"\r\n");
+                    out.push_str(
+                        "* LIST (\\Flagged \\HasNoChildren) \"/\" \"[Gmail]/Markiert\"\r\n",
+                    );
+                    out.push_str(
+                        "* LIST (\\HasNoChildren \\Important) \"/\" \"[Gmail]/Wichtig\"\r\n",
+                    );
+                    for label in &st.user_labels {
+                        let name = quote(&encode_utf7_mailbox(label));
+                        out.push_str(&format!("* LIST (\\HasNoChildren) \"/\" {name}\r\n"));
+                    }
                     out.push_str(&format!("{tag} OK done\r\n"));
                     out
                 };
@@ -641,15 +843,18 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                     no!("LOGIN first");
                 }
                 let folder = unquote(rest.trim());
-                let role = role_of(&state, &folder);
-                let (uids, max_uid, uidv, cond, ms) = {
+                let Some(role) = role_of(&state, &folder) else {
+                    selected = None;
+                    no!("[NONEXISTENT] Unknown Mailbox");
+                };
+                let (uids, uidnext, uidv, cond, ms) = {
                     let mut st = state.lock().unwrap();
                     let uids: Vec<u32> = st
                         .msgs
                         .values()
                         .filter_map(|m| m.folders.get(&role).copied())
                         .collect();
-                    let max_uid = uids.iter().max().copied().unwrap_or(0);
+                    let uidnext = st.uidnext(&role);
                     let mut uidv = *st.uidvalidity.get(&role).unwrap_or(&987654);
                     if st.behavior.uidvalidity_bump {
                         uidv += 1;
@@ -657,12 +862,11 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                     }
                     let cond = !st.behavior.no_condstore;
                     let ms = st.modseq;
-                    (uids, max_uid, uidv, cond, ms)
+                    (uids, uidnext, uidv, cond, ms)
                 };
                 selected = Some(role);
                 let mut out = format!(
-                    "* FLAGS (\\Answered \\Flagged \\Draft \\Deleted \\Seen)\r\n* OK [PERMANENTFLAGS (\\Answered \\Flagged \\Draft \\Deleted \\Seen \\*)] Flags permitted.\r\n* OK [UIDVALIDITY {uidv}] UIDs valid.\r\n* OK [UIDNEXT {}] Predicted next UID.\r\n",
-                    max_uid + 1
+                    "* FLAGS (\\Answered \\Flagged \\Draft \\Deleted \\Seen)\r\n* OK [PERMANENTFLAGS (\\Answered \\Flagged \\Draft \\Deleted \\Seen \\*)] Flags permitted.\r\n* OK [UIDVALIDITY {uidv}] UIDs valid.\r\n* OK [UIDNEXT {uidnext}] Predicted next UID.\r\n"
                 );
                 if cond {
                     out.push_str(&format!("* OK [HIGHESTMODSEQ {ms}] Highest.\r\n"));
@@ -695,7 +899,9 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
             "STATUS" => {
                 // STATUS <folder> (...)
                 let folder = unquote(rest.split_whitespace().next().unwrap_or(""));
-                let role = role_of(&state, &folder);
+                let Some(role) = role_of(&state, &folder) else {
+                    no!("[NONEXISTENT] Unknown Mailbox");
+                };
                 let resp = {
                     let st = state.lock().unwrap();
                     let uids: Vec<u32> = st
@@ -703,7 +909,6 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                         .values()
                         .filter_map(|m| m.folders.get(&role).copied())
                         .collect();
-                    let max_uid = uids.iter().max().copied().unwrap_or(0);
                     let uidv = *st.uidvalidity.get(&role).unwrap_or(&987654);
                     let ms = st.modseq;
                     let cond = if st.behavior.no_condstore {
@@ -715,7 +920,7 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                         "* STATUS {} (MESSAGES {} UIDNEXT {} UIDVALIDITY {uidv}{cond})\r\n{tag} OK done\r\n",
                         quote(&folder),
                         uids.len(),
-                        max_uid + 1
+                        st.uidnext(&role)
                     )
                 };
                 w.write_all(resp.as_bytes()).await.unwrap();
@@ -745,7 +950,14 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                 };
                 match subverb.as_str() {
                     "SEARCH" => {
-                        let uids = uid_search(&state, &sel, &subrest);
+                        let uids = match uid_search(&state, &sel, &subrest) {
+                            Ok(uids) => uids,
+                            Err(e) => {
+                                write_out(&mut w, format!("{tag} BAD {e}\r\n").as_bytes(), &state)
+                                    .await;
+                                continue;
+                            }
+                        };
                         let list = uids
                             .iter()
                             .map(|u| u.to_string())
@@ -797,6 +1009,16 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                             .await;
                             continue;
                         }
+                        let broken = items.contains("BODY.PEEK[]") && {
+                            let st = state.lock().unwrap();
+                            let ids = st.behavior.broken_bodies.clone();
+                            ids.iter()
+                                .filter_map(|id| st.msgs.get(id))
+                                .any(|m| m.folders.get(&sel).is_some_and(|u| uid_in_set(*u, &set)))
+                        };
+                        if broken {
+                            no!("Message could not be retrieved (Failure)");
+                        }
                         if transient {
                             write_out(
                                 &mut w,
@@ -831,8 +1053,11 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                             st.behavior.disconnect_after_mutation = false;
                             d
                         };
-                        let (n, changed) = uid_store(&state, &sel, &subrest);
-                        let _ = (n, changed);
+                        if let Err(e) = uid_store(&state, &sel, &subrest) {
+                            write_out(&mut w, format!("{tag} BAD {e}\r\n").as_bytes(), &state)
+                                .await;
+                            continue;
+                        }
                         if dropped {
                             // Applied, but the completion never arrives: the
                             // client must not replay the mutation (P1.3).
@@ -845,7 +1070,9 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                         let mut it = subrest.splitn(2, ' ');
                         let set = it.next().unwrap_or("");
                         let dest = unquote(it.next().unwrap_or("").trim());
-                        let dest_role = role_of(&state, &dest);
+                        let Some(dest_role) = role_of(&state, &dest) else {
+                            no!("[TRYCREATE] Unknown Mailbox");
+                        };
                         let dropped = {
                             let mut st = state.lock().unwrap();
                             let d = st.behavior.disconnect_after_mutation;
@@ -866,7 +1093,9 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                         let mut it = subrest.splitn(2, ' ');
                         let set = it.next().unwrap_or("");
                         let dest = unquote(it.next().unwrap_or("").trim());
-                        let dest_role = role_of(&state, &dest);
+                        let Some(dest_role) = role_of(&state, &dest) else {
+                            no!("[TRYCREATE] Unknown Mailbox");
+                        };
                         let dropped = {
                             let mut st = state.lock().unwrap();
                             let d = st.behavior.disconnect_after_mutation;
@@ -907,8 +1136,17 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                     }
                 }
             }
-            "CREATE" => {
-                w.write_all(format!("{tag} OK done\r\n").as_bytes())
+            "CREATE" | "RENAME" | "DELETE" => {
+                let names: Result<Vec<String>, String> = imap_args::parse(&rest)
+                    .and_then(|args| args.iter().map(imap_args::mailbox).collect());
+                let answer = match names {
+                    Err(e) => format!("BAD {e}"),
+                    Ok(names) => match state.lock().unwrap().change_labels(&verb, &names) {
+                        Ok(()) => "OK done".to_string(),
+                        Err(e) => format!("NO {e} (Failure)"),
+                    },
+                };
+                w.write_all(format!("{tag} {answer}\r\n").as_bytes())
                     .await
                     .unwrap();
             }
@@ -924,7 +1162,9 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                     }
                 };
                 let folder = unquote(&folder_part);
-                let role = role_of(&state, &folder);
+                let Some(role) = role_of(&state, &folder) else {
+                    no!("[TRYCREATE] Unknown Mailbox");
+                };
                 // LITERAL+ form needs no continuation; sync form gets one.
                 let sync = !rest.contains("{") || {
                     let b = rest.as_bytes();
@@ -1029,7 +1269,8 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                             if let Some(e) = evt {
                                 w.write_all(format!("{e}\r\n").as_bytes()).await.unwrap();
                             } else {
-                                break;
+                                // Its sender is gone: the server hangs up.
+                                return;
                             }
                         }
                     }
@@ -1110,22 +1351,25 @@ fn split_args(s: &str) -> Vec<String> {
 fn unquote(s: &str) -> String {
     let s = s.trim();
     if s.len() >= 2 && s.starts_with('"') && s.ends_with('"') {
-        s[1..s.len() - 1].to_string()
+        s[1..s.len() - 1]
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
     } else {
         s.to_string()
     }
 }
 
-fn role_of(state: &Arc<Mutex<State>>, folder: &str) -> String {
+/// The key a folder has in `FMsg::folders`: its role, or the plain name of a
+/// user label. `None` when there is no such folder.
+fn role_of(state: &Arc<Mutex<State>>, folder: &str) -> Option<String> {
     let st = state.lock().unwrap();
     for (role, name) in &st.folders {
         if name == folder {
-            return role.clone();
+            return Some(role.clone());
         }
     }
-    // Unknown folder (e.g. freshly CREATEed label): user folder keyed by
-    // decoded name, matching the provider's imap:<name> convention.
-    decode_utf7_mailbox(folder)
+    let name = decode_utf7_mailbox(folder);
+    st.user_labels.contains(&name).then_some(name)
 }
 
 /// Split a FETCH argument tail at TOP-LEVEL whitespace, honoring `[...]`
@@ -1319,9 +1563,19 @@ fn parse_fetch_args(s: &str) -> Result<(String, String, Option<u64>), String> {
     Ok((set, items, since))
 }
 
-fn uid_search(state: &Arc<Mutex<State>>, folder: &str, query: &str) -> Vec<u32> {
-    let st = state.lock().unwrap();
-    let q = query.trim();
+fn uid_search(state: &Arc<Mutex<State>>, folder: &str, query: &str) -> Result<Vec<u32>, String> {
+    let args = imap_args::parse(query)?;
+    let (utf8, q) = match query.trim().strip_prefix("CHARSET UTF-8 ") {
+        Some(rest) => (true, rest),
+        None => (false, query.trim()),
+    };
+    if !utf8 && !q.is_ascii() {
+        return Err("a search in other characters names its CHARSET".into());
+    }
+    Ok(search(&state.lock().unwrap(), folder, q, &args))
+}
+
+fn search(st: &State, folder: &str, q: &str, args: &[Arg]) -> Vec<u32> {
     if let Some(rest) = q.strip_prefix("X-GM-MSGID ") {
         if let Ok(dec) = rest.trim().parse::<u64>() {
             return st
@@ -1333,8 +1587,11 @@ fn uid_search(state: &Arc<Mutex<State>>, folder: &str, query: &str) -> Vec<u32> 
         }
         return vec![];
     }
-    if let Some(rest) = q.strip_prefix("X-GM-RAW ") {
-        let needle = rest.trim().trim_matches('"').to_lowercase();
+    if q.starts_with("X-GM-RAW ") {
+        let Some(Arg::Text(text)) = args.last() else {
+            return vec![];
+        };
+        let needle = text.to_lowercase();
         let mut v: Vec<u32> = st
             .msgs
             .values()
@@ -1447,9 +1704,13 @@ async fn write_out<W: tokio::io::AsyncWrite + Unpin>(
         return;
     }
     let chunk = bytes.len().div_ceil(frags).max(1);
+    let pause = state.lock().unwrap().behavior.fragment_delay_ms;
     for c in bytes.chunks(chunk) {
         let _ = w.write_all(c).await;
         let _ = w.flush().await;
+        if pause > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(pause)).await;
+        }
         tokio::task::yield_now().await;
     }
 }
@@ -1580,10 +1841,7 @@ fn uid_fetch(
             parts.push(format!("FLAGS ({})", m.flags.join(" ")));
         }
         if items_up.contains("INTERNALDATE") {
-            parts.push(format!(
-                "INTERNALDATE \"{}\"",
-                internaldate(m.date_offset_h)
-            ));
+            parts.push(format!("INTERNALDATE \"{}\"", imap_date(m.date_offset_h)));
         }
         if items_up.contains("RFC822.SIZE") {
             parts.push(format!("RFC822.SIZE {}", m.size));
@@ -1598,18 +1856,9 @@ fn uid_fetch(
             parts.push(format!("X-GM-THRID {}", m.thrid));
         }
         if items_up.contains("X-GM-LABELS") {
-            let mut labels = m.labels.clone();
-            let implied = match folder {
-                "trash" => Some("\\Trash"),
-                "junk" => Some("\\Spam"),
-                _ => None,
-            };
-            if let Some(imp) = implied {
-                if !labels.iter().any(|l| l == imp) {
-                    labels.push(imp.into());
-                }
-            }
-            parts.push(format!("X-GM-LABELS {}", gm_label_list(&labels)));
+            // Being in Trash is a place, not a label, and Gmail says nothing
+            // about it here.
+            parts.push(format!("X-GM-LABELS {}", gm_label_list(&m.labels)));
         }
         if items_up.contains("BODYSTRUCTURE") {
             let bs = st
@@ -1800,35 +2049,35 @@ fn section_payload(m: &FMsg, section: &str) -> (String, &'static str) {
     )
 }
 
-fn uid_store(state: &Arc<Mutex<State>>, folder: &str, args: &str) -> (usize, Vec<u64>) {
+fn uid_store(state: &Arc<Mutex<State>>, folder: &str, args: &str) -> Result<(), String> {
     // `<set> +/-FLAGS.SILENT (...)` or `<set> +/-X-GM-LABELS (...)`
-    let mut it = args.splitn(2, ' ');
-    let set = it.next().unwrap_or("");
-    let rest = it.next().unwrap_or("").to_string();
-    let up = rest.to_ascii_uppercase();
-    let (op, kind) = if up.starts_with("+FLAGS") {
-        (1i8, "flags")
-    } else if up.starts_with("-FLAGS") {
-        (-1, "flags")
-    } else if up.starts_with("+X-GM-LABELS") {
-        (1, "labels")
-    } else if up.starts_with("-X-GM-LABELS") {
-        (-1, "labels")
-    } else {
-        return (0, vec![]);
+    let args = imap_args::parse(args)?;
+    let [Arg::Atom(set), Arg::Atom(mode), Arg::List(values)] = &args[..] else {
+        return Err("STORE takes a set, a mode and a list".into());
     };
-    // value list in parens
-    let vals: Vec<String> = rest
-        .find('(')
-        .and_then(|a| rest.rfind(')').map(|b| rest[a + 1..b].to_string()))
-        .map(|inner| {
-            inner
-                .split_whitespace()
-                .map(|s| s.trim_matches('"').to_string())
-                .collect()
+    let mode = mode.trim_end_matches(".SILENT");
+    let op = if mode.starts_with('+') { 1i8 } else { -1 };
+    let kind = match &mode[1..] {
+        "FLAGS" => "flags",
+        "X-GM-LABELS" => "labels",
+        other => return Err(format!("unknown STORE item {other}")),
+    };
+    let vals: Vec<String> = values
+        .iter()
+        .map(|v| match (kind, v) {
+            ("labels", v) => imap_args::label(v),
+            (_, Arg::Atom(flag)) if flag.starts_with('\\') => Ok(flag.clone()),
+            (_, v) => Err(format!("not a flag: {v:?}")),
         })
-        .unwrap_or_default();
+        .collect::<Result<_, _>>()?;
     let mut st = state.lock().unwrap();
+    if kind == "labels" && op > 0 {
+        for v in &vals {
+            if !st.user_labels.contains(v) && !SYSTEM.iter().any(|(_, id)| id == v) {
+                st.user_labels.push(v.clone());
+            }
+        }
+    }
     let folder_uids: Vec<u32> = st
         .msgs
         .values()
@@ -1837,8 +2086,6 @@ fn uid_store(state: &Arc<Mutex<State>>, folder: &str, args: &str) -> (usize, Vec
     let want = parse_uid_set(set, &folder_uids);
     st.modseq += 1;
     let ms = st.modseq;
-    let mut n = 0;
-    let mut changed = vec![];
     let ids: Vec<u64> = st
         .msgs
         .iter()
@@ -1852,8 +2099,6 @@ fn uid_store(state: &Arc<Mutex<State>>, folder: &str, args: &str) -> (usize, Vec
         .collect();
     for id in ids {
         if let Some(m) = st.msgs.get_mut(&id) {
-            n += 1;
-            changed.push(id);
             m.modseq = ms;
             if kind == "flags" {
                 for v in &vals {
@@ -1867,50 +2112,15 @@ fn uid_store(state: &Arc<Mutex<State>>, folder: &str, args: &str) -> (usize, Vec
                 }
             } else {
                 for v in &vals {
-                    let norm_in = v.strip_prefix('\\').unwrap_or(v);
-                    let is_system = [
-                        "inbox",
-                        "sent",
-                        "draft",
-                        "starred",
-                        "important",
-                        "trash",
-                        "spam",
-                        "unread",
-                    ]
-                    .contains(&norm_in.to_ascii_lowercase().as_str());
+                    m.labels.retain(|l| label_to_wire(l) != label_to_wire(v));
                     if op > 0 {
-                        let exists = m.labels.iter().any(|l| {
-                            let ns = l.strip_prefix('\\').unwrap_or(l);
-                            if is_system {
-                                ns.eq_ignore_ascii_case(norm_in)
-                            } else {
-                                ns == norm_in
-                            }
-                        });
-                        if !exists {
-                            let stored = if is_system {
-                                norm_in.to_ascii_uppercase()
-                            } else {
-                                v.clone()
-                            };
-                            m.labels.push(stored);
-                        }
-                    } else {
-                        m.labels.retain(|l| {
-                            let ns = l.strip_prefix('\\').unwrap_or(l);
-                            if is_system {
-                                !ns.eq_ignore_ascii_case(norm_in)
-                            } else {
-                                ns != norm_in
-                            }
-                        });
+                        m.labels.push(v.clone());
                     }
                 }
             }
         }
     }
-    (n, changed)
+    Ok(())
 }
 
 fn uid_move(state: &Arc<Mutex<State>>, src: &str, dest_role: &str, set: &str) {
@@ -1944,6 +2154,10 @@ fn uid_move(state: &Arc<Mutex<State>>, src: &str, dest_role: &str, set: &str) {
             m.folders.insert(dest_role.into(), nu);
             nu += 1;
             m.modseq = ms;
+            if matches!(dest_role, "trash" | "junk") {
+                m.labels
+                    .retain(|l| label_to_wire(l) != label_to_wire("INBOX"));
+            }
         }
     }
     st.next_uid.insert(dest_role.into(), nu);

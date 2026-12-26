@@ -53,14 +53,25 @@ pub async fn run_backfill_once(
             break;
         }
         match provider.fetch_body_backfill(&message.message_id).await {
-            Ok(parsed) => {
-                if store_parsed(sink, &message, &parsed).await.is_ok() {
-                    n += 1;
-                }
+            Ok(parsed) => match store_parsed(sink, &message, &parsed).await {
+                Ok(()) => n += 1,
+                Err(_) => sink.defer_body(&message).await?,
+            },
+            // Not about this message: the account cannot be read right now,
+            // today's share is used up, or the fetch is taking a break.
+            Err(e)
+                if crate::provider::imap::errors::is_passthrough(&e.code())
+                    || matches!(e.code().as_str(), "backfill_budget" | "backfill_paused") =>
+            {
+                break
             }
-            Err(_) => {
-                // mark error to avoid hot loop? keep none so it retries later with backoff
-                break;
+            // The message waits, and the older ones get their turn. When the
+            // connection looks bad they get it in the next pass.
+            Err(e) => {
+                sink.defer_body(&message).await?;
+                if e.is_retryable() {
+                    break;
+                }
             }
         }
     }

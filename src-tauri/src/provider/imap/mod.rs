@@ -6,11 +6,13 @@
 //! Appendix H subset, tolerantly.
 pub mod conn;
 pub mod convert;
+mod drafts;
 pub mod errors;
 pub mod folders;
 pub mod full;
 pub mod idle;
 pub mod ids;
+pub mod labels;
 pub mod message;
 pub mod ops;
 pub mod partial;
