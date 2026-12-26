@@ -5,6 +5,9 @@ import Shot from '../components/Shot.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
 import { LICENSE_NAME, LICENSE_URL, REPO_URL } from '../lib/project';
 import { releaseState, releaseView } from '../lib/release';
+import { gallery } from '../../../src/features/themes/gallery';
+import sift from '../../../src/features/themes/sift.json';
+import { slug } from '../lib/themes';
 
 const release = releaseView(await releaseState());
 const description =
@@ -40,7 +43,8 @@ const tasks: { id: string; name: string; text: string; focus: [number, number, n
   <section class="ai" aria-labelledby="ai-title">
     <h2 id="ai-title">The next step is already there</h2>
     <p>
-      Sift works with the ChatGPT or Claude plan you already pay for, an API key, or a model on your own computer.
+      Sift works with the ChatGPT or Claude plan you already pay for, what you connected to OpenCode, an API key, or
+      a model on your own computer.
       It doesn’t charge for it, and it never sends mail for you.
     </p>
     <div class="ai-tabs">
@@ -70,6 +74,58 @@ const tasks: { id: string; name: string; text: string; focus: [number, number, n
     </p>
   </section>
 
+  <section class="yours" aria-labelledby="yours-title">
+    <h2 id="yours-title">Make it yours</h2>
+    <p>
+      Four colors make a theme. Sift works out every other shade and keeps all text readable. Pick one: this page
+      changes too, with the same code as the app.
+    </p>
+    <div class="themes" role="group" aria-label="Themes">
+      {
+        [sift, ...gallery].map((theme) => (
+          <button type="button" aria-pressed={theme.name === 'Sift' ? 'true' : 'false'} data-theme-name={theme.name}>
+            <span
+              style={`--lb:${theme.light?.background};--ls:${theme.light?.sidebar};--la:${theme.light?.accent};--db:${theme.dark?.background};--ds:${theme.dark?.sidebar};--da:${theme.dark?.accent}`}
+            />
+            {theme.name}
+          </button>
+        ))
+      }
+    </div>
+    <div class="shot" style="--x:221;--y:0;--w:378;--h:480">
+      <img
+        class="shot-light"
+        src={`/theme-${slug('Sift')}-light.webp`}
+        width="1600"
+        height="1000"
+        loading="lazy"
+        alt="Sift’s inbox with tabs of the user’s own: Clients, Bills and Family."
+      />
+      <img
+        class="shot-dark"
+        src={`/theme-${slug('Sift')}-dark.webp`}
+        width="1600"
+        height="1000"
+        loading="lazy"
+        alt="Sift’s inbox with tabs of the user’s own: Clients, Bills and Family."
+      />
+    </div>
+    <dl class="yours-more">
+      <div>
+        <dt>Your own tabs</dt>
+        <dd>Clients, bills, family. A tab is a search with a name, and every conversation is in exactly one.</dd>
+      </div>
+      <div>
+        <dt>One key, several steps</dt>
+        <dd>Label it, mark it as read and archive it with a single key. One undo takes back all of it.</dd>
+      </div>
+      <div>
+        <dt>Yours to take along</dt>
+        <dd>Themes, tabs, actions and shortcuts are one file you can read, share and keep.</dd>
+      </div>
+    </dl>
+  </section>
+
   <section class="try" aria-labelledby="try-title">
     <div>
       <h2 id="try-title">Snooze it in your own words.</h2>
@@ -90,7 +146,11 @@ const tasks: { id: string; name: string; text: string; focus: [number, number, n
     <dl>
       <div>
         <dt>People first</dt>
-        <dd>The split inbox puts mail from people in one tab, and notifications and newsletters in their own.</dd>
+        <dd>Mail from people is in one tab, and notifications and newsletters are in their own.</dd>
+      </div>
+      <div>
+        <dt>Works while it’s closed</dt>
+        <dd>Scheduled mail leaves and reminders come without the window. A daily brief says what waits for you.</dd>
       </div>
       <div>
         <dt>Your calendar beside your mail</dt>
@@ -117,16 +177,12 @@ const tasks: { id: string; name: string; text: string; focus: [number, number, n
         <dd>Save the replies you keep rewriting. Type <kbd>;</kbd> and a name, and Sift fills in who it’s for.</dd>
       </div>
       <div>
-        <dt>Your keys, your way</dt>
+        <dt>Keys you already know</dt>
         <dd>Start from Gmail’s or Superhuman’s shortcuts, then change any of them. <a href="/shortcuts">See them all</a>.</dd>
       </div>
       <div>
         <dt>All your accounts</dt>
         <dd>Read every Gmail account in one list, or one at a time. Replies always leave from the right address.</dd>
-      </div>
-      <div>
-        <dt>Room to change your mind</dt>
-        <dd>Undo an archive, a label or a sent message. Schedule mail for a better hour.</dd>
       </div>
       <div>
         <dt>Works without a connection</dt>
@@ -203,5 +259,37 @@ const tasks: { id: string; name: string; text: string; focus: [number, number, n
     input?.addEventListener('input', update);
     document.querySelector('#snooze')?.addEventListener('submit', (e) => e.preventDefault());
     update();
+  </script>
+  <script>
+    // The page takes its colors from the app's own theme code.
+    import { gallery } from '../../../src/features/themes/gallery';
+    import { tokens } from '../../../src/features/themes/theme';
+    import { siteColors, slug } from '../lib/themes';
+    const root = document.documentElement;
+    const buttons = document.querySelectorAll<HTMLButtonElement>('[data-theme-name]');
+    const system = matchMedia('(prefers-color-scheme: dark)');
+    let chosen = 'Sift';
+    const paint = () => {
+      const dark = root.dataset.theme ? root.dataset.theme === 'dark' : system.matches;
+      const palette = gallery.find((t) => t.name === chosen)?.[dark ? 'dark' : 'light'];
+      for (const [name, value] of Object.entries(siteColors(palette ? tokens(palette, dark) : null))) {
+        if (value) root.style.setProperty(name, value);
+        else root.style.removeProperty(name);
+      }
+      buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeName === chosen)));
+      // Only the one that shows is loaded.
+      const mode = dark ? 'dark' : 'light';
+      const picture = document.querySelector<HTMLImageElement>(`.yours .shot-${mode}`);
+      if (picture) picture.src = `/theme-${slug(chosen)}-${mode}.webp`;
+    };
+    buttons.forEach((b) =>
+      b.addEventListener('click', () => {
+        chosen = b.dataset.themeName ?? 'Sift';
+        paint();
+      }),
+    );
+    const again = () => void (chosen !== 'Sift' && paint());
+    system.addEventListener('change', again);
+    new MutationObserver(again).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   </script>
 </SiteLayout>

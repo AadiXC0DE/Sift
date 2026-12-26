@@ -34,3 +34,20 @@ test('downloads work without JavaScript', async ({ browser, baseURL }) => {
   }
   await context.close();
 });
+
+test('a theme colors the page, follows light and dark, and Sift’s own comes back', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const own = await background();
+  await page.getByRole('button', { name: 'Gruvbox' }).click();
+  await expect.poll(background).toBe('rgb(251, 241, 199)');
+  const picture = page.locator('.yours .shot-light');
+  await expect(picture).toHaveAttribute('src', '/theme-gruvbox-light.webp');
+  await expect.poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(background).toBe('rgb(40, 40, 40)');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.getByRole('button', { name: 'Sift', exact: true }).click();
+  await expect.poll(background).toBe(own);
+});

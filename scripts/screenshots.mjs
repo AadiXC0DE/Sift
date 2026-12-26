@@ -1,7 +1,7 @@
 // Pictures of the app for the website and README, from the demo mailbox:
 //   pnpm e2e:bundle && node scripts/screenshots.mjs
 // Chromium draws the same interface as the app, without its window frame.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { chromium } from '@playwright/test';
@@ -100,5 +100,7 @@ await card.setContent(`<body style="margin:0;overflow:hidden;background:#fafaf9;
 await card.waitForTimeout(300);
 await save(card, 'sift-site/public/og.png');
 await browser.close();
-server?.kill();
+// On Windows, ending the shell would leave the server running.
+if (server && process.platform === 'win32') spawnSync('taskkill', ['/pid', String(server.pid), '/t', '/f']);
+else server?.kill();
 process.exit(0);
