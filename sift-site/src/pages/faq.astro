@@ -20,11 +20,11 @@ const faqs = [
   },
   {
     q: 'Do snoozes and scheduled mail need Sift to be running?',
-    a: 'Yes. There is no server to do it for you, so Sift has to be open and online at that time. If it isn’t, it catches up the next time you open it.',
+    a: 'Sift, yes; its window, no. There is no server to do it for you, so Sift goes on in the background when you close the window, and it can start with your computer. If the computer was off or asleep at that time, Sift catches up as soon as it’s back.',
   },
   {
     q: 'Does it use AI?',
-    a: 'Only if you connect one. You can use your ChatGPT plan (also through Codex), your Claude plan through Claude Code, an Anthropic, OpenAI or Gemini API key, or a model on your own computer. Then it suggests replies in your style, answers questions in search, does what you type into the command palette, and summarizes, translates and prepares you for meetings. Nothing is sent until you ask, with one exception that is off until you turn it on: preparing new mail from people as it arrives. You can keep an account out of all of it. Sorting mail into the split inbox uses simple rules, not AI.',
+    a: 'Only if you connect one. You can use your ChatGPT plan (also through Codex), your Claude plan through Claude Code, whatever you connected to OpenCode, an Anthropic, OpenAI or Gemini API key, or a model on your own computer. Then it suggests replies in your style, answers questions in search, does what you type into the command palette, and summarizes, translates and prepares you for meetings. Nothing is sent until you ask, with one exception that is off until you turn it on: preparing new mail from people as it arrives. You can keep an account out of all of it. Sorting mail into the split inbox uses simple rules, not AI.',
   },
   {
     q: 'Can an email trick the AI into doing something?',
@@ -33,6 +33,14 @@ const faqs = [
   {
     q: 'Does AI cost extra?',
     a: 'Not from Sift. A ChatGPT or Claude plan is used within its own limits, an API key is billed by its owner, and a local model is free.',
+  },
+  {
+    q: 'What happens with my mail in OpenCode?',
+    a: 'Sift starts your OpenCode with every tool switched off, and without your plugins and MCP servers. It gets the text of one request and returns text. The conversation is deleted right after. OpenCode’s own free models are not offered, because they may be trained on what they are sent.',
+  },
+  {
+    q: 'How do I take my settings to another computer?',
+    a: 'In Settings, Advanced, export your setup: settings, themes, tabs, actions, shortcuts and snippets in one file you can read. It holds no mail, accounts or passwords. Import it on the other computer.',
   },
   {
     q: 'Which calendars work?',
