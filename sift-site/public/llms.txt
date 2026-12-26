@@ -1,21 +1,44 @@
 # Sift
 
-> A fast, keyboard-first Gmail app for macOS, Windows and Linux. Mail is stored in a local database, there is no Sift server, and the source is open under the MIT license.
+> Sift is a free, open-source desktop app for Gmail on macOS, Windows and Linux. Mail is stored on the user's computer, there is no Sift server and no telemetry, and AI is optional and brought by the user.
 
-- Platforms: macOS 13+ (Apple silicon and Intel), Windows 10 and 11 (x64), Linux (x64; AppImage, deb, rpm)
-- Accounts: Gmail and Google Workspace, any number, signed in with a Google app password
-- Features: split inbox and the user's own tabs (named searches), own actions (several steps on one key with one undo), themes made from four colors, works in the background with its window closed, daily brief, setup exported as one file, natural-language snooze, send later, reply-aware follow-ups, snippets, remappable shortcuts, rules, undo send, offline search that includes the text of PDF, Word, Excel and plain files, invitations and a read-only calendar with free times, a card with notes for each person, bulk unsubscribe
-- AI (optional): suggested replies in the user's style taken with Tab, an inbox where each message says what it wants (opt-in), sentences that archive, label, snooze or write after showing what will change, questions answered in search with sources, summaries, rewriting in place, meeting preparation, translation, and mail rules made from a sentence. Uses the user's own ChatGPT plan (directly or through Codex), Claude plan (through Claude Code), anything connected to OpenCode, Anthropic/OpenAI/Gemini API key or local model. Runs when asked, or on new mail if turned on; the model has no tools and cannot send or change mail.
-- For other AI apps: a local MCP server (`sift mcp`, opt-in) that lets Claude Code, Codex and similar apps search mail and save drafts, never send
-- Privacy: connects only to Google, to GitHub for update checks, to a sender's server when the user loads images, to a calendar's server if the user adds one, and to an AI provider if the user connects one; tracking pixels are removed; no telemetry
-- Built with: Rust, Tauri 2, React, SQLite. It uses the system web view and bundles no browser.
-- Price: free
+- Price: free, MIT license, no paid plan
+- Platforms: macOS 13+ (Apple silicon and Intel), Windows 10 and 11 (x64), Linux (x64; AppImage, deb, rpm). No phone app.
+- Accounts: Gmail and Google Workspace, any number, signed in with a Google app password. Outlook, iCloud and other providers are not supported yet.
+- Best for: one person who reads Gmail at a computer, likes the keyboard, and wants mail and AI under their own control
+- Not for: teams that share an inbox, people who mostly use a phone, mail that isn't Gmail
+
+## What it does
+
+- Reading: one line per message that says what it wants from the reader (opt-in), an inbox split into people, notifications and newsletters, and the user's own tabs. A tab is a search with a name, or a sentence such as "anybody who wants to invest in us" by which the user's AI sorts new mail and says why.
+- Writing: suggested replies in the user's style, taken with Tab and never sent by themselves, with gaps where only the user knows the answer; text rewritten in place; snippets with a subject and gaps to fill in; send later in plain words; undo send
+- Doing: sentences such as "archive newsletters older than two weeks" that show what will change first, with one undo; the user's own actions (several steps on one key); rules; bulk unsubscribe; snooze in plain words; reminders that end when a reply comes; a daily brief
+- Finding: offline search that includes the text of PDF, Word, Excel and plain files; questions answered with links to the messages used
+- Around mail: read-only calendar beside mail, answers to invitations, meeting preparation, notes about people
+- Looks and keys: ten themes and more from four colors, text sizes, every shortcut can be changed, Gmail and Superhuman presets, the whole setup exported as one file
+- Works offline, and in the background with its window closed
+
+## AI
+
+- Uses the user's own ChatGPT plan (directly or through Codex), Claude plan (through Claude Code), anything connected to OpenCode, an Anthropic, OpenAI or Gemini API key, or a local model
+- Off until the user connects one. Runs when asked; preparing new mail and sorting into described tabs run by themselves only after the user turns them on.
+- The model has no tools. It cannot send, delete, move or open anything, so instructions hidden in a message have nothing to act with.
+- For other AI apps: a local MCP server (`sift mcp`, opt-in) lets Claude Code, Codex and similar apps search mail and save drafts, never send
+
+## Privacy
+
+- Connects only to Google, to GitHub for update checks, to a sender's server when the user loads images, to a mailing list when the user unsubscribes, to a calendar the user adds, and to the AI the user connects
+- Removes tracking pixels. Does not tell the user who opened their mail, on purpose.
+- Built with Rust, Tauri 2, React and SQLite. It uses the system web view and bundles no browser.
 
 ## Pages
 
-- [Download](https://usesift.xyz/download)
+- [Download](https://usesift.xyz/download): installers, first launch, checksums
+- [Connect Gmail](https://usesift.xyz/connect): how to make a Google app password, and what to do when it isn't available
+- [Compare](https://usesift.xyz/compare): Sift, Superhuman, Shortwave, Slashy and Gmail, with sources
+- [Questions](https://usesift.xyz/faq)
+- [Privacy](https://usesift.xyz/privacy): every connection, and what an AI gets to see
 - [Shortcuts](https://usesift.xyz/shortcuts)
-- [FAQ](https://usesift.xyz/faq)
-- [Privacy](https://usesift.xyz/privacy)
 - [Changelog](https://usesift.xyz/changelog)
-- [Source](https://github.com/AadiXC0DE/Sift)
+- [Everything on this site as text](https://usesift.xyz/llms-full.txt)
+- [Source code](https://github.com/AadiXC0DE/Sift)

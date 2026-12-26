@@ -26,5 +26,12 @@ export function siteColors(app: Record<string, string> | null): Record<string, s
     '--line-strong': app?.['--n4'],
     '--accent': accent,
     '--accent-ink': accent && on,
+    '--accent-soft': app?.['--accent-soft'],
+    '--band': accent,
+    '--band-ink': accent && on,
+    '--slip': accent && on,
+    '--ghost': app?.['--n5'],
+    '--key-top': app?.['--bg-raised'],
+    '--key-side': app?.['--n4'],
   };
 }

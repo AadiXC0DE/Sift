@@ -1,57 +1,7 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
+import { faqs } from '../lib/faq';
 
-const faqs = [
-  {
-    q: 'Which accounts work?',
-    a: 'Gmail and Google Workspace. On Workspace, your administrator has to allow app passwords. Outlook, iCloud and other providers are not supported.',
-  },
-  {
-    q: 'Why does Sift need an app password?',
-    a: 'Google makes apps that read whole mailboxes pass a paid yearly audit before they can show a “Sign in with Google” button. An app password is Google’s own alternative: it works for one app, and you can revoke it at any time in your Google account.',
-  },
-  {
-    q: 'Is it safe to open? My computer warns me.',
-    a: 'The warning means Apple or Microsoft hasn’t registered the developer, not that something was found. Every release lists checksums so you can confirm your download, and the source is public.',
-  },
-  {
-    q: 'What works offline?',
-    a: 'Reading and searching mail that has been downloaded, and writing. Archives, labels, replies and other changes wait in a queue and are sent when you’re back online.',
-  },
-  {
-    q: 'Do snoozes and scheduled mail need Sift to be running?',
-    a: 'Sift, yes; its window, no. There is no server to do it for you, so Sift goes on in the background when you close the window, and it can start with your computer. If the computer was off or asleep at that time, Sift catches up as soon as it’s back.',
-  },
-  {
-    q: 'Does it use AI?',
-    a: 'Only if you connect one. You can use your ChatGPT plan (also through Codex), your Claude plan through Claude Code, whatever you connected to OpenCode, an Anthropic, OpenAI or Gemini API key, or a model on your own computer. Then it suggests replies in your style, answers questions in search, does what you type into the command palette, and summarizes, translates and prepares you for meetings. Nothing is sent until you ask, with one exception that is off until you turn it on: preparing new mail from people as it arrives. You can keep an account out of all of it. Sorting mail into the split inbox uses simple rules, not AI.',
-  },
-  {
-    q: 'Can an email trick the AI into doing something?',
-    a: 'It can’t do anything. The model only gets text and only returns text: it cannot send, delete, open links or read other mail. When you type what should happen, the model sees your sentence and no mail, and Sift shows you what will change first. A malicious message could still make a summary or a suggested reply misleading, so check what matters in the message itself.',
-  },
-  {
-    q: 'Does AI cost extra?',
-    a: 'Not from Sift. A ChatGPT or Claude plan is used within its own limits, an API key is billed by its owner, and a local model is free.',
-  },
-  {
-    q: 'What happens with my mail in OpenCode?',
-    a: 'Sift starts your OpenCode with every tool switched off, and without your plugins and MCP servers. It gets the text of one request and returns text. The conversation is deleted right after. OpenCode’s own free models are not offered, because they may be trained on what they are sent.',
-  },
-  {
-    q: 'How do I take my settings to another computer?',
-    a: 'In Settings, Advanced, export your setup: settings, themes, tabs, actions, shortcuts and snippets in one file you can read. It holds no mail, accounts or passwords. Import it on the other computer.',
-  },
-  {
-    q: 'Which calendars work?',
-    a: 'Any that gives you a private address: Google, Outlook, iCloud and most others. Sift reads it and never changes it. Answers to invitations go to the organizer by email, like from any mail app.',
-  },
-  {
-    q: 'Can Claude Code or Codex use my mail through Sift?',
-    a: 'Yes, if you turn it on in Settings, AI. They can then search your mail and save drafts on this computer. They can’t send, delete or change anything through Sift.',
-  },
-  { q: 'What does it cost?', a: 'Nothing. Sift is free and open source under the MIT license.' },
-];
 const faqLd = {
   '@context': 'https://schema.org',
   '@type': 'FAQPage',
@@ -59,16 +9,24 @@ const faqLd = {
 };
 ---
 
-<SiteLayout title="FAQ" description="Accounts, app passwords, offline use and cost." path="/faq">
+<SiteLayout
+  title="Questions about Sift"
+  description="Which accounts work, why Sift needs an app password, what works offline, what the AI can see and do, and what it costs."
+  path="/faq"
+  crumb="Questions"
+  wide
+>
   <script type="application/ld+json" is:inline set:html={JSON.stringify(faqLd)} />
   <div class="page-head"><h1>Questions</h1></div>
-  <div class="prose">
+  <div class="prose rows">
     {
       faqs.map((f) => (
-        <>
+        <section>
           <h2>{f.q}</h2>
-          <p>{f.a}</p>
-        </>
+          <div>
+            <p>{f.a}</p>
+          </div>
+        </section>
       ))
     }
   </div>

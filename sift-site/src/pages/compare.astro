@@ -1,0 +1,102 @@
+---
+import '../styles/landing.css';
+import CompareTable from '../components/CompareTable.astro';
+import SiteLayout from '../layouts/SiteLayout.astro';
+import { CHECKED, sources } from '../lib/compare';
+import { ISSUES_URL } from '../lib/project';
+---
+
+<SiteLayout
+  title="Sift compared with Superhuman, Shortwave, Slashy and Gmail"
+  description="Price, privacy, AI, platforms and offline use of Sift, Superhuman, Shortwave, Slashy and Gmail, with sources. Including where Sift is behind."
+  path="/compare"
+  crumb="Compare"
+  wide
+>
+  <div class="page-head">
+    <h1>How Sift compares</h1>
+    <p>
+      From each app’s own pages, read on {CHECKED}. We didn’t test the others. If something is wrong or has changed,{' '}
+      <a href={ISSUES_URL}>tell us</a>.
+    </p>
+  </div>
+
+  <CompareTable />
+
+  <div class="prose rows">
+    <section>
+      <h2>Is Sift a free alternative to Superhuman?</h2>
+      <div>
+        <p>
+          For one person on Gmail, at a computer, yes. You get a keyboard-first inbox, split into tabs, with replies drafted
+          in your style, reminders, scheduled mail and snippets. You can even start with Superhuman’s shortcuts. The AI is the
+          ChatGPT or Claude plan you already have, so there is no second subscription. Superhuman is the better choice if you
+          need a phone app, Outlook, or comments and shared drafts for a team.
+        </p>
+      </div>
+    </section>
+    <section>
+      <h2>Sift or Shortwave?</h2>
+      <div>
+        <p>
+          Shortwave keeps your mail on its servers and is built for teams: shared threads, assigning, comments. Sift keeps it on
+          your computer and is built for one person. Both answer questions about old mail. Shortwave limits AI filters by plan;
+          in Sift, your own AI plan is the limit.
+        </p>
+      </div>
+    </section>
+    <section>
+      <h2>Sift or Slashy?</h2>
+      <div>
+        <p>
+          Slashy goes furthest in acting for you: it can carry out automations while you’re away and connects to Slack, CRMs and
+          Notion. That needs its servers, and access to your mail there. In Sift, a model can only write text. It can’t send,
+          delete or open anything, and you press Send.
+        </p>
+      </div>
+    </section>
+    <section>
+      <h2>Why not stay with Gmail?</h2>
+      <div>
+        <p>
+          Gmail in a browser is fine, and Sift doesn’t replace it: your mail stays there, and you can go back at any time. Sift
+          is for people who want their mail out of the browser: instant, with the keyboard, without ads, and with an AI that
+          isn’t Google’s.
+        </p>
+      </div>
+    </section>
+    <section>
+      <h2>When Sift is the wrong choice</h2>
+      <div>
+        <ul>
+          <li>You read most of your mail on a phone.</li>
+          <li>Your mail is at Outlook, iCloud or another provider. That is <a href="https://github.com/AadiXC0DE/Sift/blob/main/docs/roadmap.md">planned</a>.</li>
+          <li>You answer mail as a team.</li>
+          <li>You want something to act on your mail while your computer is off.</li>
+        </ul>
+      </div>
+    </section>
+    <section>
+      <h2>Sources</h2>
+      <div>
+        <ul>
+          {
+            sources.map((s) => (
+              <li>
+                {s.app}:{' '}
+                {s.links.map(([name, href], i) => (
+                  <>
+                    {i > 0 && ', '}
+                    <a href={href} rel="nofollow">
+                      {name}
+                    </a>
+                  </>
+                ))}
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </section>
+  </div>
+</SiteLayout>

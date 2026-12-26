@@ -1,101 +1,96 @@
-/* Sift landing. Product design language: warm neutrals, blue accent, SF type. */
+/* Sift's site: white, ink and one blue. Both typefaces are open (OFL). */
+@font-face {
+  font-family: 'Funnel Display';
+  src: url('/fonts/funnel-display.woff2') format('woff2');
+  font-weight: 300 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Schibsted Grotesk';
+  src: url('/fonts/schibsted-grotesk.woff2') format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+}
 
 :root {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --bg: #fafaf9;
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f4f4f2;
-  --ink: #1f1f1d;
-  --muted: #5f5f5a;
-  --faint: #6e6e69;
-  --line: #ebebe8;
-  --line-strong: #dcdcd8;
-  --accent: #2f6df6;
+  --surface-2: #eff3fb;
+  --ink: #0d1220;
+  --muted: #485066;
+  --faint: #646d84;
+  --line: #e4e8f1;
+  --line-strong: #c8d0e0;
+  --accent: #1d53e4;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(47, 109, 246, 0.1);
-  --glow: rgba(47, 109, 246, 0.1);
-  --star: #f0b429;
-  --success: #2c9a5a;
-  --shadow: 0 1px 2px rgba(31, 31, 29, 0.05), 0 24px 48px -16px rgba(31, 31, 29, 0.2);
+  --accent-soft: rgb(29 83 228 / 0.08);
+  /* The large blue parts, and the paper on them. */
+  --band: #1d53e4;
+  --band-ink: #ffffff;
+  --slip: #ffffff;
+  --ghost: #98a1b5;
+  --key-top: #ffffff;
+  --key-side: #c8d0e0;
+  --window-edge: rgb(13 18 32 / 0.12);
   --r: 12px;
-  --r-sm: 8px;
-  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Segoe UI', sans-serif;
+  --r-sm: 9px;
+  --display: 'Funnel Display', 'Segoe UI', system-ui, sans-serif;
+  --font: 'Schibsted Grotesk', -apple-system, 'Segoe UI', system-ui, sans-serif;
   --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+  color-scheme: light;
 }
-
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #1b1b1a;
-    --surface: #161615;
-    --surface-2: #202020;
-    --ink: #ececea;
-    --muted: #b0b0aa;
-    --faint: #8a8a85;
-    --line: #2a2a29;
-    --line-strong: #363635;
-    --accent: #6f9bff;
-    --accent-ink: #081020;
-    --accent-soft: rgba(111, 155, 255, 0.14);
-    --glow: rgba(111, 155, 255, 0.12);
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 24px 48px -16px rgba(0, 0, 0, 0.65);
+    --bg: #0b0d13;
+    --surface: #12151d;
+    --surface-2: #1b1f2a;
+    --ink: #eef1f8;
+    --muted: #aab2c5;
+    --faint: #8590a8;
+    --line: #1f2430;
+    --line-strong: #343b4c;
+    --accent: #86a8ff;
+    --accent-ink: #0a1024;
+    --accent-soft: rgb(134 168 255 / 0.1);
+    --band: #1a49cb;
+    --band-ink: #ffffff;
+    --slip: #ffffff;
+    --ghost: #667089;
+    --key-top: #20252f;
+    --key-side: #05060a;
+    --window-edge: rgb(255 255 255 / 0.12);
+    color-scheme: dark;
   }
 }
-
 :root[data-theme='dark'] {
-  --bg: #1b1b1a;
-  --surface: #161615;
-  --surface-2: #202020;
-  --ink: #ececea;
-  --muted: #b0b0aa;
-  --faint: #8a8a85;
-  --line: #2a2a29;
-  --line-strong: #363635;
-  --accent: #6f9bff;
-  --accent-ink: #081020;
-  --accent-soft: rgba(111, 155, 255, 0.14);
-  --glow: rgba(111, 155, 255, 0.12);
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 24px 48px -16px rgba(0, 0, 0, 0.65);
-}
-
-/* Real product accents. */
-:root[data-accent='indigo'] {
-  --accent: #5b5bd6;
-  --accent-soft: rgba(91, 91, 214, 0.1);
-  --glow: rgba(91, 91, 214, 0.1);
-}
-:root[data-accent='violet'] {
-  --accent: #7c5cdb;
-  --accent-soft: rgba(124, 92, 219, 0.1);
-  --glow: rgba(124, 92, 219, 0.1);
-}
-:root[data-accent='rose'] {
-  --accent: #d6456d;
-  --accent-soft: rgba(214, 69, 109, 0.09);
-  --glow: rgba(214, 69, 109, 0.09);
-}
-:root[data-accent='orange'] {
-  --accent: #e0742a;
-  --accent-soft: rgba(224, 116, 42, 0.1);
-  --glow: rgba(224, 116, 42, 0.1);
-}
-:root[data-accent='green'] {
-  --accent: #2c9a5a;
-  --accent-soft: rgba(44, 154, 90, 0.1);
-  --glow: rgba(44, 154, 90, 0.1);
-}
-:root[data-accent='teal'] {
-  --accent: #1f9a94;
-  --accent-soft: rgba(31, 154, 148, 0.1);
-  --glow: rgba(31, 154, 148, 0.1);
-}
-:root[data-accent='graphite'] {
-  --accent: #55554f;
-  --accent-soft: rgba(85, 85, 79, 0.12);
-  --glow: rgba(85, 85, 79, 0.12);
+  --bg: #0b0d13;
+  --surface: #12151d;
+  --surface-2: #1b1f2a;
+  --ink: #eef1f8;
+  --muted: #aab2c5;
+  --faint: #8590a8;
+  --line: #1f2430;
+  --line-strong: #343b4c;
+  --accent: #86a8ff;
+  --accent-ink: #0a1024;
+  --accent-soft: rgb(134 168 255 / 0.1);
+  --band: #1a49cb;
+  --band-ink: #ffffff;
+  --slip: #ffffff;
+  --ghost: #667089;
+  --key-top: #20252f;
+  --key-side: #05060a;
+  --window-edge: rgb(255 255 255 / 0.12);
+  color-scheme: dark;
 }
 
 * {
   box-sizing: border-box;
+}
+li::marker {
+  font-variant-numeric: proportional-nums;
 }
 html {
   -webkit-text-size-adjust: 100%;
@@ -131,9 +126,7 @@ button:focus-visible,
   top: 0;
   z-index: 30;
   height: 56px;
-  background: color-mix(in srgb, var(--bg) 80%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--bg);
   border-bottom: 1px solid transparent;
   transition: border-color 200ms var(--ease-out);
 }
@@ -141,7 +134,7 @@ button:focus-visible,
   border-bottom-color: var(--line);
 }
 .nav-inner {
-  max-width: 1120px;
+  max-width: 1248px;
   margin: 0 auto;
   padding: 0 24px;
   height: 56px;
@@ -293,7 +286,7 @@ button:focus-visible,
 
 /* ---------- Sections ---------- */
 .section {
-  max-width: 1120px;
+  max-width: 1248px;
   margin: 0 auto;
   padding: 76px 24px 0;
 }
@@ -316,47 +309,13 @@ kbd {
   white-space: nowrap;
   color: var(--ink);
 }
-.mini {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-2);
-  padding: 10px 12px;
-  font-size: 12px;
-  color: var(--muted);
-  font-family: var(--mono);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.mini .row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.mini .k {
-  color: var(--accent);
-  font-weight: 600;
-}
-details.sha {
-  margin-top: 18px;
-  font-size: 13px;
-  color: var(--faint);
-  position: relative;
-}
-details.sha summary {
-  cursor: pointer;
-  color: var(--muted);
-}
-
 /* Footer. */
 footer.site {
   border-top: 1px solid var(--line);
   margin-top: 76px;
 }
 .footer-inner {
-  max-width: 1120px;
+  max-width: 1248px;
   margin: 0 auto;
   padding: 30px 24px 44px;
   display: flex;
@@ -384,39 +343,47 @@ footer.site {
 }
 
 /* ---------- Shared inner pages ---------- */
+.page-wide {
+  max-width: 1248px !important;
+}
 .page {
   max-width: 880px;
   margin: 0 auto;
   padding: 64px 24px 0;
 }
 .page-head {
-  margin-bottom: 28px;
+  margin-bottom: clamp(36px, 5vw, 72px);
 }
 .page-head h1 {
-  margin: 0 0 10px;
-  font-size: clamp(28px, 4vw, 42px);
-  letter-spacing: -0.03em;
-  font-weight: 750;
+  margin: 0 0 24px -0.04em;
+  font-size: clamp(44px, 7vw, 96px);
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+  font-family: var(--display);
+  font-weight: 600;
 }
 .page-head p {
   margin: 0;
   color: var(--muted);
-  font-size: 16px;
-  max-width: 62ch;
+  font-size: clamp(17px, 1.35vw, 20px);
+  line-height: 1.45;
+  max-width: 56ch;
 }
 .prose h2 {
   margin: 40px 0 12px;
-  font-size: clamp(20px, 2.4vw, 26px);
-  letter-spacing: -0.02em;
+  font: 600 clamp(22px, 2.4vw, 28px) / 1.15 var(--display);
+  letter-spacing: -0.03em;
 }
 .prose h3 {
-  margin: 24px 0 8px;
-  font-size: 16px;
+  margin: 32px 0 8px;
+  font: 600 19px/1.2 var(--display);
+  letter-spacing: -0.02em;
 }
 .prose p,
 .prose li {
+  max-width: 68ch;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 17px;
 }
 .prose ul,
 .prose ol {
@@ -426,6 +393,75 @@ footer.site {
 .prose li {
   margin: 6px 0;
 }
+/* What it is about on the left, what there is to say on the right. */
+.rows {
+  border-top: 2px solid var(--ink);
+}
+.rows > section {
+  display: grid;
+  grid-template-columns: 4fr 7fr;
+  gap: 12px 56px;
+  padding: clamp(24px, 3vw, 40px) 0;
+  border-bottom: 1px solid var(--line-strong);
+}
+.rows h2 {
+  position: sticky;
+  top: 80px;
+  align-self: start;
+  margin: 0;
+  scroll-margin-top: 80px;
+  text-wrap: balance;
+}
+.rows h2 small {
+  display: block;
+  margin-top: 8px;
+  font: 400 15px var(--font);
+  letter-spacing: 0;
+  color: var(--faint);
+}
+.rows h3 {
+  scroll-margin-top: 80px;
+}
+.rows section > div > :first-child {
+  margin-top: 0;
+}
+.rows section > div > :last-child {
+  margin-bottom: 0;
+}
+.rows summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 40px 56px;
+  padding: 0;
+  margin: 0 0 clamp(56px, 7vw, 104px);
+  counter-reset: step;
+  list-style: none;
+}
+.steps li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 20px;
+  border-top: 2px solid var(--ink);
+}
+.steps h2 {
+  margin: 0;
+  font: 600 clamp(24px, 2.4vw, 32px) / 1.1 var(--display);
+  letter-spacing: -0.03em;
+}
+.steps p {
+  margin: 12px 0 22px;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.steps .btn {
+  margin-top: auto;
+}
 .prose code {
   font-family: var(--mono);
   font-size: 13px;
@@ -434,39 +470,9 @@ footer.site {
   border-radius: 6px;
   padding: 2px 6px;
 }
-.faq-item {
-  border-bottom: 1px solid var(--line);
-  padding: 18px 0;
-}
-.faq-item summary {
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 15.5px;
-  list-style: none;
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-.faq-item summary::-webkit-details-marker {
-  display: none;
-}
-.faq-item summary::after {
-  content: '+';
-  color: var(--faint);
-  font-family: var(--mono);
-}
-.faq-item[open] summary::after {
-  content: '−';
-}
-.faq-item p {
-  margin: 12px 0 0;
-  color: var(--muted);
-  font-size: 14.5px;
-  max-width: 68ch;
-}
 .shortcut-row {
   display: grid;
-  grid-template-columns: 168px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px;
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
@@ -475,25 +481,30 @@ footer.site {
 .shortcut-row .keys {
   display: flex;
   gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: 14px;
+  color: var(--faint);
   flex-wrap: wrap;
 }
+.chord {
+  display: inline-flex;
+  gap: 4px;
+}
 .shortcut-row .desc {
-  color: var(--muted);
-  font-size: 14px;
+  font-size: 17px;
+}
+/* The one that belongs to the keys just pressed. */
+.shortcut-row[data-hit] kbd {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.shortcut-row kbd {
+  transition: background 160ms ease;
 }
 
-/* Entrance. */
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(12px);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
   html {
     scroll-behavior: smooth;
   }
@@ -504,6 +515,15 @@ footer.site {
   }
 }
 
+@media (max-width: 760px) {
+  .rows > section,
+  .steps {
+    grid-template-columns: 1fr;
+  }
+  .rows h2 {
+    position: static;
+  }
+}
 @media (max-width: 960px) {
   .nav-links {
     display: none;
@@ -513,8 +533,7 @@ footer.site {
   }
 }
 
-/* Phones and small tablets. Bigger tap targets, and no horizontal overflow
-   from the accent switcher or the architecture flow. */
+/* Phones and small tablets: bigger targets. */
 @media (max-width: 768px) {
   .nav-inner {
     gap: 12px;
@@ -547,9 +566,6 @@ footer.site {
   }
 }
 
-/* Progressive motion keeps charts readable without JavaScript. */
-@media (prefers-reduced-motion: no-preference) {
-}
 .section {
   scroll-margin-top: 80px;
 }
@@ -557,8 +573,7 @@ footer.site {
   flex-wrap: wrap;
   gap: 12px 20px;
 }
-.prose code,
-details.sha code {
+.prose code {
   overflow-wrap: anywhere;
 }
 .skip-link {
@@ -574,10 +589,6 @@ details.sha code {
   top: 12px;
 }
 @media (max-width: 640px) {
-  .shortcut-row {
-    grid-template-columns: 100px minmax(0, 1fr);
-    gap: 12px;
-  }
   .nav-inner {
     gap: 8px;
   }

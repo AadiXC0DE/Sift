@@ -56,7 +56,14 @@ const INSTALLERS: { platform: Installer['platform']; kind: string; suffix: strin
 /** What the site knows about the current download. */
 export type ReleaseState =
   /** A published release whose DMG asset a download button can point at. */
-  | { kind: 'published'; version: string; url: string; sizeBytes: number; sha: string | null; installers: Installer[] }
+  | {
+      kind: 'published';
+      version: string;
+      url: string;
+      sizeBytes: number;
+      sha: string | null;
+      installers: Installer[];
+    }
   /** The API answered: there is no downloadable macOS build, so no numbers. */
   | { kind: 'empty' }
   /** The API did not answer: we know nothing, so we claim nothing. */

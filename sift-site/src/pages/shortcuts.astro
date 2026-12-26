@@ -21,16 +21,23 @@ const sections = [...new Set(actionCatalog.map((a) => a.section))].map((title) =
 }));
 ---
 
-<SiteLayout title="Shortcuts" description="Every keyboard shortcut in Sift." path="/shortcuts">
+<SiteLayout
+  title="Keyboard shortcuts"
+  description="Every keyboard shortcut in Sift for Mac, Windows and Linux. All can be changed, and Gmail’s and Superhuman’s are built in."
+  path="/shortcuts"
+  crumb="Shortcuts"
+  wide
+>
   <div class="page-head">
     <h1>Shortcuts</h1>
-    <p>Change any of these in <strong>Settings → Shortcuts</strong>, or start from Gmail’s or Superhuman’s.</p>
+    <p>Change any of these in <strong>Settings → Shortcuts</strong>, or start from Gmail’s or Superhuman’s. Press a key here to see what it does.</p>
   </div>
-  <div class="prose">
+  <div class="prose rows">
     {
       sections.map((s) => (
-        <>
+        <section>
           <h2>{s.title}</h2>
+          <div>
           {s.rows.map((r) => (
             <div class="shortcut-row">
               <span class="desc">{r.title}</span>
@@ -38,23 +45,48 @@ const sections = [...new Set(actionCatalog.map((a) => a.section))].map((title) =
                 {r.keys.map((k, i) => (
                   <>
                     {i > 0 && ' or '}
-                    {k.map((part) => (
-                      <kbd>{part}</kbd>
-                    ))}
+                    <span class="chord">
+                      {k.map((part) => (
+                        <kbd>{part}</kbd>
+                      ))}
+                    </span>
                   </>
                 ))}
               </span>
             </div>
           ))}
-        </>
+          </div>
+        </section>
       ))
     }
   </div>
   <script>
-    if (/Mac|iPhone|iPad/.test(navigator.userAgent)) {
+    const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+    if (mac) {
       document.querySelectorAll('.keys kbd').forEach((k) => {
         if (k.textContent === 'Ctrl') k.textContent = '⌘';
       });
     }
+    // Press a key and see what it does. Nothing here is taken from the browser.
+    const rows = [...document.querySelectorAll<HTMLElement>('.shortcut-row')].map((row) => ({
+      row,
+      keys: [...row.querySelectorAll('.chord')].map((c) => [...c.children].map((k) => k.textContent).join(' ').toLowerCase()),
+    }));
+    let before = '';
+    let clear = 0;
+    addEventListener('keydown', (e) => {
+      if (['Shift', 'Control', 'Meta', 'Alt', 'Tab'].includes(e.key)) return;
+      const command = mac ? e.metaKey : e.ctrlKey;
+      const mods = [command && (mac ? '⌘' : 'Ctrl'), e.shiftKey && (command || e.key.length > 1) && 'Shift', e.altKey && 'Alt'];
+      const key = [...mods.filter(Boolean), e.key === ' ' ? 'Space' : e.key].join(' ').toLowerCase();
+      const hits = rows.filter((r) => r.keys.some((k) => k === key || k === `${before} ${key}`));
+      const exact = hits.filter((r) => r.keys.includes(`${before} ${key}`));
+      document.querySelectorAll('[data-hit]').forEach((r) => r.removeAttribute('data-hit'));
+      (exact.length ? exact : hits).forEach(({ row }) => (row.dataset.hit = ''));
+      (exact[0] ?? hits[0])?.row.scrollIntoView({ block: 'nearest' });
+      before = key;
+      clearTimeout(clear);
+      clear = window.setTimeout(() => (before = ''), 1200);
+    });
   </script>
 </SiteLayout>

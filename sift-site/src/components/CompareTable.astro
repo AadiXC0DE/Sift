@@ -1,0 +1,32 @@
+---
+import { apps, rows } from '../lib/compare';
+interface Props {
+  /** The rows that decide, for the front page. */
+  short?: boolean;
+}
+const { short = false } = Astro.props;
+const shown = rows.filter((r) => !short || r.short);
+---
+
+<div class="versus-scroll" tabindex="0" role="region" aria-label="Comparison table">
+  <table class="versus-table">
+    <thead>
+      <tr>
+        <td></td>
+        {apps.map((name, i) => <th scope="col" class={i === 0 ? 'ours' : undefined}>{name}</th>)}
+      </tr>
+    </thead>
+    <tbody>
+      {
+        shown.map((row) => (
+          <tr class={row.behind ? 'behind' : undefined}>
+            <th scope="row">{row.what}</th>
+            {row.cells.map((cell, i) => (
+              <td class={i === 0 ? 'ours' : undefined}>{cell}</td>
+            ))}
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</div>

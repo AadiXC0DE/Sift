@@ -35,12 +35,19 @@ describe('parseRelease', () => {
   });
 
   it('lists the installers a release has and invents none', () => {
-    const asset = (name: string) => ({ ...dmgAsset, name, browser_download_url: `https://x/releases/download/v9/${name}` });
+    const asset = (name: string) => ({
+      ...dmgAsset,
+      name,
+      browser_download_url: `https://x/releases/download/v9/${name}`,
+    });
     const sums = `${'b'.repeat(64)}  Sift_9.9.9_x64-setup.exe
 ${'c'.repeat(64)}  Sift_9.9.9_x64-setup.exe.sig
 `;
     const { installers } = parseRelease(
-      { tag_name: 'v9.9.9', assets: [dmgAsset, asset('Sift_9.9.9_x64-setup.exe.sig'), asset('Sift_9.9.9_x64-setup.exe')] },
+      {
+        tag_name: 'v9.9.9',
+        assets: [dmgAsset, asset('Sift_9.9.9_x64-setup.exe.sig'), asset('Sift_9.9.9_x64-setup.exe')],
+      },
       sums,
     );
     expect(installers.map((i) => i.platform)).toEqual(['macos', 'windows']);

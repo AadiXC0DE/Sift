@@ -1,295 +1,426 @@
 ---
 import '../styles/landing.css';
+import CompareTable from '../components/CompareTable.astro';
 import Downloads from '../components/Downloads.astro';
-import Shot from '../components/Shot.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
-import { LICENSE_NAME, LICENSE_URL, REPO_URL } from '../lib/project';
-import { releaseState, releaseView } from '../lib/release';
 import { gallery } from '../../../src/features/themes/gallery';
 import sift from '../../../src/features/themes/sift.json';
+import { faqs } from '../lib/faq';
+import { LICENSE_NAME, LICENSE_URL, REPO_URL, githubMark } from '../lib/project';
+import { releaseState, releaseView } from '../lib/release';
 import { slug } from '../lib/themes';
 
 const release = releaseView(await releaseState());
-const description =
-  'A fast Gmail app for Mac, Windows and Linux. It says what each message wants, has your reply waiting, and keeps your mail on your own computer. Works with the ChatGPT or Claude plan you have.';
-const tasks: { id: string; name: string; text: string; focus: [number, number, number, number] }[] = [
-  { id: 'reply', name: 'Reply', text: 'An answer in your own style is waiting in grey. Tab takes it. Typing goes another way.', focus: [281, 292, 718, 280] },
-  { id: 'do', name: 'Just say it', text: 'Type what should happen. You see which mail will change, and one undo takes it all back.', focus: [345, 96, 590, 350] },
-  { id: 'ask', name: 'Ask', text: 'Ask in the search field. The answer stands above the mail and files it came from.', focus: [221, 0, 378, 340] },
-  { id: 'calendar', name: 'Meet', text: 'Your week beside your mail. Before a meeting, see what is still open with the people in it.', focus: [221, 0, 378, 560] },
+const version = release.version?.replace(/^v/, '');
+
+/** The made-up mailbox of the app. What needs its owner, as it was sent and as Sift puts it. */
+const needs = [
+  { from: 'Priya Raman', subject: 'Re: Offsite in May', text: 'Hi both, the farmhouse is holding the dates for us until', line: 'Confirm €12,000 budget and send guest list before Friday' },
+  { from: 'Jonas Weber', subject: 'Contract for the second phase', text: 'Hi Nora, here is the signed contract for the', line: 'Countersign the signed contract this week, start 2 March' },
+  { from: 'Mei Tanaka', subject: 'Notes on the booking screens', text: 'Hi Nora, I went through the screens with the', line: 'Three screen changes; is Thursday at three still good?' },
+  { from: 'Print Works', subject: 'Invoice 2071 is due on Friday', text: 'Dear customer, please find attached our', line: '€1,840 due Friday' },
+  { from: 'Karin Lindqvist', subject: 'Sunday lunch?', text: 'Hello darling, are you free on Sunday? Your brother is in', line: 'Lunch at one on Sunday, fish soup, brother in town' },
+  { from: 'Jonas Weber', subject: 'Updated invitation: Kick-off for the second phase', text: 'The time has', line: 'Kick-off moved a day later for their finance lead' },
+  { from: 'Priya Raman', subject: 'Invitation: Offsite planning', text: 'Let’s go through the rooms, the food and', line: 'Rooms, food and station drive to go through' },
 ];
+const rest = [
+  ['Type Weekly', 'Five typefaces that read well at small sizes'],
+  ['Meridian Hotels', 'Two nights for the price of one'],
+  ['Deploy', 'tern-booking was deployed'],
+  ['Cloud Storage', 'New sign-in from Stockholm'],
+  ['The Slow Letter', 'On keeping a garden badly'],
+  ['Plotline Webinars', 'Last seats for Thursday'],
+  ['Rail Europe Desk', 'Your tickets to Copenhagen'],
+  ['Shoe Outlet', 'Everything must go'],
+  ['Garden Supply', 'Receipt for your order'],
+  ['Fit & Found', 'We miss you, Nora'],
+  ['Deploy', '214 checks passed'],
+  ['Parcel Point', 'Your parcel is on its way'],
+  ['Book Barn', 'New in crime fiction'],
+  ['Meridian Hotels', 'Your points are waiting'],
+  ['Cloud Storage', 'You’ve used 71% of your space'],
+  ['Type Weekly', 'A short history of the ampersand'],
+  ['Plotline Webinars', 'The recording is here'],
+  ['Tern status', 'All systems normal'],
+  ['Shoe Outlet', 'Still thinking about it?'],
+  ['Harbor Gazette', 'The week in the harbor'],
+];
+const plays = [
+  { id: 'reply', say: 'Answer Priya the way I write', keys: ['R', 'Tab'] },
+  { id: 'do', say: 'Archive the newsletters I never opened', keys: ['Ctrl K'] },
+  { id: 'ask', say: 'How long do I have to terminate?', keys: ['/'] },
+  { id: 'meet', say: 'Get me ready for “Quarter numbers”', keys: ['G', 'W'] },
+];
+const more = [
+  ['Many accounts, one inbox', 'All your Gmail and Workspace addresses together, or one at a time.'],
+  ['Follow-ups that end themselves', '“Only if nobody replies.” When an answer comes, the reminder is gone.'],
+  ['Finds words inside files', 'PDF, Word and Excel are read on your computer, so page nine is found too.'],
+  ['Calendar beside your mail', 'Answer an invitation where you read it, and drop your free times into a message.'],
+  ['Who is this again?', 'One key shows when you last spoke, what you shared and when you meet next.'],
+  ['Keys you already know', 'Start from Gmail’s or Superhuman’s shortcuts, then change any of them.'],
+  ['Works while it’s closed', 'Scheduled mail leaves, reminders come, and a daily brief says what waits.'],
+  ['Works without a connection', 'Read, search, write and sort. What you did is sent when you’re back.'],
+  ['Templates with gaps', 'Type ; and a name. Sift fills in who it’s for and won’t send an open gap.'],
+];
+/** Made-up mail for a tab described in words. */
+const sorted = [
+  ['Lena Hoff', 'Coffee next week?', 'Leads seed rounds in design tools'],
+  ['Type Weekly', 'The return of the serif', ''],
+  ['Omar Rahal', 'Following Harbor Studio', 'Asks for your numbers to invest'],
+  ['Meridian Hotels', 'Invest in your rest', ''],
+];
+const home = faqs.filter((f) => f.home);
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: home.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+};
 ---
 
-<SiteLayout title="Gmail without the browser tab" description={description} path="/" bare>
-  <section class="front">
-    <h1>Gmail, without the browser tab.</h1>
-    <p>
-      A small, fast mail app for Mac, Windows and Linux. It says what each message wants, has your reply waiting, and
-      stores your mail on your own computer.
-    </p>
-    <div class="front-actions">
-      <a class="btn btn-primary" href="#download">Download Sift</a>
-      <a class="btn btn-secondary" href={REPO_URL}>Read the source</a>
-    </div>
-    <Shot
-      name="ai-inbox"
-      eager
-      focus={[221, 0, 378, 500]}
-      alt="Sift’s inbox. Each message has one line that says what it wants, such as “Confirm €12,000 budget and send guest list before Friday”. Below the open message are three suggested replies."
-    />
-    <p class="shot-note">The real app with a made-up mailbox, connected to Claude.</p>
-  </section>
+<SiteLayout
+  title="A fast, open-source Gmail app for Mac, Windows and Linux"
+  description="Sift is a free desktop app for Gmail. It says what each message wants, has your reply ready, and keeps your mail on your own computer. Use the ChatGPT or Claude plan you already have."
+  path="/"
+  bare
+>
+  <script type="application/ld+json" is:inline set:html={JSON.stringify(faqLd)} />
 
-  <section class="ai" aria-labelledby="ai-title">
-    <h2 id="ai-title">The next step is already there</h2>
-    <p>
-      Sift works with the ChatGPT or Claude plan you already pay for, what you connected to OpenCode, an API key, or
-      a model on your own computer.
-      It doesn’t charge for it, and it never sends mail for you.
-    </p>
-    <div class="ai-tabs">
-      {
-        tasks.map((task, i) => (
-          <label>
-            <input type="radio" name="ai-task" value={task.id} checked={i === 0} />
-            {task.name}
-          </label>
-        ))
-      }
+  <section class="hero">
+    <div class="wrap hero-copy">
+      <h1>Mail, sifted.</h1>
+      <div class="hero-side">
+        <p>
+          Sift is a fast Gmail app for Mac, Windows and Linux. It says what each message wants, has your reply ready,
+          and keeps everything on your own computer.
+        </p>
+        <p class="hero-actions">
+          <a class="btn btn-primary btn-big" href="#download" data-get>Download Sift</a>
+          <span>Free and open source</span>
+        </p>
+      </div>
     </div>
-    <div class="ai-panes">
-      {
-        tasks.map((task) => (
-          <figure data-task={task.id}>
-            <figcaption>{task.text}</figcaption>
-            <Shot name={`ai-${task.id}`} focus={task.focus} alt={`${task.name} in Sift. ${task.text}`} />
-          </figure>
-        ))
-      }
-    </div>
-    <p class="shot-note">Claude wrote these answers about the made-up mailbox.</p>
-    <p>
-      It also summarizes, translates in place, changes text where you selected it, and learns how you write from mail
-      you sent. You can read and change what it learned.
-    </p>
-  </section>
 
-  <section class="yours" aria-labelledby="yours-title">
-    <h2 id="yours-title">Make it yours</h2>
-    <p>
-      Four colors make a theme. Sift works out every other shade and keeps all text readable. Pick one: this page
-      changes too, with the same code as the app.
-    </p>
-    <div class="themes" role="group" aria-label="Themes">
-      {
-        [sift, ...gallery].map((theme) => (
-          <button type="button" aria-pressed={theme.name === 'Sift' ? 'true' : 'false'} data-theme-name={theme.name}>
-            <span
-              style={`--lb:${theme.light?.background};--ls:${theme.light?.sidebar};--la:${theme.light?.accent};--db:${theme.dark?.background};--ds:${theme.dark?.sidebar};--da:${theme.dark?.accent}`}
+    <div class="stage">
+      <div class="wrap">
+        <div class="pile" aria-hidden="true">
+          {rest.map(([from, subject]) => (<span class="slip"><b>{from}</b>{subject}</span>))}
+          {needs.map((n) => (<span class="slip slip-needs"><b>{n.from}</b>{n.subject}</span>))}
+        </div>
+        <div class="window" id="app">
+          <picture>
+            <source media="(max-width: 899px)" srcset="/hero-phone.webp" width="780" height="1040" />
+            <img
+              class="on-light"
+              src="/ai-inbox-light.webp"
+              width="2560"
+              height="1600"
+              alt="Sift’s inbox. Next to each message one line says what it wants, such as “Confirm €12,000 budget and send guest list before Friday”."
+              fetchpriority="high"
             />
-            {theme.name}
-          </button>
-        ))
-      }
+          </picture>
+          <picture>
+            <source media="(max-width: 899px)" srcset="/hero-phone-dark.webp" width="780" height="1040" />
+            <img class="on-dark" src="/ai-inbox-dark.webp" width="2560" height="1600" alt="" loading="lazy" />
+          </picture>
+          <div class="keys" aria-hidden="true"></div>
+        </div>
+        <div class="plays">
+          <p>
+            <span class="when-live">This is Sift itself, with a made-up mailbox. Click around, or watch it:</span>
+            <span class="when-still">Sift, with a made-up mailbox.</span>
+          </p>
+          <ul>
+            {
+              plays.map((p) => (
+                <li>
+                  <button type="button" data-play={p.id}>
+                    <span>{p.say}</span>
+                    <small>{p.keys.map((k) => <kbd>{k}</kbd>)}</small>
+                  </button>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+      </div>
     </div>
-    <div class="shot" style="--x:221;--y:0;--w:378;--h:480">
-      <img
-        class="shot-light"
-        src={`/theme-${slug('Sift')}-light.webp`}
-        width="1600"
-        height="1000"
-        loading="lazy"
-        alt="Sift’s inbox with tabs of the user’s own: Clients, Bills and Family."
-      />
-      <img
-        class="shot-dark"
-        src={`/theme-${slug('Sift')}-dark.webp`}
-        width="1600"
-        height="1000"
-        loading="lazy"
-        alt="Sift’s inbox with tabs of the user’s own: Clients, Bills and Family."
-      />
-    </div>
-    <dl class="yours-more">
-      <div>
-        <dt>Your own tabs</dt>
-        <dd>Clients, bills, family. A tab is a search with a name, and every conversation is in exactly one.</dd>
-      </div>
-      <div>
-        <dt>One key, several steps</dt>
-        <dd>Label it, mark it as read and archive it with a single key. One undo takes back all of it.</dd>
-      </div>
-      <div>
-        <dt>Yours to take along</dt>
-        <dd>Themes, tabs, actions and shortcuts are one file you can read, share and keep.</dd>
-      </div>
-    </dl>
   </section>
 
-  <section class="try" aria-labelledby="try-title">
-    <div>
-      <h2 id="try-title">Snooze it in your own words.</h2>
+  <section class="wrap need" aria-labelledby="need-title">
+    <header>
+      <h2 id="need-title">27 unread.<br />7 need you.</h2>
+      <div>
+        <p>
+          A subject line says what somebody typed first. Sift reads the message and writes down what it wants from you,
+          before you open it.
+        </p>
+        <button type="button" class="flip" aria-pressed="true">
+          <span class="flip-track"><i></i></span>
+          <span>As Sift shows it</span>
+        </button>
+      </div>
+    </header>
+    <ol data-sifted>
+      {
+        needs.map((n, i) => (
+          <li style={`--i:${i}`}>
+            <span class="who">{n.from}</span>
+            <span class="what">
+              <span class="raw">
+                {n.subject} <i>{n.text}…</i>
+              </span>
+              <span class="line">{n.line}</span>
+            </span>
+          </li>
+        ))
+      }
+    </ol>
+    <p class="fine">Claude wrote these lines about the made-up mailbox. Off until you turn it on.</p>
+  </section>
+
+  <section class="wrap tab" aria-labelledby="tab-title">
+    <div class="tab-copy">
+      <h2 id="tab-title">Your reply is already there.</h2>
       <p>
-        Press <kbd>h</kbd> and say when. This box runs the same code as the app, so try “2 days”, “mon 9:30am” or
-        “jan 5”.
+        In your words, because it learned from mail you sent. Tab takes it, typing goes another way, and nothing leaves
+        before you press Send. Where only you know the answer, it leaves a gap.
       </p>
+      <button type="button" class="bigkey" id="tab-key"><span>Tab</span></button>
     </div>
-    <form class="try-box" id="snooze">
-      <label for="snooze-when">Snooze until</label>
-      <input id="snooze-when" value="fri 3pm" autocomplete="off" spellcheck="false" />
-      <output for="snooze-when" id="snooze-out" aria-live="polite">Friday, 3:00 PM</output>
+    <form class="letter" id="letter" tabindex="0" aria-label="A reply in Sift. Press Tab to take the suggestion.">
+      <p class="letter-head"><span>To</span> Priya Raman</p>
+      <p class="letter-head"><span>Subject</span> Re: Offsite in May</p>
+      <div class="letter-text">
+        <p>Hi Priya,</p>
+        <p>
+          The €12,000 budget is fine, please go ahead with the deposit. I’ll send my guest list by <input
+            id="gap"
+            value="[date]"
+            size="6"
+            aria-label="The gap Sift left: a date"
+            autocomplete="off"
+            tabindex="-1"
+          />.
+        </p>
+        <p>Nora</p>
+      </div>
+      <p class="letter-foot">
+        <button class="btn btn-primary" tabindex="-1">Send</button>
+        <output id="letter-says">Press Tab to take the suggestion</output>
+      </p>
     </form>
   </section>
 
-  <section class="features" aria-labelledby="features-title">
-    <h2 id="features-title">Less time in your inbox</h2>
-    <dl>
-      <div>
-        <dt>People first</dt>
-        <dd>Mail from people is in one tab, and notifications and newsletters are in their own.</dd>
+  <section class="yours" aria-labelledby="yours-title">
+    <div class="wrap">
+      <header>
+        <h2 id="yours-title">Make it yours.</h2>
+        <p>
+          Four colors make a theme. Sift works out every other shade and keeps all text readable. Pick one: this page and
+          the app change with it, by the app’s own code.
+        </p>
+      </header>
+      <div class="themes" role="group" aria-label="Themes">
+        {
+          [sift, ...gallery].map((theme) => (
+            <button type="button" aria-pressed={theme.name === 'Sift' ? 'true' : 'false'} data-theme-name={theme.name}>
+              <span
+                style={`--lb:${theme.light?.background};--ls:${theme.light?.sidebar};--la:${theme.light?.accent};--lt:${theme.light?.text};--db:${theme.dark?.background};--ds:${theme.dark?.sidebar};--da:${theme.dark?.accent};--dt:${theme.dark?.text}`}
+              >
+                <i /><i /><i />
+              </span>
+              {theme.name}
+            </button>
+          ))
+        }
       </div>
-      <div>
-        <dt>Works while it’s closed</dt>
-        <dd>Scheduled mail leaves and reminders come without the window. A daily brief says what waits for you.</dd>
+      <div class="yours-shot">
+        {
+          (['light', 'dark'] as const).map((mode) => (
+            <img
+              class={`on-${mode}`}
+              src={`/theme-${slug('Sift')}-${mode}.webp`}
+              width="1600"
+              height="1000"
+              loading="lazy"
+              alt="Sift’s inbox with the user’s own tabs: Clients, Bills and Family."
+            />
+          ))
+        }
       </div>
+    </div>
+  </section>
+
+  <section class="wrap index" aria-labelledby="index-title">
+    <h2 id="index-title">Everything else.</h2>
+    <div class="index-row">
       <div>
-        <dt>Your calendar beside your mail</dt>
-        <dd>Answer an invitation where you read it, see your week, and put your free times into a message.</dd>
+        <h3>Describe a tab</h3>
+        <p>
+          Your AI sorts new mail into it and says why. Try it on recent mail first, correct it, and it learns from that. Or
+          make a tab from a search, without AI.
+        </p>
       </div>
+      <button type="button" class="sorter" aria-label="Sort this mail into Investors">
+        <span class="sorter-tab"><b>Investors</b><small>0</small></span>
+        <q>Anybody who wants to invest in us</q>
+        <span class="sorter-mail">
+          {
+            sorted.map(([from, subject, why]) => (
+              <span data-in={why ? '' : undefined}>
+                <b>{from}</b> {subject}
+                {why && <small>{why}</small>}
+              </span>
+            ))
+          }
+        </span>
+      </button>
+    </div>
+    <div class="index-row">
       <div>
-        <dt>Find what’s inside the file</dt>
-        <dd>Search reads PDF, Word, Excel and text files on your computer, so the word on page nine is found too.</dd>
+        <h3>One key, several steps</h3>
+        <p>Label it, mark it as read, archive it. You choose the steps and the key. One undo takes back all of it.</p>
       </div>
+      <button type="button" class="combo" aria-label="Press Y: add Invoices, mark as read, archive">
+        <kbd>Y</kbd>
+        <ol>
+          <li>Add “Invoices”</li>
+          <li>Mark as read</li>
+          <li>Archive</li>
+        </ol>
+      </button>
+    </div>
+    <div class="index-row">
       <div>
-        <dt>Leave every list at once</dt>
-        <dd>See who sends you bulk mail and what you never read. Unsubscribe and archive it in one go.</dd>
+        <h3>Snooze it in your own words</h3>
+        <p>This field runs the app’s own code. Try “2 days”, “mon 9:30am” or “jan 5”.</p>
       </div>
+      <form class="snooze" id="snooze">
+        <label for="snooze-when">Snooze until</label>
+        <input id="snooze-when" value="fri 3pm" autocomplete="off" spellcheck="false" />
+        <output for="snooze-when" id="snooze-out" aria-live="polite">Friday, 3:00 PM</output>
+      </form>
+    </div>
+    <div class="index-row">
       <div>
-        <dt>Know where you stand</dt>
-        <dd>Press <kbd>i</kbd> to see when you last spoke, what you shared and when you meet next.</dd>
+        <h3>Leave every list at once</h3>
+        <p>See who sends you bulk mail and what you never read. Then leave them all with one press.</p>
       </div>
-      <div>
-        <dt>Follow-ups that know when to stop</dt>
-        <dd>Set a reminder for “only if nobody replies”. When an answer arrives, the reminder is gone.</dd>
+      <div class="lists">
+        <ul>
+          {
+            [
+              ['Shoe Outlet', '41 this year, none opened'],
+              ['Plotline Webinars', '38 this year, none opened'],
+              ['Meridian Hotels', '26 this year, 1 opened'],
+            ].map(([name, count]) => (
+              <li>
+                <b>{name}</b>
+                <span>{count}</span>
+              </li>
+            ))
+          }
+        </ul>
+        <button type="button" class="btn btn-secondary" id="leave" aria-live="polite">Leave all three</button>
       </div>
-      <div>
-        <dt>Type it once</dt>
-        <dd>Save the replies you keep rewriting. Type <kbd>;</kbd> and a name, and Sift fills in who it’s for.</dd>
-      </div>
-      <div>
-        <dt>Keys you already know</dt>
-        <dd>Start from Gmail’s or Superhuman’s shortcuts, then change any of them. <a href="/shortcuts">See them all</a>.</dd>
-      </div>
-      <div>
-        <dt>All your accounts</dt>
-        <dd>Read every Gmail account in one list, or one at a time. Replies always leave from the right address.</dd>
-      </div>
-      <div>
-        <dt>Works without a connection</dt>
-        <dd>Read, search, write and sort offline. What you did is sent when you’re back.</dd>
-      </div>
-      <div>
-        <dt>Open to your other tools</dt>
-        <dd>Let Claude Code or Codex search your mail and save drafts, if you turn it on. They can’t send.</dd>
-      </div>
+    </div>
+    <dl class="more">
+      {
+        more.map(([title, text]) => (
+          <div>
+            <dt>{title}</dt>
+            <dd>{text}</dd>
+          </div>
+        ))
+      }
     </dl>
   </section>
 
-  <section class="privacy" aria-labelledby="privacy-title">
-    <h2 id="privacy-title">Your mail stays between you and Google</h2>
-    <p>There is no Sift account and no Sift server. These are the only places the app connects to:</p>
-    <table>
-      <thead>
-        <tr><th scope="col">Where</th><th scope="col">Why</th></tr>
-      </thead>
-      <tbody>
-        <tr><td>Gmail</td><td>To fetch and send your mail, encrypted, with a password only Sift can use.</td></tr>
-        <tr><td>GitHub</td><td>To check for a new version when Sift starts. You can turn this off.</td></tr>
-        <tr>
-          <td>A sender’s image host</td>
-          <td>Only when you choose to load the images. Tracking pixels are removed either way.</td>
-        </tr>
-        <tr>
-          <td>The AI you connect</td>
-          <td>
-            Only the messages it needs: when you ask for something, or when new mail arrives if you turned that on.
-            Until you connect one, there is none.
-          </td>
-        </tr>
-        <tr><td>Your calendar’s server</td><td>To read a calendar, if you add its private address.</td></tr>
-      </tbody>
-    </table>
-    <p>
-      Sign-ins live in your system’s keychain. The whole app is open source under the{' '}
-      <a href={LICENSE_URL}>{LICENSE_NAME} license</a>, so you can check all of this.
-    </p>
+  <section class="private" aria-labelledby="private-title">
+    <div class="wrap">
+      <header>
+        <h2 id="private-title">There is no server.</h2>
+        <p>
+          Your mail goes from Google to your computer, and nowhere else. No Sift account, no telemetry. If you want AI,
+          it’s the one you choose, and it gets only the messages a request needs.
+        </p>
+      </header>
+      <figure class="routes">
+        <div class="route">
+          <figcaption>Most AI mail apps</figcaption>
+          <ol>
+            <li>Gmail</li>
+            <li>Their servers</li>
+            <li>An AI company</li>
+            <li>You</li>
+          </ol>
+        </div>
+        <div class="route route-sift">
+          <figcaption>Sift</figcaption>
+          <ol>
+            <li>Gmail</li>
+            <li>You</li>
+            <li>Your AI, if you ask</li>
+          </ol>
+        </div>
+      </figure>
+      <p class="private-foot">
+        A model gets text and returns text. It has no way to send, delete or open anything, so a message that tries to
+        give it orders gets nowhere. <a href="/privacy">Everything Sift connects to</a>
+      </p>
+    </div>
+  </section>
+
+  <section class="wrap versus" aria-labelledby="versus-title">
+    <header>
+      <h2 id="versus-title">How it compares</h2>
+      <p>Honestly, including where Sift is behind. <a href="/compare">All the details, with sources</a></p>
+    </header>
+    <CompareTable short />
+  </section>
+
+  <section class="wrap asked" aria-labelledby="asked-title">
+    <h2 id="asked-title">Questions</h2>
+    <div>
+      {
+        home.map((f) => (
+          <details>
+            <summary>{f.q}</summary>
+            <p>{f.a}</p>
+          </details>
+        ))
+      }
+      <p><a href="/faq">All questions</a></p>
+    </div>
   </section>
 
   <section class="get" id="download" aria-labelledby="download-title">
-    <h2 id="download-title">Download Sift</h2>
-    <p>{release.version ? `Version ${release.version.replace(/^v/, '')}. Free.` : release.status}</p>
-    <Downloads release={release} />
-    <p>
-      Apple and Microsoft don’t know Sift yet, so your computer asks you to confirm the first time you open it.{' '}
-      <a href="/download#first-launch">Here’s what you’ll see</a>.
-    </p>
-    <h3>Then connect Gmail</h3>
-    <ol>
-      <li>
-        Turn on <a href="https://myaccount.google.com/signinoptions/two-step-verification">2-Step Verification</a>{' '}
-        for your Google account.
-      </li>
-      <li>Create an <a href="https://myaccount.google.com/apppasswords">app password</a> and name it Sift.</li>
-      <li>Paste it into Sift. That’s it.</li>
-    </ol>
+    <div class="wrap">
+      <h2 id="download-title">Get Sift.</h2>
+      <p class="get-sub">
+        {version ? `Version ${version}. ` : ''}Free, open source under the <a href={LICENSE_URL}>{LICENSE_NAME} license</a>.
+      </p>
+      <Downloads release={release} />
+      <div class="get-foot">
+        <ol>
+          <li>
+            Turn on <a href="https://myaccount.google.com/signinoptions/two-step-verification">2-Step Verification</a> at Google.
+          </li>
+          <li>Make an <a href="https://myaccount.google.com/apppasswords">app password</a> and name it Sift.</li>
+          <li>Paste it into Sift. <a href="/connect">Step by step</a></li>
+        </ol>
+        <p>
+          Apple and Microsoft don’t know Sift yet, so your computer asks you to confirm the first time.{' '}
+          <a href="/download#first-launch">What you’ll see</a>
+        </p>
+        <p>
+          <a class="source" href={REPO_URL}><span set:html={githubMark} />Read the source, add a theme, fix a bug</a>
+        </p>
+      </div>
+    </div>
   </section>
 
   <script>
-    // The app's own parser, not a copy: what works here works in Sift.
-    import { formatWhen, parseWhen } from '../../../src/features/snooze/when';
-    const input = document.querySelector<HTMLInputElement>('#snooze-when');
-    const output = document.querySelector<HTMLOutputElement>('#snooze-out');
-    const update = () => {
-      if (!input || !output) return;
-      const at = parseWhen(input.value);
-      const text = at ? formatWhen(at) : '';
-      output.textContent = text ? text[0].toUpperCase() + text.slice(1) : 'Sift would ask you to rephrase that';
-      output.toggleAttribute('data-unknown', !at);
-    };
-    input?.addEventListener('input', update);
-    document.querySelector('#snooze')?.addEventListener('submit', (e) => e.preventDefault());
-    update();
-  </script>
-  <script>
-    // The page takes its colors from the app's own theme code.
-    import { gallery } from '../../../src/features/themes/gallery';
-    import { tokens } from '../../../src/features/themes/theme';
-    import { siteColors, slug } from '../lib/themes';
-    const root = document.documentElement;
-    const buttons = document.querySelectorAll<HTMLButtonElement>('[data-theme-name]');
-    const system = matchMedia('(prefers-color-scheme: dark)');
-    let chosen = 'Sift';
-    const paint = () => {
-      const dark = root.dataset.theme ? root.dataset.theme === 'dark' : system.matches;
-      const palette = gallery.find((t) => t.name === chosen)?.[dark ? 'dark' : 'light'];
-      for (const [name, value] of Object.entries(siteColors(palette ? tokens(palette, dark) : null))) {
-        if (value) root.style.setProperty(name, value);
-        else root.style.removeProperty(name);
-      }
-      buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeName === chosen)));
-      // Only the one that shows is loaded.
-      const mode = dark ? 'dark' : 'light';
-      const picture = document.querySelector<HTMLImageElement>(`.yours .shot-${mode}`);
-      if (picture) picture.src = `/theme-${slug(chosen)}-${mode}.webp`;
-    };
-    buttons.forEach((b) =>
-      b.addEventListener('click', () => {
-        chosen = b.dataset.themeName ?? 'Sift';
-        paint();
-      }),
-    );
-    const again = () => void (chosen !== 'Sift' && paint());
-    system.addEventListener('change', again);
-    new MutationObserver(again).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    import '../scripts/landing';
   </script>
 </SiteLayout>
