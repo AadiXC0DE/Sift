@@ -7,12 +7,12 @@
 
 <p align="center"><sub>The real app, showing a made-up mailbox.</sub></p>
 
-Sift keeps your mail in a local database, so opening, searching and clearing it never waits for a web page. A Rust core does the work and your system's own web view draws it, so no browser is bundled. There is no Sift account and no Sift server.
+Sift keeps your mail in a local database, so opening, searching and clearing it never waits for a web page. A Rust core does the work and your system's own web view draws it, so no browser is bundled. There is no Sift account, no Sift server and no telemetry: Sift counts and reports nothing.
 
 ## What it does
 
-- **Split inbox.** People in one tab, notifications and newsletters in their own.
-- **The next step is already there.** Replies in your style wait in grey, and Tab takes them. The inbox can say what each message wants. Uses the ChatGPT or Claude plan, API key or local model you have. [How it works](docs/ai.md).
+- **An inbox in tabs.** People, notifications and newsletters apart, and tabs of your own such as clients or bills.
+- **The next step is already there.** Replies in your style wait in grey, and Tab takes them. The inbox can say what each message wants. Uses the ChatGPT or Claude plan, API key or local model you have, or what you connected to OpenCode. [How it works](docs/ai.md).
 - **Say what to do.** Ctrl+K, then “archive newsletters older than two weeks”. You see what will change first, and one undo takes it back.
 - **Search that answers.** Words find mail, also inside attached files. Questions get an answer above the mail it came from.
 - **Calendar.** Answer invitations, see your week, offer free times, and prepare for a meeting.
@@ -20,10 +20,10 @@ Sift keeps your mail in a local database, so opening, searching and clearing it 
 - **Snooze and send later.** Type “fri 3pm” or “2 days”, or pick a time.
 - **Follow-ups.** A reminder that disappears when somebody replies first.
 - **Snippets.** Type `;` and a name to insert text you use often, with the recipient's name filled in.
-- **Shortcuts you can change.** Start from Sift's, Gmail's or Superhuman's.
+- **Make it yours.** Ten themes or your own from four colors, one key for several steps, and any shortcut changed. Start from Sift's, Gmail's or Superhuman's keys, and take your setup along in one file.
 - **Every Gmail account in one list**, or one at a time.
 - **Privacy.** Remote images wait for your OK, and tracking pixels are removed.
-- **Works offline.** Search and read downloaded mail; changes sync when you reconnect.
+- **Works offline**, and while its window is closed: scheduled mail leaves, reminders come, and a daily brief says what waits.
 
 ## Install
 
@@ -60,11 +60,13 @@ To try it with a made-up mailbox instead of your own, set `SIFT_DEMO=1` and poin
 
 ```sh
 pnpm lint && pnpm test                                # frontend
-pnpm e2e                                              # browser suite
+pnpm e2e:bundle && PW_PREVIEW=1 pnpm e2e              # in a browser
 cargo test --manifest-path src-tauri/Cargo.toml       # Rust core
 ```
 
-More: [architecture](docs/architecture.md), [releasing](docs/release.md), [roadmap](docs/roadmap.md). Bugs and ideas are welcome in [issues](https://github.com/AadiXC0DE/Sift/issues).
+## Help
+
+Bugs, ideas, themes and code are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how to start. The [roadmap](docs/roadmap.md) says how Sift compares with other mail apps and what comes next. More to read: [architecture](docs/architecture.md), [AI in Sift](docs/ai.md), [releasing](docs/release.md), [security](SECURITY.md).
 
 ## License
 

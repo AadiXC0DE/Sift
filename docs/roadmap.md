@@ -29,7 +29,7 @@ Not everywhere yet.
 | PGP                            | Thunderbird, Hylki                                                 | No                                 | 2.4     |
 | Phone                          | Superhuman, Shortwave, Spark                                       | No                                 | 3.0     |
 
-**Not planned.** Telling a sender's readers apart by tracking pixels: Sift removes those. Team inboxes and CRM: they need a server, and others do them well. Plugins that run code, and CSS snippets: an app that shows strangers' HTML and holds private mail can't keep them in check. The [MCP server](ai.md#sift-for-other-ai-apps) is the way to extend Sift.
+**Not planned.** Tracking who opens your mail: Sift removes such pixels from the mail you get. Team inboxes and CRM: they need a server, and others do them well. Plugins that run code, and CSS snippets: an app that shows strangers' HTML and holds private mail can't keep them in check. The [MCP server](ai.md#sift-for-other-ai-apps) is the way to extend Sift.
 
 ## 2.1.1: mail you can rely on
 

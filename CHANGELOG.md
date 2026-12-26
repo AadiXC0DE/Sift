@@ -1,5 +1,52 @@
 # Changelog
 
+## v2.2.0 (unreleased)
+
+Sift becomes yours: your own tabs, actions, themes and keys. And mail you can rely on: a review of everything between Sift and Gmail found faults that tests with made-up mail had hidden.
+
+### New
+
+- **Your own inbox tabs.** A tab is a search with a name, such as Clients or Bills. Every conversation is in exactly one, and what fits none stays where it was. `{` and `}` go from tab to tab.
+- **Your own actions.** One key for several steps, such as label, mark as read and archive, with one undo. Also in the command palette and in the menu of a conversation.
+- **Themes.** Ten to choose from, or make your own from four colors and send it to a friend as one line of text. Sift works out the other shades and keeps all text readable. Messages follow the theme.
+- **Works while the window is closed.** Scheduled mail leaves, reminders come and new mail is announced. Sift can start with the computer. You can turn both off in Settings.
+- **A daily brief.** At a time you choose, one notification says what waits for you, who wrote and what your first meeting is.
+- **OpenCode.** Use whatever AI you connected to OpenCode. Your plugins and MCP servers stay out of it.
+- **Sizes.** Make everything larger or smaller with Ctrl+= and Ctrl+-, choose the size of message text, and give the preview in the list a line of its own.
+- **Take your setup along.** Settings, themes, tabs, actions, shortcuts and snippets are one file. It holds no mail, accounts or passwords.
+- A click on a notification opens the conversation it is about. Switching back to Sift no longer jumps to one.
+
+### Fixed: sending
+
+- A message that may not have been sent could be shown as sent, and its draft was then deleted. Now only a copy in Sent counts as proof.
+- Mail with two or more Bcc recipients could not be sent with an app password.
+- Mail could be sent twice when the connection broke right after sending.
+- The five second undo gave no time to undo.
+- Scheduled mail carried the date it was scheduled, not the date it left, and could lose its file when it was scheduled again.
+- Editing a scheduled message cancelled it without a word. It now stays scheduled with your changes, or tells you why it can't.
+- Sending a message again after a failure did nothing and said “Sent”.
+
+### Fixed: your mailbox
+
+- Mail that arrived while Sift was syncing could be missed for good. Mail that was missed before comes back.
+- Your Gmail labels work with an app password: their lists, counts and search, and making, renaming and deleting them, with any characters in the name. Labels made or deleted in Gmail show up.
+- After a short loss of connection or sleep, Sift goes on by itself. Before, it waited until you came back to the window.
+- Undoing “move to Trash” could leave your own replies in Gmail's Trash.
+- “Move to label” could archive conversations without the label.
+- Some mail that isn't in English could not be opened and stopped older mail from loading.
+- One message that can't be downloaded no longer blocks the older ones, and large messages arrive on slow connections.
+- “Search Gmail” shows the newest results first and finds words with accents.
+- Drafts you write on your phone or on the web appear in Sift, except those with attached files.
+- New mail with attachments shows the paperclip right away.
+- Mail deleted for good elsewhere disappears from Sift too.
+
+### Fixed: the rest
+
+- The window couldn't be closed while a message was open.
+- Undoing a snooze left its label.
+- Switching accounts could leave a label of the other account on screen.
+- Words that are part of a command's name find that command in Ctrl+K instead of going to the AI.
+
 ## v2.1.0 (2026-12-26)
 
 The AI you connect is now part of the mail app instead of a page beside it, and Sift knows your calendar.
