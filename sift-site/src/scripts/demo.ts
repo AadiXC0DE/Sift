@@ -19,7 +19,7 @@ const app = () => frame.contentWindow as (Window & typeof globalThis) | null;
 const page = () => frame.contentDocument!;
 
 export function loadDemo(): void {
-  if (!box || !plays || innerWidth < NEEDS) return;
+  if (!box || !plays || innerWidth < NEEDS || frame.isConnected) return;
   document.querySelectorAll('.plays kbd').forEach((k) => {
     if (k.textContent === 'Ctrl K') k.textContent = platform === 'macos' ? '⌘K' : 'Ctrl K';
   });
@@ -30,18 +30,72 @@ export function loadDemo(): void {
     const row = page().querySelector<HTMLElement>('[data-testid="row-w-contract"]');
     if (!row) return;
     const style = page().createElement('style');
-    style.textContent = '.sift-learn-keys { display: none !important }';
+    style.textContent =
+      '.sift-learn-keys { display: none !important } * { overscroll-behavior: auto !important }';
     page().head.append(style);
     follow();
     row.click();
     await wait(350);
-    box.dataset.live = '';
-    plays.dataset.live = '';
+    box.dataset.ready = '';
+    if (theme) reveal();
     // Whoever takes over is not talked over.
     app()?.addEventListener('pointerdown', (e) => e.isTrusted && stop(), true);
     app()?.addEventListener('keydown', (e) => e.isTrusted && stop(), true);
   });
   box.append(frame);
+  enter(box);
+}
+
+/**
+ * Put the app in the place of its picture. Never by itself: only when somebody
+ * uses it, plays something or picks a theme. The picture was taken of this very
+ * page, so nothing else changes.
+ */
+export function reveal(): void {
+  if (box && 'ready' in box.dataset) box.dataset.live = '';
+}
+async function ready(): Promise<boolean> {
+  loadDemo();
+  for (let i = 0; i < 200 && !('ready' in box!.dataset); i++) await wait(50);
+  return 'ready' in box!.dataset;
+}
+
+/** From now on it may take the focus (see scripts/site-demo.mjs). */
+const awake = () => Object.assign(app()!, { awake: true });
+
+/**
+ * The wheel belongs to the page until somebody clicks into the app, and again
+ * once the pointer has left it. Otherwise nobody gets past the window.
+ */
+function enter(box: HTMLElement): void {
+  box.addEventListener('click', async (e) => {
+    if ('used' in box.dataset || !(await ready())) return;
+    reveal();
+    box.dataset.used = '';
+    awake();
+    stop();
+    const r = frame.getBoundingClientRect();
+    const [x, y] = [e.clientX - r.left, e.clientY - r.top];
+    const target = page().elementFromPoint(x, y) as HTMLElement | null;
+    const w = app()!;
+    const init = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, view: w };
+    w.focus();
+    target?.closest<HTMLElement>('button, a, input, textarea, [tabindex]')?.focus({ preventScroll: true });
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+      const Kind = type.startsWith('pointer') ? w.PointerEvent : w.MouseEvent;
+      target?.dispatchEvent(new Kind(type, init));
+    }
+  });
+  box.addEventListener('mouseleave', () => delete box.dataset.used);
+  // What a click would do, said next to the pointer.
+  const hint = box.querySelector<HTMLElement>('.hint');
+  box.addEventListener('pointermove', (e) => {
+    const r = box.getBoundingClientRect();
+    hint?.style.setProperty(
+      'transform',
+      `translate(${e.clientX - r.left + 16}px, ${e.clientY - r.top + 18}px)`,
+    );
+  });
 }
 
 /** Light and dark, and the theme somebody picked, go for the app as well. */
@@ -203,6 +257,9 @@ plays?.querySelectorAll<HTMLButtonElement>('[data-play]').forEach((button) =>
     if (seen.top < 0 || seen.bottom > innerHeight + 120) {
       scrollTo({ top: scrollY + seen.top - 72, behavior: still ? 'auto' : 'smooth' });
     }
+    if (!(await ready()) || run !== id) return;
+    reveal();
+    awake();
     void button.offsetWidth;
     button.dataset.playing = '';
     try {

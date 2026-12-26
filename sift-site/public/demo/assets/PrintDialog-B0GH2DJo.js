@@ -1,4 +1,4 @@
-import{At as e,On as t,Pn as n,in as r,jn as i,jt as a}from"./index.e2e-D_NDlXdl.js";import{t as o}from"./Switch-C5c3MXN0.js";import{t as s}from"./plainText-DSvGa69_.js";var c=n(i(),1),l=[`.gmail_quote`,`.yahoo_quoted`,`[id^="divRplyFwdMsg"]`,`blockquote[type="cite"]`,`blockquote.cite`,`#divRplyFwdMsg`],u=`
+import{At as e,On as t,Pn as n,in as r,jn as i,jt as a}from"./index.e2e-BLxih1lp.js";import{t as o}from"./Switch--1yt3R4d.js";import{t as s}from"./plainText-DSvGa69_.js";var c=n(i(),1),l=[`.gmail_quote`,`.yahoo_quoted`,`[id^="divRplyFwdMsg"]`,`blockquote[type="cite"]`,`blockquote.cite`,`#divRplyFwdMsg`],u=`
 html, body { margin: 0; padding: 0; background: #fff; color: #000; }
 @page { margin: 16mm; }
 table, thead, tbody, tfoot, tr, td, th, img { page-break-inside: avoid; break-inside: avoid; }

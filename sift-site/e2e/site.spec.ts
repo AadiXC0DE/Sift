@@ -53,14 +53,18 @@ test('a theme colors the page, follows light and dark, and Sift’s own comes ba
   await page.goto('/');
   const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   const own = await background();
+  // Its slice is a dark one, and so the page is.
   await page.getByRole('button', { name: 'Gruvbox' }).click();
+  await expect.poll(background).toBe('rgb(40, 40, 40)');
+  await page.click('#theme-toggle');
   await expect.poll(background).toBe('rgb(251, 241, 199)');
-  const picture = page.locator('.yours-shot .on-light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  const picture = page.locator('.fan img[data-slug=gruvbox]');
   await expect(picture).toHaveAttribute('src', '/theme-gruvbox-light.webp');
   await expect.poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
-  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.click('#theme-toggle');
   await expect.poll(background).toBe('rgb(40, 40, 40)');
-  await page.emulateMedia({ colorScheme: 'light' });
+  await page.click('#theme-toggle');
   await page.getByRole('button', { name: 'Sift', exact: true }).click();
   await expect.poll(background).toBe(own);
 });
@@ -68,7 +72,7 @@ test('a theme colors the page, follows light and dark, and Sift’s own comes ba
 test('the app runs in the page, can be used and shown around, and takes on a theme', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
-  await expect(page.locator('.plays')).toHaveAttribute('data-live', '');
+  await expect(page.locator('.window')).toHaveAttribute('data-ready', '', { timeout: 15000 });
   const app = page.frameLocator('.window iframe');
   await expect(app.getByText('Countersign the signed contract this week', { exact: false })).toBeVisible();
   const play = async (name: string) => {
@@ -89,6 +93,7 @@ test('the app runs in the page, can be used and shown around, and takes on a the
   await done('meet');
   await expect(app.locator('.sift-cite').first()).toBeVisible();
   await page.click('[data-theme-name=Nord]');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect
     .poll(() => app.locator('html').evaluate((e) => getComputedStyle(e).getPropertyValue('--n0').trim()))
     .toBe(
@@ -102,17 +107,6 @@ test('a small screen gets pictures and never loads the app', async ({ page }) =>
   page.on('request', (r) => asked.push(r.url()));
   await page.goto('/', { waitUntil: 'networkidle' });
   expect(asked.filter((u) => u.includes('/demo/'))).toEqual([]);
-  // The pile keeps off the words above it.
-  await page.waitForTimeout(2500);
-  const [slips, words] = await page.evaluate(() => [
-    Math.min(
-      ...[...document.querySelectorAll<HTMLElement>('.slip')]
-        .filter((s) => getComputedStyle(s).visibility === 'visible')
-        .map((s) => s.getBoundingClientRect().top),
-    ),
-    document.querySelector('.hero-side')!.getBoundingClientRect().bottom,
-  ]);
-  expect(slips).toBeGreaterThan(words - 4);
 });
 
 test('Tab takes the reply, and an open gap is not sent', async ({ page }) => {
@@ -169,4 +163,221 @@ test('search engines and language models get what they need', async ({ page, req
   const map = await (await request.get('/sitemap-0.xml')).text();
   expect(map).toContain('/connect');
   expect(map).not.toMatch(/demo|404|benchmarks/);
+});
+
+for (const width of [390, 1024, 1440, 1920]) {
+  test(`the mail that falls keeps off the words at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const lying = () =>
+      page.evaluate(() => {
+        const words = [...document.querySelectorAll('.hero-side p, [data-get]')].map((e) =>
+          e.getBoundingClientRect(),
+        );
+        const slips = [...document.querySelectorAll<HTMLElement>('.sky .slip')].filter(
+          (s) => s.style.visibility === 'visible',
+        );
+        const on = slips.filter((s) => {
+          const a = s.getBoundingClientRect();
+          return words.some(
+            (b) => a.left < b.right && a.right > b.left && a.top < b.bottom - 2 && a.bottom > b.top,
+          );
+        });
+        return { slips: slips.length, on: on.length };
+      });
+    await expect.poll(async () => (await lying()).slips).toBeGreaterThan(3);
+    await page.waitForTimeout(5000);
+    await expect.poll(async () => (await lying()).on).toBe(0);
+    expect((await lying()).slips).toBeGreaterThan(2);
+  });
+}
+
+test('the wheel is for the page until somebody clicks into the app', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/');
+  await expect(page.locator('.window')).toHaveAttribute('data-ready', '', { timeout: 15000 });
+  await page.evaluate(() =>
+    scrollTo({ top: document.querySelector('.window')!.getBoundingClientRect().top + scrollY - 80 }),
+  );
+  await page.waitForTimeout(700);
+  // Over the list of the app, which could scroll itself.
+  const app = page.frameLocator('.window iframe');
+  const row = (await app.getByText('Three screen changes', { exact: false }).boundingBox())!;
+  await page.mouse.move(row.x + 20, row.y + 5);
+  const top = () => page.evaluate(() => scrollY);
+  const before = await top();
+  await page.mouse.wheel(0, 300);
+  await expect.poll(top).toBeGreaterThan(before + 250);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(top).toBeLessThan(before + 10);
+  await page.mouse.click(row.x + 20, row.y + 5);
+  await expect(app.getByRole('heading', { name: 'Notes on the booking screens' })).toBeVisible();
+  await expect(page.locator('.window')).toHaveAttribute('data-used', '');
+  await page.mouse.move(5, 500);
+  await expect(page.locator('.window')).not.toHaveAttribute('data-used', '');
+});
+
+test('own colors go into the page, and out as a line Sift can read', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/');
+  await page.locator('.wells input[name=background]').fill('#102030');
+  await expect
+    .poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor))
+    .toBe('rgb(16, 32, 48)');
+  await page.click('#copy-theme');
+  await expect(page.locator('#copy-theme')).toContainText('Copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Mine light( #[0-9a-f]{6}){4}$/);
+});
+
+test('the keyboard on the page answers to the one on the desk', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.keyboard').scrollIntoViewIfNeeded();
+  await page.locator('.card').scrollIntoViewIfNeeded();
+  const from = page.locator('.card b');
+  await expect(page.locator('.verb')).not.toBeEmpty();
+  await page.keyboard.press('s');
+  await expect(page.locator('.verb')).toHaveText('Star');
+  // It stops playing by itself.
+  await page.waitForTimeout(1800);
+  await expect(page.locator('.verb')).toHaveText('Star');
+  const first = await from.textContent();
+  await page.keyboard.press('e');
+  await expect(page.locator('.verb')).toHaveText('Archive');
+  await expect(from).not.toHaveText(first!);
+  await page.keyboard.press('z');
+  await expect(from).toHaveText(first!);
+});
+
+test('mail drops into the tab it fits, and another description starts anew', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.tray').scrollIntoViewIfNeeded();
+  await expect(page.locator('.tray li').first()).toContainText(/seed rounds|invest/);
+  await page.getByRole('button', { name: 'Bills I still have to pay' }).click();
+  await expect(page.locator('.tray b').first()).toHaveText('To pay');
+  await expect(page.locator('.tray li').first()).toContainText('due');
+});
+
+test('nothing moves for those who asked for that, and all of it is there', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(page.locator('.need ol')).toHaveAttribute('data-sifted', '');
+  await expect(page.locator('.tray li')).toHaveCount(2);
+  await page.waitForTimeout(600);
+  const place = () =>
+    page
+      .locator('.sky .slip')
+      .first()
+      .evaluate((e) => e.style.transform);
+  const at = await place();
+  expect(at).toContain('translate');
+  await page.waitForTimeout(400);
+  expect(await place()).toBe(at);
+});
+
+test('the app that loads doesn’t pull the page to itself', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await page.evaluate(() =>
+    scrollTo({
+      top: document.querySelector('.board')!.getBoundingClientRect().top + scrollY,
+      behavior: 'instant',
+    }),
+  );
+  const at = await page.evaluate(() => scrollY);
+  await expect(page.locator('.window')).toHaveAttribute('data-ready', '', { timeout: 15000 });
+  await page.waitForTimeout(2500);
+  expect(await page.evaluate(() => [scrollY, document.activeElement!.tagName])).toEqual([at, 'BODY']);
+});
+
+for (const o of [
+  { name: 'light', width: 1440 },
+  { name: 'dark', width: 1440, colorScheme: 'dark' as const },
+  { name: 'dark chosen before', width: 1440, stored: 'dark' },
+  { name: 'a narrow window', width: 1000 },
+  { name: 'a phone', width: 390 },
+]) {
+  test(`nothing jumps or changes while the page loads: ${o.name}`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({
+      baseURL,
+      viewport: { width: o.width, height: 900 },
+      colorScheme: o.colorScheme ?? 'light',
+    });
+    if (o.stored) await context.addInitScript((t) => localStorage.setItem('sift-theme', t), o.stored);
+    await context.addInitScript(() => {
+      const shifts: number[] = [];
+      Object.assign(window, { shifts });
+      new PerformanceObserver((l) =>
+        l.getEntries().forEach((e) => shifts.push((e as PerformanceEntry & { value: number }).value)),
+      ).observe({
+        type: 'layout-shift',
+        buffered: true,
+      });
+    });
+    const page = await context.newPage();
+    // Slow fonts and pictures bring out what a fast computer hides.
+    await page.route(/\.(woff2|webp)$/, async (route) => {
+      await new Promise((r) => setTimeout(r, 400));
+      await route.continue();
+    });
+    const pictures: string[] = [];
+    page.on('request', (r) => /(ai-inbox|hero-phone)/.test(r.url()) && pictures.push(r.url()));
+    await page.goto('/');
+    // Not before it is complete.
+    expect(
+      await page
+        .locator('.window')
+        .evaluate((w) => 'waits' in (w as HTMLElement).dataset || w.querySelector('img')!.complete),
+    ).toBe(true);
+    await page.waitForTimeout(6500);
+    const dark = o.colorScheme === 'dark' || o.stored === 'dark';
+    expect(await page.locator('#shot img').evaluate((i: HTMLImageElement) => i.currentSrc)).toMatch(
+      dark ? /-dark\.webp$/ : /(inbox-light|hero-phone)\.webp$/,
+    );
+    if (!o.stored) expect(pictures).toHaveLength(1);
+    expect(
+      await page.evaluate(() =>
+        (window as unknown as { shifts: number[] }).shifts.reduce((a, b) => a + b, 0),
+      ),
+    ).toBeLessThan(0.0005);
+    // The app is there, and nobody sees it before they use it.
+    if (o.width >= 900) await expect(page.locator('.window')).toHaveAttribute('data-ready', '');
+    await expect(page.locator('.window')).not.toHaveAttribute('data-live', '');
+    await context.close();
+  });
+}
+
+test('the app looks like its picture when it takes its place', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/');
+  const box = page.locator('.window');
+  await expect(box).toHaveAttribute('data-ready', '', { timeout: 15000 });
+  await page.evaluate(() =>
+    scrollTo({
+      top: document.querySelector('.stage')!.getBoundingClientRect().top + scrollY - 70,
+      behavior: 'instant',
+    }),
+  );
+  await page.waitForTimeout(1200);
+  const before = await box.screenshot({ animations: 'disabled' });
+  await box.evaluate((b) => ((b as HTMLElement).dataset.live = ''));
+  const after = await box.screenshot({ animations: 'disabled' });
+  const different = await page.evaluate(
+    async ([a, b]) => {
+      const read = async (data: string) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+        canvas.drawImage(image, 0, 0);
+        return canvas.getImageData(0, 0, image.width, image.height).data;
+      };
+      const [x, y] = [await read(a), await read(b)];
+      let n = 0;
+      for (let i = 0; i < x.length; i += 4)
+        if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 150) n++;
+      return n / (x.length / 4);
+    },
+    [before.toString('base64'), after.toString('base64')],
+  );
+  // The picture has twice the pixels, so its letters are a little softer. A
+  // different time or a row out of place is far more than this.
+  expect(different).toBeLessThan(0.012);
 });

@@ -5,6 +5,44 @@
     <script>
       // Every visit starts with the same mailbox.
       for (const key of Object.keys(localStorage)) if (/^(fixture:|sift:)/.test(key)) localStorage.removeItem(key);
+      // The picture of the app on the page was taken at this time, in English.
+      const Own = Date;
+      const ahead = new Own(2026, 11, 17, 17, 30) - Own.now();
+      window.Date = class Date extends Own {
+        constructor(...given) {
+          super(...(given.length ? given : [Own.now() + ahead]));
+        }
+        static now() {
+          return Own.now() + ahead;
+        }
+      };
+      for (const name of ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString']) {
+        const own = Own.prototype[name];
+        Own.prototype[name] = function (language, options) {
+          return own.call(this, language ?? 'en-US', options);
+        };
+      }
+      const Format = Intl.DateTimeFormat;
+      Intl.DateTimeFormat = Object.assign(
+        function (language, options) {
+          return new Format(language ?? 'en-US', options);
+        },
+        { supportedLocalesOf: Format.supportedLocalesOf, prototype: Format.prototype },
+      );
+      // In the page the app must not move what is around it, and it gets the
+      // focus only once somebody uses it (sift-site/src/scripts/demo.ts).
+      const keep = (proto, name) => {
+        const own = proto[name];
+        proto[name] = function (...given) {
+          if (name === 'focus' && !window.awake) return;
+          const { scrollX: left, scrollY: top } = parent;
+          own.apply(this, given);
+          // The page scrolls smoothly, so it only begins to move here.
+          if (parent !== window) parent.scrollTo({ left, top, behavior: 'instant' });
+        };
+      };
+      keep(HTMLElement.prototype, 'focus');
+      keep(Element.prototype, 'scrollIntoView');
     </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -33,7 +71,7 @@
       })();
     </script>
     <style>html,body{height:100%;margin:0}</style>
-    <script type="module" crossorigin src="/demo/assets/index.e2e-D_NDlXdl.js"></script>
+    <script type="module" crossorigin src="/demo/assets/index.e2e-BLxih1lp.js"></script>
     <link rel="stylesheet" crossorigin href="/demo/assets/index-C1pQGYnJ.css">
   </head>
   <body>
