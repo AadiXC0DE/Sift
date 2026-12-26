@@ -557,6 +557,8 @@ export interface Settings {
   sendAndArchiveDefault: boolean;
   wakeSnoozedUnread: boolean;
   splitInbox: boolean;
+  /** Closing the window leaves Sift running. Changed with `background_set`. */
+  keepRunning: boolean;
   notifications: string;
   /** P8.4: hide the subject line in the notification body. */
   notificationsHideSubject: boolean;
@@ -607,6 +609,7 @@ export const defaultSettings: Settings = {
   sendAndArchiveDefault: true,
   wakeSnoozedUnread: true,
   splitInbox: false,
+  keepRunning: true,
   notifications: 'inbox',
   notificationsHideSubject: false,
   notificationsMutedAccounts: [],
@@ -626,6 +629,13 @@ export const defaultSettings: Settings = {
   updatesLastCheckVersion: '',
   updatesLastCheckError: '',
 };
+
+/** What Sift does without its window. */
+export interface BackgroundState {
+  keepRunning: boolean;
+  /** Start with the computer, in the background. */
+  startAtLogin: boolean;
+}
 
 /** Counts the removal dialog shows before an account is deleted (P4.4). */
 export interface RemovalCounts {

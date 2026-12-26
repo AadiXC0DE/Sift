@@ -16,7 +16,7 @@
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "transparent": false,
-        "visible": true
+        "visible": false
       }
     ],
     "security": {

@@ -20,9 +20,48 @@ import { SnippetsPanel } from '../snippets/SnippetsPanel';
 import { RulesPanel } from '../rules/RulesPanel';
 import { toast } from 'sonner';
 import { readSiftError } from '../../lib/siftError';
-import type { Account, Settings } from '../../app/ipc/types';
+import type { Account, BackgroundState, Settings } from '../../app/ipc/types';
 
 const accents = ['blue', 'indigo', 'violet', 'rose', 'orange', 'green', 'teal', 'graphite'] as const;
+
+/** What happens without the window. Rust and the system own both answers. */
+function BackgroundRows() {
+  const [state, setState] = React.useState<BackgroundState | null>(null);
+  React.useEffect(() => {
+    api.background_get().then(setState, () => {});
+  }, []);
+  if (!state) return null;
+  const change = (next: BackgroundState) => {
+    setState(next);
+    api.background_set(next).then(setState, (e) => {
+      setState(state);
+      toast.error(readSiftError(e).message);
+    });
+  };
+  return (
+    <>
+      <Row
+        label="Keep running when the window is closed"
+        hint="Scheduled mail leaves, reminders come and new mail is announced."
+      >
+        <Switch
+          checked={state.keepRunning}
+          ariaLabel="Keep running when the window is closed"
+          onChange={(keepRunning) => change({ keepRunning, startAtLogin: keepRunning && state.startAtLogin })}
+        />
+      </Row>
+      {state.keepRunning && (
+        <Row label="Start with the computer" hint="In the background, without opening the window.">
+          <Switch
+            checked={state.startAtLogin}
+            ariaLabel="Start with the computer"
+            onChange={(startAtLogin) => change({ ...state, startAtLogin })}
+          />
+        </Row>
+      )}
+    </>
+  );
+}
 
 /** The accent a theme brings, in the mode that is on. */
 function themeAccent({ colorTheme }: Settings): string | undefined {
@@ -290,6 +329,7 @@ export function SettingsDialog({
                   onChange={(v) => void set({ wakeSnoozedUnread: v })}
                 />
               </Row>
+              <BackgroundRows />
               <Button
                 onClick={() => {
                   toast.promise(api.sync_now(), {

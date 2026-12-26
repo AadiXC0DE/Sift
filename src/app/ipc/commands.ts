@@ -4,6 +4,7 @@ import type {
   Account,
   AttachmentRef,
   AttachmentRefKey,
+  BackgroundState,
   ConnectivityState,
   ComposeLimits,
   OperationState,
@@ -15,6 +16,7 @@ import type {
   RemovalCounts,
   SaveAllResult,
   SaveAsResult,
+  ScheduleRequest,
   SendHandle,
   Settings,
   StorageUsage,
@@ -129,8 +131,18 @@ export const api = {
   drafts_upsert: (a: { draft: Draft; expectedRevision?: number }) => call<Draft>('drafts_upsert', a),
   // Explicit discard only: the send path must never call this.
   drafts_delete: (local_id: string) => call<void>('drafts_delete', { localId: local_id }),
-  drafts_send: (a: { localId: string; revision: number; notBefore?: number; archiveAfterSend?: boolean }) =>
-    call<SendHandle>('drafts_send', a),
+  /** `notBefore` ends the undo window; a time the user chose goes in `schedule`. */
+  drafts_send: (a: {
+    localId: string;
+    revision: number;
+    notBefore?: number;
+    archiveAfterSend?: boolean;
+    schedule?: ScheduleRequest;
+  }) => call<SendHandle>('drafts_send', a),
+  /** Schedule an edited message again for the time it had; null when it holds none. */
+  drafts_resume: (a: { localId: string }) => call<SendHandle | null>('drafts_resume', a),
+  /** Take a message out of Send Later and keep it as a draft. */
+  drafts_unschedule: (a: { localId: string }) => call<void>('drafts_unschedule', a),
   send_cancel: (a: { opId: number }) => call<Draft>('send_cancel', a),
   compose_limits: () => call<ComposeLimits>('compose_limits'),
   contacts_suggest: (account_id: string, q: string, limit: number) =>
@@ -192,6 +204,11 @@ export const api = {
    * hanging if the restart takes a moment.
    */
   app_relaunch: () => call<void>('app_relaunch'),
+  app_quit: () => call<void>('app_quit'),
+  /** Close the window the way the user chose: hide it, or quit. */
+  window_close: () => call<void>('window_close'),
+  background_get: () => call<BackgroundState>('background_get'),
+  background_set: (next: BackgroundState) => call<BackgroundState>('background_set', { ...next }),
   unsubscribe: (account_id: string, message_id: string) =>
     call<UnsubscribeResult>('unsubscribe', {
       accountId: account_id,

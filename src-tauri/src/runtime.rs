@@ -29,58 +29,6 @@ pub struct RuntimeHost {
     pub badge: BadgeFn,
 }
 
-/// The most recent notification Sift raised, so bringing the app forward can
-/// open what it was about.
-///
-/// The OS reports *focus*, not which notification was clicked: the desktop
-/// notification API in use exposes no activation callback. Sift therefore
-/// remembers the ref it last notified about and opens it when the window comes
-/// forward within a short window after the banner — which is what a click does,
-/// and also what a deliberate switch back to the app does. Both land the user
-/// on the conversation they were just told about, and a stale ref is dropped
-/// rather than surprising anyone later.
-const NAV_FRESHNESS_MS: i64 = 10 * 60 * 1000;
-
-static PENDING_NAV: std::sync::LazyLock<std::sync::Mutex<Option<(String, String, i64)>>> =
-    std::sync::LazyLock::new(|| std::sync::Mutex::new(None));
-
-pub fn remember_nav_target(account_id: &str, thread_id: &str) {
-    if let Ok(mut slot) = PENDING_NAV.lock() {
-        *slot = Some((
-            account_id.to_string(),
-            thread_id.to_string(),
-            crate::db::now_ms(),
-        ));
-    }
-}
-
-/// Consume the pending navigation target, if it is still fresh.
-pub fn take_pending_nav() -> Option<(String, String)> {
-    let mut slot = PENDING_NAV.lock().ok()?;
-    let (account, thread, at) = slot.take()?;
-    if crate::db::now_ms() - at > NAV_FRESHNESS_MS {
-        return None;
-    }
-    Some((account, thread))
-}
-
-/// Bring the app forward and open the thread the last notification named.
-/// Called when the window gains focus.
-pub fn flush_pending_nav(app: &AppHandle) {
-    let Some((account_id, thread_id)) = take_pending_nav() else {
-        return;
-    };
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
-    let _ = app.emit(
-        "nav:open-thread",
-        serde_json::json!({ "accountId": account_id, "threadId": thread_id }),
-    );
-}
-
 impl RuntimeHost {
     pub fn for_app(app: &AppHandle) -> Self {
         let emitter = app.clone();
@@ -94,9 +42,6 @@ impl RuntimeHost {
                 let _ = emitter.emit(event, payload);
             }),
             notify_os: Arc::new(move |request| {
-                // The ref is remembered before the banner so a click that
-                // arrives immediately still has somewhere to go.
-                remember_nav_target(&request.account_id, &request.thread_id);
                 #[cfg(not(test))]
                 {
                     use tauri_plugin_notification::NotificationExt;
@@ -106,6 +51,9 @@ impl RuntimeHost {
                     let mut builder = notifier
                         .notification()
                         .builder()
+                        // What a click on it opens; see `background`.
+                        .extra("accountId", request.account_id.clone())
+                        .extra("threadId", request.thread_id.clone())
                         .title(request.title.clone())
                         .body(request.body.clone());
                     // Native sound only: the OS decides whether it is audible,
@@ -133,6 +81,7 @@ impl RuntimeHost {
                 if let Some(window) = badged.get_webview_window("main") {
                     crate::badge::set(&window, count);
                 }
+                crate::background::set_unread(&badged, count);
             }),
         }
     }
@@ -403,6 +352,11 @@ async fn drain_loop(
                 match drained {
                     Ok(true) => {
                         worked = true;
+                        // A draft that was sent, or whose copy was saved.
+                        (host.emit)(
+                            "store:drafts",
+                            serde_json::json!({ "account_id": account_id }),
+                        );
                         if !state.is_current(account_id, generation).await {
                             return;
                         }

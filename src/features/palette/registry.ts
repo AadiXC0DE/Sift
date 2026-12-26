@@ -144,6 +144,13 @@ for (const theme of ['light', 'dark', 'system'] as const) {
     run: () => useSettings.getState().set({ theme }),
   });
 }
+registerCommand({
+  id: 'quit',
+  title: 'Quit Sift',
+  section: 'App',
+  when: () => true,
+  run: () => void api.app_quit().catch(() => {}),
+});
 for (const tab of SETTINGS_TABS) {
   registerCommand({
     id: `settings-${tab}`,

@@ -1232,6 +1232,10 @@ pub struct Settings {
     pub wake_snoozed_unread: bool,
     #[serde(rename = "splitInbox")]
     pub split_inbox: bool,
+    /// Closing the window leaves Sift running, so that scheduled mail leaves
+    /// and reminders come.
+    #[serde(rename = "keepRunning", default = "settings_true")]
+    pub keep_running: bool,
     #[serde(rename = "notifications")]
     pub notifications: String,
     /// P8.4: hide the subject line in the notification body. The notification
@@ -1321,6 +1325,7 @@ impl Default for Settings {
             send_and_archive_default: true,
             wake_snoozed_unread: true,
             split_inbox: false,
+            keep_running: true,
             notifications: "inbox".into(),
             notifications_hide_subject: false,
             notifications_muted_accounts: Vec::new(),

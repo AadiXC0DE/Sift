@@ -166,16 +166,3 @@ pub async fn vip_candidates(
         .await
         .map_err(db_error)
 }
-
-/// Consume the ref of a notification the user just came back to.
-///
-/// The OS reports focus rather than which banner was clicked, so the runtime
-/// remembers the last ref it notified about; the frontend may either listen for
-/// the `nav:open-thread` event or pull it here, and the second reader gets
-/// nothing rather than a stale navigation.
-#[tauri::command]
-pub async fn notification_pending_open() -> Result<Option<serde_json::Value>, SiftError> {
-    Ok(crate::runtime::take_pending_nav().map(|(account_id, thread_id)| {
-        serde_json::json!({ "accountId": account_id, "threadId": thread_id })
-    }))
-}

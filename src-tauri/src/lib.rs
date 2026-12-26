@@ -2,6 +2,7 @@ pub mod actions;
 pub mod ai;
 pub mod app_state;
 pub mod attachments;
+pub mod background;
 pub mod badge;
 pub mod calendar;
 pub mod cleanup;
@@ -149,16 +150,24 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(
+            // Whether the window shows is decided at every start.
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::all()
+                        & !tauri_plugin_window_state::StateFlags::VISIBLE,
+                )
+                .build(),
+        )
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![background::HIDDEN]),
+        ))
         // A second launch hands over its arguments and exits, so it has to bring
         // the running window forward; otherwise it looks like nothing happened.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             open_mailto_args(app, args);
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            background::show(app);
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
@@ -174,9 +183,8 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             let _ = std::fs::create_dir_all(&data_dir);
             let db = db::Db::open(&data_dir).expect("open db");
             // theme -> native background to avoid white flash
+            let settings = tauri::async_runtime::block_on(db.settings_get()).unwrap_or_default();
             if let Some(w) = app.get_webview_window("main") {
-                let settings =
-                    tauri::async_runtime::block_on(db.settings_get()).unwrap_or_default();
                 // Respect the OS appearance when the setting is "system",
                 // otherwise a dark-mode Mac still gets a light flash.
                 let dark = match settings.theme.as_str() {
@@ -193,7 +201,6 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
                 } else {
                     tauri::window::Color(250, 250, 249, 255)
                 })));
-                eprintln!("perf:window-shown {}", db::now_ms());
             }
             if let Err(e) = tauri::async_runtime::block_on(crate::demo::seed_if_enabled(&db)) {
                 eprintln!("demo seed: {e}");
@@ -204,6 +211,10 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             state.set_emitter(app.app_handle().clone());
             app.manage(state);
             app.manage(commands::ai::AiState::default());
+            if let Some(window) = app.get_webview_window("main") {
+                background::setup(app.app_handle(), &window, &settings);
+                eprintln!("perf:window-shown {}", db::now_ms());
+            }
             // Background engine: per-account poll/drain/backfill + the one
             // scheduler that owns snooze, reminder and send deadlines (P8.2).
             crate::runtime::spawn_supervisor(app.app_handle().clone());
@@ -248,16 +259,6 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
                 }
             }
             open_mailto_args(app.app_handle(), std::env::args().skip(1));
-            // Bringing the app forward from a notification opens what it was
-            // about (P8.4). The OS reports focus, not the clicked banner.
-            if let Some(window) = app.get_webview_window("main") {
-                let focus_app = app.app_handle().clone();
-                window.on_window_event(move |event| {
-                    if let tauri::WindowEvent::Focused(true) = event {
-                        crate::runtime::flush_pending_nav(&focus_app);
-                    }
-                });
-            }
             Ok(())
         })
         .register_uri_scheme_protocol("sift-att", |ctx, req| {
@@ -367,6 +368,10 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::system::app_set_badge,
             commands::system::app_open_url,
             commands::system::app_relaunch,
+            commands::system::app_quit,
+            commands::system::window_close,
+            commands::system::background_get,
+            commands::system::background_set,
             commands::system::diagnostics_export,
             commands::system::perf_mark,
             commands::threads::threads_query,
@@ -395,7 +400,6 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::notifications::vip_list,
             commands::notifications::vip_set,
             commands::notifications::vip_candidates,
-            commands::notifications::notification_pending_open,
             commands::mailto::mailto_pending,
             commands::mailto::mailto_take,
             commands::mailto::mailto_parse,
@@ -463,5 +467,15 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::people::person_get,
             commands::people::person_note_set,
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())?
+        .run(|app, event| {
+            // A click on the icon in the Dock, with the window closed.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                background::show(app);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
+    Ok(())
 }

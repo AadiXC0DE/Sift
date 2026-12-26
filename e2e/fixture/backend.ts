@@ -34,6 +34,7 @@ import type {
   MessageBody,
   MessageMeta,
   SaveAllResult,
+  ScheduleRequest,
   Settings,
   StorageUsage,
   ThreadAction,
@@ -522,7 +523,28 @@ function toDraftDto(d: FixtureDraft): Draft {
     revision: d.revision,
     state: d.state,
     updatedAt: d.updatedAt,
+    scheduledAt: d.scheduledAt,
+    scheduledLocalTime: d.scheduledLocalTime,
+    scheduledTimezone: d.scheduledTimezone,
   };
+}
+
+const NO_SCHEDULE = {
+  scheduledAt: undefined,
+  scheduledLocalTime: undefined,
+  scheduledTimezone: undefined,
+};
+
+/** The send of a draft that has not left, if there is one. */
+const waitingSend = (localId: string) =>
+  database().outbox.find((o) => o.localId === localId && o.state === 'pending');
+
+function cancelWaitingSend(localId: string): void {
+  const op = waitingSend(localId);
+  if (!op) return;
+  op.state = 'cancelled';
+  op.completedAt = FIXED_NOW;
+  emitOutboxState(op.accountId);
 }
 
 function stripMessage(m: FixtureMessage): MessageMeta {
@@ -924,6 +946,7 @@ function notifyThread(accountId: string, t: FixtureThread): void {
   });
 }
 
+let background = { keepRunning: true, startAtLogin: false };
 const handlers: Record<string, (args: Args) => unknown> = {
   ...aiCommands(threadRows, prepared.changed),
   ...prepared.commands,
@@ -1288,8 +1311,13 @@ const handlers: Record<string, (args: Args) => unknown> = {
       rfcMessageId: incoming.rfcMessageId,
       updatedAt: FIXED_NOW + database().nextOpId,
       revision,
-      state: existing?.state === 'queued' ? 'queued' : 'editing',
+      state: 'editing',
+      // An edit takes the send out of the queue, and the time stays.
+      scheduledAt: existing?.scheduledAt,
+      scheduledLocalTime: existing?.scheduledLocalTime,
+      scheduledTimezone: existing?.scheduledTimezone,
     };
+    if (existing?.state === 'queued') cancelWaitingSend(localId);
     if (existing) Object.assign(existing, saved);
     else database().drafts.push(saved);
     persist();
@@ -1323,7 +1351,13 @@ const handlers: Record<string, (args: Args) => unknown> = {
     const localId = String(args.localId);
     const d = database().drafts.find((x) => x.localId === localId);
     if (!d) throw new Error('draft_not_found');
-    const existing = database().outbox.find((o) => o.localId === localId && o.state === 'pending');
+    const schedule = args.schedule as ScheduleRequest | undefined;
+    // A new time replaces the one the message waits for.
+    if (d.scheduledAt != null || schedule) {
+      cancelWaitingSend(localId);
+      d.state = 'editing';
+    }
+    const existing = waitingSend(localId);
     if (d.state === 'queued' || existing) {
       // The queued payload is immutable and the key is (draft, revision): a
       // second send of the same revision is refused rather than duplicated.
@@ -1335,7 +1369,17 @@ const handlers: Record<string, (args: Args) => unknown> = {
       };
     }
     d.state = 'queued';
-    const notBefore = Number(args.notBefore ?? FIXED_NOW);
+    Object.assign(
+      d,
+      schedule
+        ? {
+            scheduledAt: schedule.notBefore,
+            scheduledLocalTime: schedule.localTime,
+            scheduledTimezone: schedule.timezone,
+          }
+        : NO_SCHEDULE,
+    );
+    const notBefore = Number(schedule?.notBefore ?? args.notBefore ?? FIXED_NOW);
     const recipients = [...(d.toJson ?? []), ...(d.ccJson ?? []), ...(d.bccJson ?? [])]
       .map((a) => a.e)
       .filter(Boolean);
@@ -1367,7 +1411,31 @@ const handlers: Record<string, (args: Args) => unknown> = {
     persist();
     if (d.threadId) emit('store:threads', { account_id: d.accountId, thread_ids: [d.threadId] });
     emitOutboxState(op.accountId);
-    return { opId: op.op_id, notBefore };
+    return scheduleHandle(op);
+  },
+  drafts_resume: (args) => {
+    const d = database().drafts.find((x) => x.localId === args.localId);
+    if (!d || d.state !== 'editing' || d.scheduledAt == null) return null;
+    if (d.scheduledAt < now() + 5000) {
+      throw { code: 'schedule_passed', message: 'Its time has passed.', retryable: false };
+    }
+    return handlers.drafts_send({
+      localId: d.localId,
+      revision: d.revision,
+      schedule: {
+        kind: 'custom',
+        notBefore: d.scheduledAt,
+        localTime: d.scheduledLocalTime,
+        timezone: d.scheduledTimezone,
+      },
+    });
+  },
+  drafts_unschedule: (args) => {
+    const d = database().drafts.find((x) => x.localId === args.localId);
+    cancelWaitingSend(String(args.localId));
+    if (d) Object.assign(d, { state: 'editing', ...NO_SCHEDULE });
+    persist();
+    return null;
   },
   send_cancel: (args) => {
     const opId = Number(args.opId);
@@ -1391,7 +1459,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
     op.completedAt = FIXED_NOW;
     const d = database().drafts.find((x) => x.localId === op.localId);
     if (!d) throw new Error('draft_missing');
-    d.state = 'editing';
+    Object.assign(d, { state: 'editing', ...NO_SCHEDULE });
     persist();
     if (d.threadId) emit('store:threads', { account_id: d.accountId, thread_ids: [d.threadId] });
     emitOutboxState(op.accountId);
@@ -1596,6 +1664,10 @@ const handlers: Record<string, (args: Args) => unknown> = {
    * first, and the updater stub records whether an install ever happened.
    */
   app_relaunch: () => null,
+  app_quit: () => null,
+  window_close: () => null,
+  background_get: () => background,
+  background_set: (args) => (background = args as typeof background),
   app_open_url: (args) => {
     openUrlCalls.push(String(args.url));
     return null;
@@ -1615,10 +1687,11 @@ const handlers: Record<string, (args: Args) => unknown> = {
         detail: { state: op.state, opId: op.op_id },
       };
     }
-    op.notBefore = Number(args.notBefore);
+    const request = args.request as ScheduleRequest;
+    op.notBefore = request.notBefore;
     op.scheduledAt = op.notBefore;
-    op.scheduledLocalTime = String(args.scheduledLocalTime ?? '');
-    op.scheduledTimezone = String(args.scheduledTimezone ?? '');
+    op.scheduledLocalTime = request.localTime;
+    op.scheduledTimezone = request.timezone;
     persist();
     emitOutboxState(op.accountId);
     return scheduleHandle(op);
