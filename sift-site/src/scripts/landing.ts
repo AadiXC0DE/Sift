@@ -1,14 +1,10 @@
 // The app's own code, not a copy: what works here works in Sift.
 import { formatWhen, parseWhen } from '../../../src/features/snooze/when';
-import { gallery } from '../../../src/features/themes/gallery';
-import sift from '../../../src/features/themes/sift.json';
-import { shareTheme, tokens, type Palette, type Theme } from '../../../src/features/themes/theme';
-import { siteColors } from '../lib/themes';
 import { board } from './board';
 import { dress, loadDemo, reveal } from './demo';
-import { fan } from './fan';
 import { gate } from './gate';
-import { still, wait, whenSeen, whileSeen, wipe } from './motion';
+import { looks } from './looks';
+import { still, wait, whenSeen, whileSeen } from './motion';
 
 const $ = <T extends HTMLElement>(what: string) => document.querySelector<T>(what);
 const root = document.documentElement;
@@ -151,87 +147,11 @@ whileSeen(key, async (on) => {
 });
 
 /* Themes: for this page and for the app in the window */
-const wells = [...document.querySelectorAll<HTMLInputElement>('.wells input')];
-const darkSystem = matchMedia('(prefers-color-scheme: dark)');
-const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : darkSystem.matches);
-let theme: Theme = sift as Theme;
-const paint = () => {
-  const dark = isDark();
-  const own = theme.name === 'Sift';
-  const palette = theme[dark ? 'dark' : 'light'];
-  for (const [name, value] of Object.entries(siteColors(palette && !own ? tokens(palette, dark) : null))) {
-    if (value) root.style.setProperty(name, value);
-    else root.style.removeProperty(name);
-  }
-  // Somebody's own colors stay where they put them, also where text can't be read.
-  const shown = palette ?? (sift as Theme)[dark ? 'dark' : 'light']!;
-  for (const w of wells) w.value = shown[w.name as keyof Palette];
-  looks.show(theme.name, dark);
+looks((theme, dark) => {
   window.siftShot(root.dataset.theme);
-  dress(own ? null : theme, dark);
-  if (!own) reveal();
-};
-const looks = fan((name, dark, at) => {
-  theme = gallery.find((t) => t.name === name) ?? (sift as Theme);
-  wipe(() => {
-    // A dark slice is dark on the page as well.
-    if (dark !== isDark()) root.dataset.theme = dark ? 'dark' : 'light';
-    paint();
-  }, at);
+  dress(theme, dark);
+  if (theme) reveal();
 });
-/** A theme of the visitor's own, for the mode they look at. */
-const mix = (palette: Palette) => {
-  theme = { name: 'Mine', [isDark() ? 'dark' : 'light']: palette };
-};
-const current = () => Object.fromEntries(wells.map((w) => [w.name, w.value])) as unknown as Palette;
-wells.forEach((w) =>
-  w.addEventListener('input', () => {
-    mix(current());
-    paint();
-  }),
-);
-$('#shuffle')!.addEventListener('click', (e) => {
-  // Anywhere on the wheel but between orange and olive.
-  const hue = (95 + Math.random() * 285) % 360;
-  const second = (hue + 150 + Math.random() * 60) % 360;
-  const hex = (h: number, s: number, l: number) => {
-    const a = s * Math.min(l, 1 - l);
-    const f = (n: number) =>
-      l - a * Math.max(-1, Math.min(((n + h / 30) % 12) - 3, 9 - ((n + h / 30) % 12), 1));
-    return `#${[0, 8, 4]
-      .map((n) =>
-        Math.round(f(n) * 255)
-          .toString(16)
-          .padStart(2, '0'),
-      )
-      .join('')}`;
-  };
-  mix(
-    isDark()
-      ? {
-          background: hex(hue, 0.3, 0.09),
-          text: hex(hue, 0.35, 0.92),
-          sidebar: hex(hue, 0.32, 0.14),
-          accent: hex(second, 0.85, 0.68),
-        }
-      : {
-          background: hex(hue, 0.6, 0.985),
-          text: hex(hue, 0.4, 0.14),
-          sidebar: hex(hue, 0.55, 0.94),
-          accent: hex(second, 0.72, 0.44),
-        },
-  );
-  wipe(paint, e);
-});
-const copy = $('#copy-theme')!;
-copy.addEventListener('click', async () => {
-  await navigator.clipboard.writeText(shareTheme({ ...theme, name: theme.name }));
-  copy.textContent = 'Copied. Paste it in Settings, Appearance';
-  setTimeout(() => (copy.textContent = 'Copy it for Sift'), 3200);
-});
-darkSystem.addEventListener('change', paint);
-new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-paint();
 // Light or dark is pressed right above the pile, which takes a jump.
 $('#theme-toggle')?.addEventListener('click', () => hop());
 

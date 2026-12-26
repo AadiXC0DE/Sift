@@ -1,15 +1,14 @@
 /**
- * Mail falls on the headline and onto the window. What nobody waits for stays
- * on top; what needs somebody goes through, into the app. All of it can be
- * stirred with the pointer, picked up and thrown.
+ * Mail falls behind the headline and onto the window. What nobody waits for
+ * stays on top; what needs somebody goes through, into the app. All of it can
+ * be stirred with the pointer, picked up and thrown.
  */
 import Matter from 'matter-js';
-import { Spring, still, whileSeen } from './motion';
+import { still, whileSeen } from './motion';
 
-const { Bodies, Body, Composite, Constraint, Engine, Events, Sleeping } = Matter;
+const { Bodies, Body, Composite, Constraint, Engine, Sleeping } = Matter;
 const SLIP = 1;
-const LETTER = 2;
-const EDGE = 4;
+const EDGE = 2;
 const STEP = 1000 / 60;
 
 interface Slip {
@@ -32,18 +31,16 @@ export function fall(calm: () => void): { hop: () => void } {
   const hero = document.querySelector<HTMLElement>('.hero')!;
   const sky = document.querySelector<HTMLElement>('.sky')!;
   const window_ = document.querySelector<HTMLElement>('.window')!;
-  const letters = [...document.querySelectorAll<HTMLElement>('.hero h1 span[data-letter]')];
   const engine = Engine.create({ enableSleeping: true });
   engine.gravity.y = 1.5;
   let slips: Slip[] = [];
-  const dips = letters.map(() => new Spring(0, 0, 420, 15));
   let held: Matter.Constraint | null = null;
   let time = 0;
   /** Where the words end, and where the window begins. */
   let words = 0;
   let floor = 0;
 
-  const collide = (needs: boolean) => ({ category: SLIP, mask: needs ? LETTER : SLIP | LETTER | EDGE });
+  const collide = (needs: boolean) => ({ category: SLIP, mask: needs ? 0 : SLIP | EDGE });
 
   function build(): void {
     Composite.clear(engine.world, false);
@@ -54,6 +51,7 @@ export function fall(calm: () => void): { hop: () => void } {
     // Of its place, not of the window, which may still be coming in.
     floor = document.querySelector('.stage')!.getBoundingClientRect().top - box.top;
     words = document.querySelector('.hero-copy')!.getBoundingClientRect().bottom - box.top + 8;
+    sky.style.setProperty('--words', `${Math.round(words)}px`);
     const left = win.left - box.left;
     const edge = (x: number, y: number, w: number, h: number) =>
       Bodies.rectangle(x, y, w, h, {
@@ -66,29 +64,6 @@ export function fall(calm: () => void): { hop: () => void } {
       edge(-30, 0, 60, 6000),
       edge(box.width + 30, 0, 60, 6000),
     ]);
-    // Letters are as high as their ink, not as their line.
-    const pen = document.createElement('canvas').getContext('2d')!;
-    const style = getComputedStyle(letters[0]);
-    pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    letters.forEach((el, i) => {
-      const r = el.getBoundingClientRect();
-      const ink = pen.measureText(el.textContent!);
-      const line = pen.measureText('M');
-      // The baseline sits where the line puts it: the ink of a capital is centered closely enough.
-      const base = r.top - box.top + r.height / 2 + line.actualBoundingBoxAscent / 2;
-      const high = ink.actualBoundingBoxAscent;
-      if (high < 20) return;
-      Composite.add(
-        engine.world,
-        Bodies.rectangle(r.left - box.left + r.width / 2, base - high / 2, r.width * 0.86, high, {
-          isStatic: true,
-          restitution: 0.4,
-          chamfer: { radius: Math.min(12, r.width * 0.2) },
-          collisionFilter: { category: LETTER, mask: SLIP },
-          plugin: { letter: i },
-        }),
-      );
-    });
     const all = [...sky.querySelectorAll<HTMLElement>('.slip')];
     const few = box.width < 760;
     const rest = all.filter((s) => !s.classList.contains('slip-needs')).slice(0, few ? 5 : 24);
@@ -115,18 +90,6 @@ export function fall(calm: () => void): { hop: () => void } {
     });
   }
 
-  // A letter gives way when something lands on it, and lets it pass after that.
-  const passing = new Map<Matter.Body, number>();
-  Events.on(engine, 'collisionStart', ({ pairs }) => {
-    for (const { bodyA, bodyB } of pairs) {
-      const letter = [bodyA, bodyB].find((b) => b.plugin?.letter !== undefined);
-      if (!letter) continue;
-      const slip = letter === bodyA ? bodyB : bodyA;
-      dips[letter.plugin.letter].v += Math.min(420, Math.abs(slip.velocity.y) * 38);
-      if (!passing.has(slip)) passing.set(slip, time + 260);
-    }
-  });
-
   const inTheWay = (s: Slip) =>
     s.body.plugin.in &&
     !s.needs &&
@@ -146,12 +109,6 @@ export function fall(calm: () => void): { hop: () => void } {
         Composite.remove(engine.world, s.body);
         s.el.style.visibility = 'hidden';
       }
-    }
-    for (const [body, until] of passing) {
-      if (time < until) continue;
-      body.collisionFilter.mask! &= ~LETTER;
-      Sleeping.set(body, false);
-      passing.delete(body);
     }
     // Nothing stays lying on the words. What does is pushed off, and if that
     // doesn't help it goes through as well.
@@ -193,12 +150,7 @@ export function fall(calm: () => void): { hop: () => void } {
     last = now;
     for (; left >= STEP; left -= STEP) step();
     drawn();
-    let moving = false;
-    dips.forEach((d, i) => {
-      if (d.step(1 / 60)) moving = true;
-      letters[i].style.transform = d.x ? `translateY(${d.x}px)` : '';
-    });
-    running = seen && (moving || !settled());
+    running = seen && !settled();
     if (running) requestAnimationFrame(frame);
     else if (seen) calm();
   }

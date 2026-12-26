@@ -1,0 +1,80 @@
+---
+/**
+ * Sift, drawn with the app's own color tokens, so that every theme and every
+ * mix can be shown at once and one glides into the next.
+ */
+const nav = [
+  ['Inbox', '27', 'M3 12h5l2 3h4l2-3h5M5.5 5.5h13L21 12v6.5H3V12Z'],
+  ['Starred', '2', 'm12 3.5 2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9L6.7 20l1.1-6-4.4-4.2 6-.8Z'],
+  ['Snoozed', '', 'M12 7v5l3 2M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z'],
+  ['Sent', '', 'm21 3-7.5 18-3.5-7.5L3 10Z M21 3 10 13.5'],
+  ['Archive', '', 'M3.5 4.5h17v4h-17ZM5 8.5V19.5h14V8.5M10 12h4'],
+  ['Calendar', '', 'M4 5.5h16v15H4ZM4 10h16M8.5 3v4M15.5 3v4'],
+];
+const rows = [
+  { who: 'Priya, Tomás, Nora', line: 'Confirm €12,000 budget and send guest list', at: '16:30', face: 'PR', unread: true },
+  { who: 'Jonas Weber', line: 'Countersign the contract this week', at: '14:30', face: 'JW', unread: true, on: true, tag: 'Clients' },
+  { who: 'Mei Tanaka', line: 'Three screen changes; Thursday at three?', at: '11:30', face: 'MT', unread: true },
+  { who: 'Nora, Samuel', line: 'Totals add up; row 14 corrected', at: '10:30', face: 'NL' },
+  { who: 'Karin Lindqvist', line: 'Lunch at one on Sunday, fish soup', at: '7:30', face: 'KL', unread: true },
+  { who: 'Print Works', line: '€1,840 due Friday', at: 'Wed', face: 'PW', tag: 'Bills' },
+  { who: 'Anders Holm', line: 'Moved to the 12th, same place', at: 'Wed', face: 'AH' },
+  { who: 'Leila Haddad', line: 'Twelve photos picked, ferry at sunrise first', at: 'Wed', face: 'LH' },
+];
+---
+
+<div class="look" aria-hidden="true">
+  <div class="look-side">
+    <span class="look-compose">Compose</span>
+    {
+      nav.map(([name, count, icon], i) => (
+        <span class:list={['look-nav', { on: i === 0 }]}>
+          <svg viewBox="0 0 24 24">
+            <path d={icon} />
+          </svg>
+          {name}
+          <small>{count}</small>
+        </span>
+      ))
+    }
+    <em>Labels</em>
+    {['Clients', 'Bills', 'Travel'].map((name) => (
+      <span class="look-nav">
+        <svg viewBox="0 0 24 24">
+          <path d="M3.5 3.5H12l8.5 8.5-8.5 8.5L3.5 12ZM8 8h.01" />
+        </svg>
+        {name}
+      </span>
+    ))}
+  </div>
+  <div class="look-list">
+    <p class="look-top"><b>Inbox</b><span>Search or ask ( / )</span></p>
+    <p class="look-tabs"><b>People</b><span>Clients</span><span>Bills</span><span>Family</span></p>
+    {
+      rows.map((r) => (
+        <p class:list={['look-row', { on: r.on, unread: r.unread }]}>
+          <i>{r.face}</i>
+          <span>
+            <b>{r.who}</b>
+            <small>{r.at}</small>
+          </span>
+          <span>
+            <span>{r.line}</span>
+            {r.tag && <u>{r.tag}</u>}
+          </span>
+        </p>
+      ))
+    }
+  </div>
+  <div class="look-mail">
+    <p class="look-title">Contract for the second phase</p>
+    <u>Clients</u>
+    <p class="look-from"><i>JW</i><b>Jonas Weber</b><small>14:30</small></p>
+    <p>Hi Nora,</p>
+    <p>Here is the signed contract for the second phase. We changed the start date to 2 March and left everything else as we agreed.</p>
+    <p>Could you countersign it and send it back this week?</p>
+    <p>Jonas</p>
+    <p class="look-do"><span>Reply</span><span>Reply all</span><span>Forward</span></p>
+    <p class="look-ghost">Hi Jonas, thanks. I’ll sign it tomorrow and send it back.<kbd>Tab</kbd></p>
+  </div>
+</div>
