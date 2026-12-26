@@ -8,6 +8,7 @@ use crate::ai::tasks::{self, Event, Output, Task};
 use crate::app_state::AppState;
 use crate::errors::SiftError;
 use crate::prepared;
+use crate::sorting;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::future::Future;
@@ -23,7 +24,7 @@ pub struct AiState {
     running: Mutex<HashMap<String, CancellationToken>>,
     /// One change to the settings at a time: two that overlap would each write
     /// back what the other had just changed.
-    settings: tokio::sync::Mutex<()>,
+    pub(super) settings: tokio::sync::Mutex<()>,
 }
 
 impl AiState {
@@ -45,7 +46,7 @@ impl AiState {
 
     /// Run something the interface can cancel. Dropping the future closes the
     /// connection or ends the program behind it.
-    async fn cancellable<T>(
+    pub(super) async fn cancellable<T>(
         &self,
         id: &str,
         work: impl Future<Output = Result<T, SiftError>>,
@@ -176,6 +177,7 @@ pub async fn ai_connect(
     let _one_at_a_time = ai.settings.lock().await;
     let mut config = AiConfig::load(&state.db).await?;
     let was_connected = config.provider.is_some();
+    let sorted = config.sorts();
     config.account = account;
     config.base_url = base_url;
     if config.provider != Some(provider) || !models.iter().any(|m| m.id == config.model) {
@@ -190,7 +192,17 @@ pub async fn ai_connect(
         config.prepare_since = crate::db::now_ms();
         prepared::forget_queue(&state.db).await?;
     }
+    if config.sorts() && !sorted {
+        // The same goes for tabs in words.
+        config.sort_since = crate::db::now_ms();
+    }
     config.save(&state.db).await?;
+    // A request that is running is for what was connected before.
+    state.sorting.stop_request();
+    if config.sorts() {
+        sorting::resume(&state.db).await?;
+        state.sorting.start_now();
+    }
     if other {
         prepared::forget(&state.db, None).await?;
     } else if config.prepares() {
@@ -247,6 +259,7 @@ pub async fn ai_disconnect(
     config.base_url.clear();
     config.save(&state.db).await?;
     state.prepared.stop_request();
+    state.sorting.stop_request();
     Ok(Disconnected {
         status: status(&state, config).await?,
         confirmed,
@@ -321,6 +334,11 @@ pub async fn ai_update(
     } else if excluding {
         prepared::forget(&state.db, Some(config.excluded_accounts.clone())).await?;
         state.prepared.stop_request();
+    }
+    if excluding {
+        sorting::forget(&state.db, config.excluded_accounts.clone()).await?;
+        state.sorting.stop_request();
+        state.sorting.start_now();
     }
     if turned_on || excluding || preferences.prepare_limit.is_some() {
         state.prepared.start_now();

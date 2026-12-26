@@ -90,6 +90,8 @@ pub struct AppState {
     pending_mailto: std::sync::Mutex<Option<crate::dto::PendingMailto>>,
     /// Wakes and stops the loop that prepares new mail.
     pub prepared: crate::prepared::Control,
+    /// The same for the loop that sorts it into tabs.
+    pub sorting: crate::ai::background::Control,
 }
 
 impl AppState {
@@ -121,6 +123,7 @@ impl AppState {
             session_privacy_bumps: std::sync::Mutex::new(Default::default()),
             pending_mailto: std::sync::Mutex::new(None),
             prepared: Default::default(),
+            sorting: Default::default(),
         }
     }
 

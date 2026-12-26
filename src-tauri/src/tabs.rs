@@ -189,6 +189,18 @@ pub fn condition(tabs: &[Tab], shown: Option<&str>) -> Condition {
     out
 }
 
+/// ` AND …` for what is in no tab that stands before this one. One that is new
+/// comes last.
+pub(crate) fn left_for(tabs: &[Tab], id: &str) -> Condition {
+    let at = tabs.iter().position(|t| t.id == id).unwrap_or(tabs.len());
+    let mut out = Condition::default();
+    for tab in &tabs[..at] {
+        out.sql.push_str(" AND NOT ");
+        out.fits(tab, true);
+    }
+    out
+}
+
 /// The tab of a row, or `otherwise` (a column) when it is in none.
 pub fn placed(tabs: &[Tab], otherwise: &str) -> Condition {
     let mut out = Condition::default();
@@ -308,6 +320,6 @@ mod tests {
             assert!(!all.sql.contains("1=1"));
             assert_eq!(all.sql.matches('?').count(), all.values.len());
         }
-        assert_eq!(condition(&tabs, Some("gone")).sql.ends_with(" AND 0"), true);
+        assert!(condition(&tabs, Some("gone")).sql.ends_with(" AND 0"));
     }
 }

@@ -7,7 +7,7 @@ use crate::db::Db;
 use crate::dto::Address;
 use crate::errors::SiftError;
 use chrono::TimeZone;
-use rusqlite::{params, params_from_iter, Row};
+use rusqlite::{params, params_from_iter, OptionalExtension, Row};
 use serde_json::{json, Value};
 
 #[derive(Debug, Clone)]
@@ -35,6 +35,11 @@ impl Mail {
         let from = self.from.as_str();
         from.rsplit_once('<')
             .map_or(from, |(_, email)| email.trim_end_matches('>'))
+    }
+
+    /// Whether its text is on this computer, and not only its first words.
+    pub fn has_text(&self) -> bool {
+        self.has_body
     }
 
     /// How a message looks to a model.
@@ -293,6 +298,40 @@ pub async fn one(state: &AppState, account: &str, message: &str) -> Result<Mail,
     }
     crate::commands::threads::message_body_for(state, account, message).await?;
     read().await.map_err(missing)
+}
+
+/// These messages as far as they are on this computer, each with its account.
+/// One that is gone is left out.
+pub async fn stored(db: &Db, messages: Vec<(String, String)>) -> Result<Vec<Mail>, SiftError> {
+    db.read(move |c| {
+        let mut s = c.prepare(&format!(
+            "SELECT {COLUMNS} FROM {FROM} WHERE m.account_id=? AND m.id=?"
+        ))?;
+        let mut found = Vec::new();
+        for (account, message) in &messages {
+            found.extend(s.query_row([account, message], row).optional()?);
+        }
+        Ok(found)
+    })
+    .await
+    .map_err(db_error)
+}
+
+/// The same, and text that is missing is fetched if that is possible now.
+pub async fn fetched(
+    state: &AppState,
+    messages: Vec<(String, String)>,
+) -> Result<Vec<Mail>, SiftError> {
+    let mail = stored(&state.db, messages.clone()).await?;
+    let missing: Vec<_> = mail.iter().filter(|m| !m.has_body).collect();
+    if missing.is_empty() {
+        return Ok(mail);
+    }
+    let fetch = missing
+        .iter()
+        .map(|m| crate::commands::threads::message_body_for(state, &m.account_id, &m.id));
+    futures::future::join_all(fetch).await;
+    stored(&state.db, messages).await
 }
 
 /// Conversations where the user wrote last, three days to three weeks ago.

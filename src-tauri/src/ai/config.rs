@@ -4,6 +4,7 @@
 use super::failed;
 use crate::db::Db;
 use crate::errors::SiftError;
+use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -66,9 +67,15 @@ pub struct AiConfig {
     /// Its address then, for a model of the user's own: another address may be
     /// somebody else's computer.
     pub prepare_at: String,
-    /// The same as `prepare_since` for accounts that were kept away from AI
-    /// after that, and are not any more.
+    /// The same as `prepare_since` and `sort_since` for accounts that were kept
+    /// away from AI after that, and are not any more.
     pub prepare_since_for: BTreeMap<String, i64>,
+    /// Whose AI may sort new mail into the tabs described in words, at which
+    /// address and since when. Like `prepare_with`: another one has to be
+    /// agreed to again.
+    pub sort_with: Option<Provider>,
+    pub sort_at: String,
+    pub sort_since: i64,
 }
 
 impl Default for AiConfig {
@@ -86,6 +93,9 @@ impl Default for AiConfig {
             prepare_with: None,
             prepare_at: String::new(),
             prepare_since_for: BTreeMap::new(),
+            sort_with: None,
+            sort_at: String::new(),
+            sort_since: 0,
         }
     }
 }
@@ -120,8 +130,52 @@ impl AiConfig {
 
     /// From when on the mail of an account is prepared.
     pub fn since(&self, account_id: &str) -> i64 {
+        self.not_before(self.prepare_since, account_id)
+    }
+
+    /// Whether new mail may be sent to the AI that is connected now, to be
+    /// sorted into the tabs described in words.
+    pub fn sorts(&self) -> bool {
+        self.provider.is_some() && self.provider == self.sort_with && self.base_url == self.sort_at
+    }
+
+    /// The user agreed to that. It starts with the mail that arrives from now
+    /// on, unless it was going on already.
+    pub fn agree_to_sort(&mut self, now: i64) {
+        if !self.sorts() {
+            self.sort_since = now;
+        }
+        self.sort_with = self.provider;
+        self.sort_at = self.base_url.clone();
+    }
+
+    /// From when on the mail of an account is sorted.
+    pub fn sorts_since(&self, account_id: &str) -> i64 {
+        self.not_before(self.sort_since, account_id)
+    }
+
+    fn not_before(&self, start: i64, account_id: &str) -> i64 {
         let own = self.prepare_since_for.get(account_id);
-        own.map_or(self.prepare_since, |at| *at.max(&self.prepare_since))
+        own.map_or(start, |at| *at.max(&start))
+    }
+
+    /// The same as `load`, inside a write.
+    pub fn read(c: &Connection) -> anyhow::Result<Self> {
+        let stored: Option<String> = c
+            .query_row("SELECT value FROM settings WHERE key=?", [Self::KEY], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        Ok(stored.map(|s| Self::parse(&s)).unwrap_or_default())
+    }
+
+    /// The same as `save`, inside a write.
+    pub fn write(&self, c: &Connection) -> anyhow::Result<()> {
+        c.execute(
+            "INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)",
+            [Self::KEY, &serde_json::to_string(self)?],
+        )?;
+        Ok(())
     }
 
     pub async fn load(db: &Db) -> Result<Self, SiftError> {
@@ -136,6 +190,16 @@ impl AiConfig {
         db.setting_set_raw(Self::KEY, &serde_json::to_string(self).unwrap_or_default())
             .await
             .map_err(|e| SiftError::app("db", e.to_string(), false))
+    }
+
+    /// The accounts whose mail may be sent.
+    pub async fn allowed(&self, db: &Db) -> Result<Vec<String>, SiftError> {
+        let all = db
+            .accounts_list()
+            .await
+            .map_err(|e| SiftError::app("db", e.to_string(), false))?;
+        let ids = all.into_iter().map(|a| a.id);
+        Ok(ids.filter(|id| self.check_account(id).is_ok()).collect())
     }
 
     /// Refuse an account the user keeps away from AI.

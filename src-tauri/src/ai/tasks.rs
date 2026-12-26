@@ -25,6 +25,8 @@ pub use replies::ReplyIdea;
 use replies::Writing;
 mod prepare_inbox;
 pub use prepare_inbox::prepare_inbox;
+mod sort_mail;
+pub use sort_mail::{sort_mail, usable_reason, Described, Sorted};
 
 /// Most messages a question may read, and most conversations in a catch-up.
 const MAX_SOURCES: usize = 12;
@@ -902,6 +904,7 @@ mod tests {
     mod people;
     mod prepare_inbox;
     mod replies;
+    mod sort_mail;
 
     use wiremock::{Mock, MockServer, Request as Seen, ResponseTemplate};
 

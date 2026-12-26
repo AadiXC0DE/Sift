@@ -127,6 +127,7 @@ static MIGRATIONS: &[(&str, &str)] = &[
         "0026_send_later_times",
         include_str!("migrations/0026_send_later_times.sql"),
     ),
+    ("0027_sorted", include_str!("migrations/0027_sorted.sql")),
 ];
 
 #[derive(Clone)]

@@ -34,8 +34,11 @@ pub async fn tabs_get(state: State<'_, AppState>) -> Result<Vec<crate::tabs::Tab
 #[tauri::command]
 pub async fn tabs_set(
     state: State<'_, AppState>,
+    ai: State<'_, crate::commands::ai::AiState>,
     tabs: Vec<crate::tabs::Tab>,
 ) -> Result<Vec<crate::tabs::Tab>, SiftError> {
+    // Without a tab in words nobody has agreed to send mail for one any more.
+    let _one_at_a_time = ai.settings.lock().await;
     crate::tabs::save(&state.db, tabs).await
 }
 
@@ -224,8 +227,10 @@ pub async fn thread_get(
         });
     }
     let prepared = crate::prepared::of_thread(&state.db, &account_id, &thread_id).await?;
+    let in_tab = crate::sorting::of_thread(&state.db, &account_id, &thread_id).await?;
     Ok(ThreadDetail {
         prepared,
+        in_tab,
         account_id,
         id: thread_id,
         subject,
