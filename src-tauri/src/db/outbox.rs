@@ -974,36 +974,35 @@ impl Db {
         .await
     }
 
-    /// The next instant at which this account's queue can make progress, if
-    /// any. The drain loop sleeps until exactly this moment instead of polling
-    /// (P8.1): schedule precision comes from the persisted deadline, never
-    /// from how often inbox polling happens to run.
+    /// The next instant after `after` at which the queue of one account (or of
+    /// any) can make progress. The drain loop sleeps until exactly this moment
+    /// instead of polling (P8.1): schedule precision comes from the persisted
+    /// deadline, never from how often inbox polling happens to run.
     ///
-    /// Three sources matter: a pending operation's `not_before` (a scheduled
-    /// send, a retry backoff, a debounced draft sync), an uncertain send's
-    /// bounded reconciliation and — implicitly — nothing else. A pending
-    /// operation already due reports `now`, so the loop drains immediately.
-    pub async fn outbox_next_deadline(&self, account_id: Option<String>) -> Result<Option<i64>> {
-        let now = super::now_ms();
+    /// Two sources matter: a pending operation's `not_before` (a scheduled
+    /// send, a retry backoff, a debounced draft sync) and an uncertain send's
+    /// bounded reconciliation.
+    ///
+    /// `after` is when the caller last went through the queue. What was due by
+    /// then and is still there waits for something else: the network, or the
+    /// operation before it. Reporting it as due again and again kept the app
+    /// awake for as long as the queue could not be delivered.
+    pub async fn outbox_next_deadline(
+        &self,
+        account_id: Option<String>,
+        after: i64,
+    ) -> Result<Option<i64>> {
         self.read(move |c| {
-            let filter = if account_id.is_some() {
-                " AND account_id=?"
-            } else {
-                ""
-            };
             let sql = format!(
                 "SELECT MIN(x) FROM ( \
-                   SELECT CASE WHEN not_before<=?2 THEN ?2 ELSE not_before END AS x \
-                     FROM outbox_ops WHERE state='{STATE_PENDING}'{filter} \
+                   SELECT not_before AS x FROM outbox_ops \
+                     WHERE state='{STATE_PENDING}' AND (?1 IS NULL OR account_id=?1) \
                    UNION ALL \
                    SELECT reconcile_at FROM outbox_ops \
-                     WHERE state='{STATE_UNCERTAIN}' AND reconcile_at IS NOT NULL{filter} \
-                 )"
+                     WHERE state='{STATE_UNCERTAIN}' AND (?1 IS NULL OR account_id=?1) \
+                 ) WHERE x>?2"
             );
-            match &account_id {
-                Some(a) => Ok(c.query_row(&sql, params![a, now], |r| r.get(0))?),
-                None => Ok(c.query_row(&sql, params![rusqlite::types::Null, now], |r| r.get(0))?),
-            }
+            Ok(c.query_row(&sql, params![account_id, after], |r| r.get(0))?)
         })
         .await
     }
@@ -1086,6 +1085,10 @@ impl Db {
     /// Pending, failed, uncertain and scheduled sends are never pruned, and
     /// neither are the files they reference: only work that is provably over
     /// loses its payload, and the caller removes the files it names.
+    ///
+    /// Every send of one draft writes to the same file, so the file of a
+    /// cancelled send can belong to the one that replaced it. The caller only
+    /// gets files that no unfinished operation names.
     pub async fn outbox_prune(&self, retention_ms: i64) -> Result<Vec<String>> {
         self.write(move |c| {
             let now = super::now_ms();
@@ -1099,11 +1102,17 @@ impl Db {
                 .query_map(params![cutoff], |r| Ok((r.get(0)?, r.get(1)?)))?
                 .collect::<Result<Vec<_>, _>>()?;
             let mut files = vec![];
+            let mut needed = c.prepare(
+                "SELECT EXISTS(SELECT 1 FROM outbox_ops WHERE state NOT IN ('done','cancelled') \
+                   AND kind='send' AND json_extract(payload,'$.rawPath')=?)",
+            )?;
             for (id, payload) in rows {
                 let v: serde_json::Value =
                     serde_json::from_str(&payload).unwrap_or(serde_json::Value::Null);
                 if let Some(path) = v.get("rawPath").and_then(|p| p.as_str()) {
-                    files.push(path.to_string());
+                    if !needed.query_row([path], |r| r.get::<_, bool>(0))? {
+                        files.push(path.to_string());
+                    }
                 }
                 c.execute(
                     "UPDATE outbox_ops SET payload='', previous_state_json=NULL WHERE id=?",

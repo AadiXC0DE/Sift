@@ -14,7 +14,11 @@ use tauri::State;
 fn db_error(e: anyhow::Error) -> SiftError {
     // A failed local save is reported as a storage failure, never as
     // "offline": the user must know the text was not written to disk.
-    SiftError::app("storage", format!("could not save the draft: {e}"), true)
+    // What the database refused on purpose keeps its own code and words.
+    match e.downcast::<SiftError>() {
+        Ok(refused) => refused,
+        Err(e) => SiftError::app("storage", format!("could not save the draft: {e}"), true),
+    }
 }
 
 /// Sending identity for a draft: the account's own address unless the user
@@ -70,30 +74,24 @@ pub async fn drafts_list(
 
 /// Save a draft. Local commit is immediate; the remote copy is queued behind a
 /// 2 second idle debounce so a burst of keystrokes produces one Gmail draft.
+///
+/// Editing a scheduled message takes its send out of the queue in the same
+/// write (P8.1), so half-written text never leaves at the old time. The time
+/// stays with the draft, and [`drafts_resume`] schedules the new text for it.
 #[tauri::command]
 pub async fn drafts_upsert(
     state: State<'_, AppState>,
     draft: Draft,
     expected_revision: Option<i64>,
 ) -> Result<Draft, SiftError> {
-    // Editing a scheduled message cancels its pending operation first (P8.1).
-    // Otherwise the draft would carry new content while the immutable revision
-    // it already queued still left the outbox at the old deadline.
-    if !draft.local_id.is_empty() {
-        let cancelled = state
-            .db
-            .drafts_cancel_pending_send(&draft.local_id)
-            .await
-            .map_err(db_error)?;
-        if cancelled {
-            log::info!(
-                "draft {} was edited: its scheduled send was cancelled",
-                draft.local_id
-            );
-            state.kick_outbox(&draft.account_id).await;
-            let _ = state.db.drafts_reopen(&draft.local_id).await;
-        }
-    }
+    save(&state, draft, expected_revision).await
+}
+
+async fn save(
+    state: &AppState,
+    draft: Draft,
+    expected_revision: Option<i64>,
+) -> Result<Draft, SiftError> {
     let saved = state
         .db
         .drafts_upsert(&draft, expected_revision)
@@ -154,6 +152,11 @@ pub async fn drafts_delete(state: State<'_, AppState>, local_id: String) -> Resu
 /// The MIME snapshot is built and validated here, written to a draft-owned
 /// file, and only its path/size/envelope go into the outbox — never megabytes
 /// of base64 inside SQLite.
+///
+/// Two ways to ask for a future send: the structured schedule the Send Later
+/// menu produces, or a bare instant, which is the end of the undo window. The
+/// structured request wins, and is validated against the clock: a time in the
+/// past is a user-visible refusal, never a silent "send now".
 #[tauri::command]
 pub async fn drafts_send(
     state: State<'_, AppState>,
@@ -163,20 +166,97 @@ pub async fn drafts_send(
     archive_after_send: Option<bool>,
     schedule: Option<crate::send_later::ScheduleRequest>,
 ) -> Result<SendHandle, SiftError> {
+    let when = match schedule {
+        Some(request) => When::Later(crate::send_later::plan(&request, crate::db::now_ms())?),
+        None => When::After(undo_window(not_before, crate::db::now_ms())?),
+    };
+    let archive = archive_after_send.unwrap_or(false);
+    queue_send(&state, &local_id, Some(revision), when, archive).await
+}
+
+/// Schedule an edited message again for the time it had (P8.1). `None` when the
+/// draft holds no time, because nothing was edited or the user took it out.
+#[tauri::command]
+pub async fn drafts_resume(
+    state: State<'_, AppState>,
+    local_id: String,
+) -> Result<Option<SendHandle>, SiftError> {
+    resume(&state, &local_id).await
+}
+
+async fn resume(state: &AppState, local_id: &str) -> Result<Option<SendHandle>, SiftError> {
+    let held = state.db.drafts_held_schedule(local_id).await;
+    let Some((schedule, archive)) = held.map_err(db_error)? else {
+        return Ok(None);
+    };
+    if schedule.not_before < crate::db::now_ms() + crate::send_later::MIN_LEAD_MS {
+        return Err(SiftError::app(
+            "schedule_passed",
+            "Its time has passed.",
+            false,
+        ));
+    }
+    queue_send(state, local_id, None, When::Later(schedule), archive)
+        .await
+        .map(Some)
+}
+
+/// Take a message out of Send Later and keep it as a draft (P8.1).
+#[tauri::command]
+pub async fn drafts_unschedule(
+    state: State<'_, AppState>,
+    local_id: String,
+) -> Result<(), SiftError> {
+    match state.db.drafts_unschedule(&local_id).await {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(SiftError::app(
+            "send_already_claimed",
+            "Sift already started sending this message.",
+            false,
+        )),
+        Err(e) => Err(db_error(e)),
+    }
+}
+
+/// When a send leaves.
+enum When {
+    /// This long after it is queued: the undo window.
+    After(i64),
+    Later(crate::db::drafts::SendSchedule),
+}
+
+/// The undo window in milliseconds, from the instant it was to end when the
+/// user pressed Send. The shortest setting is as good as any other: only a time
+/// for Send Later has to be some seconds away.
+fn undo_window(not_before: Option<i64>, now: i64) -> Result<i64, SiftError> {
+    let window = not_before.map_or(0, |end| end - now).max(0);
+    if window > crate::send_later::MAX_AHEAD_MS {
+        crate::send_later::validate_instant(now + window, now)?;
+    }
+    Ok(window)
+}
+
+async fn queue_send(
+    state: &AppState,
+    local_id: &str,
+    revision: Option<i64>,
+    when: When,
+    archive_after_send: bool,
+) -> Result<SendHandle, SiftError> {
     let draft = state
         .db
-        .drafts_get(&local_id)
+        .drafts_get(local_id)
         .await
         .map_err(db_error)?
         .ok_or_else(|| SiftError::NotFound("draft".into()))?;
-    if draft.revision != revision {
+    if revision.is_some_and(|r| r != draft.revision) {
         return Err(SiftError::app(
             "draft_conflict",
             "This draft changed since you hit send. Reopen it and send again.",
             false,
         ));
     }
-    let identity = identity_for(&state, &draft).await?;
+    let identity = identity_for(state, &draft).await?;
     let data_dir = state.data_dir.clone();
     let snapshot = draft.clone();
     // Reading attachment files, encoding MIME and writing the raw file are all
@@ -187,30 +267,20 @@ pub async fn drafts_send(
     .await
     .map_err(|e| SiftError::app("storage", format!("send preparation failed: {e}"), true))??;
 
-    // Two ways to ask for a future send: the structured schedule the Send Later
-    // menu produces, or a bare instant from the undo window. The structured
-    // request wins, and both are validated against the clock here — a time in
-    // the past is a user-visible refusal, never a silent "send now".
-    let now = crate::db::now_ms();
-    let schedule = match schedule {
-        Some(request) => crate::send_later::plan(&request, now)?,
-        None => match not_before {
-            Some(instant) if instant > now + crate::send_later::MIN_LEAD_MS => {
-                crate::send_later::validate_instant(instant, now)?;
-                crate::db::drafts::SendSchedule::now(instant)
-            }
-            // The undo window: due now, cancellable for `undoSendDelay`.
-            _ => crate::db::drafts::SendSchedule::now(now),
-        },
+    let schedule = match when {
+        // Counted from here: encoding large files takes seconds, and the user
+        // still gets the whole window.
+        When::After(window) => crate::db::drafts::SendSchedule::now(crate::db::now_ms() + window),
+        When::Later(schedule) => schedule,
     };
     let handle = state
         .db
-        .drafts_enqueue_send(&prepared, &schedule, archive_after_send.unwrap_or(false))
+        .drafts_enqueue_send(&prepared, &schedule, archive_after_send)
         .await
         .map_err(db_error)?;
     // Passing it on to somebody else leaves the sender waiting.
     if let Some(thread) = draft.thread_id.as_ref().filter(|_| draft.mode != "forward") {
-        crate::prepared::answered(&state, &draft.account_id, thread, handle.op_id).await?;
+        crate::prepared::answered(state, &draft.account_id, thread, handle.op_id).await?;
     }
     state.kick_outbox(&draft.account_id).await;
     Ok(handle)
@@ -240,10 +310,7 @@ pub async fn send_reschedule(
         .db
         .drafts_reschedule_send(op_id, schedule)
         .await
-        .map_err(|e| match e.downcast::<SiftError>() {
-            Ok(sift) => sift,
-            Err(other) => db_error(other),
-        })?;
+        .map_err(db_error)?;
     state.kick_outbox(&account_of_op(&state, op_id).await).await;
     Ok(handle)
 }
@@ -251,15 +318,7 @@ pub async fn send_reschedule(
 /// Send a scheduled message now (P8.1).
 #[tauri::command]
 pub async fn send_now(state: State<'_, AppState>, op_id: i64) -> Result<SendHandle, SiftError> {
-    let handle =
-        state
-            .db
-            .drafts_send_now(op_id)
-            .await
-            .map_err(|e| match e.downcast::<SiftError>() {
-                Ok(sift) => sift,
-                Err(other) => db_error(other),
-            })?;
+    let handle = state.db.drafts_send_now(op_id).await.map_err(db_error)?;
     state.kick_outbox(&account_of_op(&state, op_id).await).await;
     Ok(handle)
 }
@@ -508,6 +567,153 @@ fn mime_guess(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn with_draft(dir: &std::path::Path) -> (AppState, Draft) {
+        let db = crate::db::Db::open(dir).unwrap();
+        let account = db.new_account("ada@x.com", None, None).await.unwrap();
+        let state = AppState::new(db, dir.to_path_buf());
+        let draft = Draft {
+            account_id: account.id,
+            to_json: vec![crate::dto::Address {
+                n: None,
+                e: "bob@y.org".into(),
+                me: None,
+            }],
+            subject: "Numbers".into(),
+            body_html: "<p>First</p>".into(),
+            ..Default::default()
+        };
+        let draft = save(&state, draft, None).await.unwrap();
+        (state, draft)
+    }
+
+    async fn sends(state: &AppState) -> Vec<(i64, String, i64)> {
+        state
+            .db
+            .read(|c| {
+                Ok(c.prepare(
+                    "SELECT id,state,not_before FROM outbox_ops WHERE kind='send' ORDER BY id",
+                )?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<Result<_, _>>()?)
+            })
+            .await
+            .unwrap()
+    }
+
+    /// The shortest setting is five seconds, which is also the least that Send
+    /// Later accepts: the message left at once and Undo came too late.
+    #[tokio::test]
+    async fn every_undo_window_can_be_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, draft) = with_draft(dir.path()).await;
+        let asked = crate::db::now_ms();
+        for seconds in [5, 10, 30] {
+            let window = undo_window(Some(asked + seconds * 1000), asked).unwrap();
+            assert_eq!(window, seconds * 1000);
+        }
+        assert_eq!(undo_window(None, asked).unwrap(), 0);
+        assert_eq!(undo_window(Some(asked - 1), asked).unwrap(), 0);
+
+        let window = undo_window(Some(crate::db::now_ms() + 4_990), crate::db::now_ms()).unwrap();
+        let handle = queue_send(&state, &draft.local_id, Some(1), When::After(window), false)
+            .await
+            .unwrap();
+        assert!(handle.not_before >= asked + 4_000);
+        let claimed = state.db.outbox_claim(&draft.account_id).await.unwrap();
+        assert!(claimed.is_none(), "still in the undo window");
+        assert!(matches!(
+            state.db.drafts_cancel_send_detailed(handle.op_id).await,
+            Ok(crate::db::drafts::SendCancel::Cancelled(_))
+        ));
+    }
+
+    fn at(when: i64) -> When {
+        When::Later(crate::db::drafts::SendSchedule {
+            not_before: when,
+            scheduled_at: Some(when),
+            scheduled_local_time: Some("2030-01-01T08:00".into()),
+            scheduled_timezone: Some("Europe/Berlin".into()),
+        })
+    }
+
+    #[tokio::test]
+    async fn an_edited_message_keeps_the_time_it_was_scheduled_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, draft) = with_draft(dir.path()).await;
+        let id = draft.local_id.clone();
+        let when = crate::db::now_ms() + 3_600_000;
+        let first = queue_send(&state, &id, Some(draft.revision), at(when), true)
+            .await
+            .unwrap();
+        // Opened and closed without a change: nothing to do.
+        assert!(resume(&state, &id).await.unwrap().is_none());
+
+        let mut edited = state.db.drafts_get(&id).await.unwrap().unwrap();
+        edited.body_html = "<p>Second</p>".into();
+        // What the composer sends back knows nothing of the schedule.
+        edited.scheduled_at = None;
+        edited.scheduled_local_time = None;
+        edited.scheduled_timezone = None;
+        let saved = save(&state, edited, Some(draft.revision)).await.unwrap();
+        assert_eq!(
+            sends(&state).await,
+            [(first.op_id, "cancelled".into(), when)]
+        );
+        assert_eq!(saved.state, "editing");
+        assert_eq!(saved.scheduled_at, Some(when));
+
+        let again = resume(&state, &id).await.unwrap().expect("held");
+        assert_eq!(again.scheduled_at, Some(when));
+        assert_eq!(again.scheduled_timezone.as_deref(), Some("Europe/Berlin"));
+        let op = state.db.outbox_get(again.op_id).await.unwrap().unwrap();
+        assert_eq!((op.state.as_str(), op.not_before), ("pending", when));
+        let payload = op.payload_value();
+        assert_eq!(payload["archiveAfterSend"], true);
+        let raw = std::fs::read_to_string(payload["rawPath"].as_str().unwrap()).unwrap();
+        assert!(raw.contains("Second") && !raw.contains("First"));
+
+        // A second edit, and by the time it is closed the time has passed.
+        let mut edited = state.db.drafts_get(&id).await.unwrap().unwrap();
+        edited.subject = "Numbers, again".into();
+        save(&state, edited, None).await.unwrap();
+        state
+            .db
+            .write(|c| {
+                c.execute("UPDATE drafts SET scheduled_at=1000", [])?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        let err = resume(&state, &id).await.unwrap_err();
+        assert_eq!(err.code(), "schedule_passed");
+        // The user takes it out, and it is an ordinary draft.
+        assert!(state.db.drafts_unschedule(&id).await.unwrap());
+        assert!(resume(&state, &id).await.unwrap().is_none());
+        assert!(sends(&state).await.iter().all(|s| s.1 == "cancelled"));
+    }
+
+    /// Send, on a message that waits for its time: the user means now.
+    #[tokio::test]
+    async fn a_new_time_replaces_the_old_one_for_the_same_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, draft) = with_draft(dir.path()).await;
+        let when = crate::db::now_ms() + 3_600_000;
+        for next in [at(when), at(when + 60_000), When::After(0)] {
+            queue_send(&state, &draft.local_id, Some(1), next, true)
+                .await
+                .unwrap();
+        }
+        let all = sends(&state).await;
+        let states: Vec<&str> = all.iter().map(|s| s.1.as_str()).collect();
+        assert_eq!(states, ["cancelled", "cancelled", "pending"]);
+        assert!(all[2].2 <= crate::db::now_ms());
+        let stored = state.db.drafts_get(&draft.local_id).await.unwrap().unwrap();
+        assert_eq!(
+            (stored.state.as_str(), stored.scheduled_at),
+            ("queued", None)
+        );
+    }
 
     #[test]
     fn p53_staging_rolls_back_a_failed_batch() {

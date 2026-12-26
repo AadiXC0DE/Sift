@@ -358,6 +358,45 @@ pub fn strip_bcc(raw: &[u8]) -> (Vec<u8>, usize) {
     (out, removed)
 }
 
+/// The message with the moment it leaves as its `Date`, and every other byte as
+/// it was. A message can wait for hours after it was prepared, and the receiver
+/// sorts and shows it by this header.
+pub fn with_date(raw: &[u8], date_unix: i64) -> Vec<u8> {
+    let mut start = 0;
+    while start < raw.len() {
+        let end = line_end(raw, start);
+        let line = &raw[start..end];
+        if line.trim_ascii().is_empty() {
+            break;
+        }
+        if line
+            .get(..5)
+            .is_some_and(|n| n.eq_ignore_ascii_case(b"date:"))
+        {
+            // A long header goes on in lines that start with white space.
+            let mut rest = end;
+            while matches!(raw.get(rest), Some(b' ' | b'\t')) {
+                rest = line_end(raw, rest);
+            }
+            let date = mail_builder::headers::date::Date::new(date_unix).to_rfc822();
+            let mut out = Vec::with_capacity(raw.len() + 8);
+            out.extend_from_slice(&raw[..start]);
+            out.extend_from_slice(format!("Date: {date}\r\n").as_bytes());
+            out.extend_from_slice(&raw[rest..]);
+            return out;
+        }
+        start = end;
+    }
+    raw.to_vec()
+}
+
+fn line_end(raw: &[u8], from: usize) -> usize {
+    raw[from..]
+        .iter()
+        .position(|&b| b == b'\n')
+        .map_or(raw.len(), |i| from + i + 1)
+}
+
 /// The file name a prepared message is stored under: no path separators, no
 /// traversal, bounded length.
 pub fn raw_file_name(rfc_message_id: &str) -> String {
@@ -619,6 +658,36 @@ mod tests {
         mail_parser::MessageParser::default()
             .parse(raw)
             .expect("generated MIME must parse")
+    }
+
+    #[test]
+    fn only_the_date_changes_when_a_message_leaves() {
+        let d = draft_with(
+            vec![addr(None, "bob@example.com")],
+            vec![],
+            vec![addr(None, "dan@example.com")],
+        );
+        let (_, raw) = prepare_bytes(&d, &identity(), 1_700_000_000).unwrap();
+        let later = with_date(&raw, 1_700_000_000 + 11 * 86_400);
+        let lines = |raw: &[u8]| {
+            let text = String::from_utf8(raw.to_vec()).unwrap();
+            text.split_inclusive('\n')
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        };
+        let (before, after) = (lines(&raw), lines(&later));
+        assert_eq!(before.len(), after.len());
+        let changed: Vec<_> = before.iter().zip(&after).filter(|(a, b)| a != b).collect();
+        assert_eq!(changed.len(), 1, "{changed:?}");
+        assert_eq!(changed[0].1, "Date: Sat, 25 Nov 2023 22:13:20 +0000\r\n");
+        // Not a line of the message that starts the same way.
+        let raw = b"To: a@b.c\r\n\r\nDate: tomorrow?\r\n";
+        assert_eq!(with_date(raw, 0), raw);
+        let folded = b"Date: Tue, 14 Nov 2023\r\n 22:13:20 +0000\r\nTo: a@b.c\r\n\r\nx";
+        assert_eq!(
+            with_date(folded, 0),
+            b"Date: Thu, 1 Jan 1970 00:00:00 +0000\r\nTo: a@b.c\r\n\r\nx"
+        );
     }
 
     #[test]

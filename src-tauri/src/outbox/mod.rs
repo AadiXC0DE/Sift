@@ -264,7 +264,25 @@ pub async fn drain_one(
     let Some(op) = db.outbox_claim(account_id).await.map_err(db_error)? else {
         return Ok(false);
     };
-    run_claimed(db, provider, account_id, op).await
+    let (id, is_send) = (op.id, op.kind == "send");
+    let run = std::panic::AssertUnwindSafe(run_claimed(db, provider, account_id, op));
+    match futures::FutureExt::catch_unwind(run).await {
+        Ok(result) => result,
+        // Nothing foresaw this. The operation says so instead of staying in
+        // flight, and the ones after it still get their turn. A send may have
+        // been handed over by then.
+        Err(_) => {
+            let message = "something went wrong inside Sift";
+            if is_send {
+                db.outbox_mark_uncertain(id, "send_uncertain", message)
+                    .await
+            } else {
+                db.outbox_mark_failed(id, "internal", message).await
+            }
+            .map_err(db_error)?;
+            Ok(true)
+        }
+    }
 }
 
 /// Execute one claimed operation and write the resulting transition.
@@ -335,21 +353,26 @@ async fn run_claimed(
         _ => {
             // Symbolic label references (`name:Sift/Snoozed`) become real
             // provider ids here, after the create-label dependency has run.
-            if !resolve_label_refs(db, account_id, &mut payload).await? {
-                return Err(SiftError::app(
+            let applied = match resolve_label_refs(db, account_id, &mut payload).await {
+                Ok(true) => {
+                    provider
+                        .apply(&OutboxOp {
+                            id: op.id,
+                            account_id: op.account_id.clone(),
+                            kind: op.kind.clone(),
+                            payload: payload.clone(),
+                        })
+                        .await
+                }
+                // Back in the queue like any other failure. Left in flight, it
+                // would wait for the next start of the app.
+                Ok(false) => Err(SiftError::app(
                     "label_not_ready",
                     "the label this change needs is not on the server yet",
                     true,
-                ));
-            }
-            let applied = provider
-                .apply(&OutboxOp {
-                    id: op.id,
-                    account_id: op.account_id.clone(),
-                    kind: op.kind.clone(),
-                    payload: payload.clone(),
-                })
-                .await;
+                )),
+                Err(e) => Err(e),
+            };
             match applied {
                 Ok(ApplyOutcome::Done) => Outcome::Done {
                     already: false,
@@ -457,7 +480,10 @@ async fn execute_send(
         .map(|a| a.email)
         .unwrap_or_default();
     let req = match send_request_from_payload(payload, &fallback) {
-        Ok(req) => req,
+        Ok(req) => SendRequest {
+            raw: crate::outgoing::with_date(&req.raw, crate::db::now_ms() / 1000),
+            ..req
+        },
         // A message Sift cannot address is a definite, terminal failure: it
         // was never submitted and never will be.
         Err(e) => return Outcome::failed(&e),

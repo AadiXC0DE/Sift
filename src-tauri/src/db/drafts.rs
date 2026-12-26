@@ -294,6 +294,23 @@ fn resolve_context(c: &Connection, incoming: &Draft) -> Result<DraftContext, any
     })
 }
 
+/// Cancel a send that is still waiting, and the archive that waits on it.
+fn cancel_send(tx: &rusqlite::Transaction<'_>, op_id: i64, code: &str) -> Result<()> {
+    let now = super::now_ms();
+    tx.execute(
+        "UPDATE outbox_ops SET state='cancelled', completed_at=?1, failure_code=?2, \
+           operation_key=NULL WHERE id=?3 AND state='pending'",
+        params![now, code, op_id],
+    )?;
+    tx.execute(
+        "UPDATE outbox_ops SET state='cancelled', completed_at=?1, \
+           failure_code='dependency_failed' \
+         WHERE depends_on_op_id=?2 AND state='pending'",
+        params![now, op_id],
+    )?;
+    Ok(())
+}
+
 impl Db {
     /// Save one draft. Returns the stored row, whose `revision` is what the
     /// next save must pass as `expectedRevision`.
@@ -430,6 +447,7 @@ impl Db {
                                 |r| Ok((r.get(0)?, r.get(1)?)),
                             )
                             .optional()?;
+                        let mut waiting = false;
                         if let Some((op_id, state)) = send {
                             if !matches!(
                                 state.as_str(),
@@ -444,23 +462,20 @@ impl Db {
                                 )
                                 .into());
                             }
-                            if state == crate::db::outbox::STATE_PENDING {
-                                tx.execute(
-                                    "UPDATE outbox_ops SET state='cancelled', completed_at=?1, \
-                                       failure_code='superseded_by_edit', operation_key=NULL \
-                                     WHERE id=?2 AND state='pending'",
-                                    params![now, op_id],
-                                )?;
-                                tx.execute(
-                                    "UPDATE outbox_ops SET state='cancelled', completed_at=?1, \
-                                       failure_code='dependency_failed' \
-                                     WHERE depends_on_op_id=?2 AND state='pending'",
-                                    params![now, op_id],
-                                )?;
+                            waiting = state == crate::db::outbox::STATE_PENDING;
+                            if waiting {
+                                cancel_send(&tx, op_id, "superseded_by_edit")?;
                             }
                         }
                         row.state = crate::dto::DRAFT_STATE_EDITING.to_string();
                         row.not_before = None;
+                        // The time of a message that still waited stays with the
+                        // draft: `drafts_resume` schedules the new text for it.
+                        if !waiting {
+                            row.scheduled_at = None;
+                            row.scheduled_timezone = None;
+                            row.scheduled_local_time = None;
+                        }
                     } else {
                         row.state = current.state.clone();
                         row.not_before = current.not_before;
@@ -652,25 +667,6 @@ impl Db {
         .await
     }
 
-    /// Return a draft to the editor after a cancelled send.
-    pub async fn drafts_reopen(&self, local_id: &str) -> Result<Draft> {
-        let id = local_id.to_string();
-        self.write(move |c| {
-            c.execute(
-                "UPDATE drafts SET state=?, not_before=NULL, scheduled_at=NULL, scheduled_local_time=NULL, \
-                   scheduled_timezone=NULL WHERE local_id=?",
-                params![crate::dto::DRAFT_STATE_EDITING, id],
-            )?;
-            c.query_row(
-                &format!("SELECT {COLS} FROM drafts WHERE local_id=?"),
-                params![id],
-                row_to_draft,
-            )
-            .map_err(Into::into)
-        })
-        .await
-    }
-
     /// Move a queued, unclaimed send to a new deadline (P8.1).
     ///
     /// Only a `pending` operation may move: once it has been claimed the mail
@@ -783,50 +779,71 @@ impl Db {
         .await
     }
 
-    /// Cancel the send waiting on a draft and return it to the editor.
-    ///
-    /// Called before an edit is accepted: editing a scheduled message must
-    /// cancel its pending operation first, otherwise the draft would carry new
-    /// content while the frozen revision it already queued still left the
-    /// outbox. Returns `true` when an operation was actually cancelled.
-    pub async fn drafts_cancel_pending_send(&self, local_id: &str) -> Result<bool> {
+    /// Take a message out of Send Later, whether its send is still waiting or
+    /// is held while the message is edited. The text stays a draft. `false`
+    /// means that it is already on its way.
+    pub async fn drafts_unschedule(&self, local_id: &str) -> Result<bool> {
         let id = local_id.to_string();
-        self.write_manual(move |c| {
-            let tx = c.unchecked_transaction()?;
-            let op_id: Option<i64> = tx
+        self.write_tx(move |tx| {
+            let send: Option<(i64, String)> = tx
                 .query_row(
-                    "SELECT id FROM outbox_ops WHERE kind='send' AND state='pending' \
-                     AND draft_id=? ORDER BY id DESC LIMIT 1",
+                    "SELECT id,state FROM outbox_ops WHERE kind='send' AND draft_id=? \
+                     AND state IN ('pending','inflight','uncertain') ORDER BY id DESC LIMIT 1",
+                    params![id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            match send {
+                Some((_, state)) if state != crate::db::outbox::STATE_PENDING => return Ok(false),
+                Some((op_id, _)) => cancel_send(tx, op_id, "undone")?,
+                None => {}
+            }
+            tx.execute(
+                "UPDATE drafts SET state=?, not_before=NULL, scheduled_at=NULL, \
+                   scheduled_local_time=NULL, scheduled_timezone=NULL \
+                 WHERE local_id=? AND state<>?",
+                params![crate::dto::DRAFT_STATE_EDITING, id, SENT_STATE],
+            )?;
+            Ok(true)
+        })
+        .await
+    }
+
+    /// The time a draft is held for while it is edited, and whether its
+    /// conversation is archived after the send. `None` when it has none.
+    pub async fn drafts_held_schedule(
+        &self,
+        local_id: &str,
+    ) -> Result<Option<(SendSchedule, bool)>> {
+        let id = local_id.to_string();
+        self.read(move |c| {
+            let held = c
+                .query_row(
+                    "SELECT scheduled_at,scheduled_local_time,scheduled_timezone FROM drafts \
+                     WHERE local_id=? AND state=? AND scheduled_at IS NOT NULL",
+                    params![id, crate::dto::DRAFT_STATE_EDITING],
+                    |r| {
+                        let at: i64 = r.get(0)?;
+                        Ok(SendSchedule {
+                            not_before: at,
+                            scheduled_at: Some(at),
+                            scheduled_local_time: r.get(1)?,
+                            scheduled_timezone: r.get(2)?,
+                        })
+                    },
+                )
+                .optional()?;
+            let Some(held) = held else { return Ok(None) };
+            let archive: Option<bool> = c
+                .query_row(
+                    "SELECT json_extract(NULLIF(payload,''),'$.archiveAfterSend') FROM outbox_ops \
+                     WHERE kind='send' AND draft_id=? ORDER BY id DESC LIMIT 1",
                     params![id],
                     |r| r.get(0),
                 )
-                .optional()?;
-            let Some(op_id) = op_id else {
-                return Ok(false);
-            };
-            let changed = tx.execute(
-                "UPDATE outbox_ops SET state='cancelled', completed_at=?1, \
-                   failure_code='edited_after_scheduling', \
-                   last_error='the draft was edited, so this send was cancelled' \
-                 WHERE id=?2 AND state='pending'",
-                params![super::now_ms(), op_id],
-            )?;
-            if changed == 0 {
-                return Ok(false);
-            }
-            tx.execute(
-                "UPDATE outbox_ops SET state='cancelled', completed_at=?1, \
-                   failure_code='dependency_failed' \
-                 WHERE depends_on_op_id=?2 AND state='pending'",
-                params![super::now_ms(), op_id],
-            )?;
-            tx.execute(
-                "UPDATE drafts SET state=?, not_before=NULL, scheduled_at=NULL, \
-                   scheduled_local_time=NULL, scheduled_timezone=NULL WHERE local_id=?",
-                params![crate::dto::DRAFT_STATE_EDITING, id],
-            )?;
-            tx.commit()?;
-            Ok(true)
+                .optional()?
+                .flatten();
+            Ok(Some((held, archive.unwrap_or(false))))
         })
         .await
     }
@@ -870,7 +887,10 @@ impl Db {
     ///
     /// The operation key is `send:<draft>:<frozen revision>`: a second Send
     /// click for the same revision reuses the operation instead of queueing a
-    /// duplicate, and a send that supersedes it must address a new revision.
+    /// duplicate. A send that failed, and one that waits for a time the user
+    /// chose, give way to the new one: its answer has to be true for what the
+    /// user asked for now. One whose delivery is unknown is the user's to
+    /// decide, in the Outbox.
     pub async fn drafts_enqueue_send(
         &self,
         prepared: &crate::outgoing::PreparedSend,
@@ -883,39 +903,77 @@ impl Db {
         self.write_manual(move |c| {
             let tx = c.unchecked_transaction()?;
             let key = crate::outbox::send_operation_key(&p.draft_id, p.revision);
-            // Double Send: the operation already exists and owns this revision.
-            let existing: Option<(i64, i64, String)> = tx
+            type Existing = (i64, i64, String, Option<i64>, Option<String>, Option<String>);
+            let existing: Option<Existing> = tx
                 .query_row(
-                    "SELECT id,not_before,state FROM outbox_ops WHERE operation_key=?",
+                    "SELECT o.id,o.not_before,o.state,d.scheduled_at,d.scheduled_local_time,\
+                       d.scheduled_timezone \
+                     FROM outbox_ops o LEFT JOIN drafts d ON d.local_id=o.draft_id \
+                     WHERE o.operation_key=?",
                     params![key],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    |r| {
+                        Ok((
+                            r.get(0)?,
+                            r.get(1)?,
+                            r.get(2)?,
+                            r.get(3)?,
+                            r.get(4)?,
+                            r.get(5)?,
+                        ))
+                    },
                 )
                 .optional()?;
-            if let Some((id, not_before, state)) = existing {
-                if crate::db::outbox::STATE_CANCELLED != state {
-                    let (scheduled_at, local, tz): (Option<i64>, Option<String>, Option<String>) = tx
-                        .query_row(
-                            "SELECT scheduled_at, scheduled_local_time, scheduled_timezone FROM drafts WHERE local_id=?",
-                            params![p.draft_id],
-                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            if let Some((id, not_before, state, scheduled_at, local, tz)) = existing {
+                use crate::db::outbox::{
+                    STATE_CANCELLED, STATE_FAILED, STATE_PENDING, STATE_UNCERTAIN,
+                };
+                let timed = scheduled_at.is_some() || schedule.is_scheduled();
+                match state.as_str() {
+                    STATE_CANCELLED | STATE_FAILED => {}
+                    STATE_PENDING if timed => cancel_send(&tx, id, "superseded_by_send")?,
+                    STATE_UNCERTAIN => {
+                        return Err(crate::errors::SiftError::typed(
+                            "send_uncertain",
+                            "Sift could not confirm whether this message was sent. Decide in the Outbox before you send it again.",
+                            serde_json::json!({"opId": id, "state": state}),
                         )
-                        .optional()?
-                        .unwrap_or_default();
-                    return Ok(crate::dto::SendHandle {
-                        op_id: id,
-                        not_before,
-                        scheduled_at,
-                        scheduled_local_time: local,
-                        scheduled_timezone: tz,
-                    });
+                        .into());
+                    }
+                    // Double Send: the operation already owns this revision. Its
+                    // file has just been written again, and the length of a date
+                    // can differ.
+                    _ => {
+                        tx.execute(
+                            "UPDATE outbox_ops SET payload=json_set(payload,'$.rawSize',?) \
+                             WHERE id=? AND state='pending'",
+                            params![p.raw_size, id],
+                        )?;
+                        tx.commit()?;
+                        return Ok(crate::dto::SendHandle {
+                            op_id: id,
+                            not_before,
+                            scheduled_at,
+                            scheduled_local_time: local,
+                            scheduled_timezone: tz,
+                        });
+                    }
                 }
-                // A cancelled attempt released its key (an Undo returns the
-                // draft to editing); this Send is a fresh operation.
-                tx.execute(
-                    "UPDATE outbox_ops SET operation_key=NULL WHERE id=?",
-                    params![id],
-                )?;
             }
+            // Earlier attempts for this draft are over. They let go of their
+            // keys, and a failed one can not be retried beside the new one.
+            tx.execute(
+                "UPDATE outbox_ops SET state='cancelled', failure_code='superseded_by_send' \
+                 WHERE kind='send' AND draft_id=? AND state='failed'",
+                params![p.draft_id],
+            )?;
+            tx.execute(
+                "UPDATE outbox_ops SET operation_key=NULL \
+                 WHERE state='cancelled' AND operation_key IN (?,?)",
+                params![
+                    key,
+                    crate::outbox::archive_operation_key(&p.draft_id, p.revision)
+                ],
+            )?;
             // The frozen content: subject and a privacy-safe recipient summary
             // for the Outbox panel, never the message itself.
             let (subject, to_json): (String, String) = tx
