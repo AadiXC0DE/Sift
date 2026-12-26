@@ -20,7 +20,8 @@ const STORES = [
 ] as const;
 
 beforeEach(() => {
-  const rows = (ids: string[]) => ids.map((accountId) => ({ accountId, scheduledAt: 3_600_000, createdAt: 0 }));
+  const rows = (ids: string[]) =>
+    ids.map((accountId) => ({ accountId, scheduledAt: 3_600_000, createdAt: 0 }));
   calls.outbox_list.mockReset().mockImplementation(answer((ids) => ({ operations: rows(ids) })));
   calls.reminders_list.mockReset().mockImplementation(answer(rows));
 });

@@ -11,7 +11,7 @@
  * it only moves the user's own state between the UI and the backend.
  */
 import { call } from '../../app/ipc/commands';
-import type { Contact, GestureResponse, Label, ScheduleRequest, StorageUsage } from '../../app/ipc/types';
+import type { Contact, GestureResponse, Label, ScheduleRequest } from '../../app/ipc/types';
 
 export interface MessageTarget {
   accountId: string;
