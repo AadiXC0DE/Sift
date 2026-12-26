@@ -123,8 +123,8 @@ const graph = {
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0b0d13" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content={bare ? '#1d53e4' : '#ffffff'} media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content={bare ? '#1a49cb' : '#0b0d13'} media="(prefers-color-scheme: dark)" />
     <link rel="preload" href="/fonts/funnel-display.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/png" href="/favicon-32.png" />
@@ -161,7 +161,6 @@ const graph = {
       const applyIcon = () => {
         if (!toggle) return;
         const t = document.documentElement.dataset.theme;
-        toggle.textContent = t === 'dark' ? '◑' : '◐';
         toggle.setAttribute(
           'aria-label',
           t ? `Theme: ${t}. Switch to ${t === 'dark' ? 'light' : 'dark'}` : 'Theme: system. Switch to dark',
@@ -169,12 +168,25 @@ const graph = {
       };
       applyIcon();
       toggle &&
-        toggle.addEventListener('click', () => {
+        toggle.addEventListener('click', (e) => {
           const cur =
             document.documentElement.dataset.theme ||
             (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
           const next = cur === 'dark' ? 'light' : 'dark';
-          document.documentElement.dataset.theme = next;
+          // The new colors open like a circle from the button.
+          const change = () => (document.documentElement.dataset.theme = next);
+          const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+          if (!document.startViewTransition || calm) change();
+          else {
+            const [x, y] = [e.clientX || innerWidth - 60, e.clientY || 28];
+            const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+            document.startViewTransition(change).ready.then(() =>
+              document.documentElement.animate(
+                { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] },
+                { duration: 620, easing: 'cubic-bezier(0.65, 0, 0.2, 1)', pseudoElement: '::view-transition-new(root)' },
+              ),
+            );
+          }
           try {
             localStorage.setItem('sift-theme', next);
           } catch {

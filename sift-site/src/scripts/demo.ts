@@ -19,7 +19,7 @@ const app = () => frame.contentWindow as (Window & typeof globalThis) | null;
 const page = () => frame.contentDocument!;
 
 export function loadDemo(): void {
-  if (!box || !plays || innerWidth < NEEDS) return;
+  if (!box || !plays || innerWidth < NEEDS || frame.isConnected) return;
   document.querySelectorAll('.plays kbd').forEach((k) => {
     if (k.textContent === 'Ctrl K') k.textContent = platform === 'macos' ? '⌘K' : 'Ctrl K';
   });
@@ -30,7 +30,8 @@ export function loadDemo(): void {
     const row = page().querySelector<HTMLElement>('[data-testid="row-w-contract"]');
     if (!row) return;
     const style = page().createElement('style');
-    style.textContent = '.sift-learn-keys { display: none !important }';
+    style.textContent =
+      '.sift-learn-keys { display: none !important } * { overscroll-behavior: auto !important }';
     page().head.append(style);
     follow();
     row.click();
@@ -42,6 +43,44 @@ export function loadDemo(): void {
     app()?.addEventListener('keydown', (e) => e.isTrusted && stop(), true);
   });
   box.append(frame);
+  enter(box);
+}
+
+/** From now on it may take the focus (see scripts/site-demo.mjs). */
+const awake = () => Object.assign(app()!, { awake: true });
+
+/**
+ * The wheel belongs to the page until somebody clicks into the app, and again
+ * once the pointer has left it. Otherwise nobody gets past the window.
+ */
+function enter(box: HTMLElement): void {
+  box.addEventListener('click', (e) => {
+    if ('used' in box.dataset || !('live' in box.dataset)) return;
+    box.dataset.used = '';
+    awake();
+    stop();
+    const r = frame.getBoundingClientRect();
+    const [x, y] = [e.clientX - r.left, e.clientY - r.top];
+    const target = page().elementFromPoint(x, y) as HTMLElement | null;
+    const w = app()!;
+    const init = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, view: w };
+    w.focus();
+    target?.closest<HTMLElement>('button, a, input, textarea, [tabindex]')?.focus({ preventScroll: true });
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+      const Kind = type.startsWith('pointer') ? w.PointerEvent : w.MouseEvent;
+      target?.dispatchEvent(new Kind(type, init));
+    }
+  });
+  box.addEventListener('mouseleave', () => delete box.dataset.used);
+  // What a click would do, said next to the pointer.
+  const hint = box.querySelector<HTMLElement>('.hint');
+  box.addEventListener('pointermove', (e) => {
+    const r = box.getBoundingClientRect();
+    hint?.style.setProperty(
+      'transform',
+      `translate(${e.clientX - r.left + 16}px, ${e.clientY - r.top + 18}px)`,
+    );
+  });
 }
 
 /** Light and dark, and the theme somebody picked, go for the app as well. */
@@ -203,6 +242,10 @@ plays?.querySelectorAll<HTMLButtonElement>('[data-play]').forEach((button) =>
     if (seen.top < 0 || seen.bottom > innerHeight + 120) {
       scrollTo({ top: scrollY + seen.top - 72, behavior: still ? 'auto' : 'smooth' });
     }
+    loadDemo();
+    for (let i = 0; i < 200 && !('live' in box!.dataset); i++) await wait(50);
+    if (run !== id) return;
+    awake();
     void button.offsetWidth;
     button.dataset.playing = '';
     try {

@@ -128,7 +128,52 @@ button:focus-visible,
   height: 56px;
   background: var(--bg);
   border-bottom: 1px solid transparent;
-  transition: border-color 200ms var(--ease-out);
+  transition:
+    background 200ms ease,
+    border-color 200ms ease;
+}
+.nav.on-band {
+  --bg: var(--band);
+  --ink: var(--band-ink);
+  --muted: color-mix(in srgb, var(--band-ink) 84%, var(--band));
+  --accent: var(--band-ink);
+  --accent-ink: var(--band);
+  --surface: color-mix(in srgb, var(--band-ink) 14%, var(--band));
+  --surface-2: var(--surface);
+  --line: var(--band);
+  --line-strong: color-mix(in srgb, var(--band-ink) 40%, var(--band));
+  --faint: var(--band-ink);
+}
+.brand svg {
+  overflow: visible;
+}
+.brand .tile {
+  fill: var(--accent);
+}
+.brand .half {
+  fill: var(--accent-ink);
+  transition: transform 340ms var(--ease-out);
+}
+/* The halves close to a disc, and part again. */
+.brand:hover .half:nth-child(2) {
+  transform: translateX(8.5px);
+}
+.brand:hover .half:nth-child(3) {
+  transform: translateX(-8.5px);
+}
+#theme-toggle svg circle {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.7;
+}
+#theme-toggle svg path {
+  fill: currentcolor;
+}
+#theme-toggle svg {
+  transition: transform 420ms var(--ease-out);
+}
+:root[data-theme='dark'] #theme-toggle svg {
+  transform: rotate(180deg);
 }
 .nav.scrolled {
   border-bottom-color: var(--line);
@@ -168,9 +213,29 @@ button:focus-visible,
 .nav-links a {
   color: var(--muted);
 }
+.nav-links a {
+  position: relative;
+}
+.nav-links a::after {
+  position: absolute;
+  right: 0;
+  bottom: -3px;
+  left: 0;
+  height: 1.5px;
+  content: '';
+  background: currentcolor;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 220ms var(--ease-out);
+}
 .nav-links a:hover {
   color: var(--ink);
   text-decoration: none;
+}
+.nav-links a:hover::after,
+.nav-links a[aria-current]::after {
+  transform: none;
+  transform-origin: left;
 }
 .nav-spacer {
   flex: 1;
@@ -313,6 +378,10 @@ kbd {
 footer.site {
   border-top: 1px solid var(--line);
   margin-top: 76px;
+}
+.landing + footer.site {
+  margin-top: 0;
+  border-top: 0;
 }
 .footer-inner {
   max-width: 1248px;

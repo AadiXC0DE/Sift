@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.2.1 (2026-12-26)
+
+- **A new mark**: a disc cut in half, with the halves moved apart. Sorted, and an S. It is the same everywhere now, from the taskbar to the browser tab.
+- The [website](https://usesift.xyz) is new. You can throw its mail around, press its keys and cut it into eleven themes.
+
 ## v2.2.0 (2026-12-26)
 
 Sift becomes yours: your own tabs, actions, themes and keys. And mail you can rely on: a review of everything between Sift and Gmail found faults that tests with made-up mail had hidden.

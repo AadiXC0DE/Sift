@@ -40,6 +40,20 @@ const html = readFileSync(`${work}/e2e/fixture/index.e2e.html`, 'utf8')
     <script>
       // Every visit starts with the same mailbox.
       for (const key of Object.keys(localStorage)) if (/^(fixture:|sift:)/.test(key)) localStorage.removeItem(key);
+      // In the page the app must not move what is around it, and it gets the
+      // focus only once somebody uses it (sift-site/src/scripts/demo.ts).
+      const keep = (proto, name) => {
+        const own = proto[name];
+        proto[name] = function (...given) {
+          if (parent !== window && name === 'focus' && !window.awake) return;
+          const { scrollX: left, scrollY: top } = parent;
+          own.apply(this, given);
+          // The page scrolls smoothly, so it only begins to move here.
+          if (parent !== window) parent.scrollTo({ left, top, behavior: 'instant' });
+        };
+      };
+      keep(HTMLElement.prototype, 'focus');
+      keep(Element.prototype, 'scrollIntoView');
     </script>`,
   );
 writeFileSync(`${out}/index.html`, html);

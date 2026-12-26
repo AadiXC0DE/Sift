@@ -52,23 +52,54 @@ const plays = [
   { id: 'meet', say: 'Get me ready for “Quarter numbers”', keys: ['G', 'W'] },
 ];
 const more = [
-  ['Many accounts, one inbox', 'All your Gmail and Workspace addresses together, or one at a time.'],
-  ['Follow-ups that end themselves', '“Only if nobody replies.” When an answer comes, the reminder is gone.'],
-  ['Finds words inside files', 'PDF, Word and Excel are read on your computer, so page nine is found too.'],
-  ['Calendar beside your mail', 'Answer an invitation where you read it, and drop your free times into a message.'],
-  ['Who is this again?', 'One key shows when you last spoke, what you shared and when you meet next.'],
-  ['Keys you already know', 'Start from Gmail’s or Superhuman’s shortcuts, then change any of them.'],
-  ['Works while it’s closed', 'Scheduled mail leaves, reminders come, and a daily brief says what waits.'],
-  ['Works without a connection', 'Read, search, write and sort. What you did is sent when you’re back.'],
-  ['Templates with gaps', 'Type ; and a name. Sift fills in who it’s for and won’t send an open gap.'],
+  'All your Gmail accounts in one inbox',
+  'Reminders that end when somebody replies',
+  'Search inside PDF, Word and Excel',
+  'A calendar beside your mail',
+  'Everything works without a connection',
+  'Goes on working with its window closed',
+  'Won’t send a template with an open gap',
+  'Gmail’s and Superhuman’s shortcuts, if you prefer',
+  'Tracking pixels removed',
 ];
-/** Made-up mail for a tab described in words. */
-const sorted = [
-  ['Lena Hoff', 'Coffee next week?', 'Leads seed rounds in design tools'],
-  ['Type Weekly', 'The return of the serif', ''],
-  ['Omar Rahal', 'Following Harbor Studio', 'Asks for your numbers to invest'],
-  ['Meridian Hotels', 'Invest in your rest', ''],
+/** Made-up mail for tabs described in words, and which of them it fits. */
+const tabs = [
+  ['Investors', 'Anybody who wants to invest in us'],
+  ['To pay', 'Bills I still have to pay'],
+  ['Family', 'My family, and nobody else'],
 ];
+const passing = [
+  { from: 'Type Weekly', subject: 'The return of the serif', why: {} },
+  { from: 'Lena Hoff', subject: 'Coffee next week?', why: { 0: 'Leads seed rounds in design tools' } },
+  { from: 'Print Works', subject: 'Invoice 2071', why: { 1: '€1,840, due Friday' } },
+  { from: 'Karin Lindqvist', subject: 'Sunday lunch?', why: { 2: 'Your mother' } },
+  { from: 'Meridian Hotels', subject: 'Invest in your rest', why: {} },
+  { from: 'Omar Rahal', subject: 'Following Harbor Studio', why: { 0: 'Asks for your numbers to invest' } },
+  { from: 'Garden Supply', subject: 'Payment received', why: {} },
+  { from: 'Anders Lindqvist', subject: 'Your old bike', why: { 2: 'Your brother' } },
+  { from: 'City Water', subject: 'Statement for December', why: { 1: '€64.20, due on the 4th' } },
+  { from: 'Shoe Outlet', subject: 'Everything must go', why: {} },
+];
+/** 27 messages in the order they came; seven of them need somebody. */
+const inbox = (() => {
+  const quiet = [...rest];
+  return needs.flatMap((n, k) => [
+    { ...n, k },
+    ...quiet.splice(0, k === needs.length - 1 ? 99 : 3).map(([from, subject]) => ({ from, subject, text: '', line: '', k: -1 })),
+  ]);
+})();
+/** Which slice shows its light side. */
+const light = new Set(['Sift', 'Harbor', 'Moss', 'Rosé Pine']);
+/** Four rows of a keyboard: what is on the key, how wide it is, and what it does here. */
+const keyboard = [
+  [['tab', 1.5], ...'qwertyuiop[]'.split(''), ['\\', 1]],
+  [['caps', 1.75], ...'asdfghjkl;’'.split(''), ['enter', 1.75]],
+  [['shift', 2.25], ...'zxcvbnm,./'.split(''), ['shift', 2.25]],
+].map((row) => row.map((k) => (Array.isArray(k) ? { cap: String(k[0]), wide: Number(k[1]) } : { cap: k, wide: 1 })));
+const works: Record<string, string> = {
+  e: 'Archive', h: 'Snooze', j: 'Next', k: 'Back', z: 'Undo', s: 'Star', l: 'Label', r: 'Reply', m: 'Sum up',
+  i: 'Who?', c: 'Write', '/': 'Find', ';': 'Insert', y: 'Yours',
+};
 const home = faqs.filter((f) => f.home);
 const faqLd = {
   '@context': 'https://schema.org',
@@ -85,48 +116,54 @@ const faqLd = {
 >
   <script type="application/ld+json" is:inline set:html={JSON.stringify(faqLd)} />
 
-  <section class="hero">
+  <section class="hero band">
     <div class="wrap hero-copy">
-      <h1>Mail, sifted.</h1>
+      <h1 aria-label="Mail, sifted.">
+        {[...'Mail, sifted.'].map((c) => (c === ' ' ? ' ' : <span data-letter aria-hidden="true">{c}</span>))}
+      </h1>
       <div class="hero-side">
         <p>
           Sift is a fast Gmail app for Mac, Windows and Linux. It says what each message wants, has your reply ready,
           and keeps everything on your own computer.
         </p>
         <p class="hero-actions">
-          <a class="btn btn-primary btn-big" href="#download" data-get>Download Sift</a>
+          <a class="btn btn-primary btn-big" href="#download" data-get>
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2v8M4.500 6.800 8 10.300l3.500-3.500" /><path d="M2.500 13.500h11" /></svg>
+            <span>Download Sift</span>
+          </a>
           <span>Free and open source</span>
         </p>
       </div>
     </div>
+    <div class="sky" aria-hidden="true">
+      {rest.map(([from, subject]) => (<span class="slip"><b>{from}</b>{subject}</span>))}
+      {needs.map((n) => (<span class="slip slip-needs"><b>{n.from}</b>{n.subject}</span>))}
+    </div>
 
     <div class="stage">
       <div class="wrap">
-        <div class="pile" aria-hidden="true">
-          {rest.map(([from, subject]) => (<span class="slip"><b>{from}</b>{subject}</span>))}
-          {needs.map((n) => (<span class="slip slip-needs"><b>{n.from}</b>{n.subject}</span>))}
-        </div>
         <div class="window" id="app">
           <picture>
             <source media="(max-width: 899px)" srcset="/hero-phone.webp" width="780" height="1040" />
             <img
               class="on-light"
               src="/ai-inbox-light.webp"
-              width="2560"
-              height="1600"
+              width="2400"
+              height="1500"
               alt="Sift’s inbox. Next to each message one line says what it wants, such as “Confirm €12,000 budget and send guest list before Friday”."
               fetchpriority="high"
             />
           </picture>
           <picture>
             <source media="(max-width: 899px)" srcset="/hero-phone-dark.webp" width="780" height="1040" />
-            <img class="on-dark" src="/ai-inbox-dark.webp" width="2560" height="1600" alt="" loading="lazy" />
+            <img class="on-dark" src="/ai-inbox-dark.webp" width="2400" height="1600" alt="" loading="lazy" />
           </picture>
           <div class="keys" aria-hidden="true"></div>
+          <span class="hint" aria-hidden="true">Click to use it</span>
         </div>
         <div class="plays">
           <p>
-            <span class="when-live">This is Sift itself, with a made-up mailbox. Click around, or watch it:</span>
+            <span class="when-live">This is Sift itself, with a made-up mailbox. Click into it, or watch it work:</span>
             <span class="when-still">Sift, with a made-up mailbox.</span>
           </p>
           <ul>
@@ -151,8 +188,7 @@ const faqLd = {
       <h2 id="need-title">27 unread.<br />7 need you.</h2>
       <div>
         <p>
-          A subject line says what somebody typed first. Sift reads the message and writes down what it wants from you,
-          before you open it.
+          Sift reads each message and writes down what it wants from you, before you open it.
         </p>
         <button type="button" class="flip" aria-pressed="true">
           <span class="flip-track"><i></i></span>
@@ -162,15 +198,17 @@ const faqLd = {
     </header>
     <ol data-sifted>
       {
-        needs.map((n, i) => (
-          <li style={`--i:${i}`}>
-            <span class="who">{n.from}</span>
-            <span class="what">
-              <span class="raw">
-                {n.subject} <i>{n.text}…</i>
-              </span>
-              <span class="line">{n.line}</span>
+        inbox.map((m, i) => (
+          <li style={`--i:${i};--k:${m.k}`} class={m.k < 0 ? 'quiet' : 'needed'} aria-hidden={m.k < 0 ? 'true' : undefined}>
+            <span class="raw">
+              <b>{m.from}</b> {m.subject} <i>{m.text}</i>
             </span>
+            {m.line && (
+              <span class="sum">
+                <span class="who">{m.from}</span>
+                <span class="line">{m.line}</span>
+              </span>
+            )}
           </li>
         ))
       }
@@ -182,8 +220,7 @@ const faqLd = {
     <div class="tab-copy">
       <h2 id="tab-title">Your reply is already there.</h2>
       <p>
-        In your words, because it learned from mail you sent. Tab takes it, typing goes another way, and nothing leaves
-        before you press Send. Where only you know the answer, it leaves a gap.
+        In your words, learned from mail you sent. Tab takes it. Where only you know the answer, it leaves a gap.
       </p>
       <button type="button" class="bigkey" id="tab-key"><span>Tab</span></button>
     </div>
@@ -215,147 +252,170 @@ const faqLd = {
     <div class="wrap">
       <header>
         <h2 id="yours-title">Make it yours.</h2>
-        <p>
-          Four colors make a theme. Sift works out every other shade and keeps all text readable. Pick one: this page and
-          the app change with it, by the app’s own code.
-        </p>
+        <p>Click a slice: this page and the app change with it. Or mix your own from four colors.</p>
       </header>
+    </div>
+    <div class="fan" aria-hidden="true">
+      {[sift, ...gallery].map((theme) => (<img data-slug={slug(theme.name)} data-mode={light.has(theme.name) ? 'light' : 'dark'} width="1600" height="1000" alt="" decoding="async" />))}
+    </div>
+    <div class="wrap yours-foot">
+      <p class="fan-name" aria-hidden="true"><span>Sift</span></p>
       <div class="themes" role="group" aria-label="Themes">
         {
           [sift, ...gallery].map((theme) => (
             <button type="button" aria-pressed={theme.name === 'Sift' ? 'true' : 'false'} data-theme-name={theme.name}>
-              <span
-                style={`--lb:${theme.light?.background};--ls:${theme.light?.sidebar};--la:${theme.light?.accent};--lt:${theme.light?.text};--db:${theme.dark?.background};--ds:${theme.dark?.sidebar};--da:${theme.dark?.accent};--dt:${theme.dark?.text}`}
-              >
-                <i /><i /><i />
-              </span>
               {theme.name}
             </button>
           ))
         }
       </div>
-      <div class="yours-shot">
+      <div class="wells">
         {
-          (['light', 'dark'] as const).map((mode) => (
-            <img
-              class={`on-${mode}`}
-              src={`/theme-${slug('Sift')}-${mode}.webp`}
-              width="1600"
-              height="1000"
-              loading="lazy"
-              alt="Sift’s inbox with the user’s own tabs: Clients, Bills and Family."
-            />
+          ['background', 'sidebar', 'text', 'accent'].map((part) => (
+            <label>
+              <input type="color" name={part} value="#ffffff" />
+              {part[0].toUpperCase() + part.slice(1)}
+            </label>
           ))
         }
+        <button type="button" class="btn btn-secondary" id="shuffle">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="3" /><path d="M5.500 5.500h.01M10.500 5.500h.01M8 8h.01M5.500 10.500h.01M10.500 10.500h.01" /></svg>
+          Surprise me
+        </button>
+        <button type="button" class="btn btn-secondary" id="copy-theme" aria-live="polite">Copy it for Sift</button>
       </div>
     </div>
   </section>
 
-  <section class="wrap index" aria-labelledby="index-title">
-    <h2 id="index-title">Everything else.</h2>
-    <div class="index-row">
-      <div>
-        <h3>Describe a tab</h3>
+  <section class="wrap board" aria-labelledby="board-title">
+    <h2 id="board-title">Everything is a key away.</h2>
+    <div class="desk">
+      <p class="verb" aria-live="off"></p>
+      <div class="card">
+        <span class="card-face"></span>
         <p>
-          Your AI sorts new mail into it and says why. Try it on recent mail first, correct it, and it learns from that. Or
-          make a tab from a search, without AI.
+          <b></b>
+          <span class="card-tag"></span>
+          <svg class="card-star" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m12 2.500 2.900 6.200 6.800.8-5 4.700 1.300 6.700L12 17.600l-6 3.300 1.300-6.700-5-4.700 6.800-.8Z" /></svg>
+          <span class="card-subject"></span>
         </p>
-      </div>
-      <button type="button" class="sorter" aria-label="Sort this mail into Investors">
-        <span class="sorter-tab"><b>Investors</b><small>0</small></span>
-        <q>Anybody who wants to invest in us</q>
-        <span class="sorter-mail">
-          {
-            sorted.map(([from, subject, why]) => (
-              <span data-in={why ? '' : undefined}>
-                <b>{from}</b> {subject}
-                {why && <small>{why}</small>}
-              </span>
-            ))
-          }
-        </span>
-      </button>
-    </div>
-    <div class="index-row">
-      <div>
-        <h3>One key, several steps</h3>
-        <p>Label it, mark it as read, archive it. You choose the steps and the key. One undo takes back all of it.</p>
-      </div>
-      <button type="button" class="combo" aria-label="Press Y: add Invoices, mark as read, archive">
-        <kbd>Y</kbd>
-        <ol>
-          <li>Add “Invoices”</li>
-          <li>Mark as read</li>
-          <li>Archive</li>
-        </ol>
-      </button>
-    </div>
-    <div class="index-row">
-      <div>
-        <h3>Snooze it in your own words</h3>
-        <p>This field runs the app’s own code. Try “2 days”, “mon 9:30am” or “jan 5”.</p>
-      </div>
-      <form class="snooze" id="snooze">
-        <label for="snooze-when">Snooze until</label>
-        <input id="snooze-when" value="fri 3pm" autocomplete="off" spellcheck="false" />
-        <output for="snooze-when" id="snooze-out" aria-live="polite">Friday, 3:00 PM</output>
-      </form>
-    </div>
-    <div class="index-row">
-      <div>
-        <h3>Leave every list at once</h3>
-        <p>See who sends you bulk mail and what you never read. Then leave them all with one press.</p>
-      </div>
-      <div class="lists">
-        <ul>
-          {
-            [
-              ['Shoe Outlet', '41 this year, none opened'],
-              ['Plotline Webinars', '38 this year, none opened'],
-              ['Meridian Hotels', '26 this year, 1 opened'],
-            ].map(([name, count]) => (
-              <li>
-                <b>{name}</b>
-                <span>{count}</span>
-              </li>
-            ))
-          }
-        </ul>
-        <button type="button" class="btn btn-secondary" id="leave" aria-live="polite">Leave all three</button>
+        <p class="card-extra"></p>
       </div>
     </div>
-    <dl class="more">
+    <div class="keyboard" role="group" aria-label="Keys, and what they do in Sift">
       {
-        more.map(([title, text]) => (
+        keyboard.map((row) => (
           <div>
-            <dt>{title}</dt>
-            <dd>{text}</dd>
+            {row.map((k) => {
+              const Tag = works[k.cap] ? 'button' : 'span';
+              return (
+                <Tag
+                  class="cap"
+                  style={`--w:${k.wide}`}
+                  data-key={k.cap.length === 1 ? k.cap : undefined}
+                  aria-hidden={works[k.cap] ? undefined : 'true'}
+                >
+                  <span>
+                    {k.cap}
+                    {works[k.cap] && <small>{works[k.cap]}</small>}
+                  </span>
+                </Tag>
+              );
+            })}
           </div>
         ))
       }
-    </dl>
+    </div>
+    <p class="fine">Try it on your own keyboard. In Sift every one of them can be changed, and one key can do several things.</p>
   </section>
 
-  <section class="private" aria-labelledby="private-title">
+  <section class="gate-section" aria-labelledby="gate-title">
+    <div class="wrap">
+      <header>
+        <h2 id="gate-title">Say what goes where.</h2>
+        <p>Describe a tab in your own words. Your AI sorts new mail into it, and says why.</p>
+      </header>
+    </div>
+    <div class="gate" data-mail={JSON.stringify(passing)}>
+      <div class="gate-words" role="group" aria-label="Descriptions to try">
+        {
+          tabs.map(([name, words], i) => (
+            <button type="button" data-tab={name} aria-pressed={i === 0 ? 'true' : 'false'}>
+              “{words}”
+            </button>
+          ))
+        }
+      </div>
+      <div class="lane" aria-hidden="true"></div>
+      <div class="tray">
+        <p><b>Investors</b><small>0</small></p>
+        <ol></ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap pair">
+    <form class="snooze" id="snooze" aria-labelledby="snooze-title">
+      <h3 id="snooze-title">Snooze in plain words</h3>
+      <label for="snooze-when" class="hidden">Snooze until</label>
+      <input id="snooze-when" value="fri 3pm" autocomplete="off" spellcheck="false" />
+      <p class="chips">
+        {['tonight', 'mon 9:30am', '2 weeks', 'jan 5'].map((w) => (<button type="button" data-when={w}>{w}</button>))}
+      </p>
+      <div class="week" aria-hidden="true">
+        <ol>
+          {Array.from({ length: 7 }, () => (<li><span></span><b></b></li>))}
+        </ol>
+        <span class="slip slip-needs"></span>
+      </div>
+      <output for="snooze-when" id="snooze-out" aria-live="polite">Friday, 3:00 PM</output>
+    </form>
+    <div class="lists">
+      <h3>Leave every list at once</h3>
+      <p class="lists-sum"><strong>105</strong> a year, one of them opened</p>
+      <ul>
+        {
+          [
+            ['Shoe Outlet', '41'],
+            ['Plotline Webinars', '38'],
+            ['Meridian Hotels', '26'],
+          ].map(([name, count], i) => (
+            <li style={`--i:${i}`}>
+              <b>{name}</b>
+              <span>{count}</span>
+            </li>
+          ))
+        }
+      </ul>
+      <button type="button" class="btn btn-secondary" id="leave">Leave all three</button>
+    </div>
+  </section>
+
+  <section class="wrap also" aria-label="More that Sift does">
+    <ul>
+      {more.map((m) => (<li>{m}</li>))}
+    </ul>
+  </section>
+
+  <section class="private band" aria-labelledby="private-title">
     <div class="wrap">
       <header>
         <h2 id="private-title">There is no server.</h2>
         <p>
-          Your mail goes from Google to your computer, and nowhere else. No Sift account, no telemetry. If you want AI,
-          it’s the one you choose, and it gets only the messages a request needs.
+          Your mail goes from Google to your computer. No Sift account, no telemetry. If you want AI, you choose which.
         </p>
       </header>
       <figure class="routes">
-        <div class="route">
+        <div class="route" data-last="3">
           <figcaption>Most AI mail apps</figcaption>
           <ol>
             <li>Gmail</li>
-            <li>Their servers</li>
+            <li>Their servers <span class="copies" aria-hidden="true"></span><small>keep a copy</small></li>
             <li>An AI company</li>
             <li>You</li>
           </ol>
         </div>
-        <div class="route route-sift">
+        <div class="route route-sift" data-last="1">
           <figcaption>Sift</figcaption>
           <ol>
             <li>Gmail</li>
@@ -365,8 +425,7 @@ const faqLd = {
         </div>
       </figure>
       <p class="private-foot">
-        A model gets text and returns text. It has no way to send, delete or open anything, so a message that tries to
-        give it orders gets nowhere. <a href="/privacy">Everything Sift connects to</a>
+        The AI can’t send, delete or open anything, so a message that gives it orders gets nowhere. <a href="/privacy">Everything Sift connects to</a>
       </p>
     </div>
   </section>
@@ -394,7 +453,7 @@ const faqLd = {
     </div>
   </section>
 
-  <section class="get" id="download" aria-labelledby="download-title">
+  <section class="get band" id="download" aria-labelledby="download-title">
     <div class="wrap">
       <h2 id="download-title">Get Sift.</h2>
       <p class="get-sub">
