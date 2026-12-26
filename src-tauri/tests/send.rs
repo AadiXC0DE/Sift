@@ -250,7 +250,9 @@ async fn an_unchanged_draft_can_be_sent_again() {
         .unwrap()
     {}
     assert_eq!(state(third).await, "done");
-    let archived = db.outbox_list(&[acc.id.clone()], &[], None, 1).await;
+    let archived = db
+        .outbox_list(std::slice::from_ref(&acc.id), &[], None, 1)
+        .await;
     let archived = &archived.unwrap().operations[0];
     assert_eq!(
         (archived.kind.as_str(), archived.state.as_str()),
