@@ -381,3 +381,34 @@ test('the app looks like its picture when it takes its place', async ({ page }) 
   // different time or a row out of place is far more than this.
   expect(different).toBeLessThan(0.012);
 });
+
+test('the first screen is blue at once, and its words come together', async ({ page }) => {
+  await page.route(/\.woff2$/, async (route) => {
+    // One typeface much later than the other.
+    await new Promise((r) => setTimeout(r, route.request().url().includes('schibsted') ? 700 : 50));
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'commit' });
+  const seen: { words: number; fonts: boolean; high: boolean }[] = [];
+  for (let i = 0; i < 40; i++) {
+    const now = await page.evaluate(() => {
+      const copy = document.querySelector('.hero-copy');
+      const hero = document.querySelector('.hero');
+      return copy && hero
+        ? {
+            words: Number(getComputedStyle(copy).opacity),
+            fonts: ["600 1em 'Funnel Display'", "400 1em 'Schibsted Grotesk'"].every((f) =>
+              document.fonts.check(f),
+            ),
+            high: hero.getBoundingClientRect().bottom >= innerHeight,
+          }
+        : null;
+    });
+    if (now) seen.push(now);
+    await page.waitForTimeout(40);
+  }
+  expect(seen.every((s) => s.high)).toBe(true);
+  expect(seen.filter((s) => s.words > 0 && !s.fonts)).toEqual([]);
+  expect(seen.some((s) => s.words === 0)).toBe(true);
+  expect(seen.at(-1)!.words).toBe(1);
+});

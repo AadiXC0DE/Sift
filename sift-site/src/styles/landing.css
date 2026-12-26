@@ -88,8 +88,10 @@
 }
 
 /* ---------- Hero ---------- */
+/* As high as the screen from the start, when the rest of it is still on its way. */
 .hero {
   position: relative;
+  min-height: 100svh;
   padding-top: 56px;
   margin-top: -56px;
   overflow: clip;
@@ -111,6 +113,9 @@
   display: inline-block;
 }
 @media (prefers-reduced-motion: no-preference) {
+  :root[data-early] .hero :is(h1, .hero-side) {
+    animation: none;
+  }
   .hero h1 {
     animation: rise 420ms var(--ease-out) backwards;
   }
