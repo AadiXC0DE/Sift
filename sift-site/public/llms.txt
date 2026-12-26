@@ -33,12 +33,12 @@
 
 ## Pages
 
-- [Download](https://usesift.xyz/download): installers, first launch, checksums
-- [Connect Gmail](https://usesift.xyz/connect): how to make a Google app password, and what to do when it isn't available
-- [Compare](https://usesift.xyz/compare): Sift, Superhuman, Shortwave, Slashy and Gmail, with sources
-- [Questions](https://usesift.xyz/faq)
-- [Privacy](https://usesift.xyz/privacy): every connection, and what an AI gets to see
-- [Shortcuts](https://usesift.xyz/shortcuts)
-- [Changelog](https://usesift.xyz/changelog)
-- [Everything on this site as text](https://usesift.xyz/llms-full.txt)
+- [Download](https://www.usesift.xyz/download): installers, first launch, checksums
+- [Connect Gmail](https://www.usesift.xyz/connect): how to make a Google app password, and what to do when it isn't available
+- [Compare](https://www.usesift.xyz/compare): Sift, Superhuman, Shortwave, Slashy and Gmail, with sources
+- [Questions](https://www.usesift.xyz/faq)
+- [Privacy](https://www.usesift.xyz/privacy): every connection, and what an AI gets to see
+- [Shortcuts](https://www.usesift.xyz/shortcuts)
+- [Changelog](https://www.usesift.xyz/changelog)
+- [Everything on this site as text](https://www.usesift.xyz/llms-full.txt)
 - [Source code](https://github.com/AadiXC0DE/Sift)

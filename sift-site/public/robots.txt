@@ -26,4 +26,4 @@ Allow: /
 User-agent: Applebot-Extended
 Allow: /
 
-Sitemap: https://usesift.xyz/sitemap-index.xml
+Sitemap: https://www.usesift.xyz/sitemap-index.xml
