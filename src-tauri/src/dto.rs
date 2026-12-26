@@ -294,6 +294,17 @@ pub struct Prepared {
     pub waiting: bool,
 }
 
+/// The tab in words an open conversation is in, and why.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InTab {
+    pub tab_id: String,
+    pub name: String,
+    /// Empty when the user put it there, or when no usable reason came back.
+    pub reason: String,
+    pub by_user: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ThreadsPage {
     pub rows: Vec<ThreadRow>,
@@ -657,6 +668,9 @@ pub struct ThreadDetail {
     /// Only when it was prepared and nothing newer has arrived.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub prepared: Option<Prepared>,
+    /// Only for a tab that is described in words.
+    #[serde(rename = "inTab", skip_serializing_if = "Option::is_none", default)]
+    pub in_tab: Option<InTab>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1241,6 +1255,11 @@ pub struct Settings {
     pub wake_snoozed_unread: bool,
     #[serde(rename = "splitInbox")]
     pub split_inbox: bool,
+    /// One notification a day: `off`, `weekdays` or `daily`, and when (HH:MM).
+    #[serde(default)]
+    pub brief: String,
+    #[serde(rename = "briefAt", default = "settings_morning")]
+    pub brief_at: String,
     /// Closing the window leaves Sift running, so that scheduled mail leaves
     /// and reminders come.
     #[serde(rename = "keepRunning", default = "settings_true")]
@@ -1310,6 +1329,10 @@ fn settings_true() -> bool {
     true
 }
 
+fn settings_morning() -> String {
+    "08:00".into()
+}
+
 fn settings_scale() -> i64 {
     100
 }
@@ -1340,6 +1363,8 @@ impl Default for Settings {
             send_and_archive_default: true,
             wake_snoozed_unread: true,
             split_inbox: false,
+            brief: "off".into(),
+            brief_at: settings_morning(),
             keep_running: true,
             notifications: "inbox".into(),
             notifications_hide_subject: false,

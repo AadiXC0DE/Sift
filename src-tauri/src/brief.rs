@@ -1,0 +1,193 @@
+//! One notification a day, at a time the user chose: what waits for them, who
+//! wrote, and what is first in their calendar. Worked out here, without AI.
+
+use crate::app_state::AppState;
+use crate::calendar::{self, event::Answer, AgendaEvent};
+use crate::db::{now_ms, Db};
+use crate::dto::Settings;
+use crate::errors::SiftError;
+use chrono::{DateTime, Datelike, Days, Local, NaiveTime, Timelike, Weekday};
+use std::time::Duration;
+use tauri::{AppHandle, Manager};
+use tauri_plugin_notification::NotificationExt;
+
+const LAST: &str = "brief_last";
+const LOOK: Duration = Duration::from_secs(30);
+/// A computer that was asleep then may still show it, but not in the evening.
+const LATE_MINUTES: u32 = 180;
+
+/// Whether it is time: `last` is the day it was shown last.
+fn due(now: DateTime<Local>, settings: &Settings, last: Option<&str>) -> bool {
+    let weekend = matches!(now.weekday(), Weekday::Sat | Weekday::Sun);
+    let wanted = match settings.brief.as_str() {
+        "daily" => true,
+        "weekdays" => !weekend,
+        _ => false,
+    };
+    let Ok(at) = NaiveTime::parse_from_str(&settings.brief_at, "%H:%M") else {
+        return false;
+    };
+    let minutes = |hour: u32, minute: u32| hour * 60 + minute;
+    let (now_is, at_is) = (
+        minutes(now.hour(), now.minute()),
+        minutes(at.hour(), at.minute()),
+    );
+    wanted
+        && (at_is..at_is + LATE_MINUTES).contains(&now_is)
+        && last != Some(now.date_naive().to_string().as_str())
+}
+
+/// What it says, or nothing on a day without mail and meetings.
+fn text(waiting: i64, people: i64, events: &[AgendaEvent], hide: bool) -> Option<String> {
+    let many = |n: i64, one: &str, more: &str| match n {
+        1 => format!("1 {one}"),
+        n => format!("{n} {more}"),
+    };
+    let mut parts = Vec::new();
+    if waiting > 0 {
+        parts.push(format!(
+            "{} for you.",
+            many(waiting, "conversation waits", "conversations wait")
+        ));
+    }
+    if people > 0 {
+        parts.push(format!("{people} unread from people."));
+    }
+    let mut meetings: Vec<_> = events
+        .iter()
+        .filter(|e| !e.when.all_day && !matches!(e.answer, Some(Answer::Declined)))
+        .collect();
+    meetings.sort_by_key(|e| e.when.start);
+    if let Some(first) = meetings.first() {
+        let time = DateTime::from_timestamp_millis(first.when.start)?
+            .with_timezone(&Local)
+            .format("%H:%M");
+        parts.push(match (meetings.len(), hide) {
+            (1, true) => format!("One meeting, at {time}."),
+            (1, false) => format!("One meeting, at {time}: {}.", first.title),
+            (n, true) => format!("{n} meetings, the first at {time}."),
+            (n, false) => format!("{n} meetings, the first at {time}: {}.", first.title),
+        });
+    }
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
+async fn compose(db: &Db, settings: &Settings) -> Result<Option<String>, SiftError> {
+    let db_error = |e: anyhow::Error| SiftError::app("db", e.to_string(), false);
+    let accounts = db.accounts_list().await.map_err(db_error)?;
+    let ids: Vec<String> = accounts
+        .into_iter()
+        .map(|a| a.id)
+        .filter(|id| !settings.notifications_muted_accounts.contains(id))
+        .collect();
+    let waiting = db.split_counts(&ids).await.map_err(db_error)?.waiting;
+    let people = unread_from_people(db, ids).await.map_err(db_error)?;
+    let zone = calendar::system_zone();
+    let end = Local::now()
+        .date_naive()
+        .checked_add_days(Days::new(1))
+        .and_then(|d| {
+            d.and_time(NaiveTime::MIN)
+                .and_local_timezone(Local)
+                .earliest()
+        })
+        .map_or(now_ms(), |d| d.timestamp_millis());
+    let events = calendar::feed::agenda(db, now_ms(), end, zone).await?;
+    Ok(text(
+        waiting,
+        people,
+        &events,
+        settings.notifications_hide_subject,
+    ))
+}
+
+/// In whichever tab of the inbox they are.
+async fn unread_from_people(db: &Db, account_ids: Vec<String>) -> anyhow::Result<i64> {
+    if account_ids.is_empty() {
+        return Ok(0);
+    }
+    let sql = format!(
+        "SELECT count(*) FROM threads t WHERE t.account_id IN ({}) AND {}          AND t.unread_count>0 AND t.split='people'",
+        vec!["?"; account_ids.len()].join(","),
+        Db::inbox_condition()
+    );
+    db.read(move |c| Ok(c.query_row(&sql, rusqlite::params_from_iter(account_ids), |r| r.get(0))?))
+        .await
+}
+
+async fn look(app: &AppHandle) -> Result<(), SiftError> {
+    let db = app.state::<AppState>().db.clone();
+    let db_error = |e: anyhow::Error| SiftError::app("db", e.to_string(), false);
+    let settings = db.settings_get().await.map_err(db_error)?;
+    let last = db.setting_get_raw(LAST).await.map_err(db_error)?;
+    let now = Local::now();
+    if !due(now, &settings, last.as_deref()) {
+        return Ok(());
+    }
+    // Before it is shown, so that a failure doesn't repeat it every half minute.
+    db.setting_set_raw(LAST, &now.date_naive().to_string())
+        .await
+        .map_err(db_error)?;
+    let Some(body) = compose(&db, &settings).await? else {
+        return Ok(());
+    };
+    let mut notice = app.notification().builder().title("Today").body(body);
+    if settings.sound != "off" {
+        notice = notice.sound("default");
+    }
+    notice
+        .show()
+        .map_err(|e| SiftError::app("notification", e.to_string(), false))
+}
+
+pub async fn run(app: AppHandle) {
+    loop {
+        if let Err(e) = look(&app).await {
+            log::warn!("brief: {e}");
+        }
+        tokio::time::sleep(LOOK).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn settings(brief: &str, at: &str) -> Settings {
+        Settings {
+            brief: brief.into(),
+            brief_at: at.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn it_comes_once_a_day_and_not_hours_later() {
+        // A Friday and a Saturday.
+        let at = |day, hour, minute| {
+            Local
+                .with_ymd_and_hms(2026, 12, day, hour, minute, 0)
+                .unwrap()
+        };
+        let weekdays = settings("weekdays", "08:30");
+        assert!(!due(at(25, 8, 29), &weekdays, None));
+        assert!(due(at(25, 8, 30), &weekdays, Some("2026-12-24")));
+        assert!(!due(at(25, 8, 31), &weekdays, Some("2026-12-25")));
+        assert!(due(at(25, 11, 29), &weekdays, None), "the lid was closed");
+        assert!(!due(at(25, 11, 30), &weekdays, None));
+        assert!(!due(at(26, 9, 0), &weekdays, None));
+        assert!(due(at(26, 9, 0), &settings("daily", "08:30"), None));
+        assert!(!due(at(25, 9, 0), &settings("off", "08:30"), None));
+        assert!(!due(at(25, 9, 0), &settings("daily", "late"), None));
+    }
+
+    #[test]
+    fn it_says_what_there_is_and_nothing_on_an_empty_day() {
+        assert_eq!(text(0, 0, &[], false), None);
+        assert_eq!(
+            text(1, 5, &[], false).unwrap(),
+            "1 conversation waits for you. 5 unread from people."
+        );
+    }
+}

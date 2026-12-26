@@ -580,6 +580,10 @@ export interface Settings {
   sendAndArchiveDefault: boolean;
   wakeSnoozedUnread: boolean;
   splitInbox: boolean;
+  /** One notification a day: `off`, `weekdays` or `daily`. */
+  brief: string;
+  /** When it comes, `HH:MM`. */
+  briefAt: string;
   /** Closing the window leaves Sift running. Changed with `background_set`. */
   keepRunning: boolean;
   notifications: string;
@@ -634,6 +638,8 @@ export const defaultSettings: Settings = {
   sendAndArchiveDefault: true,
   wakeSnoozedUnread: true,
   splitInbox: false,
+  brief: 'off',
+  briefAt: '08:00',
   keepRunning: true,
   notifications: 'inbox',
   notificationsHideSubject: false,

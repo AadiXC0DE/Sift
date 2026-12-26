@@ -4,6 +4,7 @@ pub mod app_state;
 pub mod attachments;
 pub mod background;
 pub mod badge;
+pub mod brief;
 pub mod calendar;
 pub mod cleanup;
 pub mod commands;
@@ -222,6 +223,7 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             // scheduler that owns snooze, reminder and send deadlines (P8.2).
             crate::runtime::spawn_supervisor(app.app_handle().clone());
             crate::calendar::feed::spawn(app.app_handle().clone());
+            tauri::async_runtime::spawn(crate::brief::run(app.app_handle().clone()));
             tauri::async_runtime::spawn(crate::prepared::run(app.app_handle().clone()));
             tauri::async_runtime::spawn(crate::sorting::run(app.app_handle().clone()));
             // Bounded retention for finished work (P6.6). It never touches
