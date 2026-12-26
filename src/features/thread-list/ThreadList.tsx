@@ -463,10 +463,15 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
     }
     const id = view.labelId;
     const aids = scope === 'all' ? accounts.map((a) => a.id) : [scope];
-    Promise.all(aids.map((a) => api.labels_list(a).catch(() => [] as Label[]))).then((all) => {
+    let current = true;
+    void Promise.all(aids.map((a) => api.labels_list(a).catch(() => [] as Label[]))).then((all) => {
+      if (!current) return; // another mailbox was chosen meanwhile
       const found = all.flat().find((l) => l.id === id);
       setLabelName(found ? (found.name.split('/').pop() ?? found.name) : id);
     });
+    return () => {
+      current = false;
+    };
   }, [view, scope, accounts]);
 
   // Auto-open the focused conversation when the pane is visible but nothing is

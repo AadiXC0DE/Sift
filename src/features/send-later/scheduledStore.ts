@@ -16,8 +16,11 @@ interface ScheduledState {
   /** True once a refresh has completed, so an empty list is not "not asked yet". */
   loaded: boolean;
   error: string | null;
-  refresh: (accountIds: string[]) => Promise<void>;
+  /** Without accounts, those on screen: an event says what changed, not where to look. */
+  refresh: (accountIds?: string[]) => Promise<void>;
 }
+
+let shown: string[] = [];
 
 /**
  * `scheduledLocalTime`/`scheduledTimezone`/`canSendNow` are part of the same
@@ -35,7 +38,8 @@ export const useScheduled = create<ScheduledState>((set) => ({
   loading: false,
   loaded: false,
   error: null,
-  refresh: async (accountIds) => {
+  refresh: async (accountIds = shown) => {
+    shown = accountIds;
     if (!accountIds.length) {
       set({ items: [], loading: false, loaded: true, error: null });
       return;
@@ -47,6 +51,7 @@ export const useScheduled = create<ScheduledState>((set) => ({
         states: ['pending', 'inflight'],
         limit: 50,
       });
+      if (shown !== accountIds) return; // another account was chosen meanwhile
       set({
         items: page.operations.filter((op) => op.scheduledAt != null),
         loading: false,
@@ -56,6 +61,7 @@ export const useScheduled = create<ScheduledState>((set) => ({
     } catch (e) {
       // A failed list must not read as "nothing scheduled": the row count is
       // what decides whether the feature is navigable at all (P8.1).
+      if (shown !== accountIds) return;
       const message = e instanceof Error ? e.message : String(e);
       set({ items: [], loading: false, loaded: false, error: message });
     }

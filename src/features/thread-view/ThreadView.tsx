@@ -597,7 +597,7 @@ export function ThreadView({
   const reminder: ReminderRow | null = detail
     ? (reminderRows.find((r) => r.accountId === detail.accountId && r.threadId === detail.id) ?? null)
     : null;
-  const refreshRemindersNow = () => void refreshReminders(detail ? [detail.accountId] : []);
+  const refreshRemindersNow = () => void refreshReminders();
 
   const copyValue = (value: string, what: string) => {
     if (!value) return;

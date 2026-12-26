@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { useLabels } from './labelsStore';
 import { useView } from './viewStore';
 
 describe('P1-T11 + P4-T17 pane cycle and unified query', () => {
@@ -41,6 +42,36 @@ describe('P1-T11 + P4-T17 pane cycle and unified query', () => {
       included: { a: true, b: false },
     });
     expect(useAccounts.getState().includedIds()).toEqual(['a']);
+  });
+});
+
+describe('a label on an account switch', () => {
+  const label = (account_id: string, id: string, name: string) => ({ account_id, id, name }) as never;
+
+  beforeEach(() => {
+    useLabels.setState({ names: {}, labels: {} });
+    useLabels.getState().apply('a', [label('a', 'Label_7', 'Clients'), label('a', 'imap:Bills', 'Bills')]);
+    useLabels.getState().apply('b', [label('b', 'Label_7', 'Private'), label('b', 'imap:Bills', 'Bills')]);
+    useView.setState({ accountScope: 'a', view: { kind: 'label', labelId: 'Label_7' } });
+  });
+
+  it('does not show a different label that has the same id', () => {
+    useView.getState().setScope('b');
+    expect(useView.getState().view).toEqual({ kind: 'inbox' });
+  });
+
+  it('stays on one that both have, and when the view only gets wider', () => {
+    useView.getState().setScope('all');
+    expect(useView.getState().view.kind).toBe('label');
+    useView.setState({ accountScope: 'a', view: { kind: 'label', labelId: 'imap:Bills' } });
+    useView.getState().setScope('b');
+    expect(useView.getState().view).toEqual({ kind: 'label', labelId: 'imap:Bills' });
+  });
+
+  it('leaves one that the other account does not have', () => {
+    useView.setState({ accountScope: 'all', view: { kind: 'label', labelId: 'Label_9' } });
+    useView.getState().setScope('b');
+    expect(useView.getState().view).toEqual({ kind: 'inbox' });
   });
 });
 
