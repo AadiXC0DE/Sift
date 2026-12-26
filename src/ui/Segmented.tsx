@@ -22,6 +22,7 @@ export function Segmented<T extends string>({
       {options.map((o) => (
         <button
           key={o.value}
+          type="button"
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
           style={{

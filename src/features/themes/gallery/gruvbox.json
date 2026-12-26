@@ -1,0 +1,16 @@
+{
+  "name": "Gruvbox",
+  "author": "Pavel Pertsev",
+  "light": {
+    "background": "#fbf1c7",
+    "text": "#3c3836",
+    "sidebar": "#f2e5bc",
+    "accent": "#076678"
+  },
+  "dark": {
+    "background": "#282828",
+    "text": "#ebdbb2",
+    "sidebar": "#1d2021",
+    "accent": "#83a598"
+  }
+}

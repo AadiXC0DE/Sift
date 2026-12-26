@@ -26,6 +26,8 @@ export class KeymapEngine {
   onAction: (action: string, raw: string) => void = () => {};
   pendingHint: (s: string | null) => void = () => {};
   private handlers: ActionHandler[] = [];
+  /** The focus was put where it is with Tab, not left there by a click. */
+  byTab = false;
 
   /** Feature scopes subscribe by scope; the engine already resolved precedence. */
   subscribe(handler: ActionHandler): () => void {
@@ -76,6 +78,7 @@ export class KeymapEngine {
   handle(e: KeyboardEvent, active: Scope[]): boolean {
     const t = e.target as HTMLElement | null;
     const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+    if (e.key === 'Tab') this.byTab = true;
     if (e.key === 'Escape') {
       this.clearSeq();
       return false; // let Esc handlers run
@@ -93,6 +96,16 @@ export class KeymapEngine {
     // A modifier on its own is not a key; it must not cancel a pending sequence.
     if (['Shift', 'Control', 'Alt', 'Meta', 'AltGraph'].includes(e.key)) return false;
     const key = combo(e);
+    // Somebody who went to a button with Tab means that button. After a click
+    // the focus stays on it too, but then Enter is for the list again.
+    if (
+      this.byTab &&
+      !this.seq &&
+      (key === '↩' || key === 'space') &&
+      t?.closest?.('button, a[href], summary, [role=button]')
+    ) {
+      return false;
+    }
     // sequences: 'g' then 'i'
     if (this.seq) {
       const full = `${this.seq} ${key}`;
@@ -172,6 +185,7 @@ export function combo(e: KeyboardEvent): string {
 }
 
 export const engine = new KeymapEngine();
+if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => (engine.byTab = false), true);
 
 /**
  * Register handlers for the actions the engine resolved in `scope`. The engine

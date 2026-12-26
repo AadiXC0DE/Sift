@@ -6,10 +6,7 @@ export default defineConfig({
   output: 'static',
   site: 'https://usesift.xyz',
   integrations: [
-    sitemap({
-      changefreq: 'weekly',
-      priority: 0.7,
-      lastmod: new Date(),
-    }),
+    // Without dates: the time of a build says nothing about a page.
+    sitemap({ filter: (page) => !/\/(benchmarks|404)\/?$/.test(page) }),
   ],
 });

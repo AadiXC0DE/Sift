@@ -7,6 +7,7 @@ use tauri::State;
 pub async fn threads_query(
     state: State<'_, AppState>,
     query: ThreadsQuery,
+    tab: Option<String>,
 ) -> Result<ThreadsPage, SiftError> {
     if query.limit > 100 {
         return Err(SiftError::app("bad_query", "limit must be ≤100", false));
@@ -22,7 +23,33 @@ pub async fn threads_query(
     // The Search view, the keyset cursor and the query/sort identity are all
     // resolved in one place (`Db::threads_query`), so the list and a saved
     // mailbox can never page differently.
-    state.db.threads_query(query).await
+    state.db.threads_query_in(query, tab).await
+}
+
+#[tauri::command]
+pub async fn tabs_get(state: State<'_, AppState>) -> Result<Vec<crate::tabs::Tab>, SiftError> {
+    crate::tabs::load(&state.db).await.map_err(db_err)
+}
+
+#[tauri::command]
+pub async fn tabs_set(
+    state: State<'_, AppState>,
+    ai: State<'_, crate::commands::ai::AiState>,
+    tabs: Vec<crate::tabs::Tab>,
+) -> Result<Vec<crate::tabs::Tab>, SiftError> {
+    // Without a tab in words nobody has agreed to send mail for one any more.
+    let _one_at_a_time = ai.settings.lock().await;
+    crate::tabs::save(&state.db, tabs).await
+}
+
+/// What a tab would show, while its search is being written.
+#[tauri::command]
+pub async fn tabs_count(
+    state: State<'_, AppState>,
+    account_ids: Vec<String>,
+    query: String,
+) -> Result<i64, SiftError> {
+    crate::tabs::count(&state.db, &account_ids, &query).await
 }
 
 /// Unread counts for the split inbox tabs.
@@ -200,8 +227,10 @@ pub async fn thread_get(
         });
     }
     let prepared = crate::prepared::of_thread(&state.db, &account_id, &thread_id).await?;
+    let in_tab = crate::sorting::of_thread(&state.db, &account_id, &thread_id).await?;
     Ok(ThreadDetail {
         prepared,
+        in_tab,
         account_id,
         id: thread_id,
         subject,

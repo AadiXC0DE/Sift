@@ -59,6 +59,19 @@ all but name: it is kept in the keychain, used only over https, and cut out of t
 copy in the database and of every error. Repeating events are worked out in wall
 clock time (`recur.rs`) and turned into moments by `zone.rs`.
 
+## What the user makes themselves
+
+All of it is data that Sift checks, never code.
+
+- **Inbox tabs** (`tabs.rs`, `src/features/tabs/`). A tab is a search with a name. `tabs::condition` turns the list of tabs into a condition on a row of `threads`: in this one and in none before it. The built-in parts of the split inbox ask for “in none of them”. So a conversation is in exactly one tab, and lists and counts stay one query each.
+- **Actions** (`src/features/own-actions/`, `src/features/actions/steps.ts`). Steps run as one gesture with one undo, the same way a sentence in the command palette does. The list of steps is closed: nothing in it sends, deletes for good or opens anything. An action or a step that Sift doesn't know is left out when the settings are read.
+- **Themes** (`src/features/themes/`). Four colors. `tokens()` works out the others in OKLab and moves each until it has enough contrast on every surface it is used on. Colors are parsed, so nothing somebody pasted reaches a stylesheet. Message frames can't see the app's variables and get theirs from `MailFrame`.
+- **The setup as a file** (`portable.rs`). Everything above with settings, shortcuts and snippets. What belongs to a computer or an account stays behind. A file is checked completely before the first change.
+
+## Without the window
+
+`background.rs`: closing the window hides it if the user wants that, and all loops go on. Windows and Linux get a tray icon; on a desktop without one, starting Sift again shows the window. The interface may not close windows itself: it asks with `window_close` after it saved what was open. A click on a notification carries the conversation it was about. `brief.rs` looks every half minute whether it is time for the daily brief.
+
 ## Startup
 
 The Rust `setup` hook opens the database (bootstrap connection first, then the

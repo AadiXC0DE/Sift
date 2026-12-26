@@ -76,6 +76,10 @@ export interface FixtureDraft {
   updatedAt: number;
   revision: number;
   state: 'editing' | 'queued' | 'sent' | 'failed';
+  /** The Send Later time, also while an edit holds it. */
+  scheduledAt?: number;
+  scheduledLocalTime?: string;
+  scheduledTimezone?: string;
 }
 
 export interface FixtureOutboxOp {

@@ -2,12 +2,13 @@
 
 use crate::ai::config::{check_base_url, is_this_computer, AiConfig, Provider};
 use crate::ai::providers::{
-    anthropic, chatgpt, claude_code, codex, compatible, responses, Model, GEMINI_BASE,
+    anthropic, chatgpt, claude_code, codex, compatible, opencode, responses, Model, GEMINI_BASE,
 };
 use crate::ai::tasks::{self, Event, Output, Task};
 use crate::app_state::AppState;
 use crate::errors::SiftError;
 use crate::prepared;
+use crate::sorting;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::future::Future;
@@ -23,7 +24,7 @@ pub struct AiState {
     running: Mutex<HashMap<String, CancellationToken>>,
     /// One change to the settings at a time: two that overlap would each write
     /// back what the other had just changed.
-    settings: tokio::sync::Mutex<()>,
+    pub(super) settings: tokio::sync::Mutex<()>,
 }
 
 impl AiState {
@@ -45,7 +46,7 @@ impl AiState {
 
     /// Run something the interface can cancel. Dropping the future closes the
     /// connection or ends the program behind it.
-    async fn cancellable<T>(
+    pub(super) async fn cancellable<T>(
         &self,
         id: &str,
         work: impl Future<Output = Result<T, SiftError>>,
@@ -72,6 +73,8 @@ pub struct AiStatus {
     has_claude_code: bool,
     /// Whether the Codex program is.
     has_codex: bool,
+    /// Whether the OpenCode program is.
+    has_opencode: bool,
     /// ChatGPT accounts used before, to offer them again. The last one first.
     chatgpt_accounts: Vec<String>,
     /// Whether a local model's address really is on this computer.
@@ -98,6 +101,7 @@ pub(super) async fn status(state: &AppState, config: AiConfig) -> Result<AiStatu
         config,
         has_claude_code: claude_code::find().is_some(),
         has_codex: codex::find().is_some(),
+        has_opencode: opencode::find().is_some(),
         chatgpt_accounts: chatgpt::Registrations::load(&state.db).await?.emails(),
         prepared: prepared::today(&state.db).await?,
     })
@@ -144,6 +148,11 @@ pub async fn ai_connect(
                     (account, models) = codex::account_and_models().await?;
                     models
                 }
+                Provider::Opencode => {
+                    let models;
+                    (account, models) = opencode::account_and_models().await?;
+                    models
+                }
                 Provider::Anthropic => {
                     anthropic::verify(&key).await?;
                     anthropic::models()
@@ -168,6 +177,7 @@ pub async fn ai_connect(
     let _one_at_a_time = ai.settings.lock().await;
     let mut config = AiConfig::load(&state.db).await?;
     let was_connected = config.provider.is_some();
+    let sorted = config.sorts();
     config.account = account;
     config.base_url = base_url;
     if config.provider != Some(provider) || !models.iter().any(|m| m.id == config.model) {
@@ -182,7 +192,17 @@ pub async fn ai_connect(
         config.prepare_since = crate::db::now_ms();
         prepared::forget_queue(&state.db).await?;
     }
+    if config.sorts() && !sorted {
+        // The same goes for tabs in words.
+        config.sort_since = crate::db::now_ms();
+    }
     config.save(&state.db).await?;
+    // A request that is running is for what was connected before.
+    state.sorting.stop_request();
+    if config.sorts() {
+        sorting::resume(&state.db).await?;
+        state.sorting.start_now();
+    }
     if other {
         prepared::forget(&state.db, None).await?;
     } else if config.prepares() {
@@ -200,6 +220,8 @@ fn default_model(provider: Provider, models: &[Model]) -> String {
         Provider::Gemini => {
             m.id.contains("flash") && !m.id.contains("lite") && !m.id.contains("preview")
         }
+        // The user chose one there already.
+        Provider::Opencode => true,
         _ => !m.id.contains("pro"),
     };
     models
@@ -237,6 +259,7 @@ pub async fn ai_disconnect(
     config.base_url.clear();
     config.save(&state.db).await?;
     state.prepared.stop_request();
+    state.sorting.stop_request();
     Ok(Disconnected {
         status: status(&state, config).await?,
         confirmed,
@@ -257,6 +280,7 @@ pub async fn ai_models(
         Provider::Chatgpt => responses::models(&ai.chatgpt.access_token(&state.db).await?).await,
         Provider::ClaudeCode => Ok(claude_code::models()),
         Provider::Codex => codex::models().await,
+        Provider::Opencode => Ok(opencode::account_and_models().await?.1),
         Provider::Anthropic => Ok(anthropic::models()),
         Provider::Openai => responses::models(&key()?).await,
         Provider::Gemini => compatible::models(GEMINI_BASE, &key()?).await,
@@ -310,6 +334,11 @@ pub async fn ai_update(
     } else if excluding {
         prepared::forget(&state.db, Some(config.excluded_accounts.clone())).await?;
         state.prepared.stop_request();
+    }
+    if excluding {
+        sorting::forget(&state.db, config.excluded_accounts.clone()).await?;
+        state.sorting.stop_request();
+        state.sorting.start_now();
     }
     if turned_on || excluding || preferences.prepare_limit.is_some() {
         state.prepared.start_now();

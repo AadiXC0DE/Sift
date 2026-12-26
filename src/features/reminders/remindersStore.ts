@@ -11,22 +11,28 @@ interface RemindersState {
   rows: ReminderRow[];
   loaded: boolean;
   error: string | null;
-  refresh: (accountIds: string[]) => Promise<void>;
+  /** Without accounts, those on screen: an event says what changed, not where to look. */
+  refresh: (accountIds?: string[]) => Promise<void>;
 }
+
+let shown: string[] = [];
 
 export const useReminders = create<RemindersState>((set) => ({
   rows: [],
   loaded: false,
   error: null,
-  refresh: async (accountIds) => {
+  refresh: async (accountIds = shown) => {
+    shown = accountIds;
     if (!accountIds.length) {
       set({ rows: [], loaded: true, error: null });
       return;
     }
     try {
       const rows = await utilities.reminders_list({ accountIds, includeCompleted: false });
+      if (shown !== accountIds) return; // another account was chosen meanwhile
       set({ rows, loaded: true, error: null });
     } catch (e) {
+      if (shown !== accountIds) return;
       // A failed read must not look like "no reminders": the sidebar row is
       // what makes the view reachable, and hiding it on an error would hide
       // reminders the user still has.

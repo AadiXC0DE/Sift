@@ -188,7 +188,7 @@ test('a half-written draft is never saved or sent', async ({ page }) => {
   await message.click();
   await page.keyboard.type('My own words');
   await page.keyboard.press('Meta+j');
-  await page.getByLabel('What to say').fill('yes');
+  await page.getByLabel('What to change').fill('say more');
   await page.keyboard.press('Enter');
   await expect(message).toContainText('Friday');
   // Editing another field saves the draft in the middle of the writing.

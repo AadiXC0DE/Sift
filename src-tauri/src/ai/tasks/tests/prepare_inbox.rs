@@ -26,7 +26,7 @@ impl Fake {
             .unwrap()
     }
 
-    async fn sql(&self, sql: &'static str) {
+    pub(super) async fn sql(&self, sql: &'static str) {
         self.state
             .db
             .write(move |c| Ok(c.execute_batch(sql)?))
@@ -34,7 +34,7 @@ impl Fake {
             .unwrap();
     }
 
-    async fn number(&self, sql: &'static str) -> i64 {
+    pub(super) async fn number(&self, sql: &'static str) -> i64 {
         let one = self
             .state
             .db
@@ -43,11 +43,11 @@ impl Fake {
     }
 
     /// Mail from a person that arrives now, in a conversation of its own.
-    async fn arrives(&self, id: &str, text: &str) {
+    pub(super) async fn arrives(&self, id: &str, text: &str) {
         self.message(id, id, false, text).await;
     }
 
-    async fn message(&self, thread: &str, id: &str, mine: bool, text: &str) {
+    pub(super) async fn message(&self, thread: &str, id: &str, mine: bool, text: &str) {
         let account = self.accounts[0].clone();
         let labels: &[&str] = if mine {
             &["SENT"]

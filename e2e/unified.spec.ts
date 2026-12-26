@@ -124,3 +124,46 @@ test('unified scope merges accounts and narrowing to one account removes the oth
   expect(accountIds).toContain('acc-a');
   expect(accountIds[accountIds.length - 1]).toBe('acc-a,acc-b');
 });
+
+/** What belongs to the account that was left does not stay under the new one. */
+test('switching accounts leaves the other account’s label, labels and scheduled mail behind', async ({
+  page,
+  app,
+}) => {
+  await app.gotoApp();
+  await app.ready();
+  const tab = (id: string) => page.locator(`[data-account-tab="${id}"]`);
+  const nav = page.getByRole('navigation', { name: 'Mailbox' });
+
+  // One scheduled message, written from A.
+  await tab('acc-a').click();
+  await pressList(page, 'c');
+  await page.getByLabel('To recipients').fill('ben@example.test');
+  await page.keyboard.press('Enter');
+  await page.getByTestId('send-later-trigger').click();
+  await page.getByRole('menuitem', { name: 'Tomorrow 8:00' }).click();
+  await expect(page.getByTestId('nav-send-later')).toBeVisible();
+
+  await nav.getByText('Receipts').click();
+  await tab('acc-b').click();
+  await expect(nav.getByRole('button', { name: /^Inbox/ })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByText('Receipts')).toHaveCount(0);
+  await expect(page.getByTestId('nav-send-later')).toHaveCount(0);
+
+  // Something changes in the queue: that must not bring A's message in here.
+  await pressList(page, 'x');
+  await pressList(page, 'e');
+  const archived = async () => JSON.stringify(await fixtureCalls(page, 'threads_action'));
+  await expect.poll(archived).toContain('archive');
+  await expect(page.getByTestId('nav-send-later')).toHaveCount(0);
+
+  // A answers late, after B was chosen again.
+  await page.evaluate(() =>
+    window.__siftFixture!.control.delayFor('labels_list', (a) => (a.accountId === 'acc-a' ? 600 : 0)),
+  );
+  await tab('acc-a').click();
+  await tab('acc-b').click();
+  await page.waitForTimeout(900);
+  await expect(nav.getByText('Receipts')).toHaveCount(0);
+  await expect(nav.getByText('Client Work')).toHaveCount(1);
+});

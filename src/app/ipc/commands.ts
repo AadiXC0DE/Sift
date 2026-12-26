@@ -4,17 +4,20 @@ import type {
   Account,
   AttachmentRef,
   AttachmentRefKey,
+  BackgroundState,
   ConnectivityState,
   ComposeLimits,
   OperationState,
   Contact,
   Draft,
   DraftPage,
+  InboxTab,
   Label,
   MessageBody,
   RemovalCounts,
   SaveAllResult,
   SaveAsResult,
+  ScheduleRequest,
   SendHandle,
   Settings,
   StorageUsage,
@@ -90,7 +93,12 @@ export const api = {
   labels_list: (account_id: string) => call<Label[]>('labels_list', { accountId: account_id }),
   labels_create: (account_id: string, name: string) =>
     call<Label>('labels_create', { accountId: account_id, name }),
-  threads_query: (q: ThreadsQuery) => call<ThreadsPage>('threads_query', { query: q }),
+  /** `tab` is one of the user's inbox tabs, or `rest` for what is in none. */
+  threads_query: (q: ThreadsQuery, tab: string | null = null) =>
+    call<ThreadsPage>('threads_query', { query: q, tab }),
+  tabs_get: () => call<InboxTab[]>('tabs_get'),
+  tabs_set: (tabs: InboxTab[]) => call<InboxTab[]>('tabs_set', { tabs }),
+  tabs_count: (accountIds: string[], query: string) => call<number>('tabs_count', { accountIds, query }),
   split_counts: (accountIds: string[]) => call<SplitCounts>('split_counts', { accountIds }),
   snippets_get: () => call<Snippet[]>('snippets_get'),
   snippets_set: (snippets: Snippet[]) => call<Snippet[]>('snippets_set', { snippets }),
@@ -129,8 +137,18 @@ export const api = {
   drafts_upsert: (a: { draft: Draft; expectedRevision?: number }) => call<Draft>('drafts_upsert', a),
   // Explicit discard only: the send path must never call this.
   drafts_delete: (local_id: string) => call<void>('drafts_delete', { localId: local_id }),
-  drafts_send: (a: { localId: string; revision: number; notBefore?: number; archiveAfterSend?: boolean }) =>
-    call<SendHandle>('drafts_send', a),
+  /** `notBefore` ends the undo window; a time the user chose goes in `schedule`. */
+  drafts_send: (a: {
+    localId: string;
+    revision: number;
+    notBefore?: number;
+    archiveAfterSend?: boolean;
+    schedule?: ScheduleRequest;
+  }) => call<SendHandle>('drafts_send', a),
+  /** Schedule an edited message again for the time it had; null when it holds none. */
+  drafts_resume: (a: { localId: string }) => call<SendHandle | null>('drafts_resume', a),
+  /** Take a message out of Send Later and keep it as a draft. */
+  drafts_unschedule: (a: { localId: string }) => call<void>('drafts_unschedule', a),
   send_cancel: (a: { opId: number }) => call<Draft>('send_cancel', a),
   compose_limits: () => call<ComposeLimits>('compose_limits'),
   contacts_suggest: (account_id: string, q: string, limit: number) =>
@@ -192,6 +210,16 @@ export const api = {
    * hanging if the restart takes a moment.
    */
   app_relaunch: () => call<void>('app_relaunch'),
+  app_quit: () => call<void>('app_quit'),
+  /** Close the window the way the user chose: hide it, or quit. */
+  window_close: () => call<void>('window_close'),
+  window_show: () => call<void>('window_show'),
+  window_scale: (percent: number) => call<void>('window_scale', { percent }),
+  /** The setup as a file; false when no file was chosen. */
+  setup_export: () => call<boolean>('setup_export'),
+  setup_import: () => call<boolean>('setup_import'),
+  background_get: () => call<BackgroundState>('background_get'),
+  background_set: (next: BackgroundState) => call<BackgroundState>('background_set', { ...next }),
   unsubscribe: (account_id: string, message_id: string) =>
     call<UnsubscribeResult>('unsubscribe', {
       accountId: account_id,

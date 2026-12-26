@@ -194,7 +194,7 @@ describe('NotificationSettings (P8.4)', () => {
 
     expect(await screen.findByText(/This build cannot deliver notifications/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'Enable notifications' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+    for (const off of screen.getAllByRole('button', { name: 'Off' })) fireEvent.click(off);
     expect(ipc.call).not.toHaveBeenCalledWith('notifications_enable', expect.anything());
     expect(ipc.call).not.toHaveBeenCalledWith('notifications_update', expect.anything());
   });

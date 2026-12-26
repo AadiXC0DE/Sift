@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { applyUiFont } from '../lib/fonts';
 import { api } from '../app/ipc/commands';
 import { defaultSettings, type Settings } from '../app/ipc/types';
+import { accentHex } from '../lib/colors';
+import { paintTheme, readTheme } from '../features/themes/theme';
 import { useView, type PaneLayout } from './viewStore';
 // The body cache owns the privacy generation its keys carry (P9.2): a policy
 // change has to invalidate every cached body, so the settings store is where
@@ -23,7 +25,19 @@ function applyTheme(s: Settings) {
     s.theme === 'dark' || (s.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   root.dataset.theme = dark ? 'dark' : 'light';
   root.dataset.accent = s.accent;
+  const theme = readTheme(s.colorTheme);
+  paintTheme(root, theme, dark, s.accent === 'theme' ? undefined : accentHex(s.accent));
+  try {
+    // For the first moment of the next launch; see index.html.
+    const page = (dark ? theme?.dark : theme?.light)?.background;
+    if (page) localStorage.setItem(`sift:page-${dark ? 'dark' : 'light'}`, page);
+    else localStorage.removeItem(`sift:page-${dark ? 'dark' : 'light'}`);
+  } catch {
+    // Without storage the launch starts in Sift's own colour.
+  }
   root.dataset.density = s.density;
+  // What the user writes is as large as what they read.
+  root.style.setProperty('--fs-message', `${s.messageFontSize}px`);
   applyUiFont(s.uiFont);
 }
 
@@ -52,6 +66,7 @@ export const useSettings = create<S>((set, get) => ({
     set({ settings: next });
     applyTheme(next);
     if (p.readingPane) applyPane(next);
+    if (p.interfaceScale) void api.window_scale(p.interfaceScale).catch(() => {});
     // A body rendered under one privacy policy must not survive a change to it.
     if (remotePolicyChanged(prev, next)) bumpPrivacyGeneration();
     try {

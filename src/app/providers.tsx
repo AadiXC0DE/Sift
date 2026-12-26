@@ -2,7 +2,8 @@ import React, { useEffect } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { Toaster } from 'sonner';
 import { Tooltip } from '@base-ui/react/tooltip';
-import { useSettings } from '../stores/settingsStore';
+import { useTabs } from '../features/tabs/tabsStore';
+import { applyTheme, useSettings } from '../stores/settingsStore';
 import { useAccounts } from '../stores/accountsStore';
 import { useUpdates } from '../features/updates/updatesStore';
 import { useKeymapStore } from '../keymap/keymapStore';
@@ -13,6 +14,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const refresh = useAccounts((s) => s.refresh);
   useEffect(() => {
     void useKeymapStore.getState().load();
+    void useTabs.getState().load();
     refresh();
     /*
      * The one automatic update check (P11.1) rides on the settings load rather
@@ -26,9 +28,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const h = () => {
       const st = useSettings.getState().settings;
-      if (st.theme === 'system') {
-        document.documentElement.dataset.theme = mq.matches ? 'dark' : 'light';
-      }
+      if (st.theme === 'system') applyTheme(st);
     };
     mq.addEventListener('change', h);
     return () => mq.removeEventListener('change', h);

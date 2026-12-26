@@ -446,7 +446,7 @@ impl Provider for GmailApiProvider {
     ) -> Result<Option<SentInfo>, SiftError> {
         Ok(self
             .client
-            .find_message_by_rfc_message_id(rfc_message_id)
+            .find_sent_by_rfc_message_id(rfc_message_id)
             .await?
             .map(|m| SentInfo {
                 id: m.id,

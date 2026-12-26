@@ -1,0 +1,16 @@
+{
+  "name": "Moss",
+  "author": "Sift",
+  "light": {
+    "background": "#f7f8f3",
+    "text": "#232a20",
+    "sidebar": "#edf0e5",
+    "accent": "#4a7536"
+  },
+  "dark": {
+    "background": "#171b15",
+    "text": "#dfe6d8",
+    "sidebar": "#1c211a",
+    "accent": "#93b96b"
+  }
+}

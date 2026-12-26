@@ -35,28 +35,31 @@ const inline = (s: string) =>
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
 ---
 
-<SiteLayout title="Changelog" description="What changed in each version of Sift." path="/changelog">
+<SiteLayout title="Changelog" description="What is new and what was fixed in each version of Sift, the open-source Gmail app." path="/changelog" wide>
   <div class="page-head">
     <h1>Changelog</h1>
     <p>Downloads for every version are on <a href={RELEASES_PAGE}>GitHub</a>.</p>
   </div>
-  <div class="prose">
+  <div class="prose rows">
     {
       entries.map((e) => (
         <section>
           <h2>
-            {e.version} <small>{e.date}</small>
+            {e.version}
+            <small>{e.date}</small>
           </h2>
-          {e.groups.map((g) => (
-            <>
-              {g.title && <h3>{g.title}</h3>}
-              <ul>
-                {g.items.map((item) => (
-                  <li set:html={inline(item)} />
-                ))}
-              </ul>
-            </>
-          ))}
+          <div>
+            {e.groups.map((g) => (
+              <>
+                {g.title && <h3>{g.title}</h3>}
+                <ul>
+                  {g.items.map((item) => (
+                    <li set:html={inline(item)} />
+                  ))}
+                </ul>
+              </>
+            ))}
+          </div>
         </section>
       ))
     }

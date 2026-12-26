@@ -118,7 +118,7 @@ pub(super) async fn keep(
     ready: Vec<Ready>,
 ) -> Result<Vec<Conversation>, SiftError> {
     db.write(move |c| {
-        let config = config_of(c)?;
+        let config = AiConfig::read(c)?;
         if !config.prepares() {
             return Ok(vec![]);
         }
@@ -167,17 +167,6 @@ pub(super) async fn give_up(db: &Db, one: Conversation) -> Result<(), SiftError>
         keep(db, vec![one.clone()], vec![]).await?;
     }
     Ok(())
-}
-
-fn config_of(c: &Connection) -> Result<AiConfig> {
-    let stored: Option<String> = c
-        .query_row(
-            "SELECT value FROM settings WHERE key=?",
-            [AiConfig::KEY],
-            |r| r.get(0),
-        )
-        .optional()?;
-    Ok(stored.map(|s| AiConfig::parse(&s)).unwrap_or_default())
 }
 
 /// Throw away what is known, for some accounts or for all.

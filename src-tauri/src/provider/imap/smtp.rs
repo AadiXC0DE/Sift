@@ -198,22 +198,20 @@ pub fn envelope_from_raw(raw: &[u8], fallback_from: &str) -> Result<SendEnvelope
 
 /// The bytes to send over SMTP: the message without its `Bcc` header.
 ///
-/// `expected_bcc` is the number of `Bcc` headers the prepared message should
-/// carry. When the message claims Bcc recipients but none can be removed, that
-/// is a hard failure — sending it anyway would leak the blind recipients.
-pub fn smtp_data(raw: &[u8], expected_bcc: usize) -> Result<Vec<u8>, SiftError> {
+/// `bcc_recipients` is how many people get a blind copy, not how many headers
+/// name them: one `Bcc` header lists them all. When there are some but no
+/// header could be removed, that is a hard failure: sending the message anyway
+/// could show them to everybody.
+pub fn smtp_data(raw: &[u8], bcc_recipients: usize) -> Result<Vec<u8>, SiftError> {
     let (data, removed) = crate::outgoing::strip_bcc(raw);
-    if removed < expected_bcc {
+    if bcc_recipients > 0 && removed == 0 {
         return Err(SiftError::app(
             "bcc_strip_failed",
             "refusing to send: the Bcc header could not be removed",
             false,
         ));
     }
-    if String::from_utf8_lossy(&data)
-        .to_ascii_lowercase()
-        .contains("\nbcc:")
-    {
+    if has_bcc_header(&data) {
         return Err(SiftError::app(
             "bcc_strip_failed",
             "refusing to send: a Bcc header survived",
@@ -221,6 +219,33 @@ pub fn smtp_data(raw: &[u8], expected_bcc: usize) -> Result<Vec<u8>, SiftError> 
         ));
     }
     Ok(data)
+}
+
+/// Is there still a `Bcc` header, also one written as `Bcc :`? Only the header
+/// block is read: a line of the message itself may well start with "Bcc:".
+fn has_bcc_header(data: &[u8]) -> bool {
+    data.split(|&b| b == b'\n')
+        .take_while(|line| !line.trim_ascii().is_empty())
+        .filter_map(|line| line.iter().position(|&b| b == b':').map(|i| &line[..i]))
+        .any(|name| name.trim_ascii_end().eq_ignore_ascii_case(b"bcc"))
+}
+
+/// How the connection to the server is secured.
+#[derive(Clone, Copy)]
+enum Security {
+    Tls,
+    StartTls,
+    /// Only a fake server in a test is spoken to in the clear.
+    Plain,
+}
+
+/// A fake server on this machine that tests put in Gmail's place, so they go
+/// through the same path as real mail. A release build never looks for one.
+fn test_port() -> Option<u16> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    std::env::var("SIFT_TEST_SMTP_PORT").ok()?.parse().ok()
 }
 
 /// Send via Gmail production endpoints (465 implicit TLS, 587 fallback).
@@ -231,6 +256,20 @@ pub async fn send_gmail(
 ) -> Result<(), SiftError> {
     let data = smtp_data(&req.raw, req.bcc_count)?;
     let recipients = recipients_or_error(&req.recipients)?;
+    if let Some(port) = test_port() {
+        return send_one(
+            "127.0.0.1",
+            port,
+            Security::Plain,
+            email,
+            app_password,
+            &req.from,
+            &recipients,
+            &data,
+        )
+        .await
+        .map_err(AttemptFailure::into_error);
+    }
     // Try 465 first. Port 587 is only tried when the 465 attempt failed before
     // the message could have been submitted — a connection or TLS failure. A
     // failure with unknown acceptance is reported as uncertain instead, so a
@@ -238,7 +277,7 @@ pub async fn send_gmail(
     let first = send_one(
         GMAIL_SMTP_HOST,
         465,
-        false,
+        Security::Tls,
         email,
         app_password,
         &req.from,
@@ -251,7 +290,7 @@ pub async fn send_gmail(
         Err(AttemptFailure::PreSubmission(_)) => send_one(
             GMAIL_SMTP_HOST,
             587,
-            true,
+            Security::StartTls,
             email,
             app_password,
             &req.from,
@@ -282,9 +321,7 @@ fn recipients_or_error(recipients: &[String]) -> Result<Vec<lettre::Address>, Si
     Ok(out)
 }
 
-/// Single-attempt send to an explicit host/port. `starttls` selects explicit
-/// STARTTLS (port 587); otherwise implicit TLS. Test-only callers use
-/// `plaintext=true` via [`send_test`].
+/// Single-attempt send to an explicit host/port.
 ///
 /// The failure carries what is known about submission: a setup error is
 /// pre-submission, a server reply is a rejection, and only an I/O failure
@@ -293,7 +330,7 @@ fn recipients_or_error(recipients: &[String]) -> Result<Vec<lettre::Address>, Si
 async fn send_one(
     host: &str,
     port: u16,
-    starttls: bool,
+    security: Security,
     email: &str,
     app_password: &str,
     from: &str,
@@ -304,23 +341,20 @@ async fn send_one(
     use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
     crate::install_crypto_provider();
 
-    let builder = if starttls {
-        AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(host).map_err(|e| {
-            AttemptFailure::PreSubmission(SiftError::app(
-                "imap_protocol",
-                format!("SMTP setup: {e}"),
-                true,
-            ))
-        })?
-    } else {
-        AsyncSmtpTransport::<Tokio1Executor>::relay(host).map_err(|e| {
-            AttemptFailure::PreSubmission(SiftError::app(
-                "imap_protocol",
-                format!("SMTP setup: {e}"),
-                true,
-            ))
-        })?
-    };
+    let builder = match security {
+        Security::StartTls => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(host),
+        Security::Tls => AsyncSmtpTransport::<Tokio1Executor>::relay(host),
+        Security::Plain => Ok(AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(
+            host,
+        )),
+    }
+    .map_err(|e| {
+        AttemptFailure::PreSubmission(SiftError::app(
+            "imap_protocol",
+            format!("SMTP setup: {e}"),
+            true,
+        ))
+    })?;
     let transport = builder
         .port(port)
         .timeout(Some(SMTP_TIMEOUT))
@@ -343,8 +377,7 @@ async fn send_one(
     Ok(())
 }
 
-/// Test-only send to a plaintext fake (no TLS). Mirrors production envelope
-/// handling so tests assert the same bytes Gmail would receive.
+/// Test-only send to a plaintext fake (no TLS), through the production attempt.
 #[allow(clippy::too_many_arguments)] // host/port/credentials/raw/envelope: the production shape
 pub async fn send_test(
     host: &str,
@@ -356,33 +389,20 @@ pub async fn send_test(
     recipients: &[String],
     bcc_count: usize,
 ) -> Result<(), SiftError> {
-    use lettre::transport::smtp::authentication::Credentials;
-    use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
-    crate::install_crypto_provider();
-
     let data = smtp_data(raw, bcc_count)?;
     let to = recipients_or_error(recipients)?;
-    let transport = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host)
-        .port(port)
-        .timeout(Some(SMTP_TIMEOUT))
-        .hello_name(lettre::transport::smtp::extension::ClientId::Domain(
-            "sift.local".into(),
-        ))
-        .credentials(Credentials::new(
-            email.to_string(),
-            app_password.to_string(),
-        ))
-        .build();
-    let from_addr: lettre::Address = from
-        .parse()
-        .map_err(|_| SiftError::app("bad_id", "bad From", false))?;
-    let envelope = lettre::address::Envelope::new(Some(from_addr), to)
-        .map_err(|_| SiftError::app("bad_id", "bad envelope", false))?;
-    transport
-        .send_raw(&envelope, &data)
-        .await
-        .map_err(|e| map_smtp_err(&e.to_string()))?;
-    Ok(())
+    send_one(
+        host,
+        port,
+        Security::Plain,
+        email,
+        app_password,
+        from,
+        &to,
+        &data,
+    )
+    .await
+    .map_err(AttemptFailure::into_error)
 }
 
 #[cfg(test)]
@@ -440,6 +460,15 @@ mod tests {
             serde_json::to_value(&err).unwrap()["code"],
             "bcc_strip_failed"
         );
+    }
+
+    #[test]
+    fn a_body_that_talks_about_bcc_is_sent_and_a_header_is_not() {
+        let raw = b"To: b@example.com\r\nBcc: c@example.com,\r\n d@example.com\r\n\r\nHi\r\nBcc: my boss\r\n";
+        let data = smtp_data(raw, 2).unwrap();
+        assert_eq!(data, b"To: b@example.com\r\n\r\nHi\r\nBcc: my boss\r\n");
+        let raw = b"To: b@example.com\r\nBcc : c@example.com\r\n\r\nbody";
+        assert_eq!(smtp_data(raw, 0).unwrap_err().code(), "bcc_strip_failed");
     }
 
     #[test]

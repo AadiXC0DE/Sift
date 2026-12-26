@@ -119,6 +119,15 @@ static MIGRATIONS: &[(&str, &str)] = &[
         "0024_headers_again",
         include_str!("migrations/0024_headers_again.sql"),
     ),
+    (
+        "0025_imap_labels",
+        include_str!("migrations/0025_imap_labels.sql"),
+    ),
+    (
+        "0026_send_later_times",
+        include_str!("migrations/0026_send_later_times.sql"),
+    ),
+    ("0027_sorted", include_str!("migrations/0027_sorted.sql")),
 ];
 
 #[derive(Clone)]
@@ -274,6 +283,28 @@ fn register_migration_functions(conn: &Connection) -> Result<()> {
         },
     )
     .context("register zstd_text")?;
+    // Label ids as 0025 wants them. The rules are the sync's own.
+    for (name, repair) in [
+        (
+            "imap_label_id",
+            crate::provider::imap::labels::repaired_id as fn(&str) -> String,
+        ),
+        (
+            "imap_labels_json",
+            crate::provider::imap::labels::repaired_json,
+        ),
+    ] {
+        conn.create_scalar_function(
+            name,
+            1,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+            move |ctx| {
+                let stored: Option<String> = ctx.get(0)?;
+                Ok(stored.map(|s| repair(&s)))
+            },
+        )
+        .with_context(|| format!("register {name}"))?;
+    }
     Ok(())
 }
 
@@ -846,6 +877,115 @@ mod tests {
             .unwrap()
             .count();
         assert_eq!(backups, 1);
+    }
+
+    #[test]
+    fn messages_in_send_later_keep_their_time_when_sift_is_updated() {
+        let dir = tempfile::tempdir().unwrap();
+        fixture_at(dir.path(), 25)
+            .execute_batch(
+                "INSERT INTO accounts (id,email,created_at) VALUES ('a','a@x.com',1);
+                 INSERT INTO drafts (local_id,account_id,mode,updated_at,state,not_before) VALUES
+                   ('later','a','new',1,'queued',(strftime('%s','now')+3600)*1000),
+                   ('undo','a','new',1,'queued',(strftime('%s','now')+10)*1000),
+                   ('plain','a','new',1,'editing',NULL);",
+            )
+            .unwrap();
+        Db::open(dir.path()).unwrap();
+        let conn = Connection::open(dir.path().join("sift.db")).unwrap();
+        let held: Vec<String> = conn
+            .prepare("SELECT local_id FROM drafts WHERE scheduled_at=not_before")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(held, ["later"]);
+    }
+
+    #[test]
+    fn labels_of_an_older_imap_mailbox_get_their_ids() {
+        let dir = tempfile::tempdir().unwrap();
+        fixture_at(dir.path(), 24)
+            .execute_batch(
+                r#"INSERT INTO accounts (id,email,created_at,auth_kind) VALUES
+                     ('i','i@x.com',1,'app_password'), ('g','g@x.com',1,'oauth');
+                   INSERT INTO labels (account_id,id,name,kind) VALUES ('i','imap:Büro','Büro','user');
+                   INSERT INTO messages (id,account_id,thread_id,internal_date,label_ids) VALUES
+                     ('m1','i','t1',1,'["INBOX","B&APw-ro"]'),
+                     ('m2','i','t2',1,'["Receipts","imap:Receipts"]'),
+                     ('m1','g','t1',1,'["Label_7"]');
+                   INSERT INTO message_labels (account_id,message_id,label_id) VALUES
+                     ('i','m1','INBOX'), ('i','m1','B&APw-ro'),
+                     ('i','m2','Receipts'), ('i','m2','imap:Receipts'),
+                     ('g','m1','Label_7');
+                   INSERT INTO threads (account_id,id,last_message_at,first_message_at,label_ids) VALUES
+                     ('i','t1',1,1,'["INBOX","B&APw-ro"]'), ('g','t1',1,1,'["Label_7"]');
+                   INSERT INTO mail_rules (account_id,id,name,actions_json,created_at,updated_at) VALUES
+                     ('i','r','r','[{"kind":"addLabel","labelId":"Receipts"},{"kind":"archive"}]',1,1);
+                   INSERT INTO outbox_ops (account_id,kind,payload,previous_state_json,state,attempts,not_before,created_at) VALUES
+                     ('i','modify_labels','{"add":["Receipts","name:Sift/Snoozed"],"ids":["m1"],"remove":["INBOX"]}',
+                      '{"touched":["imap:Receipts"],"messages":[{"id":"m1","labels":["B&APw-ro"],"unread":false,"starred":false}]}','pending',0,0,1);
+                   INSERT INTO imap_folders (account_id,role,name,uidvalidity,uidnext,highestmodseq) VALUES ('i','all','All',1,9,77);"#,
+            )
+            .unwrap();
+        let check = |conn: &Connection| {
+            let all = |sql: &str| -> Vec<String> {
+                let mut s = conn.prepare(sql).unwrap();
+                let rows = s.query_map([], |r| r.get(0)).unwrap();
+                rows.collect::<rusqlite::Result<_>>().unwrap()
+            };
+            assert_eq!(
+                all("SELECT account_id||message_id||' '||label_id FROM message_labels ORDER BY 1"),
+                [
+                    "gm1 Label_7",
+                    "im1 INBOX",
+                    "im1 imap:Büro",
+                    "im2 imap:Receipts"
+                ]
+            );
+            assert_eq!(
+                all("SELECT label_ids FROM messages ORDER BY account_id, id"),
+                [
+                    r#"["Label_7"]"#,
+                    r#"["INBOX","imap:Büro"]"#,
+                    r#"["imap:Receipts"]"#
+                ]
+            );
+            assert_eq!(
+                all("SELECT label_ids FROM threads ORDER BY account_id"),
+                [r#"["Label_7"]"#, r#"["INBOX","imap:Büro"]"#]
+            );
+            assert_eq!(
+                all("SELECT actions_json FROM mail_rules"),
+                [r#"[{"kind":"addLabel","labelId":"imap:Receipts"},{"kind":"archive"}]"#]
+            );
+            assert_eq!(
+                all("SELECT payload FROM outbox_ops"),
+                [
+                    r#"{"add":["imap:Receipts","name:Sift/Snoozed"],"ids":["m1"],"remove":["INBOX"]}"#
+                ]
+            );
+            let previous = &all("SELECT previous_state_json FROM outbox_ops")[0];
+            assert!(previous.contains(r#""labels":["imap:Büro"]"#), "{previous}");
+            assert_eq!(
+                all("SELECT role FROM imap_folders WHERE highestmodseq IS NULL"),
+                ["all"]
+            );
+        };
+        let db = Db::open(dir.path()).unwrap();
+        let conn = db.pool.get().unwrap();
+        check(&conn);
+        // Once more over its own result.
+        conn.execute_batch(
+            "DROP TABLE body_retries; DROP TABLE sorted; DROP TABLE sort_examples;
+             UPDATE schema_version SET version=24;",
+        )
+        .unwrap();
+        drop(conn);
+        drop(db);
+        let db = Db::open(dir.path()).unwrap();
+        check(&db.pool.get().unwrap());
     }
 
     #[tokio::test]

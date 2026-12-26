@@ -78,13 +78,12 @@ export function useBackendEvents(): void {
         uncertain: p.uncertain ?? 0,
         summary: p.summary ?? [],
       });
-      const ids = includedIds();
-      if (useOutbox.getState().open) void useOutbox.getState().refresh(ids);
+      if (useOutbox.getState().open) void useOutbox.getState().refresh(includedIds());
       // A scheduled send is an outbox row, so it changes with the same event.
-      void useScheduled.getState().refresh(ids);
+      void useScheduled.getState().refresh();
     });
     // Reminders also move when a sync brings in a reply.
-    subscribe(unsubs, 'store:threads', () => void useReminders.getState().refresh(includedIds()));
+    subscribe(unsubs, 'store:threads', () => void useReminders.getState().refresh());
     subscribe<ConnectivityState>(unsubs, 'connectivity:state', (s) => useSync.getState().setConnectivity(s));
 
     subscribe(unsubs, 'calendar:changed', () => void useCalendar.getState().load());

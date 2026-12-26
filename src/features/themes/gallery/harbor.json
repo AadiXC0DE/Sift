@@ -1,0 +1,16 @@
+{
+  "name": "Harbor",
+  "author": "Sift",
+  "light": {
+    "background": "#f7faff",
+    "text": "#13213b",
+    "sidebar": "#e8f0fd",
+    "accent": "#0f5fd7"
+  },
+  "dark": {
+    "background": "#0c1626",
+    "text": "#dce6f6",
+    "sidebar": "#122036",
+    "accent": "#4f9dff"
+  }
+}

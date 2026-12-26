@@ -3,7 +3,8 @@
 //! and the engine runs a partial sync (debounced 1 s in runtime).
 //!
 //! Gmail drops idle connections at ~30 min, so IDLE is re-issued every
-//! 25 min. On error the task backs off and retries on its own cadence while
+//! 28 min. Until then the server may be silent: only the socket's keepalive
+//! tells that it is gone. On error the task backs off and retries on its own cadence while
 //! polling covers the gap; auth-terminal failures end the stream and the
 //! runtime re-arms after the account re-authenticates.
 use super::{
@@ -83,8 +84,9 @@ async fn idle_once(
         loop {
             tokio::select! {
                 _ = &mut deadline => break,
-                res = conn.read_response() => {
-                    let r = res?;
+                ready = conn.wait_for_data() => {
+                    ready?;
+                    let r = conn.read_response().await?;
                     if is_data(&r) {
                         let _ = tx.unbounded_send(WatchEvent::Changed);
                     } else if !matches!(r, Response::Untagged(_)) {

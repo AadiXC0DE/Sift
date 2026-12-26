@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Menu as BaseMenu } from '@base-ui/react/menu';
+import { ChevronRight } from 'lucide-react';
 import { Kbd } from './Kbd';
 import { pushSurface } from './overlayStack';
 
@@ -9,6 +10,60 @@ export interface MenuItem {
   action: () => void;
   danger?: boolean;
 }
+/** An entry that opens a menu of its own. */
+export interface Submenu {
+  label: string;
+  items: MenuItem[];
+}
+
+const popup: React.CSSProperties = {
+  background: 'var(--bg-elevated)',
+  boxShadow: 'var(--shadow-popover)',
+  borderRadius: 'var(--r-md)',
+  padding: 4,
+  minWidth: 200,
+  transformOrigin: 'var(--transform-origin)',
+  transition: 'opacity 160ms var(--ease-out), transform 160ms var(--ease-out)',
+};
+const row: React.CSSProperties = {
+  height: 28,
+  fontSize: 13,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  padding: '0 8px',
+  borderRadius: 5,
+  cursor: 'default',
+};
+
+function Items({ items }: { items: (MenuItem | Submenu)[] }) {
+  return items.map((it, i) =>
+    'items' in it ? (
+      <BaseMenu.SubmenuRoot key={i}>
+        <BaseMenu.SubmenuTrigger style={{ ...row, color: 'var(--fg)' }}>
+          <span>{it.label}</span>
+          <ChevronRight size={14} color="var(--fg-3)" />
+        </BaseMenu.SubmenuTrigger>
+        <BaseMenu.Portal>
+          <BaseMenu.Positioner sideOffset={2} alignOffset={-4} style={{ zIndex: 60 }}>
+            <BaseMenu.Popup style={popup}>
+              <Items items={it.items} />
+            </BaseMenu.Popup>
+          </BaseMenu.Positioner>
+        </BaseMenu.Portal>
+      </BaseMenu.SubmenuRoot>
+    ) : (
+      <BaseMenu.Item
+        key={i}
+        onClick={it.action}
+        style={{ ...row, color: it.danger ? 'var(--danger)' : 'var(--fg)' }}
+      >
+        <span>{it.label}</span>
+        {it.hint && <Kbd>{it.hint}</Kbd>}
+      </BaseMenu.Item>
+    ),
+  );
+}
 
 export function Menu({
   trigger,
@@ -16,7 +71,7 @@ export function Menu({
   label,
 }: {
   trigger: React.ReactElement;
-  items: MenuItem[];
+  items: (MenuItem | Submenu)[];
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -38,38 +93,9 @@ export function Menu({
           every menu opened from inside it — including the Send Later menu.
         */}
         <BaseMenu.Positioner sideOffset={4} style={{ zIndex: 60 }}>
-          <BaseMenu.Popup
-            style={{
-              background: 'var(--bg-elevated)',
-              boxShadow: 'var(--shadow-popover)',
-              borderRadius: 'var(--r-md)',
-              padding: 4,
-              minWidth: 200,
-              transformOrigin: 'var(--transform-origin)',
-              transition: 'opacity 160ms var(--ease-out), transform 160ms var(--ease-out)',
-            }}
-          >
+          <BaseMenu.Popup style={popup}>
             {label && <div style={{ fontSize: 11, color: 'var(--fg-3)', padding: '4px 8px' }}>{label}</div>}
-            {items.map((it, i) => (
-              <BaseMenu.Item
-                key={i}
-                onClick={it.action}
-                style={{
-                  height: 28,
-                  fontSize: 13,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0 8px',
-                  borderRadius: 5,
-                  cursor: 'default',
-                  color: it.danger ? 'var(--danger)' : 'var(--fg)',
-                }}
-              >
-                <span>{it.label}</span>
-                {it.hint && <Kbd>{it.hint}</Kbd>}
-              </BaseMenu.Item>
-            ))}
+            <Items items={items} />
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>

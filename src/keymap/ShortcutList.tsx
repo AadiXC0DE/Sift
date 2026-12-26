@@ -1,22 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../ui/Button';
 import { Kbd } from '../ui/Kbd';
 import { Segmented } from '../ui/Segmented';
 import { actionCatalog, actionId, type ActionInfo } from './actions';
 import { presetNames } from './defaults';
-import { combo } from './engine';
 import { formatShortcut } from './format';
-import { findConflict, useKeymapStore } from './keymapStore';
-
-const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'Dead', 'Process']);
-const titles = new Map(actionCatalog.map((a) => [actionId(a), a.title]));
+import { KeyCapture } from './KeyCapture';
+import { useKeymapStore } from './keymapStore';
 
 /** Every shortcut by section. `editable` adds remapping (Settings). */
 export function ShortcutList({ editable = false }: { editable?: boolean }) {
-  const { keymap, overrides, preset, setPreset, bind, reset } = useKeymapStore();
+  const { keymap, overrides, preset, setPreset, reset } = useKeymapStore();
   const [q, setQ] = useState('');
-  const [listening, setListening] = useState<string | null>(null);
 
   const sections = useMemo(() => {
     const query = q.trim().toLowerCase();
@@ -31,25 +27,6 @@ export function ShortcutList({ editable = false }: { editable?: boolean }) {
 
   const save = (work: Promise<void>) => void work.catch(() => toast.error('Could not save the shortcut'));
 
-  // One press is recorded and applied; Escape cancels, Backspace clears.
-  useEffect(() => {
-    if (!listening) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (MODIFIER_KEYS.has(e.key)) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      setListening(null);
-      if (e.key === 'Escape') return;
-      if (e.key === 'Backspace') return save(bind(listening, []));
-      const key = combo(e);
-      const loser = findConflict(useKeymapStore.getState().keymap, listening, key);
-      save(bind(listening, [key]));
-      if (loser) toast(`${formatShortcut(key)} no longer does “${titles.get(loser)}”`);
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [listening, bind]);
-
   return (
     <div>
       {editable && (
@@ -59,7 +36,7 @@ export function ShortcutList({ editable = false }: { editable?: boolean }) {
           <Button
             size="sm"
             variant="ghost"
-            disabled={!Object.keys(overrides).length}
+            disabled={!Object.keys(overrides).some((id) => !id.startsWith('global:own-'))}
             onClick={() => save(reset())}
           >
             Reset all
@@ -88,16 +65,7 @@ export function ShortcutList({ editable = false }: { editable?: boolean }) {
                   </Button>
                 )}
                 {!editable && keys.map((k) => <Kbd key={k}>{k}</Kbd>)}
-                {editable && (
-                  <button
-                    className="sift-key-capture"
-                    data-listening={listening === id || undefined}
-                    aria-label={`Change shortcut for ${a.title}`}
-                    onClick={() => setListening(listening === id ? null : id)}
-                  >
-                    {listening === id ? 'Press a key…' : keys.map(formatShortcut).join('  or  ') || 'None'}
-                  </button>
-                )}
+                {editable && <KeyCapture id={id} title={a.title} />}
               </div>
             );
           })}

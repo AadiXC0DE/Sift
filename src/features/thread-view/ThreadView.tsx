@@ -35,9 +35,12 @@ import { unsubscribe } from './unsubscribe';
 import { SUMMARIZE, useAiFor } from '../ai/aiStore';
 import { ReplyChoices, useReadyReplies } from '../ai/ReplyChoices';
 import { Translation, ownLanguage } from '../ai/Translation';
+import { keyId, readActions } from '../own-actions/ownActions';
+import { runOwnAction } from '../own-actions/run';
 import { Summary, hasSummary, summaryKey } from '../ai/Summary';
 import { InvitationCard } from '../calendar/InvitationCard';
 import { canBeDone, markDone } from '../prepared/done';
+import { InTab, useMoveToTab } from '../tabs/InTab';
 import { AttachmentStrip } from './AttachmentStrip';
 import { PersonName } from '../people/PersonName';
 import { ABOUT_SENDER, cardId, isMine, usePersonCard } from '../people/personStore';
@@ -597,7 +600,7 @@ export function ThreadView({
   const reminder: ReminderRow | null = detail
     ? (reminderRows.find((r) => r.accountId === detail.accountId && r.threadId === detail.id) ?? null)
     : null;
-  const refreshRemindersNow = () => void refreshReminders(detail ? [detail.accountId] : []);
+  const refreshRemindersNow = () => void refreshReminders();
 
   const copyValue = (value: string, what: string) => {
     if (!value) return;
@@ -715,6 +718,7 @@ export function ThreadView({
             ))}
           </div>
         )}
+        <InTab thread={detail} />
       </header>
       <div className="sift-reader-body">
         {summaryOpen && aiName && <Summary thread={detail} onClose={() => setSummaryFor('')} />}
@@ -906,6 +910,9 @@ export function ThreadView({
 }
 
 function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mode: string) => void }) {
+  const customActions = useSettings((s) => s.settings.customActions);
+  const moveToTab = useMoveToTab(detail);
+  const keymap = useKeymapStore((s) => s.keymap);
   const { accountId, id: threadId } = detail;
   const starred = detail.messages.some((m) => m.isStarred);
   const unread = detail.messages.some((m) => m.isUnread);
@@ -1043,6 +1050,11 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
                 },
               ]
             : []),
+          ...readActions(customActions).map((a) => ({
+            label: a.name,
+            hint: keymap[keyId(a.id)]?.[0],
+            action: () => runOwnAction(a, [{ accountId, threadIds: [threadId] }]),
+          })),
           {
             label: 'Move to…',
             hint: 'v',
@@ -1051,6 +1063,7 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
               setLabelOpen(true);
             },
           },
+          ...moveToTab,
           {
             label: unread ? 'Mark as read' : 'Mark as unread',
             hint: '⇧i',

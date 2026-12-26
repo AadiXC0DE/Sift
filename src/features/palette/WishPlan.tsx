@@ -5,7 +5,8 @@ import { Kbd } from '../../ui/Kbd';
 import { Spinner } from '../../ui/Spinner';
 import { AiError } from '../ai/AiError';
 import type { AiRun } from '../ai/useAiRun';
-import { describeChange, senderOf, type Change } from './wish';
+import { describeSteps } from '../actions/steps';
+import { senderOf, type Change } from './wish';
 
 /** What a sentence is about to change, before it does. */
 export function WishPlan({
@@ -56,7 +57,7 @@ export function WishPlan({
       </ul>
       {change.more && <p className="sift-wish">There are more. This is the newest {count}.</p>}
       <Cmdk.Item value="do-it" className="sift-palette-item sift-wish-do" onSelect={onDo}>
-        <span>{describeChange(change.steps, count)}</span>
+        <span>{describeSteps(change.steps, count)}</span>
         <Kbd>↵</Kbd>
       </Cmdk.Item>
     </>

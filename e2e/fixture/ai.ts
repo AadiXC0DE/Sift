@@ -26,6 +26,7 @@ let status: AiStatus = {
   excludedAccounts: [],
   hasClaudeCode: true,
   hasCodex: true,
+  hasOpencode: true,
   prepareInbox: params.has('ready'),
   prepareLimit: 100,
   prepared: preparedToday(),
@@ -322,7 +323,16 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
           await pause(400);
           return { text: NOTE_IDEAS };
         case 'rewrite':
-          return { text: await write(id, 'Friday works.', onEvent) };
+          // Long enough to be stopped in the middle.
+          return {
+            text: await write(
+              id,
+              /more/.test(task.change)
+                ? 'Friday works for me. I can be there at ten and bring the plans, the list of guests and the offer from the caterer.'
+                : 'Friday works.',
+              onEvent,
+            ),
+          };
         case 'ask': {
           const terminate = demo && /terminate/.test(task.question);
           onEvent.onmessage({

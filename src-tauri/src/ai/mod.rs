@@ -3,6 +3,7 @@
 //! The rule everything here serves: the model gets text and returns text. It
 //! has no tools, so mail that tries to give it orders has nothing to order.
 
+pub mod background;
 pub mod config;
 pub mod files;
 pub mod mail;

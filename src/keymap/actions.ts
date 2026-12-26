@@ -48,6 +48,8 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'thread', action: 'person', title: 'About the sender', section: 'Reading' },
 
   { scope: 'global', action: 'goInbox', title: 'Inbox', section: 'Go to' },
+  { scope: 'global', action: 'nextTab', title: 'Next inbox tab', section: 'Go to' },
+  { scope: 'global', action: 'prevTab', title: 'Previous inbox tab', section: 'Go to' },
   { scope: 'global', action: 'goStarred', title: 'Starred', section: 'Go to' },
   { scope: 'global', action: 'goSnoozed', title: 'Snoozed', section: 'Go to' },
   { scope: 'global', action: 'goSent', title: 'Sent', section: 'Go to' },
@@ -72,6 +74,8 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'global', action: 'settings', title: 'Settings', section: 'App' },
   { scope: 'global', action: 'toggleSidebar', title: 'Show or hide sidebar', section: 'App' },
   { scope: 'global', action: 'cyclePane', title: 'Change reading pane', section: 'App' },
+  { scope: 'global', action: 'larger', title: 'Larger', section: 'App' },
+  { scope: 'global', action: 'smaller', title: 'Smaller', section: 'App' },
   { scope: 'global', action: 'help', title: 'Keyboard shortcuts', section: 'App' },
 ];
 

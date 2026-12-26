@@ -6,10 +6,12 @@
 //! `full.rs`/`partial.rs` stay orchestration-only.
 use super::conn::{Conn, FetchItems};
 use super::ids::ImapSection;
+use super::labels;
 use super::proto::{decode_utf7_mailbox, walk_parts, BodyStruct, FetchAttr, GmailMeta};
 use crate::db::{attachments::AttPut, messages::MsgUpsert};
 use crate::errors::SiftError;
-use std::collections::HashMap;
+use crate::provider::SyncSink;
+use std::collections::{HashMap, HashSet};
 
 /// One parsed metadata row: sequence number, IMAP data, header block.
 #[derive(Clone)]
@@ -31,6 +33,10 @@ pub const META_HEADER_FIELDS: &str = "FROM TO CC BCC REPLY-TO SUBJECT DATE MESSA
 /// The metadata FETCH item list (task 6 step 3), assembled by the typed
 /// builder so the multi-item command is always parenthesized (P1.1).
 pub fn meta_items() -> FetchItems {
+    meta_items_without_structure().bodystructure()
+}
+
+fn meta_items_without_structure() -> FetchItems {
     FetchItems::new()
         .uid()
         .flags()
@@ -40,7 +46,6 @@ pub fn meta_items() -> FetchItems {
         .gmail_msgid()
         .gmail_thrid()
         .gmail_labels()
-        .bodystructure()
         .raw(format!("BODY.PEEK[HEADER.FIELDS ({META_HEADER_FIELDS})]"))
 }
 
@@ -69,12 +74,29 @@ pub fn uid_set(uids: &[u32], max: usize) -> String {
     runs.join(",")
 }
 
+/// The metadata of these messages. One that has no row was deleted meanwhile,
+/// or what the server says about its parts cannot be read: those are asked for
+/// once more without their parts, so that they are at least in the list.
 pub async fn fetch_meta(conn: &mut Conn, uids: &[u32]) -> Result<Vec<MetaItem>, SiftError> {
     if uids.is_empty() {
         return Ok(vec![]);
     }
+    let mut items = meta_rows(conn, uids, &meta_items()).await?;
+    let got: HashSet<u32> = items.iter().map(|i| i.uid).collect();
+    let lost: Vec<u32> = uids.iter().copied().filter(|u| !got.contains(u)).collect();
+    if !lost.is_empty() {
+        items.extend(meta_rows(conn, &lost, &meta_items_without_structure()).await?);
+    }
+    Ok(items)
+}
+
+async fn meta_rows(
+    conn: &mut Conn,
+    uids: &[u32],
+    wanted: &FetchItems,
+) -> Result<Vec<MetaItem>, SiftError> {
     let fetched = conn
-        .uid_fetch_items(&uid_set(uids, uids.len()), &meta_items())
+        .uid_fetch_items(&uid_set(uids, uids.len()), wanted)
         .await?;
     let mut out = vec![];
     for (seq, attrs) in fetched {
@@ -137,35 +159,20 @@ pub async fn fetch_headers(
         .collect())
 }
 
-/// Map Gmail labels + IMAP flags to local label ids and derived flags.
-/// System `\`-labels become REST ids (sidebar/queries unchanged); anything
-/// else passes through verbatim (UTF-8 preserved).
+/// Map Gmail labels + IMAP flags to local label ids and derived flags. The ids
+/// are those of [`labels`]: REST ids for Gmail's own, `imap:<name>` for the rest.
 pub fn map_labels(gm_labels: &[String], flags: &[String]) -> (Vec<String>, bool, bool, bool, bool) {
     let mut ids: Vec<String> = vec![];
+    for id in gm_labels.iter().filter_map(|l| labels::id_from_wire(l)) {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
     let mut push = |id: &str| {
         if !ids.iter().any(|x| x == id) {
             ids.push(id.to_string());
         }
     };
-    for l in gm_labels {
-        if let Some(rest) = l.strip_prefix('\\') {
-            match rest.to_ascii_uppercase().as_str() {
-                "INBOX" => push("INBOX"),
-                "SENT" => push("SENT"),
-                "DRAFT" => push("DRAFT"),
-                "STARRED" => push("STARRED"),
-                "IMPORTANT" => push("IMPORTANT"),
-                "TRASH" => push("TRASH"),
-                "SPAM" => push("SPAM"),
-                // \Seen \Flagged \Deleted never arrive here (they're FLAGS),
-                // but tolerate them silently instead of creating junk labels.
-                "SEEN" | "FLAGGED" | "DELETED" | "RECENT" => {}
-                other => push(other),
-            }
-        } else {
-            push(l);
-        }
-    }
     let flagged = flags.iter().any(|f| f.eq_ignore_ascii_case("\\Flagged"));
     if flagged {
         push("STARRED");
@@ -195,6 +202,8 @@ pub fn meta_to_upsert(
             label_ids.push(e.clone());
         }
     }
+    // Gmail may leave out the label of the folder it lists.
+    let draft = draft || label_ids.iter().any(|x| x == "DRAFT");
     let get = |n: &str| item.headers.get(n).cloned().unwrap_or_default();
     let headers = crate::sync::headers::Headers::read(&item.headers);
     let list_unsub_post_value = {
@@ -276,6 +285,90 @@ pub fn meta_to_upsert(
         is_sent_by_me: sent,
         label_ids,
     })
+}
+
+/// The label changes the user made that Gmail does not know yet, over what the
+/// server says a message has. Without this an answer from before the change
+/// would undo it.
+pub(crate) async fn with_queued_changes(
+    sink: &dyn SyncSink,
+    account_id: &str,
+    message_hex: &str,
+    server: Vec<String>,
+) -> Result<Vec<String>, SiftError> {
+    let mut labels = server;
+    let queued = sink
+        .label_intents(account_id, message_hex)
+        .await
+        .map_err(|e| SiftError::app("db", e.to_string(), false))?;
+    for (add, remove) in queued {
+        labels.retain(|l| !remove.contains(l));
+        // `name:` stands for a label that has no id yet.
+        for id in add.into_iter().filter(|l| !l.starts_with("name:")) {
+            if !labels.contains(&id) {
+                labels.push(id);
+            }
+        }
+    }
+    Ok(labels)
+}
+
+/// What some metadata rows become in the database, for every pass that stores
+/// messages: import, new mail, repair and search.
+#[derive(Default)]
+pub(crate) struct Rows {
+    pub(crate) messages: Vec<MsgUpsert>,
+    /// Stored after the messages, which they refer to. The content is fetched
+    /// when it is opened.
+    pub(crate) attachments: Vec<AttPut>,
+    pub(crate) uid_pairs: Vec<(i64, String)>,
+    pub(crate) snippets: Vec<SnipTarget>,
+}
+
+impl Rows {
+    pub(crate) async fn read(
+        sink: &dyn SyncSink,
+        account_id: &str,
+        items: &[MetaItem],
+        folder_label: Option<&str>,
+    ) -> Result<Self, SiftError> {
+        let extra: Vec<String> = folder_label.into_iter().map(str::to_string).collect();
+        let mut rows = Self::default();
+        for item in items {
+            let Some(mut up) = meta_to_upsert(account_id, item, String::new(), &extra, false)
+            else {
+                continue;
+            };
+            up.label_ids =
+                with_queued_changes(sink, account_id, &up.id, std::mem::take(&mut up.label_ids))
+                    .await?;
+            let has = |id: &str| up.label_ids.iter().any(|l| l == id);
+            (up.is_unread, up.is_starred, up.is_draft) =
+                (has("UNREAD"), has("STARRED"), has("DRAFT"));
+            if let Some(bs) = &item.structure {
+                let mut attachments = attachment_rows(account_id, &up.id, bs);
+                up.has_attachments = !attachments.is_empty();
+                rows.attachments.append(&mut attachments);
+                if let Some((section, enc, charset)) = snippet_section(bs) {
+                    rows.snippets.push(SnipTarget {
+                        uid: item.uid,
+                        message_hex: up.id.clone(),
+                        is_html: section_is_html(bs, &section),
+                        section,
+                        enc,
+                        charset,
+                    });
+                }
+            }
+            rows.uid_pairs.push((item.uid as i64, up.id.clone()));
+            rows.messages.push(up);
+        }
+        Ok(rows)
+    }
+
+    pub(crate) fn thread_ids(&self) -> Vec<String> {
+        self.messages.iter().map(|m| m.thread_id.clone()).collect()
+    }
 }
 
 /// Attachment rows from a BODYSTRUCTURE: filename/disposition parts plus
@@ -711,7 +804,7 @@ pub(crate) async fn fetch_snippet_groups(
     pool: &super::conn::ImapPool,
     folder: &str,
     account_id: &str,
-    sink: &dyn super::super::SyncSink,
+    sink: &dyn SyncSink,
     targets: &[SnipTarget],
     cancel: &tokio_util::sync::CancellationToken,
 ) {
@@ -732,7 +825,7 @@ pub(crate) async fn fetch_snippet_groups(
                 target: "sift::imap",
                 "skipping snippet fetch for invalid section locator"
             );
-            return;
+            continue;
         };
         let fetched = {
             let mut w = match pool.with_selected_worker(folder, true, cancel).await {
@@ -944,11 +1037,11 @@ mod tests {
         assert!(!unread);
         assert!(!starred);
         assert!(!draft && !sent);
-        assert!(ids.contains(&"INBOX".to_string()));
+        assert_eq!(ids, ["INBOX", "imap:Clients/Acme"]);
         let (ids, unread, starred, _, _) =
-            map_labels(&["Büro".to_string()], &["\\Flagged".to_string()]);
+            map_labels(&["B&APw-ro".to_string()], &["\\Flagged".to_string()]);
         assert!(unread && starred);
-        assert!(ids.contains(&"Büro".to_string()));
+        assert!(ids.contains(&"imap:Büro".to_string()));
         assert!(ids.contains(&"STARRED".to_string()));
         // decoders
         assert_eq!(

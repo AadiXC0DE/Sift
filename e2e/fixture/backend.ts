@@ -18,12 +18,14 @@
  */
 import { aiCommands, aiControl, aiStatus } from './ai';
 import { preparedControl, preparedInbox } from './prepared';
+import { sortingControl, sortingInbox } from './sorting';
 import { calendarCommands, calendarControl } from './calendar';
 import { cleanupCommands } from './cleanup';
 import { peopleCommands } from './people';
 import type { AgendaEvent } from '../../src/features/calendar/ipc';
 import { demoDatabase } from './demo';
 import type {
+  InboxTab,
   Account,
   AttachmentRef,
   AttachmentRefKey,
@@ -34,6 +36,7 @@ import type {
   MessageBody,
   MessageMeta,
   SaveAllResult,
+  ScheduleRequest,
   Settings,
   StorageUsage,
   ThreadAction,
@@ -384,7 +387,23 @@ function splitOf(t: FixtureThread): string {
       : 'people';
 }
 
-function pageOf(query: ThreadsQuery, source: FixtureThread[]): ThreadsPage {
+let tabs: InboxTab[] = JSON.parse(localStorage.getItem('fixture:tabs') ?? '[]');
+/** A word of the sender or subject is enough here; the real rules are tested in Rust. */
+const inTab = (t: FixtureThread, query: string): boolean =>
+  query.split(' OR ').some((q) => {
+    const word = q.replace(/^\w+:/, '').toLowerCase();
+    return `${t.participants.map((p) => `${p.n} ${p.e}`).join(' ')} ${t.subject}`
+      .toLowerCase()
+      .includes(word);
+  });
+const tabOf = (t: FixtureThread): string => {
+  const row = sorting.row(t);
+  const fits = (tab: InboxTab) => (tab.words == null ? inTab(t, tab.query) : row?.tabId === tab.id);
+  const own = row?.byUser ? tabs.find((tab) => tab.id === row.tabId) : undefined;
+  return (own ?? tabs.find(fits))?.id ?? 'rest';
+};
+
+function pageOf(query: ThreadsQuery, source: FixtureThread[], tab?: string | null): ThreadsPage {
   if (query.split === 'waiting') {
     const rows = prepared
       .waiting(query.accountIds)
@@ -401,7 +420,8 @@ function pageOf(query: ThreadsQuery, source: FixtureThread[]): ThreadsPage {
     .filter((t) => viewMatches(t, query.view))
     .filter((t) => (query.unread_only ? t.unreadCount > 0 : true))
     .filter((t) => (query.has_attachment ? t.hasAttachments : true))
-    .filter((t) => (query.split ? splitOf(t) === query.split : true))
+    .filter((t) => (query.split ? splitOf(t) === query.split && tabOf(t) === 'rest' : true))
+    .filter((t) => (tab ? tabOf(t) === tab : true))
     .sort((a, b) => compareTuple(tupleOf(a), tupleOf(b)));
   const after = cursor ? matched.filter((t) => compareTuple(tupleOf(t), cursor) > 0) : matched;
   const rows = after.slice(0, limit);
@@ -439,6 +459,16 @@ const isPerson = (t: FixtureThread) =>
   splitOf(t) === 'people' && !messagesOf(t.accountId, t.id).some((m) => m.listUnsubscribe);
 const prepared = preparedInbox(database, isPerson, aiStatus);
 if (new URLSearchParams(window.location.search).has('ready')) prepared.all();
+const setTabs = (next: InboxTab[]) => {
+  tabs = next;
+  localStorage.setItem('fixture:tabs', JSON.stringify(tabs));
+};
+const sorting = sortingInbox(
+  database,
+  (t) => viewMatches(t, { kind: 'inbox' }),
+  { get: () => tabs, set: setTabs },
+  aiStatus,
+);
 
 function threadRows(): FixtureThread[] {
   return database().threads;
@@ -522,7 +552,28 @@ function toDraftDto(d: FixtureDraft): Draft {
     revision: d.revision,
     state: d.state,
     updatedAt: d.updatedAt,
+    scheduledAt: d.scheduledAt,
+    scheduledLocalTime: d.scheduledLocalTime,
+    scheduledTimezone: d.scheduledTimezone,
   };
+}
+
+const NO_SCHEDULE = {
+  scheduledAt: undefined,
+  scheduledLocalTime: undefined,
+  scheduledTimezone: undefined,
+};
+
+/** The send of a draft that has not left, if there is one. */
+const waitingSend = (localId: string) =>
+  database().outbox.find((o) => o.localId === localId && o.state === 'pending');
+
+function cancelWaitingSend(localId: string): void {
+  const op = waitingSend(localId);
+  if (!op) return;
+  op.state = 'cancelled';
+  op.completedAt = FIXED_NOW;
+  emitOutboxState(op.accountId);
 }
 
 function stripMessage(m: FixtureMessage): MessageMeta {
@@ -692,6 +743,7 @@ function threadDetail(accountId: string, threadId: string): ThreadDetail {
     labelIds: [...t.labelIds],
     messages: messagesOf(accountId, threadId).map(stripMessage),
     ...prepared.detail(t),
+    ...sorting.detail(t, tabOf(t)),
   };
 }
 
@@ -924,9 +976,11 @@ function notifyThread(accountId: string, t: FixtureThread): void {
   });
 }
 
+let background = { keepRunning: true, startAtLogin: false };
 const handlers: Record<string, (args: Args) => unknown> = {
   ...aiCommands(threadRows, prepared.changed),
   ...prepared.commands,
+  ...sorting.commands,
   ...calendarCommands({
     enqueue: (accountId, subject, to) => {
       const localId = `answer-${database().nextOpId}`;
@@ -1092,7 +1146,14 @@ const handlers: Record<string, (args: Args) => unknown> = {
     emit('store:labels', { account_id });
     return l;
   },
-  threads_query: (args) => pageOf(args.query as ThreadsQuery, threadRows()),
+  threads_query: (args) => pageOf(args.query as ThreadsQuery, threadRows(), args.tab as string | null),
+  tabs_get: () => tabs,
+  tabs_set: (args) => {
+    setTabs(args.tabs as InboxTab[]);
+    return tabs;
+  },
+  tabs_count: (args) =>
+    threadRows().filter((t) => viewMatches(t, { kind: 'inbox' }) && inTab(t, args.query as string)).length,
   thread_get: (args) => threadDetail(String(args.accountId), String(args.threadId)),
   message_body: (args) => {
     const id = String(args.messageId);
@@ -1288,8 +1349,13 @@ const handlers: Record<string, (args: Args) => unknown> = {
       rfcMessageId: incoming.rfcMessageId,
       updatedAt: FIXED_NOW + database().nextOpId,
       revision,
-      state: existing?.state === 'queued' ? 'queued' : 'editing',
+      state: 'editing',
+      // An edit takes the send out of the queue, and the time stays.
+      scheduledAt: existing?.scheduledAt,
+      scheduledLocalTime: existing?.scheduledLocalTime,
+      scheduledTimezone: existing?.scheduledTimezone,
     };
+    if (existing?.state === 'queued') cancelWaitingSend(localId);
     if (existing) Object.assign(existing, saved);
     else database().drafts.push(saved);
     persist();
@@ -1323,7 +1389,13 @@ const handlers: Record<string, (args: Args) => unknown> = {
     const localId = String(args.localId);
     const d = database().drafts.find((x) => x.localId === localId);
     if (!d) throw new Error('draft_not_found');
-    const existing = database().outbox.find((o) => o.localId === localId && o.state === 'pending');
+    const schedule = args.schedule as ScheduleRequest | undefined;
+    // A new time replaces the one the message waits for.
+    if (d.scheduledAt != null || schedule) {
+      cancelWaitingSend(localId);
+      d.state = 'editing';
+    }
+    const existing = waitingSend(localId);
     if (d.state === 'queued' || existing) {
       // The queued payload is immutable and the key is (draft, revision): a
       // second send of the same revision is refused rather than duplicated.
@@ -1335,7 +1407,17 @@ const handlers: Record<string, (args: Args) => unknown> = {
       };
     }
     d.state = 'queued';
-    const notBefore = Number(args.notBefore ?? FIXED_NOW);
+    Object.assign(
+      d,
+      schedule
+        ? {
+            scheduledAt: schedule.notBefore,
+            scheduledLocalTime: schedule.localTime,
+            scheduledTimezone: schedule.timezone,
+          }
+        : NO_SCHEDULE,
+    );
+    const notBefore = Number(schedule?.notBefore ?? args.notBefore ?? FIXED_NOW);
     const recipients = [...(d.toJson ?? []), ...(d.ccJson ?? []), ...(d.bccJson ?? [])]
       .map((a) => a.e)
       .filter(Boolean);
@@ -1367,7 +1449,31 @@ const handlers: Record<string, (args: Args) => unknown> = {
     persist();
     if (d.threadId) emit('store:threads', { account_id: d.accountId, thread_ids: [d.threadId] });
     emitOutboxState(op.accountId);
-    return { opId: op.op_id, notBefore };
+    return scheduleHandle(op);
+  },
+  drafts_resume: (args) => {
+    const d = database().drafts.find((x) => x.localId === args.localId);
+    if (!d || d.state !== 'editing' || d.scheduledAt == null) return null;
+    if (d.scheduledAt < now() + 5000) {
+      throw { code: 'schedule_passed', message: 'Its time has passed.', retryable: false };
+    }
+    return handlers.drafts_send({
+      localId: d.localId,
+      revision: d.revision,
+      schedule: {
+        kind: 'custom',
+        notBefore: d.scheduledAt,
+        localTime: d.scheduledLocalTime,
+        timezone: d.scheduledTimezone,
+      },
+    });
+  },
+  drafts_unschedule: (args) => {
+    const d = database().drafts.find((x) => x.localId === args.localId);
+    cancelWaitingSend(String(args.localId));
+    if (d) Object.assign(d, { state: 'editing', ...NO_SCHEDULE });
+    persist();
+    return null;
   },
   send_cancel: (args) => {
     const opId = Number(args.opId);
@@ -1391,7 +1497,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
     op.completedAt = FIXED_NOW;
     const d = database().drafts.find((x) => x.localId === op.localId);
     if (!d) throw new Error('draft_missing');
-    d.state = 'editing';
+    Object.assign(d, { state: 'editing', ...NO_SCHEDULE });
     persist();
     if (d.threadId) emit('store:threads', { account_id: d.accountId, thread_ids: [d.threadId] });
     emitOutboxState(op.accountId);
@@ -1565,10 +1671,19 @@ const handlers: Record<string, (args: Args) => unknown> = {
   },
   split_counts: (args) => {
     const waiting = prepared.count(args.accountIds as string[]);
-    const counts = { people: 0, notifications: 0, newsletters: 0, waiting };
+    const counts = {
+      people: 0,
+      notifications: 0,
+      newsletters: 0,
+      waiting,
+      tabs: {} as Record<string, number>,
+    };
     for (const t of threadRows()) {
       if (!(args.accountIds as string[]).includes(t.accountId) || !t.unreadCount) continue;
-      if (viewMatches(t, { kind: 'inbox' })) counts[splitOf(t) as keyof typeof counts] += 1;
+      if (!viewMatches(t, { kind: 'inbox' })) continue;
+      const tab = tabOf(t);
+      if (tab !== 'rest') counts.tabs[tab] = (counts.tabs[tab] ?? 0) + 1;
+      else counts[splitOf(t) as 'people' | 'notifications' | 'newsletters'] += 1;
     }
     return counts;
   },
@@ -1596,6 +1711,17 @@ const handlers: Record<string, (args: Args) => unknown> = {
    * first, and the updater stub records whether an install ever happened.
    */
   app_relaunch: () => null,
+  app_quit: () => null,
+  window_close: () => null,
+  window_show: () => null,
+  window_scale: () => null,
+  background_get: () => background,
+  setup_export: () => true,
+  setup_import: () => {
+    db.settings = { ...database().settings, theme: 'dark' };
+    return true;
+  },
+  background_set: (args) => (background = args as typeof background),
   app_open_url: (args) => {
     openUrlCalls.push(String(args.url));
     return null;
@@ -1615,10 +1741,11 @@ const handlers: Record<string, (args: Args) => unknown> = {
         detail: { state: op.state, opId: op.op_id },
       };
     }
-    op.notBefore = Number(args.notBefore);
+    const request = args.request as ScheduleRequest;
+    op.notBefore = request.notBefore;
     op.scheduledAt = op.notBefore;
-    op.scheduledLocalTime = String(args.scheduledLocalTime ?? '');
-    op.scheduledTimezone = String(args.scheduledTimezone ?? '');
+    op.scheduledLocalTime = request.localTime;
+    op.scheduledTimezone = request.timezone;
     persist();
     emitOutboxState(op.accountId);
     return scheduleHandle(op);
@@ -1956,6 +2083,7 @@ export interface FixtureControl {
     ai: typeof aiControl;
     calendar: typeof calendarControl;
     prepared: typeof preparedControl;
+    sorting: typeof sortingControl;
     mutateThread: (accountId: string, threadId: string, patch: Partial<FixtureThread>) => void;
     injectNewMail: (accountId: string, id: string, subject: string) => void;
     reset: () => void;
@@ -2089,6 +2217,7 @@ export function installControl(): void {
       ai: aiControl,
       calendar: calendarControl,
       prepared: preparedControl,
+      sorting: sortingControl,
       mutateThread: (accountId, threadId, patch) => {
         const t = findThread(accountId, threadId);
         if (!t) throw new Error('thread_not_found');
@@ -2137,6 +2266,7 @@ export function installControl(): void {
         database().threads.push(t);
         afterMutation([accountId], [id]);
         prepared.arrived();
+        sorting.arrived(t);
         // The runtime notifies after the metadata commit, exactly once per
         // message unless a burst was grouped (P8.4).
         notifyThread(accountId, t);

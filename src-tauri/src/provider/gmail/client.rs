@@ -351,12 +351,13 @@ impl GmailClient {
         Ok(())
     }
 
-    /// The message carrying this RFC 5322 Message-ID, if Gmail has one.
+    /// The sent message carrying this RFC 5322 Message-ID, if Gmail has one.
     ///
     /// This is the receipt check for an `uncertain` send (P6.1): Gmail's own
     /// index answers whether the message was accepted, instead of Sift
-    /// guessing from a local state.
-    pub async fn find_message_by_rfc_message_id(
+    /// guessing from a local state. The draft it was sent from has the same
+    /// Message-ID and must not pass for a receipt.
+    pub async fn find_sent_by_rfc_message_id(
         &self,
         rfc_message_id: &str,
     ) -> Result<Option<IdPair>, SiftError> {
@@ -365,7 +366,11 @@ impl GmailClient {
             return Ok(None);
         }
         let page = self
-            .list_messages(None, Some(&format!("rfc822msgid:{bare}")), true)
+            .list_messages(
+                None,
+                Some(&format!("rfc822msgid:{bare} in:sent -in:drafts")),
+                true,
+            )
             .await?;
         Ok(page.messages.and_then(|m| m.into_iter().next()))
     }
@@ -375,14 +380,37 @@ impl GmailClient {
             raw: raw.into(),
             thread_id: thread_id.map(|s| s.to_string()),
         };
-        let r = self
-            .send_with_retry(
-                self.http
-                    .post(format!("{}/messages/send", base_url()))
-                    .json(&body),
-            )
-            .await?;
-        r.json().await.map_err(SiftError::from)
+        // Asked once. After a timeout or an error of the server the message may
+        // be on its way, and asking again would deliver it twice. The outbox
+        // looks for it in Sent before it does anything else.
+        let token = self.token.read().await.clone();
+        let sent = self
+            .http
+            .post(format!("{}/messages/send", base_url()))
+            .json(&body)
+            .bearer_auth(&token)
+            .send()
+            .await;
+        let r = match sent {
+            Ok(r) => r,
+            Err(e) if e.is_connect() => return Err(SiftError::app("http", e.to_string(), true)),
+            Err(e) => return Err(SiftError::send_uncertain(&e.without_url().to_string())),
+        };
+        let status = r.status();
+        match status.as_u16() {
+            401 => Err(SiftError::reauth("unauthorized")),
+            429 => Err(SiftError::app("http", format!("status {status}"), true)),
+            500.. => Err(SiftError::send_uncertain(&format!("status {status}"))),
+            _ if !status.is_success() => Err(SiftError::app(
+                "gmail",
+                r.text().await.unwrap_or_default(),
+                false,
+            )),
+            _ => r
+                .json()
+                .await
+                .map_err(|e| SiftError::send_uncertain(&e.without_url().to_string())),
+        }
     }
     /// Create a Gmail draft. Used when a local draft has no remote copy yet.
     pub async fn create_draft(

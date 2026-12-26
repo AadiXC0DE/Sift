@@ -41,6 +41,8 @@ export const siftKeymap: Keymap = {
   'thread:summarize': ['m'],
   'thread:person': ['i'],
   'global:goInbox': ['g i'],
+  'global:nextTab': ['}'],
+  'global:prevTab': ['{'],
   'global:goStarred': ['g s'],
   'global:goSnoozed': ['g h'],
   'global:goSent': ['g t'],
@@ -59,6 +61,8 @@ export const siftKeymap: Keymap = {
   'global:settings': ['⌘,'],
   'global:toggleSidebar': ['⌘\\'],
   'global:cyclePane': ['`'],
+  'global:larger': ['⌘=', '⌘+'],
+  'global:smaller': ['⌘-'],
   'global:help': ['?'],
 };
 
@@ -104,6 +108,10 @@ export function toBindings(map: Keymap): Binding[] {
         out.push({ key, scope: 'thread', action: info.action });
       }
     }
+  }
+  for (const [id, keys] of Object.entries(map)) {
+    if (!id.startsWith('global:own-')) continue;
+    for (const key of keys) out.push({ key, scope: 'global', action: id.slice('global:'.length) });
   }
   return out;
 }

@@ -88,7 +88,11 @@ export function Sidebar({
     }
   });
 
+  // Only the newest request counts: an account that answers late must not put
+  // its labels under the one that was chosen after it.
+  const request = React.useRef(0);
   const loadLabels = React.useCallback(() => {
+    const own = ++request.current;
     const ids = scope === 'all' ? accounts.map((a) => a.id) : [scope];
     if (!ids.length) {
       setLabels([]);
@@ -96,6 +100,7 @@ export function Sidebar({
       return;
     }
     void Promise.all(ids.map((id) => api.labels_list(id).catch(() => [] as Label[]))).then((all) => {
+      if (own !== request.current) return;
       const merged = all.flat();
       setLabels(merged);
       for (const labels of all) {

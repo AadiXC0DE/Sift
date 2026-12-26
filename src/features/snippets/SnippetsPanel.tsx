@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { readSiftError } from '../../lib/siftError';
 import { Button } from '../../ui/Button';
+import type { Snippet } from '../../app/ipc/types';
 import { SNIPPET_VARIABLES, useSnippets } from './snippetsStore';
 
 /** Settings → Snippets: write, change and delete reusable text. */
@@ -10,18 +11,20 @@ export function SnippetsPanel() {
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [body, setBody] = useState('');
+  const [subject, setSubject] = useState('');
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     void load();
   }, [load]);
 
-  const open = (snippet?: { name: string; body: string }) => {
+  const open = (snippet?: Snippet) => {
     setEditing(snippet?.name ?? '');
     setName(snippet?.name ?? '');
     setBody(snippet?.body ?? '');
+    setSubject(snippet?.subject ?? '');
     setError(null);
   };
-  const commit = async (next: { name: string; body: string }[]) => {
+  const commit = async (next: Snippet[]) => {
     try {
       await save(next);
       setEditing(null);
@@ -37,7 +40,7 @@ export function SnippetsPanel() {
         className="sift-form"
         onSubmit={(e) => {
           e.preventDefault();
-          void commit([...others, { name, body }]);
+          void commit([...others, { name, body, subject }]);
         }}
       >
         <label>
@@ -51,6 +54,15 @@ export function SnippetsPanel() {
           />
         </label>
         <label>
+          Subject, for a new message
+          <input
+            className="sift-field"
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            placeholder="Leave empty to keep yours"
+          />
+        </label>
+        <label>
           Text
           <textarea
             className="sift-field"
@@ -60,7 +72,10 @@ export function SnippetsPanel() {
             placeholder="Hi {first_name}, nice to meet you."
           />
         </label>
-        <p>Sift fills in {SNIPPET_VARIABLES.join(', ')} when you insert it.</p>
+        <p>
+          Sift fills in {SNIPPET_VARIABLES.join(', ')} when you insert it. Something in brackets, such as
+          [amount], is a gap: it is selected for you, and the message isn’t sent before it is filled.
+        </p>
         {error && <p role="alert">{error}</p>}
         <div>
           {editing && (

@@ -301,6 +301,83 @@ pub async fn app_relaunch(app: tauri::AppHandle) -> Result<(), SiftError> {
 }
 
 #[tauri::command]
+pub async fn app_quit(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
+/// Close the window, after the interface saved what was open in it.
+#[tauri::command]
+pub async fn window_close(app: tauri::AppHandle) {
+    crate::background::close(&app);
+}
+
+#[tauri::command]
+pub async fn window_scale(app: tauri::AppHandle, percent: i64) {
+    crate::background::set_scale(&app, percent);
+}
+
+/// Bring it back: something in it needs the user.
+#[tauri::command]
+pub async fn window_show(app: tauri::AppHandle) {
+    crate::background::show(&app);
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundState {
+    keep_running: bool,
+    /// The system's own word for it: the user may have changed it there.
+    start_at_login: bool,
+}
+
+#[tauri::command]
+pub async fn background_get(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<BackgroundState, SiftError> {
+    use tauri_plugin_autostart::ManagerExt;
+    let settings = state
+        .db
+        .settings_get()
+        .await
+        .map_err(|e| SiftError::app("db", e.to_string(), false))?;
+    Ok(BackgroundState {
+        keep_running: settings.keep_running,
+        start_at_login: app.autolaunch().is_enabled().unwrap_or(false),
+    })
+}
+
+/// Starting at login only makes sense in the background, so it ends with it.
+#[tauri::command]
+pub async fn background_set(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    keep_running: bool,
+    start_at_login: bool,
+) -> Result<BackgroundState, SiftError> {
+    use tauri_plugin_autostart::ManagerExt;
+    let auto = app.autolaunch();
+    let start = keep_running && start_at_login;
+    if start != auto.is_enabled().unwrap_or(false) {
+        if start { auto.enable() } else { auto.disable() }.map_err(|e| {
+            log::warn!("start at login: {e}");
+            SiftError::app(
+                "autostart",
+                "The system didn’t let Sift change this. Try it in the system’s own settings.",
+                false,
+            )
+        })?;
+    }
+    state
+        .db
+        .settings_set(serde_json::json!({ "keepRunning": keep_running }))
+        .await
+        .map_err(|e| SiftError::app("db", e.to_string(), false))?;
+    crate::background::set_keep(&app, keep_running);
+    background_get(app, state).await
+}
+
+#[tauri::command]
 pub async fn diagnostics_export(
     state: State<'_, AppState>,
 ) -> Result<serde_json::Value, SiftError> {

@@ -1,49 +1,92 @@
 # Roadmap
 
-Goal: everything a paid AI mail service such as Slashy does that is worth having, on your own computer, with the AI you already pay for. A box is ticked only when the change is merged and its check has been run.
+Goal: the best mail app there is, open source, on your own computer, with the AI you already pay for. A box is ticked only when the change is merged and its check has been run.
 
-## Where we stand
+The comparison below was made on 26 December 2026 from the makers' own pages and from reviews. None of the other apps was tested here. Corrections are welcome, with a link.
 
-|                              | Slashy                 | Sift 2.1                                               | Planned                                    |
-| ---------------------------- | ---------------------- | ------------------------------------------------------ | ------------------------------------------ |
-| Drafts in your voice         | Yes                    | Yes, waiting in grey, with a style note you can edit   |                                            |
-| Questions about your mail    | Yes                    | Yes, in search, with sources and attached files        | Totals over many emails (2.2)              |
-| What needs you               | Sorted before you look | The same, if you turn it on: a line and replies        | Your own labels in words (2.2)             |
-| Doing it in a sentence       | Yes                    | Yes, and you see what changes first                    |                                            |
-| Follow-ups                   | Yes                    | Reply-aware reminders, “No answer yet”                 |                                            |
-| Calendar and meeting prep    | Yes                    | Invitations, week, free times, preparation (read-only) |                                            |
-| Use from Claude, Codex, etc. | Hosted MCP server      | Local MCP server: reads and drafts, never sends        |                                            |
-| Memory of people             | Yes                    | A card and a note you can read and edit                |                                            |
-| Mailing lists                | Unsubscribe            | One view to leave many and archive what they sent      |                                            |
-| Automations                  | Yes                    | Rules, also written from a sentence                    | With AI steps, times and meetings (2.2)    |
-| Slack, iMessage              | Yes                    | No                                                     | Slack and Telegram with your own bot (2.3) |
-| CRM and notes                | HubSpot, Attio, Notion | No                                                     | 2.3                                        |
-| Outlook                      | Yes                    | No                                                     | 2.3                                        |
-| Phone                        | iPhone                 | No                                                     | 3.0                                        |
-| Windows and Linux apps       | No                     | Yes                                                    |                                            |
-| Works offline                | Not stated             | Yes                                                    |                                            |
-| Price                        | About $30 a month      | Free                                                   |                                            |
-| Tracks who opens your mail   | Yes                    | No, and it removes other people's                      | Not planned, on purpose                    |
+## Is Sift better than the others?
 
-## 2.2
+Not everywhere yet.
 
-- [ ] **Automations.** When (mail arrives, a time, before a meeting), then (label, draft, brief, notify). Everything it did is listed and can be undone.
-- [ ] **Your own labels, in words.** “Investors: anybody who wants to fund us” is applied while new mail is prepared.
+**Where it is ahead.** Your mail stays on your computer, with no server and no telemetry. You choose the AI, including one that runs locally. The AI has no way to send, delete or open anything, so a message that tries to give it orders gets nothing. Shortcuts can be changed. It runs on Linux. It costs nothing.
+
+**Where it is behind.**
+
+|                              | Best today                                                         | Sift 2.2                           | Planned |
+| ---------------------------- | ------------------------------------------------------------------ | ---------------------------------- | ------- |
+| Drafts that look things up   | Superhuman: other mail, calendar, web                              | The conversation and how you write | 2.3     |
+| Follow-ups nobody has to set | Slashy, Superhuman                                                 | You set the reminder               | 2.3     |
+| Automations                  | Slashy: mail, meetings, times. Spark tries them on real mail first | Rules                              | 2.3     |
+| Mail that isn't Gmail        | Every desktop rival                                                | No                                 | 2.4     |
+| Sign in with Google          | Every paid rival                                                   | App password                       | 2.4     |
+| Creating events              | Superhuman, Mailspring                                             | Read-only calendar                 | 2.4     |
+| Aliases, several signatures  | Nimbra, Mimestream                                                 | One address                        | 2.4     |
+| PGP                          | Thunderbird, Hylki                                                 | No                                 | 2.4     |
+| Phone                        | Superhuman, Shortwave, Spark                                       | No                                 | 3.0     |
+
+**Not planned.** Tracking who opens your mail: Sift removes such pixels from the mail you get. Team inboxes and CRM: they need a server, and others do them well. Plugins that run code, and CSS snippets: an app that shows strangers' HTML and holds private mail can't keep them in check. The [MCP server](ai.md#sift-for-other-ai-apps) is the way to extend Sift.
+
+## 2.2: mail you can rely on
+
+A review of the whole core found faults that demo data had hidden. They come before anything new.
+
+- [x] A message that may not have gone out is never shown as sent, and one that did is never sent twice
+- [x] Several Bcc recipients
+- [x] Mail that arrives while Sift is syncing
+- [x] Labels over IMAP, with spaces, accents and any alphabet
+- [x] Background work comes back by itself after sleep or a lost connection
+- [x] A test server that is as strict as Gmail, so that this kind of fault can't hide again
+
+## 2.2: and yours
+
+Everything here is data, never code: small JSON files that Sift checks, and a settings page that writes the same files.
+
+- [x] **OpenCode.** Any AI you connected there, version 1 and 2.
+- [x] **Runs in the background.** An icon in the tray or menu bar, start at login, and Send later, reminders and new mail while the window is closed.
+- [x] **Inbox tabs.** A tab is a search with a name: reorder, rename, count. What fits no tab stays where it was, so nothing disappears.
+- [x] **Tabs in words.** “Investors: anybody who wants to fund us.” Sift shows matches from recent mail, you say which are right, and it says why it chose each one.
+- [x] **Actions.** One key for several steps, such as label, mark read and archive, with one undo. In Ctrl+K, in the menu and on a key. An action can't send, delete forever or open anything.
+- [x] **Themes.** Four colours make a theme; Sift works out the rest and checks that text can be read. Ten to start with, share one as a line of text, add yours with a pull request.
+- [x] **Reading.** Text size for lists and for messages, zoom, one or two lines a row, and a choice of fonts.
+- [x] **Keys in a file**, with a warning for conflicts, and all settings exported and imported without secrets.
+- [x] **A brief** at a time you choose: what needs you, who wrote, and today's meetings.
+- [x] **Templates** with a subject and gaps to fill in.
+- [ ] **Mail notifications for chosen tabs**, any installed font, and formatting in templates.
+- [ ] **Speed that is measured.** Opening the app, moving in a list, opening a message, archiving and searching 100,000 messages, each with a limit that a build can't break.
+
+## 2.3: it knows
+
+- [ ] **Drafts that look things up**: earlier mail with other people about the same thing, attached files, and your calendar, with the sources shown.
+- [ ] **Follow-ups by themselves.** Sift notices which of your messages wait for an answer, and what “not before spring” means.
+- [ ] **It learns from what you change**, in a list you can read and edit.
+- [ ] **Automations.** When (mail arrives, a time, before a meeting), then (label, draft, brief, notify). Tried on real mail before you turn one on. Everything it did is listed and can be undone.
 - [ ] **Big questions.** “How much did we pay Print Works this year?” reads every matching message in parts and shows a table with its sources.
-- [ ] Scanned documents (reading text from pictures, on this computer), and older Office files.
+- [ ] Scanned documents, read on this computer, and older Office files.
+- [ ] Dictation, on this computer.
 
-## 2.3: everywhere
+## 2.4: everywhere
 
-- [ ] **Other mail.** iCloud, Fastmail and any IMAP server. Outlook and Microsoft 365 need an app registration with Microsoft.
-- [ ] **Slack and Telegram**, through your own bot, while Sift is running.
-- [ ] **HubSpot, Attio and Notion**, with your own key.
-- [ ] **Dictation**, on this computer.
-- [ ] Google AI plans through the Antigravity program.
+- [ ] **Other mail.** iCloud, Fastmail and any IMAP server, then Outlook and Microsoft 365. Needs an app registration with Microsoft.
+- [ ] **Sign in with Google.** Needs Google's review of the app.
+- [ ] **Aliases and signatures**, one for each address.
+- [ ] **Gmail's own filters and vacation reply**, edited in Sift, so they work while it is closed.
+- [ ] **Creating and moving events.**
+- [ ] **PGP**, with the GnuPG that is on the computer.
+- [ ] **Languages**, translated by people who speak them.
+- [ ] **Slack and Telegram** through your own bot; **Notion** and task lists with your own key.
 
 ## 3.0
 
 - [ ] iPhone and Android
-- [ ] Apple notarization and a Windows certificate, so the first launch shows no warning
+
+## For the project
+
+- [ ] Signed apps, so the first launch shows no warning. Needs an Apple developer account and a Windows certificate.
+- [ ] winget, AUR (`sift-mail-bin`), Flathub, Homebrew's main catalogue once the Mac app is notarized
+- [ ] Windows and Linux on ARM
+- [x] Guide for contributors, issue forms, security policy, first issues that are real
+- [x] The app itself on the website, to try before installing
+- [ ] User documentation on the website: connecting Gmail is done
 
 ## Not checked on real hardware
 
@@ -51,6 +94,7 @@ Reports are welcome.
 
 - Linux: Wayland, GNOME and KDE docks, Fedora and other rpm systems
 - AI with a Gemini key and with a ChatGPT plan: tested against recorded formats, not live accounts
+- OpenCode with a paid provider: tested with both programs and a stand-in for the model
 - Updating from 1.1.1 on a Mac
 
 ## Rules every feature follows
@@ -58,15 +102,15 @@ Reports are welcome.
 1. **Nothing leaves the computer unless the user asked or switched it on**, and the privacy page lists it. An account that is excluded from AI stays excluded everywhere.
 2. **A model never gets a tool that sends, deletes or opens anything.** Sift does the work; the model only returns text. Text from mail, files, calendars and web feeds is data in `Request::data`, never in instructions.
 3. **The user presses Send.**
-4. **It belongs where it is needed.** A verb in place, no assistant name, sparkles, gradients or chat bubbles. One mark says one thing; nothing overlaps; labels line up. Works in light and dark, at 860 px wide, and by keyboard.
-5. **Plain words.** Short sentences, no dashes for drama, errors that say what to do.
-6. **Three systems.** macOS, Windows and Linux, or a sentence saying why not.
-7. **Proof.** Rust tests for logic, a fixture command and browser test for each flow, and a look at screenshots.
+4. **Mail is never hidden without a trace.** Whatever sorts it can say why.
+5. **It belongs where it is needed.** A verb in place, no assistant name, sparkles, gradients or chat bubbles. One mark says one thing; nothing overlaps; labels line up. Works in light and dark, at 860 px wide, and by keyboard.
+6. **Plain words.** Short sentences, no dashes for drama, errors that say what to do.
+7. **Three systems.** macOS, Windows and Linux, or a sentence saying why not.
+8. **Proof.** Rust tests for logic, through the stand-in mail server where mail is involved, a fixture command and browser test for each flow, and a look at screenshots.
 
 ## Working on it in parallel
 
-- Branch from `next`. One feature is one module (`src-tauri/src/<name>/`, `commands/<name>.rs`, `src/features/<name>/`, `src/styles/<name>.css`), so branches rarely touch the same lines. Add registrations at the end of their lists.
-- Database migrations are numbered in one list. 0019 to 0022 are taken (calendar, attached files, prepared inbox, people).
-- Use one build folder for every checkout: `CARGO_TARGET_DIR=C:/Projects/sift/src-tauri/target` on the main PC. Builds then wait for each other instead of filling the memory.
+- One feature is one module (`src-tauri/src/<name>/`, `commands/<name>.rs`, `src/features/<name>/`, `src/styles/<name>.css`), so branches rarely touch the same lines. Add registrations at the end of their lists.
+- Database migrations are numbered in one list in `src-tauri/src/db/mod.rs`. Take the next free number and say so in the pull request.
 - Give each checkout its own test port: `SIFT_E2E_PORT=4410`, `PW_WORKERS=1`.
 - Don't push, tag, or edit the changelog, README, site or this file from a feature branch. That happens once, when features come together.

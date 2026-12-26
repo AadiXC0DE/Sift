@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/AadiXC0DE/Sift/security/advisories/new
+    about: Please report it in private.
+  - name: What is planned
+    url: https://github.com/AadiXC0DE/Sift/blob/main/docs/roadmap.md
+    about: The roadmap, and what Sift won’t do.

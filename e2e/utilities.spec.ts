@@ -93,6 +93,54 @@ test('P8.1 Send now on a scheduled item claims it immediately and the view empti
     .toBe(null);
 });
 
+/** Editing a message in Send Later keeps it there, or says that it does not. */
+test('an edited message stays scheduled with its new text, until its time has passed', async ({
+  page,
+  app,
+}) => {
+  await page.setViewportSize({ width: 860, height: 700 });
+  await app.gotoApp();
+  await app.ready();
+  await openComposer(page, 'First numbers');
+  await page.getByTestId('send-later-trigger').click();
+  await page.getByRole('menuitem', { name: 'Tomorrow 8:00' }).click();
+  await expect(page.getByLabel('To recipients')).toHaveCount(0);
+  const [first] = await outbox(page);
+
+  const edit = async (subject: string) => {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.getByTestId('nav-send-later').click();
+    await page.getByRole('button', { name: 'Edit draft' }).click();
+    await expect(page.getByTestId('compose-scheduled')).toContainText('Scheduled for');
+    await page.getByLabel('Subject').fill(subject);
+    await expect.poll(async () => (await outbox(page)).at(-1)?.state).toBe('cancelled');
+  };
+  const notice = (text: string) => page.locator('[data-sonner-toast]', { hasText: text }).first();
+
+  await edit('Second numbers');
+  await page.keyboard.press('Escape');
+  await expect(notice('Still scheduled for')).toBeVisible();
+  const second = (await outbox(page)).at(-1);
+  expect(second).toMatchObject({
+    state: 'pending',
+    subject: 'Second numbers',
+    scheduledAt: first.scheduledAt,
+  });
+
+  // The time passes while it is open: half of an edit does not leave.
+  await edit('Third numbers');
+  await page.evaluate(() => window.__siftFixture!.control.advanceClock(25 * 60 * 60 * 1000));
+  await page.keyboard.press('Escape');
+  await expect(notice('This message is no longer scheduled. Its time has passed.')).toBeVisible();
+  expect((await outbox(page)).filter((o) => o.state === 'pending')).toHaveLength(0);
+  await page.getByRole('button', { name: 'Schedule again' }).click();
+  await expect(page.getByTestId('compose-scheduled')).toContainText('Was scheduled for');
+  await expect(page.getByTestId('schedule-input')).toBeVisible();
+  await page.getByRole('button', { name: 'Tomorrow 18:00' }).click();
+  await page.getByRole('button', { name: 'Schedule send' }).click();
+  await expect.poll(async () => (await outbox(page)).at(-1)?.state).toBe('pending');
+});
+
 /**
  * P8.2: a reminder leaves the message exactly where it is, and a deadline that
  * cannot notify is still visible as due rather than silently lost.

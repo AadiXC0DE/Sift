@@ -5,6 +5,7 @@ pub mod chatgpt;
 pub mod claude_code;
 pub mod codex;
 pub mod compatible;
+pub mod opencode;
 mod program;
 pub mod responses;
 
@@ -70,6 +71,7 @@ pub async fn run(
         }
         Provider::ClaudeCode => claude_code::run(model, request, on_text).await,
         Provider::Codex => codex::run(model, request, on_text).await,
+        Provider::Opencode => opencode::run(model, request, on_text).await,
         Provider::Anthropic => {
             anthropic::run(anthropic::BASE, &secret(provider)?, model, request, on_text).await
         }
@@ -80,9 +82,21 @@ pub async fn run(
             compatible::run(GEMINI_BASE, &secret(provider)?, model, request, on_text).await
         }
         Provider::Local => {
-            // Most local servers need no key, so a missing one is fine.
-            let key = crate::secrets::load(provider.secret_key())?.unwrap_or_default();
-            compatible::run(&config.base_url, &key, model, request, on_text).await
+            // Most local servers need no key, so a missing one is fine, and so is
+            // a Linux without a keyring. That only matters to one that asks.
+            let key = crate::secrets::load(provider.secret_key());
+            let given = key.as_ref().ok().and_then(Option::as_deref);
+            let answer = compatible::run(
+                &config.base_url,
+                given.unwrap_or_default(),
+                model,
+                request,
+                on_text,
+            );
+            match (answer.await, key) {
+                (Err(e), Err(locked)) if is_sign_in(&e) => Err(locked),
+                (answer, _) => answer,
+            }
         }
     }
 }

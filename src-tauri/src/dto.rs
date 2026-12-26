@@ -209,6 +209,9 @@ pub struct SplitCounts {
     pub newsletters: i64,
     /// Conversations that wait for the user, read or unread.
     pub waiting: i64,
+    /// In the user's own tabs, by id. The other parts leave these out.
+    #[serde(default)]
+    pub tabs: crate::tabs::Counts,
 }
 
 /// Reusable text the composer inserts with `;name`.
@@ -216,6 +219,9 @@ pub struct SplitCounts {
 pub struct Snippet {
     pub name: String,
     pub body: String,
+    /// For a new message that has none yet.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub subject: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -289,6 +295,18 @@ pub struct Prepared {
     pub replies: Vec<crate::ai::tasks::ReplyIdea>,
     /// Whether it still waits for the user.
     pub waiting: bool,
+}
+
+/// The tab in words an open conversation is in, and why.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InTab {
+    #[serde(rename = "tabId")]
+    pub tab_id: String,
+    pub name: String,
+    /// Empty when the user put it there, or when no usable reason came back.
+    pub reason: String,
+    #[serde(rename = "byUser")]
+    pub by_user: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -654,6 +672,9 @@ pub struct ThreadDetail {
     /// Only when it was prepared and nothing newer has arrived.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub prepared: Option<Prepared>,
+    /// Only for a tab that is described in words.
+    #[serde(rename = "inTab", skip_serializing_if = "Option::is_none", default)]
+    pub in_tab: Option<InTab>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1193,6 +1214,15 @@ pub struct Contact {
 pub struct Settings {
     pub theme: String,
     pub accent: String,
+    /// The colour theme in use, and the ones the user made. The interface
+    /// checks them; Rust only reads the background, for the first moment.
+    #[serde(rename = "colorTheme", default)]
+    pub color_theme: Option<serde_json::Value>,
+    #[serde(rename = "customThemes", default)]
+    pub custom_themes: Vec<serde_json::Value>,
+    /// Several steps under one name. Run and checked by the interface.
+    #[serde(rename = "customActions", default)]
+    pub custom_actions: Vec<serde_json::Value>,
     #[serde(rename = "uiFont")]
     pub ui_font: String,
     pub density: String,
@@ -1208,6 +1238,9 @@ pub struct Settings {
     pub message_font: String,
     #[serde(rename = "messageFontSize")]
     pub message_font_size: i64,
+    /// Percent of the normal size, for the whole window.
+    #[serde(rename = "interfaceScale", default = "settings_scale")]
+    pub interface_scale: i64,
     #[serde(rename = "darkModeEmails")]
     pub dark_mode_emails: String,
     #[serde(rename = "afterArchive")]
@@ -1226,6 +1259,15 @@ pub struct Settings {
     pub wake_snoozed_unread: bool,
     #[serde(rename = "splitInbox")]
     pub split_inbox: bool,
+    /// One notification a day: `off`, `weekdays` or `daily`, and when (HH:MM).
+    #[serde(default)]
+    pub brief: String,
+    #[serde(rename = "briefAt", default = "settings_morning")]
+    pub brief_at: String,
+    /// Closing the window leaves Sift running, so that scheduled mail leaves
+    /// and reminders come.
+    #[serde(rename = "keepRunning", default = "settings_true")]
+    pub keep_running: bool,
     #[serde(rename = "notifications")]
     pub notifications: String,
     /// P8.4: hide the subject line in the notification body. The notification
@@ -1291,11 +1333,22 @@ fn settings_true() -> bool {
     true
 }
 
+fn settings_morning() -> String {
+    "08:00".into()
+}
+
+fn settings_scale() -> i64 {
+    100
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: "system".into(),
             accent: "blue".into(),
+            color_theme: None,
+            custom_themes: Vec::new(),
+            custom_actions: Vec::new(),
             ui_font: "system".into(),
             density: "default".into(),
             reading_pane: "right".into(),
@@ -1304,6 +1357,7 @@ impl Default for Settings {
             sidebar_labels: "collapse".into(),
             message_font: "system".into(),
             message_font_size: 14,
+            interface_scale: 100,
             dark_mode_emails: "auto".into(),
             after_archive: "next".into(),
             undo_send_delay: 10,
@@ -1313,6 +1367,9 @@ impl Default for Settings {
             send_and_archive_default: true,
             wake_snoozed_unread: true,
             split_inbox: false,
+            brief: "off".into(),
+            brief_at: settings_morning(),
+            keep_running: true,
             notifications: "inbox".into(),
             notifications_hide_subject: false,
             notifications_muted_accounts: Vec::new(),

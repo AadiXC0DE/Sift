@@ -11,7 +11,8 @@ import { FileText, Paperclip } from 'lucide-react';
 import { useDrafts } from './useDrafts';
 
 // Only non-`editing` states carry a chip; `editing` is the default and says
-// nothing. Unknown states fall back to their raw name rather than vanishing.
+// nothing, unless the message was scheduled and an edit of it was never
+// finished. Unknown states fall back to their raw name rather than vanishing.
 const STATE_LABEL: Record<string, string> = {
   queued: 'Queued',
   sent: 'Sent',
@@ -82,8 +83,14 @@ function DraftRow({
   // Body preview: markup flattened, whitespace collapsed, capped for one line.
   const snippet = htmlToPlainText(draft.bodyHtml).replace(/\s+/g, ' ').trim().slice(0, 140);
   const attachments = draft.attachmentsJson.length;
-  const chipLabel = draft.state === 'editing' ? null : (STATE_LABEL[draft.state] ?? draft.state);
-  const chipColor = STATE_COLOR[draft.state] ?? 'var(--accent)';
+  const scheduled = draft.scheduledAt != null;
+  const chipLabel =
+    draft.state === 'editing'
+      ? scheduled && 'No longer scheduled'
+      : scheduled && draft.state === 'queued'
+        ? 'Scheduled'
+        : (STATE_LABEL[draft.state] ?? draft.state);
+  const chipColor = STATE_COLOR[draft.state] ?? (scheduled ? 'var(--warning)' : 'var(--accent)');
 
   return (
     <button

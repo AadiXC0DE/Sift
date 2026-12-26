@@ -1,6 +1,8 @@
 import { useAi } from '../features/ai/aiStore';
 import { useEffect } from 'react';
 import { undoLast } from '../features/actions/dispatch';
+import { changeScale } from '../lib/scale';
+import { stepPlace } from '../features/tabs/tabsStore';
 import { prepares, showWaiting } from '../features/prepared/state';
 import { engine } from '../keymap/engine';
 import { activeKeyScopes } from '../keymap/scopes';
@@ -28,6 +30,10 @@ export function runGlobalAction(action: string): void {
   switch (action) {
     case 'goInbox':
       return view.setView({ kind: 'inbox' });
+    case 'nextTab':
+      return stepPlace(1);
+    case 'prevTab':
+      return stepPlace(-1);
     case 'goStarred':
       return view.setView({ kind: 'starred' });
     case 'goSnoozed':
@@ -63,6 +69,10 @@ export function runGlobalAction(action: string): void {
       return ui.setHelp(true);
     case 'toggleSidebar':
       return ui.toggleSidebar();
+    case 'larger':
+      return changeScale(1);
+    case 'smaller':
+      return changeScale(-1);
     case 'cyclePane':
       return view.cyclePane();
     case 'syncNow':

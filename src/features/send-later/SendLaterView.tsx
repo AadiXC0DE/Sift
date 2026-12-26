@@ -9,15 +9,15 @@ import { readSiftError } from '../../lib/siftError';
 import { utilities } from '../mail-utilities/ipc';
 import { SEND_LATER_COPY, formatInZone, localWallTime, timezoneName } from '../mail-utilities/time';
 import { useScheduled, type OutboxOpScheduled } from './scheduledStore';
-import { ScheduleDialog, type ScheduleChoice } from './ScheduleDialog';
+import { ScheduleDialog, scheduleRequest, type ScheduleChoice } from './ScheduleDialog';
 
 /**
  * The Send Later view (P8.1): one row per queued send that has a deadline.
  *
  * Every action here goes through the outbox: moving a deadline is
- * `send_reschedule`, sending immediately is `send_now`, and both ways of
- * backing out call `send_cancel`, which is the only operation that reopens the
- * draft. The view never claims a message is unsent because a local future was
+ * `send_reschedule`, sending immediately is `send_now`, and backing out is
+ * `send_cancel`. Editing opens the message in the composer, which keeps it
+ * scheduled. The view never claims a message is unsent because a local future was
  * dropped — it re-reads the rows it just changed.
  */
 export function SendLaterView({
@@ -44,12 +44,7 @@ export function SendLaterView({
     setEditing(null);
     setBusy(op.opId);
     try {
-      await utilities.send_reschedule({
-        opId: op.opId,
-        notBefore: choice.notBefore,
-        scheduledLocalTime: choice.localTime,
-        scheduledTimezone: choice.timezone,
-      });
+      await utilities.send_reschedule({ opId: op.opId, request: scheduleRequest(choice) });
       toast(`Scheduled for ${formatInZone(choice.notBefore, choice.timezone)}`);
     } catch (e) {
       // A send past its claim boundary cannot be moved; the honest report is
@@ -67,10 +62,12 @@ export function SendLaterView({
       if (what === 'send-now') {
         await utilities.send_now({ opId: op.opId });
         toast('Sending now');
+      } else if (what === 'edit-draft') {
+        // It stays scheduled: the composer says so, and keeps the time.
+        if (op.draftId) onEditDraft(await api.drafts_get({ localId: op.draftId }));
       } else {
-        const draft = await api.send_cancel({ opId: op.opId });
-        if (what === 'edit-draft') onEditDraft(draft);
-        else toast('Cancelled. The message is still in Drafts.');
+        await api.send_cancel({ opId: op.opId });
+        toast('Cancelled. The message is still in Drafts.');
       }
     } catch (e) {
       toast.error(readSiftError(e).message);

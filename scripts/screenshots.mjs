@@ -1,7 +1,7 @@
 // Pictures of the app for the website and README, from the demo mailbox:
 //   pnpm e2e:bundle && node scripts/screenshots.mjs
 // Chromium draws the same interface as the app, without its window frame.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { chromium } from '@playwright/test';
@@ -9,7 +9,7 @@ import { chromium } from '@playwright/test';
 // Astro brings sharp; the app itself has no use for it.
 const sharp = createRequire(realpathSync('sift-site/node_modules/astro/package.json'))('sharp');
 
-const PORT = 4399;
+const PORT = Number(process.env.SIFT_E2E_PORT ?? 4399);
 const URL = `http://127.0.0.1:${PORT}/e2e/fixture/index.e2e.html?scenario=demo&ai=1&ready=1&platform=windows`;
 const up = () =>
   fetch(URL).then(
@@ -19,7 +19,9 @@ const up = () =>
 
 let server;
 if (!(await up())) {
-  server = spawn('pnpm', ['exec', 'vite', 'preview', '--config', 'e2e/vite.e2e.config.ts'], { shell: true });
+  server = spawn('pnpm', ['exec', 'vite', 'preview', '--config', 'e2e/vite.e2e.config.ts', '--bypass-lock'], {
+    shell: true,
+  });
   while (!(await up())) await new Promise((r) => setTimeout(r, 300));
 }
 const browser = await chromium.launch();
@@ -55,50 +57,43 @@ for (const theme of ['light', 'dark']) {
   await page.waitForTimeout(400);
   await save(page, `sift-site/public/ai-inbox-${theme}.webp`);
   if (theme === 'light') await save(page, 'docs/images/sift-inbox.png');
-  await page.keyboard.press('r');
-  await page.locator('.sift-ghost').waitFor();
-  await page.waitForTimeout(900);
-  await save(page, `sift-site/public/ai-reply-${theme}.webp`);
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(400);
-  await page.keyboard.press('Control+k');
-  await page.keyboard.type('archive the newsletters I never opened');
-  await page.keyboard.press('Enter');
-  await page.getByRole('list', { name: 'What will change' }).waitFor();
-  await page.waitForTimeout(400);
-  await save(page, `sift-site/public/ai-do-${theme}.webp`);
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('/');
-  await page.keyboard.type('How long do I have to terminate the contract?');
-  await page.keyboard.press('Enter');
-  await page.getByText('It can miss things').waitFor();
-  await page.locator('.sift-cite').first().click();
-  await page.waitForTimeout(700);
-  await save(page, `sift-site/public/ai-ask-${theme}.webp`);
-  await page.keyboard.press('Escape');
-  await page.getByTestId('nav-calendar').click();
-  await page.getByRole('button', { name: /Quarter numbers/ }).click();
-  await page.getByRole('button', { name: 'Prepare' }).click();
-  await page.getByText('It can miss things').waitFor();
-  await page.locator('.sift-ai-rows button').last().click();
-  await page.mouse.move(900, 790);
-  await page.waitForTimeout(700);
-  await save(page, `sift-site/public/ai-calendar-${theme}.webp`);
+  // On a phone only the list can be read.
+  const list = await page.getByRole('listbox').first().boundingBox();
+  const clip = { x: list.x, y: 0, width: list.width, height: (list.width * 4) / 3 };
+  await sharp(await page.screenshot({ animations: 'disabled', clip }))
+    .resize(780, 1040)
+    .webp({ quality: 88 })
+    .toFile(`sift-site/public/hero-phone${theme === 'dark' ? '-dark' : ''}.webp`);
   await page.close();
 }
-// The picture links to the site show.
+// The pictures that links to the site show.
 const card = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
-const shot = readFileSync('sift-site/public/ai-inbox-light.webp').toString('base64');
-const logo = readFileSync('sift-site/public/logo.png').toString('base64');
-await card.setContent(`<body style="margin:0;overflow:hidden;background:#fafaf9;color:#1f1f1d;font-family:'Segoe UI Variable Display','Segoe UI',system-ui">
-  <div style="display:flex;align-items:center;gap:14px;padding:56px 64px 0;font-size:30px;font-weight:700">
-    <img src="data:image/png;base64,${logo}" width="44" style="border-radius:11px">Sift</div>
-  <div style="padding:18px 64px 0;font-size:62px;font-weight:700;line-height:1.02;letter-spacing:-.04em">Gmail, without the browser tab.</div>
-  <img src="data:image/webp;base64,${shot}" style="display:block;width:1072px;margin:40px 64px 0;border:1px solid #dcdcd8;border-radius:14px;box-shadow:0 24px 48px -16px rgb(31 31 29/.25)">`);
-await card.waitForTimeout(300);
-await save(card, 'sift-site/public/og.png');
+const data = (path, type) => `data:${type};base64,${readFileSync(path).toString('base64')}`;
+const shot = data('sift-site/public/ai-inbox-light.webp', 'image/webp');
+const logo = data('sift-site/public/logo.png', 'image/png');
+const display = data('sift-site/public/fonts/funnel-display.woff2', 'font/woff2');
+const cards = {
+  og: 'Mail, sifted.',
+  'og-compare': 'How Sift compares',
+  'og-download': 'Download Sift',
+  'og-connect': 'Connect Gmail',
+  'og-privacy': 'There is no server.',
+};
+for (const [name, words] of Object.entries(cards)) {
+  await card.setContent(`<style>
+    @font-face { font-family: Funnel; src: url(${display}); font-weight: 300 800 }
+    body { margin: 0; overflow: hidden; height: 630px; color: #0d1220; font-family: Funnel;
+      background: linear-gradient(#fff 398px, #1d53e4 398px) }
+    div { display: flex; gap: 13px; align-items: center; padding: 44px 64px 0; font-size: 30px; font-weight: 600; letter-spacing: -.02em }
+    h1 { margin: 22px 0 0 59px; font-size: 118px; font-weight: 600; line-height: 1; letter-spacing: -.055em; white-space: nowrap }
+    .shot { display: block; width: 1072px; margin: 34px 64px 0; border-radius: 14px; box-shadow: 0 0 0 1px rgb(13 18 32/.12), 0 40px 80px -24px rgb(13 18 32/.5) }
+  </style><div><img src="${logo}" width="42" style="border-radius:10px">Sift</div><h1>${words}</h1><img class="shot" src="${shot}">`);
+  await card.evaluate(() => document.fonts.ready);
+  await card.waitForTimeout(300);
+  await save(card, `sift-site/public/${name}.png`);
+}
 await browser.close();
-server?.kill();
+// On Windows, ending the shell would leave the server running.
+if (server && process.platform === 'win32') spawnSync('taskkill', ['/pid', String(server.pid), '/t', '/f']);
+else server?.kill();
 process.exit(0);

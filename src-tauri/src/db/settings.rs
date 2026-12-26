@@ -23,6 +23,16 @@ impl Db {
             Ok(Settings::default())
         }
     }
+    /// Whether a change would be accepted, without making it.
+    pub async fn settings_check(&self, patch: &serde_json::Value) -> Result<()> {
+        let mut cur = serde_json::to_value(self.settings_get().await?)?;
+        if let (Some(map), Some(p)) = (cur.as_object_mut(), patch.as_object()) {
+            map.extend(p.clone());
+        }
+        serde_json::from_value::<Settings>(cur)?;
+        Ok(())
+    }
+
     pub async fn settings_set(&self, patch: serde_json::Value) -> Result<Settings> {
         let mut cur = serde_json::to_value(self.settings_get().await?)?;
         if let (Some(map), Some(p)) = (cur.as_object_mut(), patch.as_object()) {

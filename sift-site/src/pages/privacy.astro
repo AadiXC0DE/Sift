@@ -3,62 +3,94 @@ import SiteLayout from '../layouts/SiteLayout.astro';
 import { ISSUES_URL, REPO_URL } from '../lib/project';
 ---
 
-<SiteLayout title="Privacy" description="What Sift stores, where it connects, and what it never collects." path="/privacy">
+<SiteLayout
+  title="Privacy"
+  description="Sift has no server, no account and no telemetry. Everything it connects to, what an AI you connect gets to see, and what stays on your computer."
+  path="/privacy"
+  wide
+>
   <div class="page-head">
     <h1>Privacy</h1>
     <p>There is no Sift account, no Sift server, no analytics and no ads. Your mail goes between your computer and Google, and to an AI only if you connect one.</p>
   </div>
-  <div class="prose">
-    <h2>What Sift connects to</h2>
-    <ul>
-      <li><strong>Google</strong>, to read, sync and send your mail over an encrypted connection.</li>
-      <li><strong>GitHub</strong>, once when Sift starts, to see whether there is a newer version. You can turn this off in Settings → Updates.</li>
-      <li><strong>A sender’s own server</strong>, if you choose to load the images in their message. Loading them tells the sender you opened it, so Sift asks first.</li>
-      <li><strong>A mailing list’s server</strong>, when you press Unsubscribe and the list supports it.</li>
-      <li><strong>Your calendar’s server</strong>, if you add a calendar: when Sift starts, every 15 minutes, and when you press Refresh. The private address is kept in your system’s keychain.</li>
-      <li><strong>The AI you connect</strong>, if you connect one. See below.</li>
-    </ul>
-
-    <h2>If you use AI</h2>
-    <p>AI is off until you choose a provider in Settings → AI. Then Sift sends something when you ask for it:</p>
-    <ul>
-      <li><strong>Summarize</strong> sends the open conversation and text from its attachments.</li>
-      <li><strong>A suggested reply, a draft, or going on from your text</strong> sends that conversation with text from attachments that are already on your computer, what you typed, the recipients and subject, your note on how you write, your note about that person, and up to five earlier messages you wrote to them. If it is about meeting, it also sends up to four days of your free times, and no events.</li>
-      <li><strong>Changing text</strong> sends the text it should change and your note on how you write.</li>
-      <li><strong>A question</strong> sends your question and your last three questions with their answers, then up to twelve messages Sift found on your computer and the parts of their attachments that match.</li>
-      <li><strong>A sentence in the command palette</strong> sends that sentence and the names of your labels. No mail.</li>
-      <li><strong>Catch up</strong> sends the newest messages of up to 25 unread conversations, and of up to 8 where you wrote last.</li>
-      <li><strong>Prepare for a meeting</strong> sends the event with its guests and notes, and up to ten conversations with those people from the last three months.</li>
-      <li><strong>Translate</strong> sends that one message.</li>
-      <li><strong>Describe how I write</strong> sends the start of up to 25 messages you sent.</li>
-      <li><strong>Describe a rule</strong> sends your sentence and the names of your labels. No mail.</li>
-      <li><strong>What’s open with somebody, and suggestions for a note about them,</strong> send your recent mail with that person, and the note you have.</li>
-    </ul>
-    <p>Most of these include your name, your address and the date, so “me” and “tomorrow” make sense.</p>
-    <p><strong>Prepare new mail</strong> is the one thing that runs without asking each time, so it is off until you turn it on. It sends new inbox mail from people shortly after it arrives: up to four of the latest messages in the conversation, the names of attached files, your note on how you write, and up to two short excerpts of mail you sent that person before. When you open other recent mail from a person, it may also send that conversation, with text from attachments already on your computer and your note about them, to suggest replies. It starts with your 25 newest unread conversations and stops at the daily limit you set. It leaves out spam and what Sift recognizes as a mailing list or a notification, by simple rules about the sender, so now and then one may slip through. Connecting another AI turns it off until you agree again, and mail that arrives while an account is kept away from AI is not sent later.</p>
-    <p>All of it goes straight from your computer to the company you chose, whose own terms then apply. With a local model it doesn’t leave your computer. Sift asks OpenAI not to store requests. If you switch AI off for an account, nothing from it is sent, including earlier answers made from its mail.</p>
-
-    <h2>Attachments</h2>
-    <p>Sift reads the text of PDF, Word, Excel and plain text attachments on your computer, so you can search it. That sends nothing. With AI, only that text is sent, for the requests above, and long files are cut short. The files themselves are never sent, and neither are pictures or scans; the AI is told their names and why they couldn’t be read. For a summary or a question, Sift may first download attachments of those messages from your mail provider: at most five files, 10 MB each.</p>
-
-    <h2>Other AI apps on your computer</h2>
-    <p>If you turn on “Let other AI apps use Sift”, apps such as Claude Code or Codex can search your mail and save drafts. What they read goes to the AI they use. They can’t send, delete or change anything through Sift, and accounts you switched off for AI stay hidden from them. It is off until you turn it on.</p>
-
-    <h2>What stays on your computer</h2>
-    <ul>
-      <li>Your mailbox, search index, attachments and their text, drafts, calendars and notes about people, in a local database.</li>
-      <li>Your sign-ins, AI keys and calendar addresses, in the macOS Keychain, Windows Credential Manager or your Linux keyring. They are never written to the database.</li>
-      <li>Logs. They leave your computer only if you export and send them yourself.</li>
-    </ul>
-    <p>The database is not encrypted by Sift. Turn on FileVault, BitLocker or LUKS to protect it if your computer is lost.</p>
-
-    <h2>Tracking pixels</h2>
-    <p>Many senders hide an invisible image that reports when you open a message. Sift looks for these and removes them, even when you load the other images, and tells you how many it found. It can miss one it doesn’t recognise.</p>
-
-    <h2>Deleting everything</h2>
-    <p>Removing an account in Settings deletes its sign-in and all of its mail from your computer. Your mail in Gmail is not touched.</p>
-
-    <h2>Check for yourself</h2>
-    <p>The whole app is in <a href={REPO_URL}>a public repository</a>. If something here is unclear or wrong, <a href={ISSUES_URL}>tell us</a>.</p>
+  <div class="prose rows">
+    <section>
+      <h2>What Sift connects to</h2>
+      <div>
+        <ul>
+          <li><strong>Google</strong>, to read, sync and send your mail over an encrypted connection.</li>
+          <li><strong>GitHub</strong>, once when Sift starts, to see whether there is a newer version. You can turn this off in Settings → Updates.</li>
+          <li><strong>A sender’s own server</strong>, if you choose to load the images in their message. Loading them tells the sender you opened it, so Sift asks first.</li>
+          <li><strong>A mailing list’s server</strong>, when you press Unsubscribe and the list supports it.</li>
+          <li><strong>Your calendar’s server</strong>, if you add a calendar: when Sift starts, every 15 minutes, and when you press Refresh. The private address is kept in your system’s keychain.</li>
+          <li><strong>The AI you connect</strong>, if you connect one. See below.</li>
+        </ul>
+      </div>
+    </section>
+    <section>
+      <h2>If you use AI</h2>
+      <div>
+        <p>AI is off until you choose a provider in Settings → AI. Then Sift sends something when you ask for it:</p>
+        <ul>
+          <li><strong>Summarize</strong> sends the open conversation and text from its attachments.</li>
+          <li><strong>A suggested reply, a draft, or going on from your text</strong> sends that conversation with text from attachments that are already on your computer, what you typed, the recipients and subject, your note on how you write, your note about that person, and up to five earlier messages you wrote to them. If it is about meeting, it also sends up to four days of your free times, and no events.</li>
+          <li><strong>Changing text</strong> sends the text it should change and your note on how you write.</li>
+          <li><strong>A question</strong> sends your question and your last three questions with their answers, then up to twelve messages Sift found on your computer and the parts of their attachments that match.</li>
+          <li><strong>A sentence in the command palette</strong> sends that sentence and the names of your labels. No mail.</li>
+          <li><strong>Catch up</strong> sends the newest messages of up to 25 unread conversations, and of up to 8 where you wrote last.</li>
+          <li><strong>Prepare for a meeting</strong> sends the event with its guests and notes, and up to ten conversations with those people from the last three months.</li>
+          <li><strong>Translate</strong> sends that one message.</li>
+          <li><strong>Describe how I write</strong> sends the start of up to 25 messages you sent.</li>
+          <li><strong>Describe a rule</strong> sends your sentence and the names of your labels. No mail.</li>
+          <li><strong>What’s open with somebody, and suggestions for a note about them,</strong> send your recent mail with that person, and the note you have.</li>
+        </ul>
+        <p>Most of these include your name, your address and the date, so “me” and “tomorrow” make sense.</p>
+        <p>Two things run without asking each time, so both are off until you turn them on.</p>
+        <p><strong>Prepare new mail</strong> sends new inbox mail from people shortly after it arrives: up to four of the latest messages in the conversation, the names of attached files, your note on how you write, and up to two short excerpts of mail you sent that person before. When you open other recent mail from a person, it may also send that conversation, with text from attachments already on your computer and your note about them, to suggest replies. It starts with your 25 newest unread conversations and stops at the daily limit you set. It leaves out spam and what Sift recognizes as a mailing list or a notification, by simple rules about the sender, so now and then one may slip through. Connecting another AI turns it off until you agree again, and mail that arrives while an account is kept away from AI is not sent later.</p>
+        <p><strong>Tabs described in words</strong> send, for each new message in the inbox, the sender’s name and address, the subject and the first 400 characters, newsletters and notifications included. With them go the names and descriptions of those tabs, and up to twelve messages per tab that you marked as right or wrong, with 200 characters of each. When you try out a description, your newest 40 conversations are sent in the same way. It stops at 500 messages a day and leaves out spam, mail you sent and accounts you keep away from AI. Your computer remembers the tab, a short reason and your examples.</p>
+        <p>All of it goes straight from your computer to the company you chose, whose own terms then apply. With a local model it doesn’t leave your computer. Sift asks OpenAI not to store requests. With Codex, Claude Code or OpenCode, the program you installed passes it on; Sift gives it no tools, and deletes the conversation from OpenCode’s own file as soon as there is an answer. If you switch AI off for an account, nothing from it is sent, including earlier answers made from its mail.</p>
+      </div>
+    </section>
+    <section>
+      <h2>Attachments</h2>
+      <div>
+        <p>Sift reads the text of PDF, Word, Excel and plain text attachments on your computer, so you can search it. That sends nothing. With AI, only that text is sent, for the requests above, and long files are cut short. The files themselves are never sent, and neither are pictures or scans; the AI is told their names and why they couldn’t be read. For a summary or a question, Sift may first download attachments of those messages from your mail provider: at most five files, 10 MB each.</p>
+      </div>
+    </section>
+    <section>
+      <h2>Other AI apps on your computer</h2>
+      <div>
+        <p>If you turn on “Let other AI apps use Sift”, apps such as Claude Code or Codex can search your mail and save drafts. What they read goes to the AI they use. They can’t send, delete or change anything through Sift, and accounts you switched off for AI stay hidden from them. It is off until you turn it on.</p>
+      </div>
+    </section>
+    <section>
+      <h2>What stays on your computer</h2>
+      <div>
+        <ul>
+          <li>Your mailbox, search index, attachments and their text, drafts, calendars and notes about people, in a local database.</li>
+          <li>Your sign-ins, AI keys and calendar addresses, in the macOS Keychain, Windows Credential Manager or your Linux keyring. They are never written to the database.</li>
+          <li>Logs. They leave your computer only if you export and send them yourself.</li>
+        </ul>
+        <p>The database is not encrypted by Sift. Turn on FileVault, BitLocker or LUKS to protect it if your computer is lost.</p>
+      </div>
+    </section>
+    <section>
+      <h2>Tracking pixels</h2>
+      <div>
+        <p>Many senders hide an invisible image that reports when you open a message. Sift looks for these and removes them, even when you load the other images, and tells you how many it found. It can miss one it doesn’t recognise.</p>
+      </div>
+    </section>
+    <section>
+      <h2>Deleting everything</h2>
+      <div>
+        <p>Removing an account in Settings deletes its sign-in and all of its mail from your computer. Your mail in Gmail is not touched.</p>
+      </div>
+    </section>
+    <section>
+      <h2>Check for yourself</h2>
+      <div>
+        <p>The whole app is in <a href={REPO_URL}>a public repository</a>. If something here is unclear or wrong, <a href={ISSUES_URL}>tell us</a>.</p>
+      </div>
+    </section>
   </div>
 </SiteLayout>

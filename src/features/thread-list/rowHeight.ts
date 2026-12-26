@@ -10,9 +10,16 @@ export type DensityName = keyof typeof ROW_HEIGHTS;
 
 export const DEFAULT_ROW_HEIGHT = ROW_HEIGHTS.default;
 
-export function rowHeightForDensity(density: string | null | undefined): number {
-  if (density && density in ROW_HEIGHTS) return ROW_HEIGHTS[density as DensityName];
-  return DEFAULT_ROW_HEIGHT;
+/** A preview on a line of its own. */
+const PREVIEW_LINE = 20;
+
+/**
+ * `lines` is how much of a message shows: 0 only the subject, 1 the preview
+ * beside it, 2 the preview below it. A compact row is always one line.
+ */
+export function rowHeightForDensity(density: string | null | undefined, lines = 1): number {
+  const known = density && density in ROW_HEIGHTS ? (density as DensityName) : 'default';
+  return ROW_HEIGHTS[known] + (lines > 1 && known !== 'compact' ? PREVIEW_LINE : 0);
 }
 
 /**

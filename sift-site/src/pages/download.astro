@@ -7,56 +7,92 @@ import { RELEASES_PAGE, releaseState, releaseView } from '../lib/release';
 const release = releaseView(await releaseState());
 const checksumHref = release.version ? `${RELEASES_PAGE}/download/${release.version}/SHA256SUMS` : `${RELEASES_PAGE}/latest/download/SHA256SUMS`;
 ---
-<SiteLayout title="Download" description="Download Sift for macOS, Windows or Linux, and open it for the first time." path="/download">
+<SiteLayout title="Download for Mac, Windows and Linux"
+  description="Download Sift, the free Gmail app, for macOS 13 and newer, Windows 10 and 11, or Linux (AppImage, deb, rpm). With checksums and what to do on the first launch."
+  path="/download"
+  crumb="Download"
+  wide
+>
   <div class="page-head">
     <h1>Download Sift</h1>
     <p>{release.version ? `Version ${release.version.replace(/^v/, '')}. Free and open source.` : release.status} <a href={RELEASES_PAGE}>All releases</a></p>
   </div>
   <Downloads release={release} />
 
-  <div class="prose">
-    <h2 id="first-launch">Opening it for the first time</h2>
-    <p>Sift isn’t registered with Apple or Microsoft yet, so your computer warns you once. The download itself is fine; you can <a href="#checksums">check it</a>.</p>
-
-    <h3 id="windows">Windows</h3>
-    <ol>
-      <li>Run the installer. If you see “Windows protected your PC”, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
-      <li>To make Sift open mail links, go to <strong>Settings → Apps → Default apps → Sift</strong>.</li>
-    </ol>
-
-    <h3 id="linux">Linux</h3>
-    <p>The AppImage runs anywhere with WebKitGTK 4.1 (Ubuntu 22.04, Debian 12, Fedora 38 and newer). Make it executable first:</p>
-    <pre class="install-command"><code>chmod +x Sift_*.AppImage && ./Sift_*.AppImage</code></pre>
-    <p>On Debian, Ubuntu or Fedora, the .deb and .rpm packages add Sift to your app menu. Sift keeps sign-ins in GNOME Keyring or KWallet, so one of them has to be running.</p>
-
-    <h3 id="macos">macOS</h3>
-    <ol>
-      <li>Open the disk image and drag <strong>Sift</strong> into Applications.</li>
-      <li>Open Sift. If macOS says it “could not verify Sift.app”, dismiss the message.</li>
-      <li>Go to <strong>System Settings → Privacy &amp; Security</strong>, scroll down and choose <strong>Open Anyway</strong>.</li>
-    </ol>
-    <details class="faq-item">
-      <summary>There is no “Open Anyway” button</summary>
-      <p>Compare the file with its checksum below, then run this in Terminal. It removes the download flag from Sift only and leaves Gatekeeper on.</p>
-      <pre class="install-command"><code>xattr -dr com.apple.quarantine /Applications/Sift.app</code></pre>
-    </details>
-    <p>With <a href="https://brew.sh" id="homebrew">Homebrew</a>, one command downloads and installs it:</p>
-    <pre class="install-command"><code>brew install --cask aadixc0de/tap/sift</code></pre>
-
-    <h2 id="checksums">Checksums</h2>
-    <p>Each release lists the SHA-256 of every file in <a href={checksumHref}>SHA256SUMS</a>. The release is only published after the uploaded files have been downloaded again and matched.</p>
-    {
-      release.installers.some((i) => i.sha) && (
-        <ul>
-          {release.installers.map((i) => i.sha && <li>{i.url.split('/').pop()}: <code>{i.sha}</code></li>)}
-        </ul>
-      )
-    }
-
-    <h2>Updates</h2>
-    <p>Sift looks for a new version when it starts and tells you in <strong>Settings → Updates</strong>. It never downloads or installs anything until you ask, and it refuses an update that isn’t signed with Sift’s key.</p>
-
-    <h2 id="source">Build it yourself</h2>
-    <p>Everything is in <a href={REPO_URL}>one public repository</a> under the <a href={LICENSE_URL}>{LICENSE_NAME} license</a>. Found a problem? <a href={ISSUES_URL}>Open an issue</a>.</p>
+  <div class="prose rows">
+    <section>
+      <h2 id="first-launch">Opening it for the first time</h2>
+      <div>
+        <p>
+          Sift isn’t registered with Apple or Microsoft yet, so your computer warns you once. The download itself is fine;
+          you can <a href="#checksums">check it</a>.
+        </p>
+        <h3 id="windows">Windows</h3>
+        <ol>
+          <li>Run the installer. If you see “Windows protected your PC”, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+          <li>To make Sift open mail links, go to <strong>Settings → Apps → Default apps → Sift</strong>.</li>
+        </ol>
+        <h3 id="macos">macOS</h3>
+        <ol>
+          <li>Open the disk image and drag <strong>Sift</strong> into Applications.</li>
+          <li>Open Sift. If macOS says it “could not verify Sift.app”, dismiss the message.</li>
+          <li>Go to <strong>System Settings → Privacy &amp; Security</strong>, scroll down and choose <strong>Open Anyway</strong>.</li>
+        </ol>
+        <details>
+          <summary>There is no “Open Anyway” button</summary>
+          <p>
+            Compare the file with its checksum below, then run this in Terminal. It removes the download flag from Sift
+            only and leaves Gatekeeper on.
+          </p>
+          <pre class="install-command"><code>xattr -dr com.apple.quarantine /Applications/Sift.app</code></pre>
+        </details>
+        <p>With <a href="https://brew.sh" id="homebrew">Homebrew</a>, one command downloads and installs it:</p>
+        <pre class="install-command"><code>brew install --cask aadixc0de/tap/sift</code></pre>
+        <h3 id="linux">Linux</h3>
+        <p>
+          The AppImage runs anywhere with WebKitGTK 4.1 (Ubuntu 22.04, Debian 12, Fedora 38 and newer). Make it executable
+          first:
+        </p>
+        <pre class="install-command"><code>chmod +x Sift_*.AppImage && ./Sift_*.AppImage</code></pre>
+        <p>
+          On Debian, Ubuntu or Fedora, the .deb and .rpm packages add Sift to your app menu. Sift keeps sign-ins in GNOME
+          Keyring or KWallet, so one of them has to be running.
+        </p>
+      </div>
+    </section>
+    <section>
+      <h2>Then connect Gmail</h2>
+      <div>
+        <p>
+          Sift signs in with an app password from Google. It takes about two minutes.{' '}
+          <a href="/connect">How to make one</a>
+        </p>
+      </div>
+    </section>
+    <section>
+      <h2 id="checksums">Checksums</h2>
+      <div>
+        <p>Each release lists the SHA-256 of every file in <a href={checksumHref}>SHA256SUMS</a>. The release is only published after the uploaded files have been downloaded again and matched.</p>
+        {
+          release.installers.some((i) => i.sha) && (
+            <ul>
+              {release.installers.map((i) => i.sha && <li>{i.url.split('/').pop()}: <code>{i.sha}</code></li>)}
+            </ul>
+          )
+        }
+      </div>
+    </section>
+    <section>
+      <h2>Updates</h2>
+      <div>
+        <p>Sift looks for a new version when it starts and tells you in <strong>Settings → Updates</strong>. It never downloads or installs anything until you ask, and it refuses an update that isn’t signed with Sift’s key.</p>
+      </div>
+    </section>
+    <section>
+      <h2 id="source">Build it yourself</h2>
+      <div>
+        <p>Everything is in <a href={REPO_URL}>one public repository</a> under the <a href={LICENSE_URL}>{LICENSE_NAME} license</a>. Found a problem? <a href={ISSUES_URL}>Open an issue</a>.</p>
+      </div>
+    </section>
   </div>
 </SiteLayout>

@@ -4,6 +4,7 @@ import { utilities } from '../mail-utilities/ipc';
 import type { NotificationsState } from '../mail-utilities/ipc';
 import { Segmented } from '../../ui/Segmented';
 import { Switch } from '../../ui/Switch';
+import { useSettings } from '../../stores/settingsStore';
 import { VipPanel } from './VipPanel';
 
 const FILTER_OPTIONS: { value: NotificationsState['filter']; label: string }[] = [
@@ -72,6 +73,38 @@ function Inert({ inert, children }: { inert: boolean; children: React.ReactNode 
     >
       {children}
     </div>
+  );
+}
+
+/** One notification a day about what waits, who wrote and the first meeting. */
+function BriefRow() {
+  const brief = useSettings((s) => s.settings.brief) || 'off';
+  const at = useSettings((s) => s.settings.briefAt);
+  const { set } = useSettings.getState();
+  return (
+    <Row label="Daily brief" hint="What waits for you, who wrote, and your first meeting">
+      <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        {brief !== 'off' && (
+          <input
+            type="time"
+            className="sift-select"
+            style={{ height: 32 }}
+            aria-label="Time of the daily brief"
+            value={at}
+            onChange={(e) => e.target.value && void set({ briefAt: e.target.value })}
+          />
+        )}
+        <Segmented
+          value={brief as 'off' | 'weekdays' | 'daily'}
+          onChange={(v) => void set({ brief: v })}
+          options={[
+            { value: 'off', label: 'Off' },
+            { value: 'weekdays', label: 'Weekdays' },
+            { value: 'daily', label: 'Every day' },
+          ]}
+        />
+      </span>
+    </Row>
   );
 }
 
@@ -246,6 +279,10 @@ export function NotificationSettings({
         <Row label="Sound" hint="Uses your system’s notification sound">
           <Segmented options={SOUND_OPTIONS} value={state.sound} onChange={(s) => void save({ sound: s })} />
         </Row>
+      </Inert>
+
+      <Inert inert={othersInert}>
+        <BriefRow />
       </Inert>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

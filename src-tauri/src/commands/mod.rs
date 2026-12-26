@@ -16,6 +16,7 @@ pub mod reminders;
 pub mod rules;
 pub mod search;
 pub mod settings;
+pub mod sorting;
 pub mod storage;
 pub mod system;
 pub mod threads;

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { Button } from '../../ui/Button';
 import { Switch } from '../../ui/Switch';
+import type { ScheduleRequest } from '../../app/ipc/types';
 import {
   SEND_LATER_COPY,
   formatInZone,
@@ -21,6 +22,14 @@ export interface ScheduleChoice {
   timezone: string;
   archiveAfterSend: boolean;
 }
+
+/** What the backend takes for a choice. */
+export const scheduleRequest = ({ notBefore, localTime, timezone }: ScheduleChoice): ScheduleRequest => ({
+  kind: 'custom',
+  notBefore,
+  localTime,
+  timezone,
+});
 
 /**
  * The smallest scheduling surface that is still honest.

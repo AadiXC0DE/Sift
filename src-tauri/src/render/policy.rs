@@ -46,16 +46,18 @@ fn attr_span(tag: &str, name: &str) -> Option<(usize, usize)> {
             match tag.as_bytes().get(after) {
                 Some(b'=') => {
                     let value = tag[after + 1..].trim_start();
+                    // Where the value starts, after any white space.
+                    let at = tag.len() - value.len();
                     let quote = value.chars().next()?;
                     if quote == '"' || quote == '\'' {
                         let rest = &value[1..];
                         let end = rest.find(quote)?;
-                        return Some((i, after + 1 + 1 + end + 1));
+                        return Some((i, at + 1 + end + 1));
                     }
                     let end = value
                         .find(|c: char| c.is_whitespace() || c == '>')
                         .unwrap_or(value.len());
-                    return Some((i, after + 1 + end));
+                    return Some((i, at + end));
                 }
                 // A valueless attribute (`autoplay`, `controls`) ends at the
                 // next whitespace or the end of the tag.
@@ -469,6 +471,16 @@ mod tests {
         assert!(!out.contains("autoplay"), "{out}");
         assert!(!out.contains("preload"), "{out}");
         assert!(out.contains("https://x/v.mp4"), "{out}");
+    }
+
+    /// A value that looks like an attribute, with white space and letters of
+    /// more than one byte in it.
+    #[test]
+    fn white_space_before_a_value_does_not_cut_a_letter() {
+        let html = "<img alt=\"a src= \u{a0}éé é\" src=\"https://x.example/a.png\">";
+        for allow in [true, false] {
+            assert!(apply(html, allow, true).0.starts_with("<img"));
+        }
     }
 
     #[test]

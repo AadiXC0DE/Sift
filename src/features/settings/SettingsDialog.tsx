@@ -2,12 +2,17 @@ import React from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { Segmented } from '../../ui/Segmented';
 import { Switch } from '../../ui/Switch';
+import { useKeymapStore } from '../../keymap/keymapStore';
+import { useTabs } from '../tabs/tabsStore';
+import { useSnippets } from '../snippets/snippetsStore';
 import { useSettings } from '../../stores/settingsStore';
 import { useAccounts } from '../../stores/accountsStore';
 import { api } from '../../app/ipc/commands';
 import { Button } from '../../ui/Button';
+import { formatShortcut } from '../../keymap/format';
 import { ShortcutList } from '../../keymap/ShortcutList';
 import { platformWords } from '../../lib/platform';
+import { SCALES } from '../../lib/scale';
 import { SETTINGS_TABS, useUi } from '../../stores/uiStore';
 import { AiSettings } from '../ai/AiSettings';
 import { CalendarSettings } from '../calendar/CalendarSettings';
@@ -15,13 +20,94 @@ import { StoragePanel } from './StoragePanel';
 import { UpdatesPanel } from '../updates/UpdatesPanel';
 import { NotificationSettings } from '../notifications/NotificationSettings';
 import { VipPanel } from '../notifications/VipPanel';
+import { ActionsPanel } from '../own-actions/ActionsPanel';
+import { InboxPanel } from '../tabs/InboxPanel';
+import { ThemePicker } from '../themes/ThemePicker';
 import { SnippetsPanel } from '../snippets/SnippetsPanel';
 import { RulesPanel } from '../rules/RulesPanel';
 import { toast } from 'sonner';
 import { readSiftError } from '../../lib/siftError';
-import type { Account } from '../../app/ipc/types';
+import type { Account, BackgroundState, Settings } from '../../app/ipc/types';
 
 const accents = ['blue', 'indigo', 'violet', 'rose', 'orange', 'green', 'teal', 'graphite'] as const;
+
+/** Everything the user set up, in one file for another computer or a friend. */
+function SetupRow() {
+  const say = (e: unknown) => void toast.error(readSiftError(e).message);
+  const bring = async () => {
+    if (!(await api.setup_import())) return;
+    await Promise.all([
+      useSettings.getState().load(),
+      useKeymapStore.getState().load(),
+      useTabs.getState().load(),
+      useSnippets.getState().load(true),
+    ]);
+    toast.success('Your setup is in place');
+  };
+  return (
+    <Row
+      label="Your setup"
+      hint="Settings, themes, tabs, actions, shortcuts and snippets, in one file. No mail, accounts or passwords."
+    >
+      <div style={{ display: 'flex', gap: 8 }}>
+        <Button
+          size="sm"
+          onClick={() => void api.setup_export().then((done) => void (done && toast.success('Saved')), say)}
+        >
+          Export
+        </Button>
+        <Button size="sm" onClick={() => void bring().catch(say)}>
+          Import
+        </Button>
+      </div>
+    </Row>
+  );
+}
+
+/** What happens without the window. Rust and the system own both answers. */
+function BackgroundRows() {
+  const [state, setState] = React.useState<BackgroundState | null>(null);
+  React.useEffect(() => {
+    api.background_get().then(setState, () => {});
+  }, []);
+  if (!state) return null;
+  const change = (next: BackgroundState) => {
+    setState(next);
+    api.background_set(next).then(setState, (e) => {
+      setState(state);
+      toast.error(readSiftError(e).message);
+    });
+  };
+  return (
+    <>
+      <Row
+        label="Keep running when the window is closed"
+        hint="Scheduled mail leaves, reminders come and new mail is announced."
+      >
+        <Switch
+          checked={state.keepRunning}
+          ariaLabel="Keep running when the window is closed"
+          onChange={(keepRunning) => change({ keepRunning, startAtLogin: keepRunning && state.startAtLogin })}
+        />
+      </Row>
+      {state.keepRunning && (
+        <Row label="Start with the computer" hint="In the background, without opening the window.">
+          <Switch
+            checked={state.startAtLogin}
+            ariaLabel="Start with the computer"
+            onChange={(startAtLogin) => change({ ...state, startAtLogin })}
+          />
+        </Row>
+      )}
+    </>
+  );
+}
+
+/** The accent a theme brings, in the mode that is on. */
+function themeAccent({ colorTheme }: Settings): string | undefined {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  return (colorTheme?.[dark ? 'dark' : 'light'] ?? colorTheme?.light ?? colorTheme?.dark)?.accent;
+}
 
 function AccountSettingsRow({ account }: { account: Account }) {
   const refresh = useAccounts((state) => state.refresh);
@@ -268,9 +354,6 @@ export function SettingsDialog({
                   onChange={(v) => void set({ sendAndArchiveDefault: v })}
                 />
               </Row>
-              <Row label="Split inbox" hint="Separate people from notifications and newsletters.">
-                <Switch checked={settings.splitInbox} onChange={(v) => void set({ splitInbox: v })} />
-              </Row>
               {/*
                 The snooze timer lives on this device (P6.5), so the policy that
                 decides whether a woken conversation returns unread belongs next
@@ -283,6 +366,7 @@ export function SettingsDialog({
                   onChange={(v) => void set({ wakeSnoozedUnread: v })}
                 />
               </Row>
+              <BackgroundRows />
               <Button
                 onClick={() => {
                   toast.promise(api.sync_now(), {
@@ -299,7 +383,7 @@ export function SettingsDialog({
           )}
           {tab === 'Appearance' && (
             <>
-              <Row label="Theme">
+              <Row label="Mode">
                 <Segmented
                   value={settings.theme as never}
                   onChange={(v) => void set({ theme: v })}
@@ -310,8 +394,19 @@ export function SettingsDialog({
                   ]}
                 />
               </Row>
+              <ThemePicker />
               <Row label="Accent">
                 <div style={{ display: 'flex', gap: 8 }}>
+                  {settings.colorTheme && (
+                    <button
+                      onClick={() => void set({ accent: 'theme' })}
+                      title="From the theme"
+                      aria-label="From the theme"
+                      aria-pressed={settings.accent === 'theme'}
+                      className="sift-swatch"
+                      style={{ background: themeAccent(settings) }}
+                    />
+                  )}
                   {accents.map((a) => (
                     <button
                       key={a}
@@ -347,6 +442,39 @@ export function SettingsDialog({
                   ]}
                 />
               </Row>
+              <Row label="Preview in the list">
+                <Segmented
+                  value={String(settings.snippetLines) as never}
+                  onChange={(v) => void set({ snippetLines: Number(v) })}
+                  options={[
+                    { value: '0', label: 'Off' },
+                    { value: '1', label: 'Beside the subject' },
+                    { value: '2', label: 'Own line' },
+                  ]}
+                />
+              </Row>
+              <Row
+                label="Size of everything"
+                hint={`Also with ${formatShortcut('⌘=')} and ${formatShortcut('⌘-')}.`}
+              >
+                <Segmented
+                  value={String(settings.interfaceScale) as never}
+                  onChange={(v) => void set({ interfaceScale: Number(v) })}
+                  options={SCALES.map((n) => ({ value: String(n), label: `${n}%` }))}
+                />
+              </Row>
+              <Row label="Text of messages" hint="Newsletters keep the size their sender chose.">
+                <Segmented
+                  value={String(settings.messageFontSize) as never}
+                  onChange={(v) => void set({ messageFontSize: Number(v) })}
+                  options={[
+                    { value: '13', label: 'Small' },
+                    { value: '14', label: 'Default' },
+                    { value: '16', label: 'Large' },
+                    { value: '18', label: 'Larger' },
+                  ]}
+                />
+              </Row>
               <Row label="Avatars in list">
                 <Switch checked={settings.avatarsInList} onChange={(v) => void set({ avatarsInList: v })} />
               </Row>
@@ -363,6 +491,7 @@ export function SettingsDialog({
               </Row>
             </>
           )}
+          {tab === 'Inbox' && <InboxPanel accountIds={accountIds} />}
           {tab === 'Accounts' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {accounts.map((account) => (
@@ -403,6 +532,7 @@ export function SettingsDialog({
           )}
           {tab === 'VIPs' && <VipPanel accountIds={accountIds} accountNames={accountNames} />}
           {tab === 'Rules' && <RulesPanel accountIds={accountIds} accountNames={accountNames} />}
+          {tab === 'Actions' && <ActionsPanel />}
           {tab === 'Snippets' && <SnippetsPanel />}
           {tab === 'Privacy' && (
             <>
@@ -455,6 +585,7 @@ export function SettingsDialog({
                   ]}
                 />
               </Row>
+              <SetupRow />
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
                 <Button onClick={() => void api.diagnostics_export()}>Export diagnostics</Button>
                 <Button

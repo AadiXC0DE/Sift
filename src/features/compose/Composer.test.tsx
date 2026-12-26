@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => {
   const toast = Object.assign(vi.fn(), {
     error: vi.fn(),
     success: vi.fn(),
+    warning: vi.fn(),
   });
   return {
     toast,
@@ -16,6 +17,8 @@ const mocks = vi.hoisted(() => {
       drafts_upsert: vi.fn(),
       drafts_send: vi.fn(),
       drafts_delete: vi.fn(),
+      drafts_resume: vi.fn(),
+      drafts_unschedule: vi.fn(),
       send_cancel: vi.fn(),
       outbox_get: vi.fn(),
       outbox_retry: vi.fn(),
@@ -50,6 +53,7 @@ vi.mock('../../stores/settingsStore', () => ({
 
 import { ComposerSheet } from './ComposerSheet';
 import type { Draft } from '../../app/ipc/types';
+import { useUi } from '../../stores/uiStore';
 
 /** Every draft the composer persisted, in call order. */
 function savedDrafts(): Draft[] {
@@ -953,5 +957,94 @@ describe('P6.2 queued send closes the composer with Undo in the toast', () => {
       expect(mocks.api.drafts_send).toHaveBeenCalledWith(expect.objectContaining({ archiveAfterSend: true })),
     );
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('a message in Send Later', () => {
+  const at = Date.now() + 86_400_000;
+  const stored: Draft = {
+    localId: 'd1',
+    accountId: 'a1',
+    mode: 'new',
+    toJson: [{ e: 'ben@y.org' }],
+    ccJson: [],
+    bccJson: [],
+    subject: 'Numbers',
+    bodyHtml: '<p>Hello</p>',
+    attachmentsJson: [],
+    revision: 3,
+    state: 'queued',
+    notBefore: at,
+    scheduledAt: at,
+    scheduledTimezone: 'UTC',
+  };
+
+  async function open(draft: Partial<Draft> = {}) {
+    mocks.api.drafts_get.mockResolvedValue({ ...stored, ...draft });
+    mocks.api.drafts_resume.mockResolvedValue({ opId: 2, notBefore: at, scheduledTimezone: 'UTC' });
+    const onClose = renderComposer(vi.fn(), { draftId: 'd1' });
+    await waitFor(() => expect(screen.getByLabelText('Subject')).toHaveValue('Numbers'));
+    return onClose;
+  }
+  const edit = () => fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'New numbers' } });
+  const close = () => fireEvent.click(screen.getByLabelText('Close composer'));
+
+  it('says so when it is opened, and stays scheduled when nothing was changed', async () => {
+    const onClose = await open();
+    expect(screen.getByTestId('compose-scheduled')).toHaveTextContent(/^Scheduled for .*UTC/);
+    close();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.api.drafts_upsert).not.toHaveBeenCalled();
+    expect(mocks.api.drafts_resume).not.toHaveBeenCalled();
+  });
+
+  it('is scheduled again with the new text when it is closed', async () => {
+    const onClose = await open();
+    edit();
+    close();
+    await waitFor(() => expect(mocks.api.drafts_resume).toHaveBeenCalledWith({ localId: 'd1' }));
+    expect(lastSavedDraft().subject).toBe('New numbers');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(mocks.toast).toHaveBeenCalledWith(expect.stringMatching(/^Still scheduled for/)),
+    );
+  });
+
+  it('says that it is not when that fails, and offers another time', async () => {
+    await open();
+    mocks.api.drafts_resume.mockRejectedValue({ code: 'schedule_passed', message: 'Its time has passed.' });
+    edit();
+    close();
+    await waitFor(() => expect(mocks.toast.warning).toHaveBeenCalled());
+    const [text, options] = mocks.toast.warning.mock.calls[0] as [
+      string,
+      { action: { label: string; onClick: () => void } },
+    ];
+    expect(text).toBe('This message is no longer scheduled. Its time has passed.');
+    expect(options.action.label).toBe('Schedule again');
+    options.action.onClick();
+    expect(useUi.getState().compose).toEqual({ mode: 'new', draftId: 'd1', schedule: true });
+    useUi.getState().setCompose(null);
+  });
+
+  it('can be taken out, and is an ordinary draft from then on', async () => {
+    await open();
+    mocks.api.drafts_unschedule.mockResolvedValue(undefined);
+    edit();
+    fireEvent.click(screen.getByText('Cancel send'));
+    await waitFor(() => expect(screen.queryByTestId('compose-scheduled')).toBeNull());
+    close();
+    await waitFor(() => expect(lastSavedDraft().subject).toBe('New numbers'));
+    expect(mocks.api.drafts_resume).not.toHaveBeenCalled();
+  });
+
+  it('can be closed when it left while it was open, and says that the edit is lost', async () => {
+    const onClose = await open();
+    const message = 'This message is already on its way.';
+    mocks.api.drafts_upsert.mockRejectedValue({ code: 'draft_queued', message });
+    edit();
+    close();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(message);
   });
 });

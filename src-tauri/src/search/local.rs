@@ -25,7 +25,7 @@ pub struct SearchPage {
     pub next_cursor: Option<String>,
 }
 
-fn values(compiled: &compile::Compiled) -> Vec<Value> {
+pub(crate) fn values(compiled: &compile::Compiled) -> Vec<Value> {
     compiled
         .params
         .iter()

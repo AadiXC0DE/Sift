@@ -1,4 +1,7 @@
 // DTO mirror of src-tauri/src/dto.rs - check-dto-sync.ts enforces field parity.
+import type { StepKind } from '../../features/actions/steps';
+import type { Theme } from '../../features/themes/theme';
+
 export interface Account {
   id: string;
   provider: string;
@@ -131,12 +134,22 @@ export interface ThreadsQuery {
   split?: InboxSplit | null;
 }
 export type InboxSplit = 'people' | 'notifications' | 'newsletters' | 'waiting';
-/** Unread inbox conversations in each split. */
-export type SplitCounts = Record<InboxSplit, number>;
+/** Unread inbox conversations in each split, and in each of the user's tabs by id. */
+export type SplitCounts = Record<InboxSplit, number> & { tabs: Record<string, number> };
+/** One of the user's own inbox tabs: a name with a search or a description. Mirrors `tabs.rs`. */
+export interface InboxTab {
+  id: string;
+  name: string;
+  query: string;
+  /** Instead of a search: what belongs in it, for the user's AI to decide. */
+  words?: string;
+}
 /** Reusable text the composer inserts with `;name`. */
 export interface Snippet {
   name: string;
   body: string;
+  /** For a new message that has none yet. */
+  subject?: string;
 }
 export interface Address {
   n?: string;
@@ -304,6 +317,8 @@ export interface ThreadDetail {
   messages: MessageMeta[];
   /** Ready before the conversation was opened, if nothing newer has arrived. */
   prepared?: { replies: { label: string; text: string }[]; waiting: boolean };
+  /** The tab in words it is in, and why. */
+  inTab?: { tabId: string; name: string; reason: string; byUser: boolean };
 }
 export interface MessageBody {
   messageId: string;
@@ -506,6 +521,15 @@ export interface SendHandle {
   /** The IANA zone that wall time belongs to. */
   scheduledTimezone?: string;
 }
+/** A time the user chose for Send Later. The backend checks that both agree. */
+export interface ScheduleRequest {
+  kind: 'custom';
+  notBefore: number;
+  /** `YYYY-MM-DDTHH:MM`, exactly as picked. */
+  localTime: string;
+  /** The IANA zone of that wall time. */
+  timezone: string;
+}
 export interface ComposeLimits {
   rawMimeLimitBytes: number;
 }
@@ -521,9 +545,28 @@ export interface Contact {
   lastUsedAt: number;
   useCount: number;
 }
+export interface OwnStep {
+  what: StepKind;
+  /** For labels: the name. */
+  label: string;
+  /** For snooze: “tomorrow”, worked out each time. */
+  when: string;
+}
+export interface OwnAction {
+  id: string;
+  name: string;
+  steps: OwnStep[];
+}
 export interface Settings {
   theme: string;
+  /** One of Sift's accents, or `theme` for the one the colour theme brings. */
   accent: string;
+  /** The colour theme in use; `null` is Sift's own. */
+  colorTheme: Theme | null;
+  /** The ones the user made or pasted. */
+  customThemes: Theme[];
+  /** Several steps under one name; see features/own-actions. */
+  customActions: OwnAction[];
   uiFont: string;
   density: string;
   readingPane: string;
@@ -532,6 +575,8 @@ export interface Settings {
   sidebarLabels: string;
   messageFont: string;
   messageFontSize: number;
+  /** Percent of the normal size, for the whole window. */
+  interfaceScale: number;
   darkModeEmails: string;
   afterArchive: string;
   undoSendDelay: number;
@@ -541,6 +586,12 @@ export interface Settings {
   sendAndArchiveDefault: boolean;
   wakeSnoozedUnread: boolean;
   splitInbox: boolean;
+  /** One notification a day: `off`, `weekdays` or `daily`. */
+  brief: string;
+  /** When it comes, `HH:MM`. */
+  briefAt: string;
+  /** Closing the window leaves Sift running. Changed with `background_set`. */
+  keepRunning: boolean;
   notifications: string;
   /** P8.4: hide the subject line in the notification body. */
   notificationsHideSubject: boolean;
@@ -572,6 +623,9 @@ export interface Settings {
 export const defaultSettings: Settings = {
   theme: 'system',
   accent: 'blue',
+  colorTheme: null,
+  customThemes: [],
+  customActions: [],
   uiFont: 'system',
   density: 'default',
   readingPane: 'right',
@@ -580,6 +634,7 @@ export const defaultSettings: Settings = {
   sidebarLabels: 'collapse',
   messageFont: 'system',
   messageFontSize: 14,
+  interfaceScale: 100,
   darkModeEmails: 'auto',
   afterArchive: 'next',
   undoSendDelay: 10,
@@ -589,6 +644,9 @@ export const defaultSettings: Settings = {
   sendAndArchiveDefault: true,
   wakeSnoozedUnread: true,
   splitInbox: false,
+  brief: 'off',
+  briefAt: '08:00',
+  keepRunning: true,
   notifications: 'inbox',
   notificationsHideSubject: false,
   notificationsMutedAccounts: [],
@@ -608,6 +666,13 @@ export const defaultSettings: Settings = {
   updatesLastCheckVersion: '',
   updatesLastCheckError: '',
 };
+
+/** What Sift does without its window. */
+export interface BackgroundState {
+  keepRunning: boolean;
+  /** Start with the computer, in the background. */
+  startAtLogin: boolean;
+}
 
 /** Counts the removal dialog shows before an account is deleted (P4.4). */
 export interface RemovalCounts {

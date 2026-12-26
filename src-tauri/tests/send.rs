@@ -126,6 +126,148 @@ async fn p53_send_is_deferred_then_delivered_with_the_prepared_envelope() {
     std::env::remove_var("SIFT_GMAIL_BASE");
 }
 
+/// Gmail refuses the first message and takes the ones after it. Returns what it
+/// took, decoded.
+async fn gmail_that_refuses_once() -> (wiremock::MockServer, Taken) {
+    let server = wiremock::MockServer::start().await;
+    std::env::set_var(
+        "SIFT_GMAIL_BASE",
+        format!("{}/gmail/v1/users/me", server.uri()),
+    );
+    let path = || wiremock::matchers::path("/gmail/v1/users/me/messages/send");
+    wiremock::Mock::given(path())
+        .respond_with(wiremock::ResponseTemplate::new(400).set_body_string("not today"))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    let taken: Taken = Default::default();
+    let keep = taken.clone();
+    wiremock::Mock::given(path())
+        .respond_with(move |req: &wiremock::Request| {
+            use base64::Engine;
+            let body: serde_json::Value = serde_json::from_slice(&req.body).unwrap();
+            let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(body["raw"].as_str().unwrap())
+                .unwrap();
+            keep.lock().unwrap().push(raw);
+            wiremock::ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({"id": "mSent", "threadId": "t1"}))
+        })
+        .mount(&server)
+        .await;
+    wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+        .mount(&server)
+        .await;
+    (server, taken)
+}
+
+type Taken = std::sync::Arc<std::sync::Mutex<Vec<Vec<u8>>>>;
+
+/// A send that failed, tried again from the unchanged draft: it leaves, and with
+/// it what was to happen after it. The failed one can not go out beside it. In
+/// between, the user takes one back and an old one is cleaned up, which must
+/// leave the file of the new one alone.
+#[tokio::test]
+async fn an_unchanged_draft_can_be_sent_again() {
+    let _g = lock_env();
+    let (_server, taken) = gmail_that_refuses_once().await;
+    let dir = tempfile::tempdir().unwrap();
+    let db = sift::db::Db::open(dir.path()).unwrap();
+    let acc = db.new_account("ada@x.com", None, None).await.unwrap();
+    db.messages_upsert(sift::db::messages::MsgUpsert {
+        id: "m1".into(),
+        account_id: acc.id.clone(),
+        thread_id: "t1".into(),
+        label_ids: vec!["INBOX".into()],
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let draft = db
+        .drafts_upsert(
+            &Draft {
+                account_id: acc.id.clone(),
+                thread_id: Some("t1".into()),
+                to_json: vec![addr("bob@y.org")],
+                subject: "Again".into(),
+                body_html: "<p>hello</p>".into(),
+                ..Default::default()
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let send = || async {
+        let draft = db.drafts_get(&draft.local_id).await.unwrap().unwrap();
+        // Written on 9 September 2001, when the date was a byte shorter.
+        let prepared =
+            sift::outgoing::prepare(dir.path(), &draft, &identity(), 1_000_000_000).unwrap();
+        let now = sift::db::drafts::SendSchedule::now(sift::db::now_ms());
+        db.drafts_enqueue_send(&prepared, &now, true)
+            .await
+            .unwrap()
+            .op_id
+    };
+    let state = |op: i64| {
+        let db = db.clone();
+        async move { db.outbox_get(op).await.unwrap().unwrap().state }
+    };
+    let provider = GmailApiProvider::new(acc.id.clone(), GmailClient::new("t".into()));
+
+    let first = send().await;
+    sift::outbox::drain_one(&db, &provider, &acc.id, true)
+        .await
+        .unwrap_err();
+    assert_eq!(state(first).await, "failed");
+
+    let second = send().await;
+    assert_ne!(first, second);
+    assert_eq!(state(first).await, "cancelled", "it cannot be retried too");
+    assert_eq!(db.outbox_failed_count(&acc.id).await.unwrap(), 0);
+    db.drafts_cancel_send_detailed(second).await.unwrap();
+
+    let third = send().await;
+    // Eight days later the two that are over are cleaned up.
+    db.write(|c| {
+        c.execute(
+            "UPDATE outbox_ops SET completed_at=1 WHERE completed_at>0",
+            [],
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    for file in db
+        .outbox_prune(sift::db::outbox::OP_PAYLOAD_RETENTION_MS)
+        .await
+        .unwrap()
+    {
+        std::fs::remove_file(file).unwrap();
+    }
+    while sift::outbox::drain_one(&db, &provider, &acc.id, true)
+        .await
+        .unwrap()
+    {}
+    assert_eq!(state(third).await, "done");
+    let archived = db
+        .outbox_list(std::slice::from_ref(&acc.id), &[], None, 1)
+        .await;
+    let archived = &archived.unwrap().operations[0];
+    assert_eq!(
+        (archived.kind.as_str(), archived.state.as_str()),
+        ("modify_labels", "done")
+    );
+    let taken = taken.lock().unwrap();
+    assert_eq!(taken.len(), 1, "delivered once");
+    // It says when it left, not when it was written.
+    let text = String::from_utf8_lossy(&taken[0]);
+    let date = text.lines().find(|l| l.starts_with("Date: ")).unwrap();
+    let parsed = chrono::DateTime::parse_from_rfc2822(&date[6..]).unwrap();
+    assert!((sift::db::now_ms() / 1000 - parsed.timestamp()).abs() < 60);
+    std::env::remove_var("SIFT_GMAIL_BASE");
+}
+
 /// P5.3: a queued message with no usable recipient fails before any network
 /// work — it is never redirected to the sender.
 #[tokio::test]

@@ -32,7 +32,11 @@ export function parseStoredKeymap(raw: unknown): StoredKeymap {
   const clean: Keymap = {};
   if (overrides && typeof overrides === 'object') {
     for (const [id, keys] of Object.entries(overrides)) {
-      if (knownIds.has(id) && Array.isArray(keys) && keys.every((k) => typeof k === 'string' && k)) {
+      if (
+        (knownIds.has(id) || isOwn(id)) &&
+        Array.isArray(keys) &&
+        keys.every((k) => typeof k === 'string' && k)
+      ) {
         clean[id] = keys as string[];
       }
     }
@@ -43,6 +47,11 @@ export function parseStoredKeymap(raw: unknown): StoredKeymap {
     overrides: clean,
   };
 }
+
+/** An action the user made; its key is kept whatever preset they choose. */
+const isOwn = (id: string) => id.startsWith('global:own-');
+const ownKeys = (overrides: Keymap): Keymap =>
+  Object.fromEntries(Object.entries(overrides).filter(([id]) => isOwn(id)));
 
 const scopeOf = (id: string) => id.slice(0, id.indexOf(':'));
 
@@ -87,7 +96,7 @@ export const useKeymapStore = create<State>((set, get) => {
         /* keep the defaults */
       }
     },
-    setPreset: (preset) => commit(preset, {}),
+    setPreset: (preset) => commit(preset, ownKeys(get().overrides)),
     bind: (id, keys) => {
       const { preset, overrides, keymap } = get();
       const next: Keymap = { ...overrides, [id]: keys };
@@ -102,7 +111,7 @@ export const useKeymapStore = create<State>((set, get) => {
     },
     reset: (id) => {
       const { preset, overrides } = get();
-      if (!id) return commit(preset, {});
+      if (!id) return commit(preset, ownKeys(overrides));
       const next = { ...overrides };
       delete next[id];
       return commit(preset, next);

@@ -213,7 +213,8 @@ pub fn sanitize(url_path: &str, raw_html: &str) -> SanitizeOut {
         if lower.contains(marker) {
             // allow white/transparent only
             let idx = lower.find(marker).unwrap();
-            let snippet = &lower[idx..(idx + 60).min(lower.len())];
+            // Counted in characters: byte 60 may be inside one of them.
+            let snippet: String = lower[idx..].chars().take(60).collect();
             if !(snippet.contains("#fff")
                 || snippet.contains("#ffffff")
                 || snippet.contains("white")
@@ -259,25 +260,111 @@ fn extract_attr(tag: &str, name: &str) -> Option<String> {
     None
 }
 
+/// Point `cid:` references at the stored parts of this message.
+///
+/// Only where a URL can stand: an attribute that holds one, and `url()` in a
+/// style. In the text of a message "Folic acid: 400 µg" is just that. The input
+/// is what ammonia wrote, so "<" always opens a tag and values are in double
+/// quotes.
 fn rewrite_cid_srcs(html: String, url_path: &str) -> String {
     let mut out = String::with_capacity(html.len());
     let mut rest = html.as_str();
-    while let Some(i) = rest.find("cid:") {
-        out.push_str(&rest[..i]);
-        let after = &rest[i + 4..];
-        let mut end = after
-            .find(['"', '\'', ' ', '>', '&', ')', ',', '\n', '\r', '\t'])
-            .unwrap_or(after.len());
-        let raw = &after[..end];
-        let cid = raw.trim_matches(|c: char| c == '<' || c == '>');
-        if raw.starts_with('<') && after[end..].starts_with('>') {
-            end += 1;
+    while let Some(start) = rest.find('<') {
+        out.push_str(&rest[..start]);
+        let (tag, after) = rest[start..].split_at(tag_len(&rest[start..]));
+        rewrite_tag_cids(tag, url_path, &mut out);
+        rest = after;
+        if tag.starts_with("<style") {
+            let (css, after) = rest.split_at(rest.find("</style").unwrap_or(rest.len()));
+            rewrite_css_cids(css, url_path, &mut out);
+            rest = after;
         }
-        out.push_str(&format!("sift-att://{url_path}/{cid}"));
-        rest = &after[end..];
     }
     out.push_str(rest);
     out
+}
+
+/// The length of the tag `html` starts with. A ">" inside a quoted value does
+/// not end it.
+fn tag_len(html: &str) -> usize {
+    let mut quoted = false;
+    for (i, b) in html.bytes().enumerate() {
+        match b {
+            b'"' => quoted = !quoted,
+            b'>' if !quoted => return i + 1,
+            _ => {}
+        }
+    }
+    html.len()
+}
+
+fn rewrite_tag_cids(tag: &str, url_path: &str, out: &mut String) {
+    let mut rest = tag;
+    while let Some(at) = rest.find("=\"") {
+        let (name, value) = (&rest[..at], &rest[at + 2..]);
+        let name = name.rsplit(|c: char| c.is_whitespace()).next();
+        let (value, after) = value.split_at(value.find('"').unwrap_or(value.len()));
+        out.push_str(&rest[..at + 2]);
+        match name.unwrap_or_default() {
+            "src" | "href" | "background" | "poster" => rewrite_cid(value, url_path, out),
+            "srcset" => {
+                for (i, candidate) in value.split(',').enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    rewrite_cid(candidate, url_path, out);
+                }
+            }
+            "style" => rewrite_css_cids(value, url_path, out),
+            _ => out.push_str(value),
+        }
+        // The closing quote stays with the rest, before the next name.
+        let quote = after.len().min(1);
+        out.push_str(&after[..quote]);
+        rest = &after[quote..];
+    }
+    out.push_str(rest);
+}
+
+fn rewrite_css_cids(css: &str, url_path: &str, out: &mut String) {
+    // Same length as the original, so an index means the same place in both.
+    let lower = css.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(at) = lower[from..].find("url(") {
+        let open = from + at + 4;
+        let end = lower[open..].find(')').map_or(css.len(), |i| open + i);
+        out.push_str(&css[from..open]);
+        rewrite_cid(&css[open..end], url_path, out);
+        from = end;
+    }
+    out.push_str(&css[from..]);
+}
+
+/// Write one URL, which may have quotes or white space around it, and point it
+/// at the stored part when it is a `cid:`. Gmail puts the id in "<>".
+fn rewrite_cid(value: &str, url_path: &str, out: &mut String) {
+    const QUOTES: [&str; 5] = ["\"", "'", "&quot;", "&#39;", "&#x27;"];
+    let mut url = value.trim_start();
+    for quote in QUOTES {
+        url = url.strip_prefix(quote).unwrap_or(url);
+    }
+    let is_cid = url.get(..4).is_some_and(|s| s.eq_ignore_ascii_case("cid:"));
+    if !is_cid {
+        out.push_str(value);
+        return;
+    }
+    out.push_str(&value[..value.len() - url.len()]);
+    let id = &url[4..];
+    let (id, after) = id.split_at(
+        id.find(|c: char| c.is_whitespace() || c == '"' || c == '\'')
+            .or_else(|| QUOTES[2..].iter().find_map(|q| id.find(q)))
+            .unwrap_or(id.len()),
+    );
+    let id = id
+        .trim_start_matches("&lt;")
+        .trim_end_matches("&gt;")
+        .trim_matches(|c| c == '<' || c == '>');
+    out.push_str(&format!("sift-att://{url_path}/{id}{after}"));
 }
 
 fn normalize_protocol_relative_urls(html: String) -> String {
@@ -468,7 +555,9 @@ fn body_presentation(raw_html: &str) -> Option<String> {
 }
 
 fn find_body_tag(html: &str) -> Option<usize> {
-    let lower = html.to_lowercase();
+    // Only ASCII letters change, so an index means the same place in both. "İ"
+    // for one is longer in lower case.
+    let lower = html.to_ascii_lowercase();
     let mut from = 0;
     while let Some(i) = lower[from..].find("<body") {
         let at = from + i;
@@ -511,6 +600,41 @@ mod tests {
     fn rewrite_cid_strips_brackets() {
         let out = rewrite_cid_srcs("<img src=\"cid:<ii_1>\">".into(), "m1");
         assert_eq!(out, "<img src=\"sift-att://m1/ii_1\">");
+    }
+    #[test]
+    fn a_word_that_ends_in_cid_is_left_alone() {
+        let out = sanitize(
+            "m1",
+            "<p title=\"acid: 1\">Folic acid: 400, cid:abc, url(cid:x)</p><style>.a{background:url( 'cid:bg@x' )}</style><img alt=\"cid:no\" src=\"cid:&lt;ii_1&gt;\" srcset=\"cid:a 1x, CID:b 2x\"><td background=\"cid:c&amp;d\">x</td><i style=\"background:URL(&quot;cid:q&quot;) no-repeat\">x</i>",
+        );
+        for kept in [
+            "title=\"acid: 1\"",
+            "Folic acid: 400, cid:abc, url(cid:x)",
+            "alt=\"cid:no\"",
+            "url( 'sift-att://m1/bg@x' )",
+            "src=\"sift-att://m1/ii_1\"",
+            "srcset=\"sift-att://m1/a 1x, sift-att://m1/b 2x\"",
+            "(&quot;sift-att://m1/q&quot;) no-repeat",
+        ] {
+            assert!(out.html.contains(kept), "no {kept} in {}", out.html);
+        }
+    }
+    /// Text in other scripts right where Sift looks sixty bytes ahead, and a
+    /// letter that is longer in lower case before the body.
+    #[test]
+    fn letters_of_more_than_one_byte_do_not_break_it() {
+        for pad in 0..4 {
+            let html = format!(
+                "<title>{}</title><body style=\"color:#111\"><div style=\"background:#f5f5f5\">{}{}</div></body>",
+                "İ".repeat(40),
+                "a".repeat(pad),
+                "Привет, мир! ".repeat(8),
+            );
+            let out = sanitize("m1", &html);
+            assert!(out.html.contains("Привет"));
+            assert!(out.html.contains("color:#111"), "{}", out.html);
+            assert!(!out.dark_safe);
+        }
     }
     #[test]
     fn restore_remote_keeps_one_src() {

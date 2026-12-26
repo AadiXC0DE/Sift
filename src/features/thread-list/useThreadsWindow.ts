@@ -43,7 +43,14 @@ function errorMessage(e: unknown): string {
  */
 export function useThreadsWindow(
   view: View,
-  opts?: { unreadOnly?: boolean; hasAttachment?: boolean; split?: InboxSplit | null; paused?: boolean },
+  opts?: {
+    unreadOnly?: boolean;
+    hasAttachment?: boolean;
+    split?: InboxSplit | null;
+    /** One of the user's own inbox tabs. */
+    tab?: string | null;
+    paused?: boolean;
+  },
 ): ThreadsWindowResult {
   const scope = useView((s) => s.accountScope);
   const accounts = useAccounts((s) => s.accounts);
@@ -57,6 +64,7 @@ export function useThreadsWindow(
   const unreadOnly = !!opts?.unreadOnly;
   const hasAttachment = !!opts?.hasAttachment;
   const split = opts?.split ?? null;
+  const tab = opts?.tab ?? null;
   // Paused while another result source (a completed Gmail search) owns the
   // list: the window neither fetches nor refreshes underneath it (P7.2).
   const paused = !!opts?.paused;
@@ -64,8 +72,8 @@ export function useThreadsWindow(
   // by last message, so it is carried through the key only.
   const sortMode = 'lastMessageAt';
   const queryKey = useMemo(
-    () => JSON.stringify({ accountIds, view, unreadOnly, hasAttachment, split, sortMode }),
-    [accountIds, view, unreadOnly, hasAttachment, split, sortMode],
+    () => JSON.stringify({ accountIds, view, unreadOnly, hasAttachment, split, tab, sortMode }),
+    [accountIds, view, unreadOnly, hasAttachment, split, tab, sortMode],
   );
 
   const [state, setState] = useState<ThreadsWindow>({
@@ -83,8 +91,8 @@ export function useThreadsWindow(
   const keyRef = useRef(queryKey);
   const viewRef = useRef(view);
   viewRef.current = view;
-  const filtersRef = useRef({ unreadOnly, hasAttachment, split });
-  filtersRef.current = { unreadOnly, hasAttachment, split };
+  const filtersRef = useRef({ unreadOnly, hasAttachment, split, tab });
+  filtersRef.current = { unreadOnly, hasAttachment, split, tab };
   const accountIdsRef = useRef(accountIds);
   accountIdsRef.current = accountIds;
   const stateRef = useRef(state);
@@ -128,7 +136,7 @@ export function useThreadsWindow(
         inflightCursorRef.current = cursor;
       }
       try {
-        const page = await api.threads_query(buildQuery(cursor, limit));
+        const page = await api.threads_query(buildQuery(cursor, limit), filtersRef.current.tab);
         if (genRef.current !== generation) return; // query changed underneath
         if (mode === 'more' && inflightCursorRef.current !== cursor) return; // requested cursor differs
         if (mode === 'more') {
@@ -197,7 +205,7 @@ export function useThreadsWindow(
     const loaded = stateRef.current.rows;
     const limit = Math.min(MAX_WINDOW, Math.max(PAGE_SIZE, Math.ceil(loaded.length / PAGE_SIZE) * PAGE_SIZE));
     try {
-      const page = await api.threads_query(buildQuery(undefined, limit));
+      const page = await api.threads_query(buildQuery(undefined, limit), filtersRef.current.tab);
       if (genRef.current !== generation || keyRef.current !== key) return; // stale generation
       const rows = dedupeRows(page.rows);
       setState((s) => ({

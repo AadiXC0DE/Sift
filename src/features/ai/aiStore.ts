@@ -5,6 +5,7 @@ const PROVIDER_NAMES: Record<AiProvider, string> = {
   chatgpt: 'ChatGPT',
   claude_code: 'Claude',
   codex: 'Codex',
+  opencode: 'OpenCode',
   anthropic: 'Claude',
   openai: 'OpenAI',
   gemini: 'Gemini',

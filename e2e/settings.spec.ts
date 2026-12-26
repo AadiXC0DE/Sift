@@ -67,3 +67,34 @@ test('settings: mail row actions cannot paint through the modal', async ({ page,
   const hidden = await page.screenshot({ clip, animations: 'disabled' });
   expect(visible.equals(hidden)).toBe(true);
 });
+
+test('settings: a preview line of its own and larger messages apply at once and stay', async ({
+  page,
+  app,
+}) => {
+  await app.gotoApp();
+  await app.ready();
+  const height = () => app.row('blue-00').evaluate((el) => el.getBoundingClientRect().height);
+  await openSetting(page, 'Appearance', 'Own line');
+  expect(await height()).toBe(74);
+  await openSetting(page, 'Appearance', 'Off');
+  expect(await height()).toBe(54);
+  await openSetting(page, 'Appearance', 'Larger');
+  await page.reload();
+  await app.ready();
+  await app.row('blue-00').click();
+  const body = page.frameLocator('iframe[title="Email"]').first().locator('body');
+  await expect(body).toHaveCSS('font-size', '18px');
+});
+
+test('settings: a setup from a file is in place without a restart', async ({ page, app }) => {
+  await app.gotoApp();
+  await app.ready();
+  await page.keyboard.press('Meta+,');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.getByRole('button', { name: 'Advanced', exact: true }).click();
+  await page.screenshot({ path: 'test-results/look/advanced.png' });
+  await dialog.getByRole('button', { name: 'Import' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByText('Your setup is in place')).toBeVisible();
+});

@@ -40,7 +40,7 @@ export function Switch({
             width: 16,
             height: 16,
             borderRadius: '50%',
-            background: '#fff',
+            background: checked ? 'var(--fg-on-accent)' : '#fff',
             position: 'absolute',
             top: 3,
             left: checked ? 17 : 3,

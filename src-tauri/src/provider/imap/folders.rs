@@ -4,6 +4,7 @@
 //! A Gmail-side rename surfaces as delete + create; messages keep their
 //! labels because `X-GM-LABELS` carries the new name (spec limitation note).
 use super::conn::Conn;
+use super::labels;
 use super::proto::decode_utf7_mailbox;
 use crate::errors::SiftError;
 
@@ -19,6 +20,16 @@ pub struct FolderMap {
     /// Label id is `imap:<decoded name>` with `/` nesting preserved.
     pub user: Vec<(String, String)>,
 }
+
+/// The folders that are mirrored, in this order, with the label that being in
+/// one of them means. Everything that is not in Trash or Spam is in All Mail;
+/// Drafts is read as well because a draft is addressed by its place in it.
+pub const SYNCED: [(&str, Option<&str>); 4] = [
+    ("all", None),
+    ("trash", Some("TRASH")),
+    ("junk", Some("SPAM")),
+    ("drafts", Some("DRAFT")),
+];
 
 impl FolderMap {
     pub fn name_for_role(&self, role: &str) -> Option<&str> {
@@ -76,13 +87,14 @@ pub fn map_folders(
         if raw.eq_ignore_ascii_case("INBOX") {
             continue;
         }
-        if is_attr("\\Noselect") {
+        // Starred and Important are Gmail's own labels, and Sift has them.
+        if is_attr("\\Noselect") || is_attr("\\Flagged") || is_attr("\\Important") {
             continue;
         }
         if name.is_empty() {
             continue;
         }
-        let id = format!("imap:{name}");
+        let id = labels::id_of(&name);
         if !map.user.iter().any(|(_, i)| *i == id) {
             map.user.push((name, id));
         }

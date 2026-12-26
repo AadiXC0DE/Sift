@@ -242,7 +242,8 @@ async fn p6_1_uncertain_send_reconciles_to_done_by_rfc_message_id() {
         .and(wiremock::matchers::path("/gmail/v1/users/me/messages"))
         .and(wiremock::matchers::query_param(
             "q",
-            "rfc822msgid:sift-deadbeef@x.com",
+            // The draft it was sent from has the same id and is not a receipt.
+            "rfc822msgid:sift-deadbeef@x.com in:sent -in:drafts",
         ))
         .respond_with(
             wiremock::ResponseTemplate::new(200)
