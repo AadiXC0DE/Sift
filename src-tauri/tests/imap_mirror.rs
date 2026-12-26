@@ -546,7 +546,7 @@ async fn a_mailbox_from_before_gets_its_labels_right() {
         panic!()
     };
     ctx.run(
-        "DROP TABLE body_retries;
+        "DROP TABLE body_retries; DROP TABLE sorted; DROP TABLE sort_examples;
          UPDATE schema_version SET version=24;
          UPDATE OR IGNORE message_labels SET label_id=substr(label_id,6) WHERE label_id LIKE 'imap:%';
          UPDATE messages SET label_ids=replace(label_ids,'\"imap:','\"');
