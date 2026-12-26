@@ -27,7 +27,7 @@ const {
   noindex = false,
 } = Astro.props;
 const release = releaseView(await releaseState());
-const origin = Astro.site ?? new URL('https://usesift.xyz');
+const origin = Astro.site ?? new URL('https://www.usesift.xyz');
 const canonical = new URL(Astro.url.pathname, origin).href;
 // Pages with a picture of their own for links to them.
 const own = ['/compare', '/download', '/connect', '/privacy'].includes(path) ? path.replace('/', '/og-') : '/og';
