@@ -74,7 +74,8 @@ test('tabs: a search becomes a tab from the command palette', async ({ page }) =
   await openDemo(page);
   await page.keyboard.press('/');
   await page.keyboard.type('from:priya');
-  await expect(page.locator('[role=listbox]')).toHaveAttribute('aria-label', /./);
+  // The command is only offered once the search is what the list shows.
+  await expect(page.locator('[role=listbox]')).not.toHaveAttribute('aria-label', 'Inbox');
   await page.keyboard.press('Meta+k');
   await expect(page.getByPlaceholder('Search, ask, or say what to do')).toBeFocused();
   await page.keyboard.type('inbox tab from');
