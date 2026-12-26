@@ -22,6 +22,12 @@ use crate::errors::SiftError;
 /// The one label name Sift uses for snoozed mail.
 pub const SNOOZE_LABEL_NAME: &str = "Sift/Snoozed";
 
+/// How an operation names it: the id is looked up when it is needed, because it
+/// changes when the label is made on the server.
+fn label_ref() -> String {
+    format!("name:{SNOOZE_LABEL_NAME}")
+}
+
 /// How long the watcher is willing to sleep before re-checking the clock.
 /// The nearest deadline wakes it earlier; this cap keeps a DST or manual clock
 /// change from stranding a due thread.
@@ -230,7 +236,7 @@ fn snooze_set_account(
     let (label_id, dependency) = ensure_label(tx, account_id)?;
     let mut ids: Vec<String> = vec![];
     let mut previous = PreviousState {
-        touched: vec!["INBOX".into(), "UNREAD".into(), SNOOZE_LABEL_NAME.into()],
+        touched: vec!["INBOX".into(), "UNREAD".into(), label_ref()],
         messages: vec![],
     };
     let mut threads: Vec<String> = vec![];
@@ -246,7 +252,7 @@ fn snooze_set_account(
             thread_previous.push(serde_json::to_value(&prior)?);
             let mut add: Vec<String> = vec![];
             let mut remove: Vec<String> = vec![];
-            if !prior.labels.iter().any(|l| l == SNOOZE_LABEL_NAME) {
+            if !prior.labels.contains(&label_id) {
                 add.push(label_id.clone());
             }
             if prior.labels.iter().any(|l| l == "INBOX") {
@@ -291,7 +297,7 @@ fn snooze_set_account(
     // when it is claimed, once the create-label dependency has run.
     let payload = serde_json::json!({
         "ids": ids,
-        "add": [format!("name:{SNOOZE_LABEL_NAME}")],
+        "add": [label_ref()],
         "remove": ["INBOX"],
     })
     .to_string();
@@ -369,7 +375,7 @@ fn snooze_clear_account(
     let mut add: Vec<String> = vec![];
     let mut remove: Vec<String> = vec![];
     let mut previous = PreviousState {
-        touched: vec!["INBOX".into(), SNOOZE_LABEL_NAME.into()],
+        touched: vec!["INBOX".into(), label_ref()],
         messages: vec![],
     };
     let mut threads: Vec<String> = vec![];
@@ -525,7 +531,7 @@ fn wake_account(
         }
         let mut ids: Vec<String> = vec![];
         let mut previous = PreviousState {
-            touched: vec!["INBOX".into(), "UNREAD".into(), SNOOZE_LABEL_NAME.into()],
+            touched: vec!["INBOX".into(), "UNREAD".into(), label_ref()],
             messages: vec![],
         };
         for id in message_ids_conn(tx, account_id, thread_id)? {
@@ -547,7 +553,7 @@ fn wake_account(
             // (plus Unread when the policy asks for it) and the Snoozed label
             // goes away.
             let provider_add: Vec<String> = add.clone();
-            let provider_remove: Vec<String> = vec![format!("name:{SNOOZE_LABEL_NAME}")];
+            let provider_remove: Vec<String> = vec![label_ref()];
             let payload = serde_json::json!({
                 "ids": ids,
                 "add": provider_add,

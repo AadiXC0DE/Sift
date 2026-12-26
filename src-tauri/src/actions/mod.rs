@@ -350,20 +350,20 @@ fn apply_account_gesture(
     if real_ids.is_empty() {
         return Ok(None);
     }
-    // The provider operation carries only the real diff, so a replay can never
-    // touch a message the gesture did not change.
-    let mut add: Vec<String> = vec![];
-    let mut remove: Vec<String> = vec![];
-    for l in sets.add.iter().chain(sets.remove.iter()) {
-        let present_before = previous.messages.iter().any(|m| PreviousState::had(l, m));
-        if sets.add.contains(l) && !present_before {
-            if !add.contains(l) {
-                add.push(l.clone());
-            }
-        } else if sets.remove.contains(l) && present_before && !remove.contains(l) {
-            remove.push(l.clone());
-        }
-    }
+    // The provider operation names only messages the gesture changed, and a
+    // label when it changes for at least one of them. Asking again for what
+    // another one already has does nothing.
+    let had = |l: &String| {
+        previous
+            .messages
+            .iter()
+            .filter(|m| PreviousState::had(l, m))
+            .count()
+    };
+    let mut add = sets.add.clone();
+    add.retain(|l| had(l) < previous.messages.len());
+    let mut remove = sets.remove.clone();
+    remove.retain(|l| had(l) > 0);
     let payload = serde_json::json!({"ids": real_ids, "add": add, "remove": remove}).to_string();
     let op = NewOp {
         account_id: account_id.to_string(),
@@ -632,6 +632,27 @@ async fn clear_gesture_snoozes(db: &Db, gesture_id: &str) -> Result<(), SiftErro
     Ok(())
 }
 
+/// The id a touched label has now. A snooze knows its label only by name
+/// (`name:Sift/Snoozed`): the id changes when the label is made on the server.
+fn current_label_id(
+    conn: &rusqlite::Connection,
+    account_id: &str,
+    label: &str,
+) -> anyhow::Result<String> {
+    use rusqlite::OptionalExtension;
+    let Some(name) = label.strip_prefix("name:") else {
+        return Ok(label.to_string());
+    };
+    let id: Option<String> = conn
+        .query_row(
+            "SELECT id FROM labels WHERE account_id=? AND name=? ORDER BY id LIMIT 1",
+            rusqlite::params![account_id, name],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(id.unwrap_or_else(|| label.to_string()))
+}
+
 /// Restore the exact previous values recorded for a cancelled operation.
 fn restore_previous_state(
     tx: &rusqlite::Transaction<'_>,
@@ -650,12 +671,13 @@ fn restore_previous_state(
         let mut add: Vec<String> = vec![];
         let mut remove: Vec<String> = vec![];
         for label in &prior.touched {
-            let had = msg.labels.iter().any(|l| l == label);
-            let has = current.iter().any(|l| l == label);
+            let label = current_label_id(tx, account_id, label)?;
+            let had = msg.labels.contains(&label);
+            let has = current.contains(&label);
             if had && !has {
-                add.push(label.clone());
+                add.push(label);
             } else if !had && has {
-                remove.push(label.clone());
+                remove.push(label);
             }
         }
         if add.is_empty() && remove.is_empty() {
@@ -729,13 +751,20 @@ async fn compensations(
             let Some(raw) = raw else { continue };
             let current: Vec<String> = serde_json::from_str(&raw).unwrap_or_default();
             let (mut add, mut remove) = (vec![], vec![]);
-            for label in &prior.touched {
-                let had = msg.labels.iter().any(|l| l == label);
-                let has = current.iter().any(|l| l == label);
+            for touched in &prior.touched {
+                let label = current_label_id(c, &account, touched)?;
+                let had = msg.labels.contains(&label);
+                let has = current.contains(&label);
+                // A label that is not on the server yet has an id nobody else
+                // knows: its name is looked up again when it is.
+                let label = match label.starts_with("sift-local:") {
+                    true => touched.clone(),
+                    false => label,
+                };
                 if had && !has {
-                    add.push(label.clone());
+                    add.push(label);
                 } else if !had && has {
-                    remove.push(label.clone());
+                    remove.push(label);
                 }
             }
             if add.is_empty() && remove.is_empty() {

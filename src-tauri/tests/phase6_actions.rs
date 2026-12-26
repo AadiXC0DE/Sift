@@ -6,6 +6,7 @@ use sift::db::messages::MsgUpsert;
 use sift::db::outbox::{NewOp, STATE_PENDING};
 use sift::db::Db;
 use sift::dto::{ActionKind, GestureTarget};
+use sift::provider::gmail::{api::GmailApiProvider, client::GmailClient};
 
 async fn account(db: &Db, email: &str) -> sift::dto::Account {
     db.new_account(email, None, None).await.unwrap()
@@ -63,6 +64,126 @@ fn target(account_id: &str, thread_id: &str) -> GestureTarget {
     GestureTarget {
         account_id: account_id.to_string(),
         thread_id: thread_id.to_string(),
+    }
+}
+
+/// `SIFT_GMAIL_BASE` is read by the whole process.
+static ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// A Gmail that makes one label and takes every change. Returns the changes it
+/// was asked for, as (messages, added, removed).
+type Change = (Vec<String>, Vec<String>, Vec<String>);
+
+async fn gmail() -> wiremock::MockServer {
+    let server = wiremock::MockServer::start().await;
+    std::env::set_var(
+        "SIFT_GMAIL_BASE",
+        format!("{}/gmail/v1/users/me", server.uri()),
+    );
+    wiremock::Mock::given(wiremock::matchers::path("/gmail/v1/users/me/labels"))
+        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({"id": "Label_7", "name": "Sift/Snoozed", "type": "user"}),
+        ))
+        .mount(&server)
+        .await;
+    wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+        .mount(&server)
+        .await;
+    server
+}
+
+async fn changes(server: &wiremock::MockServer) -> Vec<Change> {
+    let requests = server.received_requests().await.unwrap();
+    let bodies = requests
+        .iter()
+        .filter(|r| r.url.path().contains("odify"))
+        .map(|r| serde_json::from_slice::<serde_json::Value>(&r.body).unwrap());
+    let list = |v: &serde_json::Value| serde_json::from_value(v.clone()).unwrap_or_default();
+    bodies
+        .map(|b| {
+            (
+                list(&b["ids"]),
+                list(&b["addLabelIds"]),
+                list(&b["removeLabelIds"]),
+            )
+        })
+        .collect()
+}
+
+async fn deliver(db: &Db, account: &str) {
+    let provider = GmailApiProvider::new(account.into(), GmailClient::new("t".into()));
+    while sift::outbox::drain_one(db, &provider, account, true)
+        .await
+        .unwrap()
+    {}
+}
+
+/// One message of the conversation has the label already. The others left the
+/// inbox without getting it, so they were nowhere to be found.
+#[tokio::test]
+async fn moving_a_conversation_labels_every_message_of_it() {
+    let _env = ENV_LOCK.lock().await;
+    let server = gmail().await;
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path()).unwrap();
+    let acc = account(&db, "a@x.com").await;
+    let messages: [(&str, &[&str]); 3] = [
+        ("m1", &["INBOX", "Label_1"]),
+        ("m2", &["INBOX"]),
+        ("m3", &["Label_1"]),
+    ];
+    seed(&db, &acc.id, "t1", &messages).await;
+    let move_to = ActionKind::MoveTo {
+        label_id: "Label_1".into(),
+    };
+    actions::apply_gesture(&db, "g1", &[target(&acc.id, "t1")], &move_to)
+        .await
+        .unwrap();
+    deliver(&db, &acc.id).await;
+    let list = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        changes(&server).await,
+        [(list(&["m1", "m2"]), list(&["Label_1"]), list(&["INBOX"]))]
+    );
+
+    // Undo gives each its own labels back.
+    actions::undo_gesture(&db, "g1").await.unwrap();
+    assert_eq!(labels_of(&db, &acc.id, "m1").await, ["INBOX", "Label_1"]);
+    assert_eq!(labels_of(&db, &acc.id, "m2").await, ["INBOX"]);
+}
+
+/// The label of a snooze gets its real id when it reaches Gmail. Undo has to
+/// find it before that and after.
+#[tokio::test]
+async fn undoing_a_snooze_takes_the_label_off_again() {
+    let _env = ENV_LOCK.lock().await;
+    for delivered in [false, true] {
+        let server = gmail().await;
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path()).unwrap();
+        let acc = account(&db, "a@x.com").await;
+        seed(&db, &acc.id, "t1", &[("m1", &["INBOX"])]).await;
+        let wake = sift::db::now_ms() + 3_600_000;
+        sift::snooze::snooze_set(&db, "g1", &[target(&acc.id, "t1")], wake, false)
+            .await
+            .unwrap();
+        if delivered {
+            deliver(&db, &acc.id).await;
+            assert_eq!(labels_of(&db, &acc.id, "m1").await, ["Label_7"]);
+        }
+        let (_, failures) = actions::undo_gesture(&db, "g1").await.unwrap();
+        assert!(failures.is_empty());
+        assert_eq!(labels_of(&db, &acc.id, "m1").await, ["INBOX"]);
+        deliver(&db, &acc.id).await;
+        assert_eq!(labels_of(&db, &acc.id, "m1").await, ["INBOX"]);
+        let last = changes(&server).await.pop();
+        let undone = (
+            vec!["m1".to_string()],
+            vec!["INBOX".to_string()],
+            vec!["Label_7".to_string()],
+        );
+        assert_eq!(last, delivered.then_some(undone));
     }
 }
 
