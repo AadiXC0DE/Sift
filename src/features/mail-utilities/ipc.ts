@@ -11,7 +11,7 @@
  * it only moves the user's own state between the UI and the backend.
  */
 import { call } from '../../app/ipc/commands';
-import type { Contact, GestureResponse, Label, StorageUsage } from '../../app/ipc/types';
+import type { Contact, GestureResponse, Label, ScheduleRequest, StorageUsage } from '../../app/ipc/types';
 
 export interface MessageTarget {
   accountId: string;
@@ -115,7 +115,7 @@ export interface PendingMailto {
   body: string;
 }
 
-/** `drafts_send`/`send_reschedule`/`send_now` all answer with this (P8.1). */
+/** `send_reschedule` and `send_now` answer with this (P8.1). */
 export interface ScheduleHandle {
   opId: number;
   notBefore: number;
@@ -137,14 +137,8 @@ export interface ScheduleHandleFields {
 
 export const utilities = {
   // --- P8.1 Send Later -----------------------------------------------------
-  drafts_send: (a: { localId: string; revision: number; notBefore?: number; archiveAfterSend?: boolean }) =>
-    call<ScheduleHandle>('drafts_send', a),
-  send_reschedule: (a: {
-    opId: number;
-    notBefore: number;
-    scheduledLocalTime: string;
-    scheduledTimezone: string;
-  }) => call<ScheduleHandle>('send_reschedule', a),
+  send_reschedule: (a: { opId: number; request: ScheduleRequest }) =>
+    call<ScheduleHandle>('send_reschedule', a),
   send_now: (a: { opId: number }) => call<ScheduleHandle>('send_now', a),
 
   // --- P8.2 Reminders ------------------------------------------------------

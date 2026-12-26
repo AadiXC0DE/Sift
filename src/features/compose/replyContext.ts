@@ -28,6 +28,8 @@ export interface ComposeRequest {
   chosen?: string;
   /** Open with free times from the calendar, ready to insert. */
   offer?: boolean;
+  /** Open the choice of a time for Send Later. */
+  schedule?: boolean;
 }
 
 export interface ComposePrefill {

@@ -109,7 +109,9 @@ export async function drafts(page: Page): Promise<FixtureDraft[]> {
   return page.evaluate(() => window.__siftFixture!.control.drafts());
 }
 
-export async function outbox(page: Page): Promise<{ op_id: number; state: string; subject: string }[]> {
+export async function outbox(
+  page: Page,
+): Promise<{ op_id: number; state: string; subject: string; scheduledAt: number | null }[]> {
   return page.evaluate(() => window.__siftFixture!.control.outbox());
 }
 

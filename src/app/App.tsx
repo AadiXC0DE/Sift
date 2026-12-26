@@ -244,6 +244,7 @@ function Overlays() {
               suggested={compose.suggested}
               chosen={compose.chosen}
               offer={compose.offer}
+              schedule={compose.schedule}
               onClose={() => ui.setCompose(null)}
             />
           </ErrorBoundary>

@@ -21,6 +21,14 @@ fn db_error(e: anyhow::Error) -> SiftError {
     }
 }
 
+/// Tell the Drafts list, which may be open behind the composer.
+fn drafts_changed(state: &AppState, account_id: &str, local_id: &str) {
+    state.emit_event(
+        "store:drafts",
+        serde_json::json!({ "account_id": account_id, "draft_id": local_id }),
+    );
+}
+
 /// Sending identity for a draft: the account's own address unless the user
 /// picked one of its verified aliases.
 async fn identity_for(state: &AppState, draft: &Draft) -> Result<outgoing::Identity, SiftError> {
@@ -97,6 +105,7 @@ async fn save(
         .drafts_upsert(&draft, expected_revision)
         .await
         .map_err(db_error)?;
+    drafts_changed(state, &saved.account_id, &saved.local_id);
     // A locally-unsaved revision is what schedules remote synchronization; a
     // no-op save (same content) leaves the queue alone.
     if saved.has_unsaved_revision() {
@@ -208,7 +217,10 @@ pub async fn drafts_unschedule(
     local_id: String,
 ) -> Result<(), SiftError> {
     match state.db.drafts_unschedule(&local_id).await {
-        Ok(true) => Ok(()),
+        Ok(true) => {
+            drafts_changed(&state, "", &local_id);
+            Ok(())
+        }
         Ok(false) => Err(SiftError::app(
             "send_already_claimed",
             "Sift already started sending this message.",
@@ -282,6 +294,7 @@ async fn queue_send(
     if let Some(thread) = draft.thread_id.as_ref().filter(|_| draft.mode != "forward") {
         crate::prepared::answered(state, &draft.account_id, thread, handle.op_id).await?;
     }
+    drafts_changed(state, &draft.account_id, local_id);
     state.kick_outbox(&draft.account_id).await;
     Ok(handle)
 }
@@ -351,6 +364,7 @@ pub async fn send_cancel(state: State<'_, AppState>, op_id: i64) -> Result<Draft
     match outcome {
         crate::db::drafts::SendCancel::Cancelled(draft) => {
             crate::prepared::taken_back(&state, op_id).await?;
+            drafts_changed(&state, &draft.account_id, &draft.local_id);
             state.kick_outbox(&draft.account_id).await;
             Ok(*draft)
         }

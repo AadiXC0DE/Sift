@@ -42,6 +42,7 @@ import { readSiftError } from '../../lib/siftError';
 import { COLOR_MIX_SUPPORTED } from '../../lib/css';
 import { useAccounts } from '../../stores/accountsStore';
 import { useSettings } from '../../stores/settingsStore';
+import { useUi } from '../../stores/uiStore';
 import { useView } from '../../stores/viewStore';
 import { firstInvalid, mergeRecipients, parseAddressList } from './recipients';
 import { SignatureBlock, applySignature, composedBodyHtml, signatureSource } from './signature';
@@ -61,7 +62,7 @@ import {
 import { forwardHtml, quoteHtml } from './quote';
 import { ForwardBlock, QuoteBlock } from './quoteNode';
 import { SendLaterMenu } from '../send-later/SendLaterMenu';
-import { ScheduleDialog, type ScheduleChoice } from '../send-later/ScheduleDialog';
+import { ScheduleDialog, scheduleRequest, type ScheduleChoice } from '../send-later/ScheduleDialog';
 import { utilities, type ScheduleHandleFields } from '../mail-utilities/ipc';
 import { SEND_LATER_COPY, formatInZone, localWallTime, timezoneName } from '../mail-utilities/time';
 
@@ -98,6 +99,7 @@ export function ComposerSheet({
   suggested,
   chosen,
   offer = false,
+  schedule: choosesTime = false,
   onClose,
 }: ComposeRequest & { onClose: () => void }) {
   useEffect(() => {
@@ -132,6 +134,16 @@ export function ComposerSheet({
   const [sending, setSending] = useState(false);
   /** Open state of the "Choose date and time…" dialog (P8.1). */
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  /**
+   * The time this draft is scheduled for (P8.1). It stays scheduled while it is
+   * open. The first edit takes the send out of the queue, so half a message can
+   * never leave, and closing puts the new text back for the same time.
+   */
+  const [scheduled, setScheduled] = useState<ScheduledFor | null>(null);
+  const scheduledRef = useRef<ScheduledFor | null>(null);
+  scheduledRef.current = scheduled;
+  /** Set when the message left while it was open: nothing can be saved then. */
+  const leftRef = useRef<string | null>(null);
   /** Open state of the "Change send time" dialog for the queued operation. */
   const [movingSchedule, setMovingSchedule] = useState(false);
   /**
@@ -228,11 +240,21 @@ export function ComposerSheet({
           bodyHtml: heldHtml.current ?? editorRef.current?.getHTML() ?? '',
           attachmentsJson: attsRef.current,
         }),
-        save: (draft) =>
-          api.drafts_upsert({
-            draft,
-            expectedRevision: queueRef.current?.acknowledgedRevision ?? 0,
-          }),
+        save: async (draft) => {
+          try {
+            return await api.drafts_upsert({
+              draft,
+              expectedRevision: queueRef.current?.acknowledgedRevision ?? 0,
+            });
+          } catch (e) {
+            const err = readSiftError(e);
+            if (err.code === 'draft_queued') {
+              if (!leftRef.current) toast.error(err.message);
+              leftRef.current = err.message;
+            }
+            throw e;
+          }
+        },
       });
       return queueRef.current;
     },
@@ -363,6 +385,7 @@ export function ComposerSheet({
         subjectRef.current = d.subject ?? '';
         setFrom(d.accountId);
         setActiveMode(d.mode || mode);
+        setScheduled(scheduledFor(d));
         attsRef.current = d.attachmentsJson ?? [];
         setAtts(d.attachmentsJson ?? []);
         idFields.current = {
@@ -552,6 +575,31 @@ export function ComposerSheet({
   }, [editor, markChanged]);
 
   /**
+   * Put an edited message back in Send Later for the time it had. When that is
+   * not possible the user hears why, with the way to choose another time.
+   */
+  const resumeSchedule = useCallback(async () => {
+    if (!scheduledRef.current || queueRef.current?.saved?.state !== 'editing') return;
+    scheduledRef.current = null;
+    setScheduled(null);
+    const localId = localIdRef.current;
+    try {
+      const handle = await api.drafts_resume({ localId });
+      if (handle) {
+        toast(
+          `Still scheduled for ${formatInZone(handle.notBefore, handle.scheduledTimezone || timezoneName())}`,
+        );
+      }
+    } catch (e) {
+      const again = { mode: modeRef.current, draftId: localId, schedule: true };
+      toast.warning(`This message is no longer scheduled. ${readSiftError(e).message}`, {
+        duration: 15_000,
+        action: { label: 'Schedule again', onClick: () => useUi.getState().setCompose(again) },
+      });
+    }
+  }, []);
+
+  /**
    * Close, Escape and the window close button all funnel here: the newest
    * snapshot is written first, and a storage failure keeps the composer open
    * so nothing typed can disappear (P5.1).
@@ -562,14 +610,16 @@ export function ComposerSheet({
     snapshotRecipientsRef.current(); // a half-typed address is still an edit
     const q = startQueue();
     const saved = await q.flush();
-    if (!saved && q.currentStatus === 'error') {
+    if (!saved && q.currentStatus === 'error' && !leftRef.current) {
       toast.error('Couldn’t save this draft. Check that the disk isn’t full, then try again.');
       return;
     }
+    if (closedRef.current) return;
     closedRef.current = true;
     q.dispose();
     onClose();
-  }, [onClose, startQueue]);
+    await resumeSchedule();
+  }, [onClose, startQueue, resumeSchedule]);
 
   const closeRef = useRef(close);
   closeRef.current = close;
@@ -601,16 +651,13 @@ export function ComposerSheet({
         const un = await win.onCloseRequested(async (event) => {
           stopWritingRef.current?.();
           const q = queueRef.current;
-          if (!q || q.currentRevision <= q.acknowledgedRevision) return;
+          const held = scheduledRef.current != null && q?.saved?.state === 'editing';
+          if (!q || (q.currentRevision <= q.acknowledgedRevision && !held)) return;
           event.preventDefault();
-          const saved = await q.flush();
-          if (saved) {
-            closedRef.current = true;
-            q.dispose();
-            await win.close();
-          } else {
-            toast.error('Couldn’t save this draft. Check that the disk isn’t full, then try again.');
-          }
+          // The way every close goes. The window may only be hidden, and a
+          // message left open in it would no longer be saved.
+          await closeRef.current();
+          if (closedRef.current) await win.close();
         });
         if (disposed) un();
         else unlisten = un;
@@ -623,6 +670,50 @@ export function ComposerSheet({
       unlisten?.();
     };
   }, []);
+
+  // The time can come while the message is open, and then it leaves as it was.
+  const waiting = scheduled != null;
+  useEffect(() => {
+    if (!waiting) return;
+    const unsubs: (() => void)[] = [];
+    let disposed = false;
+    const look = async () => {
+      const stored = await api.drafts_get({ localId: localIdRef.current }).catch(() => null);
+      if (disposed || stored?.state !== 'sent' || closedRef.current) return;
+      setScheduled(null);
+      const q = queueRef.current;
+      if (q && q.currentRevision > q.acknowledgedRevision) return;
+      closedRef.current = true;
+      q?.dispose();
+      toast('Sent, as scheduled');
+      onClose();
+    };
+    void on('outbox:state', () => void look())
+      .then((off) => (disposed ? off() : unsubs.push(off)))
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unsubs.forEach((off) => off());
+    };
+  }, [waiting, onClose]);
+
+  const unschedule = async () => {
+    try {
+      await api.drafts_unschedule({ localId: localIdRef.current });
+      setScheduled(null);
+      toast('Cancelled. The message is still in Drafts.');
+    } catch (e) {
+      toast.error(readSiftError(e).message);
+    }
+  };
+
+  // "Schedule again" opens the draft for this.
+  const askedTime = useRef(false);
+  useEffect(() => {
+    if (!choosesTime || !bodyReady || askedTime.current) return;
+    askedTime.current = true;
+    setScheduleOpen(true);
+  }, [choosesTime, bodyReady]);
 
   // ---- attachments -------------------------------------------------------
   const stage = async (paths: string[]) => {
@@ -989,9 +1080,6 @@ export function ComposerSheet({
       return;
     }
     rememberLastSender(from);
-    // A scheduled send's deadline is the instant the user picked; only an
-    // immediate send carries the Undo-send grace delay (P8.1).
-    const notBefore = schedule ? schedule.notBefore : Date.now() + settings.undoSendDelay * 1000;
     try {
       // Send-and-archive is a dependent operation: the backend queues the
       // archive label change behind this send and only runs it once the
@@ -1000,8 +1088,12 @@ export function ComposerSheet({
       const handle: SendHandle & ScheduleHandleFields = await api.drafts_send({
         localId: saved.localId,
         revision: saved.revision,
-        notBefore,
         archiveAfterSend: schedule ? schedule.archiveAfterSend : archive,
+        // The deadline is the instant the user picked; only an immediate send
+        // carries the Undo-send grace delay (P8.1).
+        ...(schedule
+          ? { schedule: scheduleRequest(schedule) }
+          : { notBefore: Date.now() + settings.undoSendDelay * 1000 }),
       });
       const { opId } = handle;
       setSending(false);
@@ -1016,7 +1108,7 @@ export function ComposerSheet({
       }
       if (schedule) {
         toast(
-          `Scheduled for ${formatInZone(handle.notBefore || notBefore, handle.scheduledTimezone || schedule.timezone)}`,
+          `Scheduled for ${formatInZone(handle.notBefore || schedule.notBefore, handle.scheduledTimezone || schedule.timezone)}`,
         );
       } else {
         toast('Sent', {
@@ -1030,7 +1122,7 @@ export function ComposerSheet({
       }
     } catch (e) {
       const err = readSiftError(e);
-      toast.error(err.code === 'draft_queued' ? err.message : 'Send failed. Draft kept');
+      toast.error(err.code === 'unknown_error' ? 'Send failed. Draft kept' : err.message);
       setSending(false);
     }
   };
@@ -1107,9 +1199,7 @@ export function ComposerSheet({
       try {
         const handle = await utilities.send_reschedule({
           opId: current.opId,
-          notBefore: choice.notBefore,
-          scheduledLocalTime: choice.localTime,
-          scheduledTimezone: choice.timezone,
+          request: scheduleRequest(choice),
         });
         setQueued((q) =>
           q && q.opId === current.opId
@@ -1281,6 +1371,15 @@ export function ComposerSheet({
             <X size={16} />
           </button>
         </div>
+
+        {scheduled && (
+          <ScheduledBar
+            time={scheduled}
+            disabled={sendBlocked}
+            onChangeTime={() => setScheduleOpen(true)}
+            onCancel={() => void unschedule()}
+          />
+        )}
 
         {FIELDS.map((field) =>
           field === 'to' || (field === 'cc' ? showCc : showBcc) ? (
@@ -1691,6 +1790,9 @@ export function ComposerSheet({
       </div>
       <ScheduleDialog
         open={scheduleOpen}
+        initialLocal={
+          scheduled && scheduled.at > Date.now() ? localWallTime(new Date(scheduled.at)) : undefined
+        }
         archiveDefault={settings.sendAndArchiveDefault}
         onClose={() => setScheduleOpen(false)}
         onConfirm={(choice) => void send(false, choice)}
@@ -1706,6 +1808,64 @@ export function ComposerSheet({
         />
       )}
     </Sheet>
+  );
+}
+
+/** When a stored draft is to be sent, and in which zone that was chosen. */
+interface ScheduledFor {
+  at: number;
+  zone: string;
+}
+
+function scheduledFor(d: Draft): ScheduledFor | null {
+  const waits = d.scheduledAt != null && (d.state === 'queued' || d.state === 'editing');
+  return waits ? { at: d.scheduledAt as number, zone: d.scheduledTimezone || timezoneName() } : null;
+}
+
+/** Says that the open message is in Send Later, and what editing does to that. */
+function ScheduledBar({
+  time,
+  disabled,
+  onChangeTime,
+  onCancel,
+}: {
+  time: ScheduledFor;
+  disabled: boolean;
+  onChangeTime: () => void;
+  onCancel: () => void;
+}) {
+  const passed = time.at <= Date.now();
+  const when = formatInZone(time.at, time.zone);
+  return (
+    <div
+      role="status"
+      data-testid="compose-scheduled"
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        gap: '6px 10px',
+        padding: '8px 16px',
+        borderBottom: '1px solid var(--border)',
+        background: 'var(--bg-elevated)',
+        fontSize: 12.5,
+        color: passed ? 'var(--warning)' : 'var(--fg-2)',
+      }}
+    >
+      <span style={{ fontWeight: 550 }}>
+        {passed ? `Was scheduled for ${when}` : `Scheduled for ${when}`}
+      </span>
+      <span style={{ color: 'var(--fg-3)' }}>
+        {passed ? 'Choose another time, or send it now.' : 'It keeps this time when you edit and close it.'}
+      </span>
+      <span style={{ flex: 1 }} />
+      <Button size="sm" disabled={disabled} onClick={onChangeTime}>
+        {passed ? 'Schedule again' : 'Change time'}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={onCancel}>
+        Cancel send
+      </Button>
+    </div>
   );
 }
 
