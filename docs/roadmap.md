@@ -12,50 +12,46 @@ Not everywhere yet.
 
 **Where it is behind.**
 
-|                                | Best today                                                         | Sift 2.1                           | Planned |
-| ------------------------------ | ------------------------------------------------------------------ | ---------------------------------- | ------- |
-| Labels described in words      | Slashy: keeps your examples, sorts older mail too                  | No                                 | 2.2     |
-| Your own inbox tabs            | Superhuman, Slashy, Shortwave                                      | Three fixed ones                   | 2.2     |
-| Working with the window closed | Slashy, Thunderbird                                                | No: Send later and reminders wait  | 2.2     |
-| Themes                         | Hyperbox and Nimbra: ten each, with a gallery                      | Light, dark, eight accents         | 2.2     |
-| One key for several steps      | Airmail, Outlook                                                   | No                                 | 2.2     |
-| Drafts that look things up     | Superhuman: other mail, calendar, web                              | The conversation and how you write | 2.3     |
-| Follow-ups nobody has to set   | Slashy, Superhuman                                                 | You set the reminder               | 2.3     |
-| Automations                    | Slashy: mail, meetings, times. Spark tries them on real mail first | Rules                              | 2.3     |
-| Mail that isn't Gmail          | Every desktop rival                                                | No                                 | 2.4     |
-| Sign in with Google            | Every paid rival                                                   | App password                       | 2.4     |
-| Creating events                | Superhuman, Mailspring                                             | Read-only calendar                 | 2.4     |
-| Aliases, several signatures    | Nimbra, Mimestream                                                 | One address                        | 2.4     |
-| PGP                            | Thunderbird, Hylki                                                 | No                                 | 2.4     |
-| Phone                          | Superhuman, Shortwave, Spark                                       | No                                 | 3.0     |
+|                              | Best today                                                         | Sift 2.2                           | Planned |
+| ---------------------------- | ------------------------------------------------------------------ | ---------------------------------- | ------- |
+| Drafts that look things up   | Superhuman: other mail, calendar, web                              | The conversation and how you write | 2.3     |
+| Follow-ups nobody has to set | Slashy, Superhuman                                                 | You set the reminder               | 2.3     |
+| Automations                  | Slashy: mail, meetings, times. Spark tries them on real mail first | Rules                              | 2.3     |
+| Mail that isn't Gmail        | Every desktop rival                                                | No                                 | 2.4     |
+| Sign in with Google          | Every paid rival                                                   | App password                       | 2.4     |
+| Creating events              | Superhuman, Mailspring                                             | Read-only calendar                 | 2.4     |
+| Aliases, several signatures  | Nimbra, Mimestream                                                 | One address                        | 2.4     |
+| PGP                          | Thunderbird, Hylki                                                 | No                                 | 2.4     |
+| Phone                        | Superhuman, Shortwave, Spark                                       | No                                 | 3.0     |
 
 **Not planned.** Tracking who opens your mail: Sift removes such pixels from the mail you get. Team inboxes and CRM: they need a server, and others do them well. Plugins that run code, and CSS snippets: an app that shows strangers' HTML and holds private mail can't keep them in check. The [MCP server](ai.md#sift-for-other-ai-apps) is the way to extend Sift.
 
-## 2.1.1: mail you can rely on
+## 2.2: mail you can rely on
 
 A review of the whole core found faults that demo data had hidden. They come before anything new.
 
-- [ ] A message that may not have gone out is never shown as sent, and one that did is never sent twice
-- [ ] Several Bcc recipients
-- [ ] Mail that arrives while Sift is syncing
-- [ ] Labels over IMAP, with spaces, accents and any alphabet
-- [ ] Background work comes back by itself after sleep or a lost connection
-- [ ] A test server that is as strict as Gmail, so that this kind of fault can't hide again
+- [x] A message that may not have gone out is never shown as sent, and one that did is never sent twice
+- [x] Several Bcc recipients
+- [x] Mail that arrives while Sift is syncing
+- [x] Labels over IMAP, with spaces, accents and any alphabet
+- [x] Background work comes back by itself after sleep or a lost connection
+- [x] A test server that is as strict as Gmail, so that this kind of fault can't hide again
 
-## 2.2: yours
+## 2.2: and yours
 
 Everything here is data, never code: small JSON files that Sift checks, and a settings page that writes the same files.
 
-- [ ] **OpenCode.** Any AI you connected there, version 1 and 2.
-- [ ] **Runs in the background.** An icon in the tray or menu bar, start at login, and Send later, reminders and new mail while the window is closed.
-- [ ] **Inbox tabs.** A tab is a search with a name: reorder, rename, count, notify. What fits no tab is under “Everything else”, so nothing disappears.
-- [ ] **Labels in words.** “Investors: anybody who wants to fund us.” Sift shows matches from recent mail, you say which are right, and it says why it chose each one. A label can be a tab.
-- [ ] **Actions.** One key for several steps, such as label, mark read and archive, with one undo. In Ctrl+K, in the menu and on a key. An action can't send, delete forever or open anything.
-- [ ] **Themes.** Four colours make a theme; Sift works out the rest and checks that text can be read. Ten to start with, share one as a line of text, add yours with a pull request.
-- [ ] **Reading.** Text size for lists and for messages, zoom, one or two lines a row, how much of the text is shown, any installed font.
-- [ ] **Keys in a file**, with a warning for conflicts, and all settings exported and imported without secrets.
-- [ ] **A brief** at a time you choose: what needs you, today's meetings, what nobody answered.
-- [ ] **Templates** with subject, formatting and fields to fill in.
+- [x] **OpenCode.** Any AI you connected there, version 1 and 2.
+- [x] **Runs in the background.** An icon in the tray or menu bar, start at login, and Send later, reminders and new mail while the window is closed.
+- [x] **Inbox tabs.** A tab is a search with a name: reorder, rename, count. What fits no tab stays where it was, so nothing disappears.
+- [x] **Tabs in words.** “Investors: anybody who wants to fund us.” Sift shows matches from recent mail, you say which are right, and it says why it chose each one.
+- [x] **Actions.** One key for several steps, such as label, mark read and archive, with one undo. In Ctrl+K, in the menu and on a key. An action can't send, delete forever or open anything.
+- [x] **Themes.** Four colours make a theme; Sift works out the rest and checks that text can be read. Ten to start with, share one as a line of text, add yours with a pull request.
+- [x] **Reading.** Text size for lists and for messages, zoom, one or two lines a row, and a choice of fonts.
+- [x] **Keys in a file**, with a warning for conflicts, and all settings exported and imported without secrets.
+- [x] **A brief** at a time you choose: what needs you, who wrote, and today's meetings.
+- [x] **Templates** with a subject and gaps to fill in.
+- [ ] **Mail notifications for chosen tabs**, any installed font, and formatting in templates.
 - [ ] **Speed that is measured.** Opening the app, moving in a list, opening a message, archiving and searching 100,000 messages, each with a limit that a build can't break.
 
 ## 2.3: it knows
@@ -88,8 +84,9 @@ Everything here is data, never code: small JSON files that Sift checks, and a se
 - [ ] Signed apps, so the first launch shows no warning. Needs an Apple developer account and a Windows certificate.
 - [ ] winget, AUR (`sift-mail-bin`), Flathub, Homebrew's main catalogue once the Mac app is notarized
 - [ ] Windows and Linux on ARM
-- [ ] Guide for contributors, issue forms, security policy, first issues that are real
-- [ ] User documentation on the website
+- [x] Guide for contributors, issue forms, security policy, first issues that are real
+- [x] The app itself on the website, to try before installing
+- [ ] User documentation on the website: connecting Gmail is done
 
 ## Not checked on real hardware
 

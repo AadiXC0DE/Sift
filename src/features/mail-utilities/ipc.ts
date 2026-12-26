@@ -195,7 +195,6 @@ export const utilities = {
   mailto_take: () => call<PendingMailto | null>('mailto_take'),
 
   // --- P10.4 Storage cap ---------------------------------------------------
-  storage_set_attachment_cap: (a: { bytes: number }) => call<StorageUsage>('storage_set_attachment_cap', a),
 };
 
 /**

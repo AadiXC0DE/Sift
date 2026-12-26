@@ -1,7 +1,7 @@
 <p align="center"><img src="sift-site/public/logo.png" width="72" alt="" /></p>
 <h1 align="center">Sift</h1>
-<p align="center">Gmail, without the browser tab. For Mac, Windows and Linux.</p>
-<p align="center"><a href="https://usesift.xyz/download"><strong>Download</strong></a> · <a href="https://usesift.xyz">Website</a> · <a href="CHANGELOG.md">What’s new</a></p>
+<p align="center"><strong>Mail, sifted.</strong> A fast, open-source Gmail app for Mac, Windows and Linux.</p>
+<p align="center"><a href="https://usesift.xyz/download"><strong>Download</strong></a> · <a href="https://usesift.xyz">Try it in your browser</a> · <a href="https://usesift.xyz/compare">Compare</a> · <a href="CHANGELOG.md">What’s new</a></p>
 
 ![Sift’s inbox: the People tab with unread conversations, and an open conversation](docs/images/sift-inbox.png)
 
@@ -11,7 +11,7 @@ Sift keeps your mail in a local database, so opening, searching and clearing it 
 
 ## What it does
 
-- **An inbox in tabs.** People, notifications and newsletters apart, and tabs of your own such as clients or bills.
+- **An inbox in tabs.** People, notifications and newsletters apart, and tabs of your own: from a search, or described in words such as “anybody who wants to invest in us”. Every conversation can say why it is where it is.
 - **The next step is already there.** Replies in your style wait in grey, and Tab takes them. The inbox can say what each message wants. Uses the ChatGPT or Claude plan, API key or local model you have, or what you connected to OpenCode. [How it works](docs/ai.md).
 - **Say what to do.** Ctrl+K, then “archive newsletters older than two weeks”. You see what will change first, and one undo takes it back.
 - **Search that answers.** Words find mail, also inside attached files. Questions get an answer above the mail it came from.
@@ -19,7 +19,7 @@ Sift keeps your mail in a local database, so opening, searching and clearing it 
 - **People and mailing lists.** See where you stand with somebody, and leave the lists you never read in one go.
 - **Snooze and send later.** Type “fri 3pm” or “2 days”, or pick a time.
 - **Follow-ups.** A reminder that disappears when somebody replies first.
-- **Snippets.** Type `;` and a name to insert text you use often, with the recipient's name filled in.
+- **Snippets.** Type `;` and a name to insert text you use often, with the recipient's name filled in. A `[gap]` has to be filled before the message leaves.
 - **Make it yours.** Ten themes or your own from four colors, one key for several steps, and any shortcut changed. Start from Sift's, Gmail's or Superhuman's keys, and take your setup along in one file.
 - **Every Gmail account in one list**, or one at a time.
 - **Privacy.** Remote images wait for your OK, and tracking pixels are removed.
@@ -40,6 +40,8 @@ Then connect Gmail:
 1. Turn on [2-Step Verification](https://myaccount.google.com/signinoptions/two-step-verification).
 2. Create an [app password](https://myaccount.google.com/apppasswords) named Sift.
 3. Paste it into Sift.
+
+Google says app passwords aren't available? [Here is why](https://usesift.xyz/connect).
 
 Builds with their own Google client ID can offer “Sign in with Google” instead: see [docs/oauth.md](docs/oauth.md).
 

@@ -41,6 +41,26 @@ describe('P1-T07 sequences and input guard', () => {
   });
 });
 
+describe('Enter on a button', () => {
+  const press = (eng: KeymapEngine, target: HTMLElement) => {
+    const ev = key('Enter');
+    Object.defineProperty(ev, 'target', { value: target });
+    return eng.handle(ev, ['list']);
+  };
+  it('presses it after Tab, and opens the conversation after a click', () => {
+    const eng = new KeymapEngine();
+    eng.register([{ key: '↩', scope: 'list', action: 'open' }]);
+    const open = vi.fn(() => true);
+    eng.subscribe(open);
+    const button = document.createElement('button');
+    expect(press(eng, button)).toBe(true);
+    eng.handle(key('Tab'), ['list']);
+    expect(press(eng, button)).toBe(false);
+    expect(press(eng, document.body)).toBe(true);
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('P1-T08 scope precedence', () => {
   it('thread binding for o beats list when thread active', () => {
     const eng = new KeymapEngine();

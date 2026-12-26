@@ -33,6 +33,13 @@ export interface OutboxOpScheduled {
   canSendNow?: boolean;
 }
 
+/** Longer than any time to undo a send. */
+const UNDO = 60_000;
+
+/** Every send waits a few seconds for an undo, or for another try. Neither was asked for. */
+const isScheduled = (op: OutboxOp) =>
+  op.scheduledAt != null && op.retryAt == null && op.scheduledAt - op.createdAt > UNDO;
+
 export const useScheduled = create<ScheduledState>((set) => ({
   items: [],
   loading: false,
@@ -53,7 +60,7 @@ export const useScheduled = create<ScheduledState>((set) => ({
       });
       if (shown !== accountIds) return; // another account was chosen meanwhile
       set({
-        items: page.operations.filter((op) => op.scheduledAt != null),
+        items: page.operations.filter(isScheduled),
         loading: false,
         loaded: true,
         error: null,

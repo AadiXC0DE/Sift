@@ -1,6 +1,6 @@
 [package]
 name = "sift"
-version = "2.1.0"
+version = "2.2.0"
 description = "Fast, quiet email for Gmail"
 license = "MIT"
 edition = "2021"
@@ -97,6 +97,11 @@ opt-level = "s"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Where a panic happened is enough; full symbols made linking the tests take
+# over 10 GB of memory.
+[profile.dev]
+debug = "line-tables-only"
 
 # SQLite dominates test time when its C code is built without optimization.
 [profile.dev.package.libsqlite3-sys]

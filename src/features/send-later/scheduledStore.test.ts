@@ -20,7 +20,7 @@ const STORES = [
 ] as const;
 
 beforeEach(() => {
-  const rows = (ids: string[]) => ids.map((accountId) => ({ accountId, scheduledAt: 1 }));
+  const rows = (ids: string[]) => ids.map((accountId) => ({ accountId, scheduledAt: 3_600_000, createdAt: 0 }));
   calls.outbox_list.mockReset().mockImplementation(answer((ids) => ({ operations: rows(ids) })));
   calls.reminders_list.mockReset().mockImplementation(answer(rows));
 });
@@ -47,4 +47,17 @@ describe.each(STORES)('$name on an account switch', ({ store, shown }) => {
     await event;
     expect(accounts()).toEqual(['a']);
   });
+});
+
+it('leaves out mail that only waits for an undo or for another try', async () => {
+  const send = { accountId: 'a', createdAt: 1000 };
+  calls.outbox_list.mockResolvedValue({
+    operations: [
+      { ...send, opId: 1, scheduledAt: 11_000 },
+      { ...send, opId: 2, scheduledAt: 900_000, retryAt: 900_000 },
+      { ...send, opId: 3, scheduledAt: 900_000 },
+    ],
+  });
+  await useScheduled.getState().refresh(['a']);
+  expect(useScheduled.getState().items.map((op) => op.opId)).toEqual([3]);
 });

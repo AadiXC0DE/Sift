@@ -1,18 +1,20 @@
 # Changelog
 
-## v2.2.0 (unreleased)
+## v2.2.0 (2026-12-26)
 
 Sift becomes yours: your own tabs, actions, themes and keys. And mail you can rely on: a review of everything between Sift and Gmail found faults that tests with made-up mail had hidden.
 
 ### New
 
 - **Your own inbox tabs.** A tab is a search with a name, such as Clients or Bills. Every conversation is in exactly one, and what fits none stays where it was. `{` and `}` go from tab to tab.
+- **Tabs in your own words.** Describe a tab, such as “Anybody who wants to invest in us”, and the AI you connected sorts new mail into it. Try it on recent mail first and correct it. Every conversation says why it is there, and one click takes it out. Off until you make such a tab.
 - **Your own actions.** One key for several steps, such as label, mark as read and archive, with one undo. Also in the command palette and in the menu of a conversation.
 - **Themes.** Ten to choose from, or make your own from four colors and send it to a friend as one line of text. Sift works out the other shades and keeps all text readable. Messages follow the theme.
 - **Works while the window is closed.** Scheduled mail leaves, reminders come and new mail is announced. Sift can start with the computer. You can turn both off in Settings.
 - **A daily brief.** At a time you choose, one notification says what waits for you, who wrote and what your first meeting is.
 - **OpenCode.** Use whatever AI you connected to OpenCode. Your plugins and MCP servers stay out of it.
 - **Sizes.** Make everything larger or smaller with Ctrl+= and Ctrl+-, choose the size of message text, and give the preview in the list a line of its own.
+- **Snippets with a subject and gaps.** Write `[date]` in a snippet and Sift selects it for you, and asks before a message with an open gap leaves.
 - **Take your setup along.** Settings, themes, tabs, actions, shortcuts and snippets are one file. It holds no mail, accounts or passwords.
 - A click on a notification opens the conversation it is about. Switching back to Sift no longer jumps to one.
 
@@ -20,11 +22,13 @@ Sift becomes yours: your own tabs, actions, themes and keys. And mail you can re
 
 - A message that may not have been sent could be shown as sent, and its draft was then deleted. Now only a copy in Sent counts as proof.
 - Mail with two or more Bcc recipients could not be sent with an app password.
-- Mail could be sent twice when the connection broke right after sending.
+- Mail could be sent twice when the connection broke right after sending, over both ways of signing in.
 - The five second undo gave no time to undo.
 - Scheduled mail carried the date it was scheduled, not the date it left, and could lose its file when it was scheduled again.
 - Editing a scheduled message cancelled it without a word. It now stays scheduled with your changes, or tells you why it can't.
 - Sending a message again after a failure did nothing and said “Sent”.
+- A click below your text now puts the cursor above the signature.
+- “Send later” no longer lists mail that is only waiting for its undo.
 
 ### Fixed: your mailbox
 
@@ -44,6 +48,7 @@ Sift becomes yours: your own tabs, actions, themes and keys. And mail you can re
 
 - The window couldn't be closed while a message was open.
 - Undoing a snooze left its label.
+- Enter presses the button you went to with Tab, instead of opening a conversation.
 - Switching accounts could leave a label of the other account on screen.
 - Words that are part of a command's name find that command in Ctrl+K instead of going to the AI.
 
