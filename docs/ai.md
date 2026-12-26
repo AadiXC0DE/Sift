@@ -25,8 +25,9 @@ In reviews, people value drafts that sound like them, finding things in old mail
 8. **Rules from a sentence.** It fills in the rule editor. You read it and save it, and from then on it runs without AI.
 9. **Prepare.** On a meeting in your calendar: what it is about, what is open with each person, and what you said you would do. Sift looks up recent mail with the people in it; nothing in the event can choose what is searched. A draft that is about meeting also gets your free times, worked out by Sift, and no event.
 10. **Prepared inbox.** Off until you turn it on. New mail from people then has one line in the list that says what it brings or wants, where its first words were, and its replies are ready when you open it. “Waiting for you” above the list shows only what needs an answer or something done, the longest first, and then your own mail that nobody answered.
+11. **Tabs in words.** An inbox tab can be described instead of searched for: “Anybody who wants to invest in us”. You try it on recent mail and say what is wrong or missing before you save it. From then on new mail is sorted as it arrives, and an open conversation says why it is in its tab.
 
-Apart from the prepared inbox, nothing runs in the background. Every other request starts with something you did, which keeps plan usage predictable and means no message is sent anywhere just because it arrived.
+Apart from the prepared inbox and tabs in words, nothing runs in the background. Every other request starts with something you did, which keeps plan usage predictable and means no message is sent anywhere just because it arrived.
 
 ### The prepared inbox
 
@@ -36,6 +37,15 @@ Apart from the prepared inbox, nothing runs in the background. Every other reque
 - **Another AI has to be agreed to again.** Connecting a different one turns it off. So does another address for a local model.
 - **When it fails** the list looks as it always did. Settings says why it is paused; Sift tries again after a minute, then after longer and longer, at most an hour. After a plan limit it waits until the next day.
 - **What the user does ends it.** An answer (not forwarding), archiving, snoozing or “Done” (`d`) takes a conversation out of “Waiting for you”. The model changes nothing by itself.
+
+### Tabs in words
+
+- **What is sent.** For each new message in the inbox: the sender's name and address, the subject and the first 400 characters, without quoted text and signature. With it go the names and descriptions of these tabs, and for each tab at most six messages you said belong in it and six you said don't, with 200 characters each. Everything in the inbox counts, newsletters and notifications too. Never spam, sent mail, an account you excluded, what a search tab in front of all of these has anyway, or mail from before the first of these tabs, except your 40 newest conversations when you press “Try it on recent mail”.
+- **When.** About 20 seconds after mail arrives, up to 25 messages in one request and 500 a day. Trying a description counts towards that.
+- **Saving the tab is the agreement**, and the form says so next to the button. It is for the AI that is connected then, at that address. With another one nothing is sent until you agree in Settings, Inbox. Without any tab in words it ends, and the next one starts with the mail that comes after it.
+- **What is kept.** Which tab a conversation is in, a reason of a few words, and which messages you used as examples, in the database on your computer. It is deleted with the message, the conversation, the account and the tab, and when you exclude the account.
+- **You have the last word.** “Doesn’t belong here” and “Move to tab” count before the AI and before a search, for good, and can be undone. A tab also counts when somebody writes again, until the newer message was looked at.
+- **When it fails** mail stays in the inbox without a tab, and what was sorted stays where it is. Settings, Inbox says why. The pauses are those of the prepared inbox.
 
 ## Sift for other AI apps
 
@@ -68,6 +78,7 @@ Mail is written by strangers, so every message may contain instructions aimed at
 - **Mail is marked as data.** It is passed as JSON, apart from the instructions, and never in the system prompt.
 - **Answers are plain text.** They are never rendered as HTML or Markdown, so an answer cannot load an image or hide a link. Sources are message ids that Sift checks against what it actually sent, not links the model wrote.
 - **Conversations don't mix.** New mail is prepared several conversations at a time, and a stranger's message could ask for something from the others. Sift drops a reply that has a number, an address or a run of words that is only in another conversation, ignores items for conversations it didn't send, and stores nothing but a line of limited length, one of three known words for what is needed, and replies.
+- **A wrong tab is the worst that can happen.** A message can claim to be from an investor, and a model can believe it. The answer is only a tab and a reason: Sift ignores tabs and messages it didn't ask about, cuts the reason to ten words, and drops one that has something from another message. The conversation is still in the inbox, listed and counted, and says why it is where it is.
 - **You are the last step.** A draft lands in the composer and stays there until you press Send. The model cannot choose recipients or attachments.
 
 Only what a task needs is sent. The full list is on the [privacy page](https://usesift.xyz/privacy). Quoted history, signatures and tracking links are cut first. An account can be excluded completely: its mail is then never sent, and neither are earlier answers made from it.
@@ -101,6 +112,8 @@ The text of PDF, Word (.docx), Excel (.xlsx) and plain files is read on this com
 - `prompt.rs`: instructions and the shape of the data.
 
 `src-tauri/src/prepared/` decides when new mail is prepared and keeps the result; `ai/tasks/prepare_inbox.rs` asks the model and checks its answer.
+
+`src-tauri/src/sorting/` does the same for tabs in words, with `ai/tasks/sort_mail.rs`. The daily limit, the pause after a failure and the loop are in `ai/background.rs` for both. `judge_sorting_into_tabs_in_words` tries twenty messages in three languages, with near misses, on a real model.
 
 The interface streams through a Tauri channel, and closing it cancels the request.
 

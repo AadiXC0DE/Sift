@@ -977,8 +977,11 @@ mod tests {
         let conn = db.pool.get().unwrap();
         check(&conn);
         // Once more over its own result.
-        conn.execute_batch("DROP TABLE body_retries; UPDATE schema_version SET version=24;")
-            .unwrap();
+        conn.execute_batch(
+            "DROP TABLE body_retries; DROP TABLE sorted; DROP TABLE sort_examples;
+             UPDATE schema_version SET version=24;",
+        )
+        .unwrap();
         drop(conn);
         drop(db);
         let db = Db::open(dir.path()).unwrap();
