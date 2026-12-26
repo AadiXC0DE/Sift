@@ -5,7 +5,7 @@ import sift from '../../../src/features/themes/sift.json';
 import { shareTheme, tokens, type Palette, type Theme } from '../../../src/features/themes/theme';
 import { siteColors } from '../lib/themes';
 import { board } from './board';
-import { dress, loadDemo } from './demo';
+import { dress, loadDemo, reveal } from './demo';
 import { fan } from './fan';
 import { gate } from './gate';
 import { still, wait, whenSeen, whileSeen, wipe } from './motion';
@@ -17,15 +17,18 @@ const root = document.documentElement;
 let hop = () => {};
 // The app is large. It comes when the mail lies still, or when somebody wants it;
 // a picture of it is there from the start.
-void Promise.all([import('./fall'), document.fonts.ready]).then(([{ fall }]) => (hop = fall(loadDemo).hop));
+declare global {
+  interface Window {
+    siftShot: (mode?: string) => void;
+    siftWindow: Promise<void>;
+  }
+}
+void Promise.all([import('./fall'), document.fonts.ready, window.siftWindow]).then(
+  ([{ fall }]) => (hop = fall(loadDemo).hop),
+);
 addEventListener('load', () => setTimeout(loadDemo, still ? 300 : 3000));
 $('.window')!.addEventListener('pointerenter', loadDemo, { once: true });
 addEventListener('scroll', loadDemo, { once: true, passive: true });
-const ua = navigator.userAgent;
-const phone = /Android|iPhone|iPad/.test(ua);
-const system = phone ? null : (['Windows', 'Linux', 'Mac'] as const).find((s) => ua.includes(s));
-if (system) $('[data-get] span')!.textContent = `Download for ${system}`;
-
 /* The bar takes the color of what is under it. */
 const bar = $('#nav')!;
 const bands = [...document.querySelectorAll<HTMLElement>('.band')];
@@ -164,7 +167,9 @@ const paint = () => {
   const shown = palette ?? (sift as Theme)[dark ? 'dark' : 'light']!;
   for (const w of wells) w.value = shown[w.name as keyof Palette];
   looks.show(theme.name, dark);
+  window.siftShot(root.dataset.theme);
   dress(own ? null : theme, dark);
+  if (!own) reveal();
 };
 const looks = fan((name, dark, at) => {
   theme = gallery.find((t) => t.name === name) ?? (sift as Theme);

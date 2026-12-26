@@ -51,7 +51,8 @@ export function fall(calm: () => void): { hop: () => void } {
     const next = numbers(11);
     const box = hero.getBoundingClientRect();
     const win = window_.getBoundingClientRect();
-    floor = win.top - box.top;
+    // Of its place, not of the window, which may still be coming in.
+    floor = document.querySelector('.stage')!.getBoundingClientRect().top - box.top;
     words = document.querySelector('.hero-copy')!.getBoundingClientRect().bottom - box.top + 8;
     const left = win.left - box.left;
     const edge = (x: number, y: number, w: number, h: number) =>

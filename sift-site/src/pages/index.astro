@@ -114,6 +114,8 @@ const faqLd = {
   path="/"
   bare
 >
+  <link slot="head" rel="preload" as="image" href="/ai-inbox-light.webp" media="(min-width: 900px) and (prefers-color-scheme: light)" />
+  <link slot="head" rel="preload" as="image" href="/ai-inbox-dark.webp" media="(min-width: 900px) and (prefers-color-scheme: dark)" />
   <script type="application/ld+json" is:inline set:html={JSON.stringify(faqLd)} />
 
   <section class="hero band">
@@ -131,6 +133,14 @@ const faqLd = {
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2v8M4.500 6.800 8 10.300l3.500-3.500" /><path d="M2.500 13.500h11" /></svg>
             <span>Download Sift</span>
           </a>
+          <script is:inline>
+            // Before the first paint, so that the button never changes its width.
+            (() => {
+              const ua = navigator.userAgent;
+              const system = !/Android|iPhone|iPad/.test(ua) && ['Windows', 'Linux', 'Mac'].find((s) => ua.includes(s));
+              if (system) document.querySelector('[data-get] span').textContent = `Download for ${system}`;
+            })();
+          </script>
           <span>Free and open source</span>
         </p>
       </div>
@@ -143,10 +153,11 @@ const faqLd = {
     <div class="stage">
       <div class="wrap">
         <div class="window" id="app">
-          <picture>
-            <source media="(max-width: 899px)" srcset="/hero-phone.webp" width="780" height="1040" />
+          <picture id="shot">
+            <source media="(max-width: 899px) and (prefers-color-scheme: dark)" data-dark="(max-width: 899px)" srcset="/hero-phone-dark.webp" />
+            <source media="(max-width: 899px)" srcset="/hero-phone.webp" />
+            <source media="(prefers-color-scheme: dark)" data-dark="all" srcset="/ai-inbox-dark.webp" />
             <img
-              class="on-light"
               src="/ai-inbox-light.webp"
               width="2400"
               height="1500"
@@ -154,10 +165,27 @@ const faqLd = {
               fetchpriority="high"
             />
           </picture>
-          <picture>
-            <source media="(max-width: 899px)" srcset="/hero-phone-dark.webp" width="780" height="1040" />
-            <img class="on-dark" src="/ai-inbox-dark.webp" width="2400" height="1600" alt="" loading="lazy" />
-          </picture>
+          <script is:inline>
+            // The picture for the mode somebody chose here before, and the window
+            // comes in when it is there: once, and as a whole.
+            window.siftShot = (mode) =>
+              document.querySelectorAll('#shot source[data-dark]').forEach((s) => {
+                s.dataset.system ??= s.media;
+                s.media = mode === 'dark' ? s.dataset.dark : mode === 'light' ? 'not all' : s.dataset.system;
+              });
+            siftShot(document.documentElement.dataset.theme);
+            window.siftWindow = new Promise((there) => {
+              const box = document.getElementById('app');
+              const image = box.querySelector('img');
+              box.dataset.waits = '';
+              const show = () => {
+                delete box.dataset.waits;
+                there();
+              };
+              setTimeout(show, 3000);
+              image.decode().then(show, () => image.addEventListener('load', show, { once: true }));
+            });
+          </script>
           <div class="keys" aria-hidden="true"></div>
           <span class="hint" aria-hidden="true">Click to use it</span>
         </div>

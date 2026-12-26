@@ -131,6 +131,7 @@ const graph = {
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/logo.png" />
     <link rel="alternate" type="text/plain" href="/llms.txt" title="Sift for language models" />
+    <slot name="head" />
     <title>{fullTitle}</title>
     <script type="application/ld+json" set:html={JSON.stringify(graph)} />
     <script is:inline>

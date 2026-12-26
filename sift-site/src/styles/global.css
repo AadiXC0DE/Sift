@@ -3,13 +3,31 @@
   font-family: 'Funnel Display';
   src: url('/fonts/funnel-display.woff2') format('woff2');
   font-weight: 300 800;
-  font-display: swap;
+  font-display: block;
 }
 @font-face {
   font-family: 'Schibsted Grotesk';
   src: url('/fonts/schibsted-grotesk.woff2') format('woff2');
   font-weight: 400 900;
-  font-display: swap;
+  font-display: block;
+}
+
+/* As wide and as high as the two above, so that nothing moves if they are late. */
+@font-face {
+  font-family: 'Funnel Room';
+  src: local('Arial');
+  size-adjust: 99.66%;
+  ascent-override: 100.34%;
+  descent-override: 25.09%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Schibsted Room';
+  src: local('Arial');
+  size-adjust: 103.43%;
+  ascent-override: 94.75%;
+  descent-override: 25.14%;
+  line-gap-override: 0%;
 }
 
 :root {
@@ -36,8 +54,8 @@
   --window-edge: rgb(13 18 32 / 0.12);
   --r: 12px;
   --r-sm: 9px;
-  --display: 'Funnel Display', 'Segoe UI', system-ui, sans-serif;
-  --font: 'Schibsted Grotesk', -apple-system, 'Segoe UI', system-ui, sans-serif;
+  --display: 'Funnel Display', 'Funnel Room', 'Segoe UI', system-ui, sans-serif;
+  --font: 'Schibsted Grotesk', 'Schibsted Room', -apple-system, 'Segoe UI', system-ui, sans-serif;
   --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
   color-scheme: light;
 }

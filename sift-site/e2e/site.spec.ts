@@ -72,7 +72,7 @@ test('a theme colors the page, follows light and dark, and Sift’s own comes ba
 test('the app runs in the page, can be used and shown around, and takes on a theme', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
-  await expect(page.locator('.plays')).toHaveAttribute('data-live', '', { timeout: 15000 });
+  await expect(page.locator('.window')).toHaveAttribute('data-ready', '', { timeout: 15000 });
   const app = page.frameLocator('.window iframe');
   await expect(app.getByText('Countersign the signed contract this week', { exact: false })).toBeVisible();
   const play = async (name: string) => {
@@ -195,7 +195,7 @@ for (const width of [390, 1024, 1440, 1920]) {
 test('the wheel is for the page until somebody clicks into the app', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
-  await expect(page.locator('.plays')).toHaveAttribute('data-live', '', { timeout: 15000 });
+  await expect(page.locator('.window')).toHaveAttribute('data-ready', '', { timeout: 15000 });
   await page.evaluate(() =>
     scrollTo({ top: document.querySelector('.window')!.getBoundingClientRect().top + scrollY - 80 }),
   );
@@ -284,7 +284,100 @@ test('the app that loads doesn’t pull the page to itself', async ({ page }) =>
     }),
   );
   const at = await page.evaluate(() => scrollY);
-  await expect(page.locator('.plays')).toHaveAttribute('data-live', '', { timeout: 15000 });
+  await expect(page.locator('.window')).toHaveAttribute('data-ready', '', { timeout: 15000 });
   await page.waitForTimeout(2500);
   expect(await page.evaluate(() => [scrollY, document.activeElement!.tagName])).toEqual([at, 'BODY']);
+});
+
+for (const o of [
+  { name: 'light', width: 1440 },
+  { name: 'dark', width: 1440, colorScheme: 'dark' as const },
+  { name: 'dark chosen before', width: 1440, stored: 'dark' },
+  { name: 'a narrow window', width: 1000 },
+  { name: 'a phone', width: 390 },
+]) {
+  test(`nothing jumps or changes while the page loads: ${o.name}`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({
+      baseURL,
+      viewport: { width: o.width, height: 900 },
+      colorScheme: o.colorScheme ?? 'light',
+    });
+    if (o.stored) await context.addInitScript((t) => localStorage.setItem('sift-theme', t), o.stored);
+    await context.addInitScript(() => {
+      const shifts: number[] = [];
+      Object.assign(window, { shifts });
+      new PerformanceObserver((l) =>
+        l.getEntries().forEach((e) => shifts.push((e as PerformanceEntry & { value: number }).value)),
+      ).observe({
+        type: 'layout-shift',
+        buffered: true,
+      });
+    });
+    const page = await context.newPage();
+    // Slow fonts and pictures bring out what a fast computer hides.
+    await page.route(/\.(woff2|webp)$/, async (route) => {
+      await new Promise((r) => setTimeout(r, 400));
+      await route.continue();
+    });
+    const pictures: string[] = [];
+    page.on('request', (r) => /(ai-inbox|hero-phone)/.test(r.url()) && pictures.push(r.url()));
+    await page.goto('/');
+    // Not before it is complete.
+    expect(
+      await page
+        .locator('.window')
+        .evaluate((w) => 'waits' in (w as HTMLElement).dataset || w.querySelector('img')!.complete),
+    ).toBe(true);
+    await page.waitForTimeout(6500);
+    const dark = o.colorScheme === 'dark' || o.stored === 'dark';
+    expect(await page.locator('#shot img').evaluate((i: HTMLImageElement) => i.currentSrc)).toMatch(
+      dark ? /-dark\.webp$/ : /(inbox-light|hero-phone)\.webp$/,
+    );
+    if (!o.stored) expect(pictures).toHaveLength(1);
+    expect(
+      await page.evaluate(() =>
+        (window as unknown as { shifts: number[] }).shifts.reduce((a, b) => a + b, 0),
+      ),
+    ).toBeLessThan(0.0005);
+    // The app is there, and nobody sees it before they use it.
+    if (o.width >= 900) await expect(page.locator('.window')).toHaveAttribute('data-ready', '');
+    await expect(page.locator('.window')).not.toHaveAttribute('data-live', '');
+    await context.close();
+  });
+}
+
+test('the app looks like its picture when it takes its place', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/');
+  const box = page.locator('.window');
+  await expect(box).toHaveAttribute('data-ready', '', { timeout: 15000 });
+  await page.evaluate(() =>
+    scrollTo({
+      top: document.querySelector('.stage')!.getBoundingClientRect().top + scrollY - 70,
+      behavior: 'instant',
+    }),
+  );
+  await page.waitForTimeout(1200);
+  const before = await box.screenshot({ animations: 'disabled' });
+  await box.evaluate((b) => ((b as HTMLElement).dataset.live = ''));
+  const after = await box.screenshot({ animations: 'disabled' });
+  const different = await page.evaluate(
+    async ([a, b]) => {
+      const read = async (data: string) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+        canvas.drawImage(image, 0, 0);
+        return canvas.getImageData(0, 0, image.width, image.height).data;
+      };
+      const [x, y] = [await read(a), await read(b)];
+      let n = 0;
+      for (let i = 0; i < x.length; i += 4)
+        if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 150) n++;
+      return n / (x.length / 4);
+    },
+    [before.toString('base64'), after.toString('base64')],
+  );
+  // The picture has twice the pixels, so its letters are a little softer. A
+  // different time or a row out of place is far more than this.
+  expect(different).toBeLessThan(0.012);
 });

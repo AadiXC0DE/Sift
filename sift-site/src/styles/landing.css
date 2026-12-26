@@ -99,11 +99,11 @@
   grid-template-columns: minmax(0, 1fr) 396px;
   gap: 32px 56px;
   align-items: end;
-  padding-top: clamp(72px, 9.5vw, 150px);
+  padding-top: round(clamp(72px, 9.5vw, 150px), 1px);
 }
 .hero h1 {
   margin: 0 0 0 -0.045em;
-  font: 600 clamp(72px, 11vw, 160px) / 0.8 var(--display);
+  font: 600 clamp(72px, 11vw, 160px) / round(0.8em, 1px) var(--display);
   letter-spacing: -0.06em;
   white-space: nowrap;
 }
@@ -127,7 +127,7 @@
 .hero-side p {
   margin: 0;
   font-size: 18px;
-  line-height: 1.45;
+  line-height: 26px;
   color: var(--muted);
 }
 .hero-side .hero-actions {
@@ -223,7 +223,7 @@
 }
 .stage {
   position: relative;
-  margin-top: clamp(170px, 17vw, 250px);
+  margin-top: round(clamp(170px, 17vw, 250px), 1px);
 }
 .window {
   position: relative;
@@ -258,6 +258,17 @@
 .window[data-live] iframe {
   opacity: 1;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .window {
+    transition:
+      transform 620ms var(--ease-out),
+      opacity 260ms ease;
+  }
+  .window[data-waits] {
+    opacity: 0;
+    transform: translateY(70px);
+  }
+}
 /* The wheel is for the page until somebody clicks into the app. */
 .window:not([data-used]) iframe {
   pointer-events: none;
@@ -279,7 +290,7 @@
   transition: opacity 120ms ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  .window[data-live]:not([data-used]):hover .hint {
+  .window[data-ready]:not([data-used]):hover .hint {
     opacity: 1;
   }
 }

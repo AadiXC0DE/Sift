@@ -36,14 +36,28 @@ export function loadDemo(): void {
     follow();
     row.click();
     await wait(350);
-    box.dataset.live = '';
-    plays.dataset.live = '';
+    box.dataset.ready = '';
+    if (theme) reveal();
     // Whoever takes over is not talked over.
     app()?.addEventListener('pointerdown', (e) => e.isTrusted && stop(), true);
     app()?.addEventListener('keydown', (e) => e.isTrusted && stop(), true);
   });
   box.append(frame);
   enter(box);
+}
+
+/**
+ * Put the app in the place of its picture. Never by itself: only when somebody
+ * uses it, plays something or picks a theme. The picture was taken of this very
+ * page, so nothing else changes.
+ */
+export function reveal(): void {
+  if (box && 'ready' in box.dataset) box.dataset.live = '';
+}
+async function ready(): Promise<boolean> {
+  loadDemo();
+  for (let i = 0; i < 200 && !('ready' in box!.dataset); i++) await wait(50);
+  return 'ready' in box!.dataset;
 }
 
 /** From now on it may take the focus (see scripts/site-demo.mjs). */
@@ -54,8 +68,9 @@ const awake = () => Object.assign(app()!, { awake: true });
  * once the pointer has left it. Otherwise nobody gets past the window.
  */
 function enter(box: HTMLElement): void {
-  box.addEventListener('click', (e) => {
-    if ('used' in box.dataset || !('live' in box.dataset)) return;
+  box.addEventListener('click', async (e) => {
+    if ('used' in box.dataset || !(await ready())) return;
+    reveal();
     box.dataset.used = '';
     awake();
     stop();
@@ -242,9 +257,8 @@ plays?.querySelectorAll<HTMLButtonElement>('[data-play]').forEach((button) =>
     if (seen.top < 0 || seen.bottom > innerHeight + 120) {
       scrollTo({ top: scrollY + seen.top - 72, behavior: still ? 'auto' : 'smooth' });
     }
-    loadDemo();
-    for (let i = 0; i < 200 && !('live' in box!.dataset); i++) await wait(50);
-    if (run !== id) return;
+    if (!(await ready()) || run !== id) return;
+    reveal();
     awake();
     void button.offsetWidth;
     button.dataset.playing = '';

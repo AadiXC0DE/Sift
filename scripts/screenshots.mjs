@@ -1,4 +1,5 @@
-// Pictures of the app for the website and README, from the demo mailbox:
+// Pictures for the README and for links to the site. Those on the page itself are
+// made by site-demo.mjs, which comes first:
 //   pnpm e2e:bundle && node scripts/screenshots.mjs
 // Chromium draws the same interface as the app, without its window frame.
 import { spawn, spawnSync } from 'node:child_process';
@@ -47,26 +48,15 @@ async function save(page, path) {
   await (path.endsWith('.webp') ? image.webp({ quality: 88 }) : image.png({ palette: true })).toFile(path);
 }
 
-for (const theme of ['light', 'dark']) {
-  const page = await open(theme);
-  await page
-    .getByRole('option', { name: /Jonas Weber/ })
-    .first()
-    .click();
-  await page.mouse.move(900, 740);
-  await page.getByRole('group', { name: 'Suggested replies' }).waitFor();
-  await page.waitForTimeout(400);
-  await save(page, `sift-site/public/ai-inbox-${theme}.webp`);
-  if (theme === 'light') await save(page, 'docs/images/sift-inbox.png');
-  // On a phone only the list can be read.
-  const list = await page.getByRole('listbox').first().boundingBox();
-  const clip = { x: list.x, y: 0, width: list.width, height: (list.width * 4) / 3 };
-  await sharp(await page.screenshot({ animations: 'disabled', clip }))
-    .resize(780, 1040)
-    .webp({ quality: 88 })
-    .toFile(`sift-site/public/hero-phone${theme === 'dark' ? '-dark' : ''}.webp`);
-  await page.close();
-}
+const page = await open('light');
+await page
+  .getByRole('option', { name: /Jonas Weber/ })
+  .first()
+  .click();
+await page.mouse.move(900, 740);
+await page.getByRole('group', { name: 'Suggested replies' }).waitFor();
+await page.waitForTimeout(400);
+await save(page, 'docs/images/sift-inbox.png');
 // The pictures that links to the site show.
 const card = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
 const data = (path, type) => `data:${type};base64,${readFileSync(path).toString('base64')}`;
