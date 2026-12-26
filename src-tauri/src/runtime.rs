@@ -269,6 +269,7 @@ async fn poll_loop(
                 // server must not stop the mailbox from syncing, and an
                 // unsynced message is retried on the next tick.
                 if state.is_current(account_id, generation).await {
+                    let before = state.db.drafts_mark(account_id).await.ok();
                     match crate::outbox::sync_remote_drafts(&state.db, &*provider, account_id).await
                     {
                         Ok(report) if report != Default::default() => {
@@ -282,6 +283,13 @@ async fn poll_loop(
                         }
                         Ok(_) => {}
                         Err(e) => log::debug!("draft reconcile for {account_id} skipped: {e}"),
+                    }
+                    // One may also be gone, which no report mentions.
+                    if state.db.drafts_mark(account_id).await.ok() != before {
+                        (host.emit)(
+                            "store:drafts",
+                            serde_json::json!({ "account_id": account_id }),
+                        );
                     }
                 }
             }

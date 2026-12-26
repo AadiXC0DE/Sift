@@ -467,3 +467,23 @@ fn p8_3_the_action_and_condition_vocabulary_is_closed() {
     condition.field = "sender".into();
     assert!(SUPPORTED.contains(&condition.field.as_str()));
 }
+
+/// Until the server has it, a sync that reads the old labels must not take
+/// back what the rule did.
+#[tokio::test]
+async fn a_queued_rule_counts_when_a_sync_reads_the_old_labels() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path()).unwrap();
+    let account = ready_account(&db).await;
+    let archive = vec![RuleAction::new("archive", None)];
+    db.rule_upsert(rule(&account, "r1", "invoice", archive), None)
+        .await
+        .unwrap();
+    ingest(&db, &account, "m1", "invoice 7", 1_000).await;
+    sift::rules::process_queue(&db, &account, false)
+        .await
+        .unwrap();
+    assert_eq!(rule_apply_ops(&db, &account).await, 1);
+    let intents = db.outbox_label_intents(&account, "m1").await.unwrap();
+    assert_eq!(intents, [(vec![], vec!["INBOX".to_string()])]);
+}

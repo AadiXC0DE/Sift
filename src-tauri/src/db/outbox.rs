@@ -862,7 +862,7 @@ impl Db {
         self.read(move |c| {
             let mut s = c.prepare(
                 "SELECT payload FROM outbox_ops \
-                 WHERE account_id=?1 AND kind='modify_labels' AND state IN ('pending','inflight') \
+                 WHERE account_id=?1 AND kind IN ('modify_labels','rule_apply') AND state IN ('pending','inflight') \
                    AND EXISTS (SELECT 1 FROM json_each(json_extract(payload,'$.ids')) WHERE value=?2) \
                  ORDER BY id",
             )?;

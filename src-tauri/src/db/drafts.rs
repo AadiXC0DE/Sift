@@ -312,6 +312,19 @@ fn cancel_send(tx: &rusqlite::Transaction<'_>, op_id: i64, code: &str) -> Result
 }
 
 impl Db {
+    /// Changes when a draft of the account is added, edited or removed.
+    pub async fn drafts_mark(&self, account_id: &str) -> Result<(i64, i64)> {
+        let id = account_id.to_string();
+        self.read(move |c| {
+            Ok(c.query_row(
+                "SELECT count(*), COALESCE(max(updated_at),0) FROM drafts WHERE account_id=?",
+                params![id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?)
+        })
+        .await
+    }
+
     /// Save one draft. Returns the stored row, whose `revision` is what the
     /// next save must pass as `expectedRevision`.
     ///
