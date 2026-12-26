@@ -1696,6 +1696,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
   app_relaunch: () => null,
   app_quit: () => null,
   window_close: () => null,
+  window_show: () => null,
   background_get: () => background,
   background_set: (args) => (background = args as typeof background),
   app_open_url: (args) => {

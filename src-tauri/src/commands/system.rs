@@ -311,6 +311,12 @@ pub async fn window_close(app: tauri::AppHandle) {
     crate::background::close(&app);
 }
 
+/// Bring it back: something in it needs the user.
+#[tauri::command]
+pub async fn window_show(app: tauri::AppHandle) {
+    crate::background::show(&app);
+}
+
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackgroundState {

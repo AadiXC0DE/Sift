@@ -649,15 +649,20 @@ export function ComposerSheet({
         const { getCurrentWindow } = await import('@tauri-apps/api/window');
         const win = getCurrentWindow();
         const un = await win.onCloseRequested(async (event) => {
+          // Rust hides the window or quits, as the user chose; the interface may
+          // not close windows itself. This sees to it that the message is saved.
+          event.preventDefault();
           stopWritingRef.current?.();
           const q = queueRef.current;
           const held = scheduledRef.current != null && q?.saved?.state === 'editing';
-          if (!q || (q.currentRevision <= q.acknowledgedRevision && !held)) return;
-          event.preventDefault();
-          // The way every close goes. The window may only be hidden, and a
-          // message left open in it would no longer be saved.
-          await closeRef.current();
-          if (closedRef.current) await win.close();
+          if (q && (q.currentRevision > q.acknowledgedRevision || held)) {
+            // The way every close goes. The window may only be hidden, and a
+            // message left open in it would no longer be saved.
+            await closeRef.current();
+            // It couldn't be saved, and the message says so.
+            if (!closedRef.current) return void api.window_show();
+          }
+          await api.window_close();
         });
         if (disposed) un();
         else unlisten = un;

@@ -374,6 +374,7 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::system::app_relaunch,
             commands::system::app_quit,
             commands::system::window_close,
+            commands::system::window_show,
             commands::system::background_get,
             commands::system::background_set,
             commands::system::diagnostics_export,
