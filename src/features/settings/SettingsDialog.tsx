@@ -2,6 +2,9 @@ import React from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { Segmented } from '../../ui/Segmented';
 import { Switch } from '../../ui/Switch';
+import { useKeymapStore } from '../../keymap/keymapStore';
+import { useTabs } from '../tabs/tabsStore';
+import { useSnippets } from '../snippets/snippetsStore';
 import { useSettings } from '../../stores/settingsStore';
 import { useAccounts } from '../../stores/accountsStore';
 import { api } from '../../app/ipc/commands';
@@ -27,6 +30,39 @@ import { readSiftError } from '../../lib/siftError';
 import type { Account, BackgroundState, Settings } from '../../app/ipc/types';
 
 const accents = ['blue', 'indigo', 'violet', 'rose', 'orange', 'green', 'teal', 'graphite'] as const;
+
+/** Everything the user set up, in one file for another computer or a friend. */
+function SetupRow() {
+  const say = (e: unknown) => void toast.error(readSiftError(e).message);
+  const bring = async () => {
+    if (!(await api.setup_import())) return;
+    await Promise.all([
+      useSettings.getState().load(),
+      useKeymapStore.getState().load(),
+      useTabs.getState().load(),
+      useSnippets.getState().load(),
+    ]);
+    toast.success('Your setup is in place');
+  };
+  return (
+    <Row
+      label="Your setup"
+      hint="Settings, themes, tabs, actions, shortcuts and snippets, in one file. No mail, accounts or passwords."
+    >
+      <div style={{ display: 'flex', gap: 8 }}>
+        <Button
+          size="sm"
+          onClick={() => void api.setup_export().then((done) => void (done && toast.success('Saved')), say)}
+        >
+          Export
+        </Button>
+        <Button size="sm" onClick={() => void bring().catch(say)}>
+          Import
+        </Button>
+      </div>
+    </Row>
+  );
+}
 
 /** What happens without the window. Rust and the system own both answers. */
 function BackgroundRows() {
@@ -549,6 +585,7 @@ export function SettingsDialog({
                   ]}
                 />
               </Row>
+              <SetupRow />
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start' }}>
                 <Button onClick={() => void api.diagnostics_export()}>Export diagnostics</Button>
                 <Button

@@ -20,6 +20,7 @@ pub mod notify;
 pub mod outbox;
 pub mod outgoing;
 pub mod people;
+pub mod portable;
 pub mod prepared;
 pub mod provider;
 pub mod reminders;
@@ -32,6 +33,7 @@ pub mod search;
 pub mod secrets;
 pub mod send_later;
 pub mod snooze;
+pub mod sorting;
 pub mod sync;
 pub mod tabs;
 pub mod unsubscribe;
@@ -221,6 +223,7 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             crate::runtime::spawn_supervisor(app.app_handle().clone());
             crate::calendar::feed::spawn(app.app_handle().clone());
             tauri::async_runtime::spawn(crate::prepared::run(app.app_handle().clone()));
+            tauri::async_runtime::spawn(crate::sorting::run(app.app_handle().clone()));
             // Bounded retention for finished work (P6.6). It never touches
             // pending, failed, uncertain or scheduled operations.
             let prune_app = app.app_handle().clone();
@@ -348,6 +351,8 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::settings::shortcuts_set,
             commands::settings::snippets_get,
             commands::settings::snippets_set,
+            commands::settings::setup_export,
+            commands::settings::setup_import,
             commands::threads::split_counts,
             commands::threads::tabs_get,
             commands::threads::tabs_set,
@@ -472,6 +477,13 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::prepared::prepared_retry,
             commands::people::person_get,
             commands::people::person_note_set,
+            commands::sorting::sorting_status,
+            commands::sorting::sorting_agree,
+            commands::sorting::sorting_retry,
+            commands::sorting::sorting_try,
+            commands::sorting::sorting_save,
+            commands::sorting::sorting_move,
+            commands::sorting::sorting_undo,
         ])
         .build(tauri::generate_context!())?
         .run(|app, event| {

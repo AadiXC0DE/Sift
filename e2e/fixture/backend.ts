@@ -1699,6 +1699,11 @@ const handlers: Record<string, (args: Args) => unknown> = {
   window_show: () => null,
   window_scale: () => null,
   background_get: () => background,
+  setup_export: () => true,
+  setup_import: () => {
+    db.settings = { ...database().settings, theme: 'dark' };
+    return true;
+  },
   background_set: (args) => (background = args as typeof background),
   app_open_url: (args) => {
     openUrlCalls.push(String(args.url));

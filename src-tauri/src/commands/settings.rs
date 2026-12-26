@@ -65,6 +65,61 @@ pub async fn shortcuts_set(
     Ok(keymap)
 }
 
+/// Write the user's setup to a file they choose. False when they chose none.
+#[tauri::command]
+pub async fn setup_export(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<bool, SiftError> {
+    use tauri_plugin_dialog::DialogExt;
+    let text = crate::portable::export(&state.db).await?;
+    let (tell, told) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter("Sift setup", &["json"])
+        .set_file_name("sift-setup.json")
+        .save_file(move |path| {
+            let _ = tell.send(path);
+        });
+    let Some(path) = chosen(told).await else {
+        return Ok(false);
+    };
+    std::fs::write(path, text)?;
+    Ok(true)
+}
+
+/// Take over the setup in a file the user chooses. False when they chose none.
+#[tauri::command]
+pub async fn setup_import(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<bool, SiftError> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tell, told) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter("Sift setup", &["json"])
+        .pick_file(move |path| {
+            let _ = tell.send(path);
+        });
+    let Some(path) = chosen(told).await else {
+        return Ok(false);
+    };
+    // Something this large is no setup, and is refused like any other file.
+    let small = std::fs::metadata(&path)?.len() <= crate::portable::LARGEST;
+    let bytes = if small { std::fs::read(&path)? } else { vec![] };
+    let text = String::from_utf8_lossy(&bytes);
+    // Windows Notepad may put a mark before the text.
+    crate::portable::import(&state.db, text.trim_start_matches('\u{feff}')).await?;
+    Ok(true)
+}
+
+async fn chosen(
+    told: tokio::sync::oneshot::Receiver<Option<tauri_plugin_dialog::FilePath>>,
+) -> Option<std::path::PathBuf> {
+    told.await.ok()??.into_path().ok()
+}
+
 const SNIPPETS_KEY: &str = "snippets";
 const MAX_SNIPPETS: usize = 500;
 const MAX_SNIPPET_BYTES: usize = 64 * 1024;
@@ -98,7 +153,7 @@ pub async fn snippets_set(
     Ok(clean)
 }
 
-fn normalize_snippets(snippets: Vec<Snippet>) -> Result<Vec<Snippet>, SiftError> {
+pub(crate) fn normalize_snippets(snippets: Vec<Snippet>) -> Result<Vec<Snippet>, SiftError> {
     let invalid = |message: String| SiftError::app("snippet_invalid", message, false);
     if snippets.len() > MAX_SNIPPETS {
         return Err(invalid(format!(
