@@ -48,6 +48,7 @@ Sift becomes yours: your own tabs, actions, themes and keys. And mail you can re
 
 - The window couldn't be closed while a message was open.
 - Undoing a snooze left its label.
+- On Linux, a local model works without a keyring.
 - Enter presses the button you went to with Tab, instead of opening a conversation.
 - Switching accounts could leave a label of the other account on screen.
 - Words that are part of a command's name find that command in Ctrl+K instead of going to the AI.
