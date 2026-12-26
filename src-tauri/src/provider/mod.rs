@@ -504,8 +504,8 @@ pub struct SendRequest {
     pub from: String,
     /// Every delivery recipient, de-duplicated, Bcc included.
     pub recipients: Vec<String>,
-    /// How many `Bcc` headers the raw message is expected to carry, so the
-    /// SMTP path can prove it removed them.
+    /// How many people get a blind copy, so the SMTP path can prove that the
+    /// header naming them is gone.
     pub bcc_count: usize,
 }
 

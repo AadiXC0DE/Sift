@@ -20,6 +20,9 @@ pub struct SmtpBehavior {
     pub fail_data_552: bool,
     /// First DATA attempt fails 421, then succeeds (retry test).
     pub fail_data_421_once: bool,
+    /// The whole message arrives, but the connection ends before the answer
+    /// and the message is thrown away: the sender cannot know.
+    pub drop_after_data: bool,
 }
 
 pub struct FakeSmtp {
@@ -130,6 +133,9 @@ async fn handle(
             }
             let (f552, f421) = {
                 let b = behavior.lock().unwrap();
+                if b.drop_after_data {
+                    return;
+                }
                 (b.fail_data_552, b.fail_data_421_once)
             };
             if f421 {

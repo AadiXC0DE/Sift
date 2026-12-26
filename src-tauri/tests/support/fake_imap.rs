@@ -973,6 +973,8 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                     let mut folders = HashMap::new();
                     folders.insert(role.clone(), uid);
                     let is_draft = rest.contains("\\Draft");
+                    let head = raw.split("\r\n\r\n").next().unwrap_or_default();
+                    st.headers.insert(msgid, format!("{head}\r\n\r\n"));
                     let mut labels = vec![];
                     if is_draft {
                         labels.push("DRAFT".to_string());
@@ -1355,6 +1357,29 @@ fn uid_search(state: &Arc<Mutex<State>>, folder: &str, query: &str) -> Vec<u32> 
             .collect();
         v.sort_unstable();
         v.dedup();
+        return v;
+    }
+    // `HEADER <name> "<text>"`: the messages whose header has that text in it.
+    if let Some((name, text)) = q
+        .strip_prefix("HEADER ")
+        .and_then(|rest| rest.split_once(' '))
+    {
+        let name = format!("{}:", name.to_ascii_lowercase());
+        let text = unquote(text.trim());
+        let mut v: Vec<u32> = st
+            .msgs
+            .values()
+            .filter_map(|m| Some((m, *m.folders.get(folder)?)))
+            .filter(|(m, _)| {
+                let block = st.headers.get(&m.msgid).cloned();
+                block
+                    .unwrap_or_else(|| header_block(m))
+                    .lines()
+                    .any(|l| l.to_ascii_lowercase().starts_with(&name) && l.contains(&text))
+            })
+            .map(|(_, uid)| uid)
+            .collect();
+        v.sort_unstable();
         return v;
     }
     // ALL (ignore other criteria for the fake)

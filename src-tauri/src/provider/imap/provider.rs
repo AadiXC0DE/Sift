@@ -753,6 +753,37 @@ impl GmailImapProvider {
         self.pool.caps().await
     }
 
+    /// Run a partial tick after a send, so the Sent/All copy appears locally
+    /// with its real id within seconds (spec task 10/11). Best effort: the next
+    /// poll brings the copy if this does not.
+    async fn show_sent_copy(&self) {
+        let folders = match self.folders_cached().await {
+            Ok(folders) => folders,
+            Err(e) => {
+                log::debug!("the sent copy waits for the next sync: {e}");
+                return;
+            }
+        };
+        let mut prev = std::collections::HashMap::new();
+        for role in ["all", "trash", "junk"] {
+            if let Ok(Some(c)) = self.db.imap_get_folder(&self.account_id, role).await {
+                prev.insert(role.to_string(), c);
+            }
+        }
+        let sink = crate::provider::DbSink::new(self.db.clone());
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let _ = super::partial::run_partial_sync(
+            &self.pool,
+            &sink,
+            &self.account_id,
+            &folders,
+            &prev,
+            false,
+            &cancel,
+        )
+        .await;
+    }
+
     /// Raw MIME bytes on the account's foreground lease (user-initiated).
     async fn fetch_raw_leased(&self, message_id: &str) -> Result<(Vec<u8>, u64), SiftError> {
         let ctx = self.ctx();
@@ -1398,27 +1429,9 @@ impl Provider for GmailImapProvider {
         // The envelope is the prepared one; SMTP DATA gets the message without
         // its Bcc header (the envelope carries those blind recipients).
         super::smtp::send_gmail(&email, &pw, req).await?;
-        // On success, run a partial tick so the Sent/All copy appears locally
-        // with its real id within seconds (spec task 10/11).
-        let folders = self.folders_cached().await?;
-        let mut prev = std::collections::HashMap::new();
-        for role in ["all", "trash", "junk"] {
-            if let Ok(Some(c)) = self.db.imap_get_folder(&self.account_id, role).await {
-                prev.insert(role.to_string(), c);
-            }
-        }
-        let sink = crate::provider::DbSink::new(self.db.clone());
-        let cancel = tokio_util::sync::CancellationToken::new();
-        let _ = super::partial::run_partial_sync(
-            &self.pool,
-            &sink,
-            &self.account_id,
-            &folders,
-            &prev,
-            false,
-            &cancel,
-        )
-        .await;
+        // Delivered. From here on nothing may turn into an error: the outbox
+        // would try again, and the message would arrive twice.
+        self.show_sent_copy().await;
         // SMTP yields no id; callers use the synced Sent copy. Return the
         // Message-ID based placeholder (hex of nothing → empty) - outbox
         // treats send as Done regardless.

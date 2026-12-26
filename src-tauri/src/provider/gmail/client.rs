@@ -351,12 +351,13 @@ impl GmailClient {
         Ok(())
     }
 
-    /// The message carrying this RFC 5322 Message-ID, if Gmail has one.
+    /// The sent message carrying this RFC 5322 Message-ID, if Gmail has one.
     ///
     /// This is the receipt check for an `uncertain` send (P6.1): Gmail's own
     /// index answers whether the message was accepted, instead of Sift
-    /// guessing from a local state.
-    pub async fn find_message_by_rfc_message_id(
+    /// guessing from a local state. The draft it was sent from has the same
+    /// Message-ID and must not pass for a receipt.
+    pub async fn find_sent_by_rfc_message_id(
         &self,
         rfc_message_id: &str,
     ) -> Result<Option<IdPair>, SiftError> {
@@ -365,7 +366,11 @@ impl GmailClient {
             return Ok(None);
         }
         let page = self
-            .list_messages(None, Some(&format!("rfc822msgid:{bare}")), true)
+            .list_messages(
+                None,
+                Some(&format!("rfc822msgid:{bare} in:sent -in:drafts")),
+                true,
+            )
             .await?;
         Ok(page.messages.and_then(|m| m.into_iter().next()))
     }

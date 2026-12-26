@@ -687,6 +687,10 @@ pub async fn delete_targets_from_payload(
 /// message exists in Sent, the operation is provably done. An empty result is
 /// *not* proof of non-delivery — the caller keeps the operation uncertain and
 /// re-checks on the bounded schedule.
+///
+/// Its own draft carries the same Message-ID, so only the Sent mailbox is asked
+/// (All Mail holds the draft as well), and a copy marked as a draft never
+/// counts: taking one for a receipt would report mail as sent that never left.
 pub async fn sent_by_rfc_message_id(
     pool: &ImapPool,
     folders: &FolderMap,
@@ -696,26 +700,40 @@ pub async fn sent_by_rfc_message_id(
     if wanted.is_empty() {
         return Ok(None);
     }
-    for role in ["sent", "all"] {
-        let Some(name) = folders.name_for_role(role).map(str::to_string) else {
+    let Some(name) = folders.name_for_role("sent").map(str::to_string) else {
+        return Ok(None);
+    };
+    let mut w = pool.with_selected_worker(&name, true, &no_cancel()).await?;
+    let uids = w.conn().uid_search_header("Message-ID", &wanted).await?;
+    if uids.is_empty() {
+        return Ok(None);
+    }
+    let items = super::conn::FetchItems::new()
+        .uid()
+        .flags()
+        .gmail_labels()
+        .gmail_msgid();
+    let set = super::message::uid_set(&uids, uids.len());
+    for (uid, attrs) in w.conn().uid_fetch_items(&set, &items).await? {
+        let mut draft = false;
+        let mut hex = String::new();
+        for attr in attrs {
+            match attr {
+                super::proto::FetchAttr::Flags(names)
+                | super::proto::FetchAttr::GmailLabels(names) => {
+                    draft |= names.iter().any(|n| n.eq_ignore_ascii_case("\\Draft"));
+                }
+                super::proto::FetchAttr::GmailMsgId(id) => hex = format!("{id:x}"),
+                _ => {}
+            }
+        }
+        if draft {
             continue;
-        };
-        let uids = {
-            let mut w = pool.with_selected_worker(&name, true, &no_cancel()).await?;
-            w.conn().uid_search_header("Message-ID", &wanted).await?
-        };
-        let Some(uid) = uids.first().copied() else {
-            continue;
-        };
-        let hex = resolve_hex(pool, &name, uid).await;
-        return Ok(Some((
-            if hex.is_empty() {
-                format!("{role}:{uid}")
-            } else {
-                hex
-            },
-            String::new(),
-        )));
+        }
+        if hex.is_empty() {
+            hex = format!("sent:{uid}");
+        }
+        return Ok(Some((hex, String::new())));
     }
     Ok(None)
 }
