@@ -1,0 +1,16 @@
+{
+  "name": "Rosé Pine",
+  "author": "Rosé Pine",
+  "light": {
+    "background": "#faf4ed",
+    "text": "#575279",
+    "sidebar": "#f4ece4",
+    "accent": "#907aa9"
+  },
+  "dark": {
+    "background": "#191724",
+    "text": "#e0def4",
+    "sidebar": "#1f1d2e",
+    "accent": "#ebbcba"
+  }
+}

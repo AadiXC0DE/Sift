@@ -1,0 +1,16 @@
+{
+  "name": "Nord",
+  "author": "Sven Greb",
+  "light": {
+    "background": "#f4f6fa",
+    "text": "#2e3440",
+    "sidebar": "#e9edf4",
+    "accent": "#5e81ac"
+  },
+  "dark": {
+    "background": "#2e3440",
+    "text": "#eceff4",
+    "sidebar": "#292e39",
+    "accent": "#88c0d0"
+  }
+}

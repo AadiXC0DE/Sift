@@ -48,21 +48,27 @@ function randomToken(): string {
 }
 
 /**
- * Effective app theme, tracked from the root element the settings store writes
- * to. `system` resolves to a concrete `data-theme`, so the attribute is the
- * authority and no media query is needed here.
+ * Something of the app's look, tracked from the root element the settings store
+ * writes to. `system` resolves to a concrete `data-theme`, so the attributes
+ * are the authority and no media query is needed here.
  */
-function useAppDarkTheme(): boolean {
-  const read = () => document.documentElement.dataset.theme === 'dark';
-  return useSyncExternalStore(
-    (notify) => {
-      const observer = new MutationObserver(notify);
-      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-      return () => observer.disconnect();
-    },
-    read,
-    () => false,
-  );
+function useAppLook<T extends string | boolean>(read: () => T): T {
+  return useSyncExternalStore((notify) => {
+    const observer = new MutationObserver(notify);
+    const attributeFilter = ['data-theme', 'data-colors'];
+    observer.observe(document.documentElement, { attributes: true, attributeFilter });
+    return () => observer.disconnect();
+  }, read);
+}
+
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+
+/** The colours of the user's theme for a message without colours of its own. */
+function themeColors(): string {
+  const { dataset, style } = document.documentElement;
+  if (!dataset.colors) return '';
+  const color = (name: string) => style.getPropertyValue(name);
+  return `:where(body.sift-mail){color:${color('--n9')};background:${color('--n0')};--sift-mark:${color('--accent-soft')};--sift-quote:${color('--n7')};--sift-quote-summary:${color('--n6')}}:where(body.sift-mail a){color:${color('--accent-text')}}`;
 }
 
 // Pooled iframes (2) are managed by the parent; this component is the frame itself.
@@ -76,7 +82,8 @@ export function MailFrame({ messageId, html, allowed, darkSafe }: Props) {
   // that share an origin.
   const nonce = useMemo(randomToken, []);
   const token = useMemo(randomToken, []);
-  const appDark = useAppDarkTheme();
+  const appDark = useAppLook(isDark);
+  const colors = useAppLook(themeColors);
   // A white table or explicitly dark text is still authored presentation.
   // Keep rich mail on its own light canvas rather than recoloring only its
   // inherited text. Plain unstyled messages can safely follow the app theme.
@@ -87,6 +94,7 @@ export function MailFrame({ messageId, html, allowed, darkSafe }: Props) {
   // its pictures back; `never` keeps every message on white.
   const surface =
     !appDark || mode === 'never' ? 'light' : plain ? 'dark' : mode === 'always' ? 'inverted' : 'light';
+  const ownColors = plain && (surface === 'dark') === appDark ? colors : '';
   const finderRef = useRef<FrameFinder | null>(null);
 
   const srcdoc = useMemo(() => {
@@ -97,8 +105,8 @@ export function MailFrame({ messageId, html, allowed, darkSafe }: Props) {
     const csp = `default-src 'none'; img-src data: blob: sift-att:${remote}; media-src data: blob: sift-att:${remote}; style-src 'unsafe-inline'${remote}; font-src data:${remote}; script-src 'nonce-${nonce}'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'`;
     // Keep script bytes identical to mail-shim.js: the packaged app CSP allows
     // that exact hash. Put per-frame secrets in attributes, never in the source.
-    return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><style>${mailCss}</style></head><body class="sift-mail sift-mail-${surface}">${html ?? ''}<script nonce="${nonce}" data-token="${token}">${shimSource}</script></body></html>`;
-  }, [allowed, html, nonce, token, surface]);
+    return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><style>${mailCss}${ownColors}</style></head><body class="sift-mail sift-mail-${surface}">${html ?? ''}<script nonce="${nonce}" data-token="${token}">${shimSource}</script></body></html>`;
+  }, [allowed, html, nonce, token, surface, ownColors]);
 
   useEffect(() => {
     const finder = createFrameFinder(messageId);

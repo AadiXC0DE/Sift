@@ -1,0 +1,5 @@
+{
+  "name": "Sift",
+  "light": { "background": "#ffffff", "text": "#1f1f1d", "sidebar": "#f4f4f2", "accent": "#2f6df6" },
+  "dark": { "background": "#161615", "text": "#ececea", "sidebar": "#202020", "accent": "#2f6df6" }
+}

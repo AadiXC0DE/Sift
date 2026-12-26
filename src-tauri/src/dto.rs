@@ -1193,6 +1193,12 @@ pub struct Contact {
 pub struct Settings {
     pub theme: String,
     pub accent: String,
+    /// The colour theme in use, and the ones the user made. The interface
+    /// checks them; Rust only reads the background, for the first moment.
+    #[serde(rename = "colorTheme", default)]
+    pub color_theme: Option<serde_json::Value>,
+    #[serde(rename = "customThemes", default)]
+    pub custom_themes: Vec<serde_json::Value>,
     #[serde(rename = "uiFont")]
     pub ui_font: String,
     pub density: String,
@@ -1296,6 +1302,8 @@ impl Default for Settings {
         Self {
             theme: "system".into(),
             accent: "blue".into(),
+            color_theme: None,
+            custom_themes: Vec::new(),
             ui_font: "system".into(),
             density: "default".into(),
             reading_pane: "right".into(),

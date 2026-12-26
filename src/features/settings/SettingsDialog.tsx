@@ -15,13 +15,20 @@ import { StoragePanel } from './StoragePanel';
 import { UpdatesPanel } from '../updates/UpdatesPanel';
 import { NotificationSettings } from '../notifications/NotificationSettings';
 import { VipPanel } from '../notifications/VipPanel';
+import { ThemePicker } from '../themes/ThemePicker';
 import { SnippetsPanel } from '../snippets/SnippetsPanel';
 import { RulesPanel } from '../rules/RulesPanel';
 import { toast } from 'sonner';
 import { readSiftError } from '../../lib/siftError';
-import type { Account } from '../../app/ipc/types';
+import type { Account, Settings } from '../../app/ipc/types';
 
 const accents = ['blue', 'indigo', 'violet', 'rose', 'orange', 'green', 'teal', 'graphite'] as const;
+
+/** The accent a theme brings, in the mode that is on. */
+function themeAccent({ colorTheme }: Settings): string | undefined {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  return (colorTheme?.[dark ? 'dark' : 'light'] ?? colorTheme?.light ?? colorTheme?.dark)?.accent;
+}
 
 function AccountSettingsRow({ account }: { account: Account }) {
   const refresh = useAccounts((state) => state.refresh);
@@ -299,7 +306,7 @@ export function SettingsDialog({
           )}
           {tab === 'Appearance' && (
             <>
-              <Row label="Theme">
+              <Row label="Mode">
                 <Segmented
                   value={settings.theme as never}
                   onChange={(v) => void set({ theme: v })}
@@ -310,8 +317,19 @@ export function SettingsDialog({
                   ]}
                 />
               </Row>
+              <ThemePicker />
               <Row label="Accent">
                 <div style={{ display: 'flex', gap: 8 }}>
+                  {settings.colorTheme && (
+                    <button
+                      onClick={() => void set({ accent: 'theme' })}
+                      title="From the theme"
+                      aria-label="From the theme"
+                      aria-pressed={settings.accent === 'theme'}
+                      className="sift-swatch"
+                      style={{ background: themeAccent(settings) }}
+                    />
+                  )}
                   {accents.map((a) => (
                     <button
                       key={a}

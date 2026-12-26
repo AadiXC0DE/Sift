@@ -1,0 +1,16 @@
+{
+  "name": "Paper",
+  "author": "Sift",
+  "light": {
+    "background": "#fbf7ef",
+    "text": "#2b2620",
+    "sidebar": "#f3ecdf",
+    "accent": "#a84a24"
+  },
+  "dark": {
+    "background": "#1f1b16",
+    "text": "#ece3d4",
+    "sidebar": "#26211b",
+    "accent": "#d98350"
+  }
+}

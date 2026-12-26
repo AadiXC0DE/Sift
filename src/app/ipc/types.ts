@@ -1,4 +1,6 @@
 // DTO mirror of src-tauri/src/dto.rs - check-dto-sync.ts enforces field parity.
+import type { Theme } from '../../features/themes/theme';
+
 export interface Account {
   id: string;
   provider: string;
@@ -506,6 +508,15 @@ export interface SendHandle {
   /** The IANA zone that wall time belongs to. */
   scheduledTimezone?: string;
 }
+/** A time the user chose for Send Later. The backend checks that both agree. */
+export interface ScheduleRequest {
+  kind: 'custom';
+  notBefore: number;
+  /** `YYYY-MM-DDTHH:MM`, exactly as picked. */
+  localTime: string;
+  /** The IANA zone of that wall time. */
+  timezone: string;
+}
 export interface ComposeLimits {
   rawMimeLimitBytes: number;
 }
@@ -523,7 +534,12 @@ export interface Contact {
 }
 export interface Settings {
   theme: string;
+  /** One of Sift's accents, or `theme` for the one the colour theme brings. */
   accent: string;
+  /** The colour theme in use; `null` is Sift's own. */
+  colorTheme: Theme | null;
+  /** The ones the user made or pasted. */
+  customThemes: Theme[];
   uiFont: string;
   density: string;
   readingPane: string;
@@ -572,6 +588,8 @@ export interface Settings {
 export const defaultSettings: Settings = {
   theme: 'system',
   accent: 'blue',
+  colorTheme: null,
+  customThemes: [],
   uiFont: 'system',
   density: 'default',
   readingPane: 'right',

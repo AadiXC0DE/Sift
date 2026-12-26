@@ -10,6 +10,8 @@
       try {
         var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        var page = localStorage.getItem('sift:page-' + (dark ? 'dark' : 'light'));
+        if (page) document.documentElement.style.setProperty('--page', page);
       } catch (e) {}
     </script>
     <style>
@@ -19,10 +21,10 @@
         margin: 0;
       }
       body {
-        background: #fafaf9;
+        background: var(--page, #fafaf9);
       }
       html[data-theme='dark'] body {
-        background: #1b1b1a;
+        background: var(--page, #1b1b1a);
       }
       #sift-splash {
         position: fixed;
@@ -64,7 +66,9 @@
     </style>
   </head>
   <body>
-    <div id="sift-splash" aria-hidden="true"><img class="mark" src="/logo.png" alt="" width="76" height="76" /></div>
+    <div id="sift-splash" aria-hidden="true">
+      <img class="mark" src="/logo.png" alt="" width="76" height="76" />
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

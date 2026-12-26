@@ -107,6 +107,14 @@ pub fn http_client() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
 }
 
+/// “#1a2b3c”, as the interface stores the colours of a theme.
+fn hex_color(hex: &str) -> Option<tauri::window::Color> {
+    let digits = hex.strip_prefix('#').filter(|d| d.len() == 6)?;
+    let value = u32::from_str_radix(digits, 16).ok()?;
+    let [_, r, g, b] = value.to_be_bytes();
+    Some(tauri::window::Color(r, g, b, 255))
+}
+
 pub fn run() {
     install_crypto_provider();
     if let Err(e) = run_inner(true) {
@@ -176,11 +184,15 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
                     "light" => false,
                     _ => matches!(w.theme(), Ok(tauri::Theme::Dark)),
                 };
-                let _ = w.set_background_color(if dark {
-                    Some(tauri::window::Color(27, 27, 26, 255))
-                } else {
-                    Some(tauri::window::Color(250, 250, 249, 255))
+                let own = settings.color_theme.as_ref().and_then(|theme| {
+                    let mode = if dark { "dark" } else { "light" };
+                    hex_color(theme[mode]["background"].as_str()?)
                 });
+                let _ = w.set_background_color(Some(own.unwrap_or(if dark {
+                    tauri::window::Color(27, 27, 26, 255)
+                } else {
+                    tauri::window::Color(250, 250, 249, 255)
+                })));
                 eprintln!("perf:window-shown {}", db::now_ms());
             }
             if let Err(e) = tauri::async_runtime::block_on(crate::demo::seed_if_enabled(&db)) {
@@ -412,6 +424,8 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::compose::drafts_upsert,
             commands::compose::drafts_delete,
             commands::compose::drafts_send,
+            commands::compose::drafts_resume,
+            commands::compose::drafts_unschedule,
             commands::compose::send_cancel,
             commands::compose::compose_limits,
             commands::compose::contacts_suggest,

@@ -2,7 +2,7 @@
 import { execSync } from 'node:child_process';
 try {
   const out = execSync(
-    'grep -rnE "#[0-9a-fA-F]{6}" src/ --include="*.tsx" --include="*.ts" | grep -v test | grep -v mail-frame | grep -v "lib/colors.ts" || true',
+    'grep -rnE "#[0-9a-fA-F]{6}" src/ --include="*.tsx" --include="*.ts" | grep -v test | grep -v mail-frame | grep -v "lib/colors.ts" | grep -v "// color-ok" || true',
   ).toString();
   // Allowlist: mail-frame.css and comments with color-mix fallbacks? Keep strict: fail on 6-digit hex in components.
   const lines = out

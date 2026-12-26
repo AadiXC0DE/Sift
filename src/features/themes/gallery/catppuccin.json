@@ -1,0 +1,16 @@
+{
+  "name": "Catppuccin",
+  "author": "Catppuccin",
+  "light": {
+    "background": "#eff1f5",
+    "text": "#4c4f69",
+    "sidebar": "#e6e9ef",
+    "accent": "#8839ef"
+  },
+  "dark": {
+    "background": "#1e1e2e",
+    "text": "#cdd6f4",
+    "sidebar": "#181825",
+    "accent": "#cba6f7"
+  }
+}

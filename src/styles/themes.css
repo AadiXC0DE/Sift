@@ -1,0 +1,159 @@
+/* Settings → Appearance: choosing and making colour themes. */
+.sift-themes {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sift-themes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 12px;
+}
+.sift-theme-card,
+.sift-theme-new {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  font-size: 12px;
+  color: var(--fg-2);
+  text-align: center;
+  cursor: pointer;
+  border: none;
+}
+.sift-theme-card[aria-pressed='true'] {
+  font-weight: 600;
+  color: var(--fg);
+}
+/* A small Sift: the sidebar, two conversations and the one that is open. The
+   tokens come from the theme, set on the element itself. */
+.sift-theme-preview {
+  position: relative;
+  display: grid;
+  grid-template-rows: repeat(3, 1fr);
+  grid-template-columns: 26% 1fr;
+  gap: 5px 8px;
+  height: 64px;
+  padding: 11px 10px 11px 0;
+  overflow: hidden;
+  background: linear-gradient(to right, var(--n2) 26%, var(--n0) 26%);
+  border: 1px solid var(--n4);
+  border-radius: var(--r-md);
+}
+.sift-theme-card[aria-pressed='true'] .sift-theme-preview {
+  border-color: transparent;
+  outline: 2px solid var(--accent);
+}
+.sift-theme-card:not([aria-pressed='true']):hover .sift-theme-preview {
+  border-color: var(--n6);
+}
+.sift-theme-preview i {
+  grid-column: 2;
+  align-self: center;
+  height: 5px;
+  background: var(--n6);
+  border-radius: 3px;
+}
+.sift-theme-preview i:nth-child(1) {
+  width: 78%;
+  background: var(--n9);
+}
+.sift-theme-preview i:nth-child(2) {
+  width: 100%;
+}
+.sift-theme-preview i:nth-child(3) {
+  width: 34%;
+  height: 9px;
+  background: var(--accent-strong);
+}
+.sift-theme-preview i:nth-child(4) {
+  grid-row: 1;
+  grid-column: 1;
+  width: 50%;
+  margin-left: 9px;
+}
+.sift-theme-new {
+  align-items: center;
+  justify-content: center;
+  height: 64px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-md);
+}
+.sift-theme-new:hover {
+  color: var(--fg);
+  background: var(--n2);
+}
+.sift-theme-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.sift-theme-editor > div {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.sift-theme-editor > div .sift-field {
+  flex: 1;
+  min-width: 0;
+  margin-right: 4px;
+}
+.sift-theme-editor table {
+  width: 100%;
+  font-size: 12px;
+  color: var(--fg-2);
+  text-align: left;
+  table-layout: fixed;
+  border-spacing: 0;
+}
+.sift-theme-editor th {
+  padding: 4px 0;
+  font-weight: 400;
+}
+.sift-theme-editor tr > :first-child {
+  width: 56px;
+}
+.sift-theme-editor td {
+  padding: 4px 0;
+}
+.sift-theme-editor input[type='color'] {
+  display: block;
+  width: 44px;
+  height: 26px;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+}
+.sift-theme-editor input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.sift-theme-editor input[type='color']::-webkit-color-swatch {
+  border: none;
+  border-radius: 4px;
+}
+.sift-theme-editor p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-theme-paste {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sift-theme-paste .sift-field {
+  flex: 1;
+  min-width: 0;
+}
+.sift-theme-paste p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger-text);
+}

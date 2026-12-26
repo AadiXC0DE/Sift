@@ -1,0 +1,16 @@
+{
+  "name": "Solarized",
+  "author": "Ethan Schoonover",
+  "light": {
+    "background": "#fdf6e3",
+    "text": "#475b62",
+    "sidebar": "#f4ecd6",
+    "accent": "#268bd2"
+  },
+  "dark": {
+    "background": "#002b36",
+    "text": "#a9b6b6",
+    "sidebar": "#04323e",
+    "accent": "#2aa198"
+  }
+}
