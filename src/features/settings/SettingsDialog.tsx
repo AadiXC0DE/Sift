@@ -6,8 +6,10 @@ import { useSettings } from '../../stores/settingsStore';
 import { useAccounts } from '../../stores/accountsStore';
 import { api } from '../../app/ipc/commands';
 import { Button } from '../../ui/Button';
+import { formatShortcut } from '../../keymap/format';
 import { ShortcutList } from '../../keymap/ShortcutList';
 import { platformWords } from '../../lib/platform';
+import { SCALES } from '../../lib/scale';
 import { SETTINGS_TABS, useUi } from '../../stores/uiStore';
 import { AiSettings } from '../ai/AiSettings';
 import { CalendarSettings } from '../calendar/CalendarSettings';
@@ -401,6 +403,39 @@ export function SettingsDialog({
                     { value: 'compact', label: 'Compact' },
                     { value: 'default', label: 'Default' },
                     { value: 'comfortable', label: 'Comfortable' },
+                  ]}
+                />
+              </Row>
+              <Row label="Preview in the list">
+                <Segmented
+                  value={String(settings.snippetLines) as never}
+                  onChange={(v) => void set({ snippetLines: Number(v) })}
+                  options={[
+                    { value: '0', label: 'Off' },
+                    { value: '1', label: 'Beside the subject' },
+                    { value: '2', label: 'Own line' },
+                  ]}
+                />
+              </Row>
+              <Row
+                label="Size of everything"
+                hint={`Also with ${formatShortcut('⌘=')} and ${formatShortcut('⌘-')}.`}
+              >
+                <Segmented
+                  value={String(settings.interfaceScale) as never}
+                  onChange={(v) => void set({ interfaceScale: Number(v) })}
+                  options={SCALES.map((n) => ({ value: String(n), label: `${n}%` }))}
+                />
+              </Row>
+              <Row label="Text of messages" hint="Newsletters keep the size their sender chose.">
+                <Segmented
+                  value={String(settings.messageFontSize) as never}
+                  onChange={(v) => void set({ messageFontSize: Number(v) })}
+                  options={[
+                    { value: '13', label: 'Small' },
+                    { value: '14', label: 'Default' },
+                    { value: '16', label: 'Large' },
+                    { value: '18', label: 'Larger' },
                   ]}
                 />
               </Row>

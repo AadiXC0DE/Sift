@@ -67,3 +67,22 @@ test('settings: mail row actions cannot paint through the modal', async ({ page,
   const hidden = await page.screenshot({ clip, animations: 'disabled' });
   expect(visible.equals(hidden)).toBe(true);
 });
+
+test('settings: a preview line of its own and larger messages apply at once and stay', async ({
+  page,
+  app,
+}) => {
+  await app.gotoApp();
+  await app.ready();
+  const height = () => app.row('blue-00').evaluate((el) => el.getBoundingClientRect().height);
+  await openSetting(page, 'Appearance', 'Own line');
+  expect(await height()).toBe(74);
+  await openSetting(page, 'Appearance', 'Off');
+  expect(await height()).toBe(54);
+  await openSetting(page, 'Appearance', 'Larger');
+  await page.reload();
+  await app.ready();
+  await app.row('blue-00').click();
+  const body = page.frameLocator('iframe[title="Email"]').first().locator('body');
+  await expect(body).toHaveCSS('font-size', '18px');
+});

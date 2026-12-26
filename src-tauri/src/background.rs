@@ -27,6 +27,7 @@ pub fn setup(app: &AppHandle, window: &WebviewWindow, settings: &Settings) {
         keep: AtomicBool::new(settings.keep_running),
     });
     set_tray(app, settings.keep_running);
+    set_scale(app, settings.interface_scale);
     let hidden = settings.keep_running && std::env::args().any(|a| a == HIDDEN);
     if !hidden {
         let _ = window.show();
@@ -65,6 +66,13 @@ pub fn set_keep(app: &AppHandle, keep: bool) {
         .keep
         .store(keep, Ordering::Relaxed);
     set_tray(app, keep);
+}
+
+/// The size of everything in the window, in percent.
+pub fn set_scale(app: &AppHandle, percent: i64) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_zoom(percent.clamp(50, 200) as f64 / 100.0);
+    }
 }
 
 /// Bring the window to the front, wherever it is.

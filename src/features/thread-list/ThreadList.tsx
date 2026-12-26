@@ -118,7 +118,8 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   const accounts = useAccounts((s) => s.accounts);
   const included = useAccounts((s) => s.included);
   const density = useSettings((s) => s.settings.density);
-  const rowH = rowHeightForDensity(density);
+  const lines = useSettings((s) => s.settings.snippetLines);
+  const rowH = rowHeightForDensity(density, lines);
   const parentRef = useRef<HTMLDivElement>(null);
   // The listbox element itself (P9.5): it is the single tab stop, so activation
   // and programmatic focus both target it, never an individual row.

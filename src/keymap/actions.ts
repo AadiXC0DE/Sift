@@ -74,6 +74,8 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'global', action: 'settings', title: 'Settings', section: 'App' },
   { scope: 'global', action: 'toggleSidebar', title: 'Show or hide sidebar', section: 'App' },
   { scope: 'global', action: 'cyclePane', title: 'Change reading pane', section: 'App' },
+  { scope: 'global', action: 'larger', title: 'Larger', section: 'App' },
+  { scope: 'global', action: 'smaller', title: 'Smaller', section: 'App' },
   { scope: 'global', action: 'help', title: 'Keyboard shortcuts', section: 'App' },
 ];
 

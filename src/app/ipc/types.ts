@@ -569,6 +569,8 @@ export interface Settings {
   sidebarLabels: string;
   messageFont: string;
   messageFontSize: number;
+  /** Percent of the normal size, for the whole window. */
+  interfaceScale: number;
   darkModeEmails: string;
   afterArchive: string;
   undoSendDelay: number;
@@ -622,6 +624,7 @@ export const defaultSettings: Settings = {
   sidebarLabels: 'collapse',
   messageFont: 'system',
   messageFontSize: 14,
+  interfaceScale: 100,
   darkModeEmails: 'auto',
   afterArchive: 'next',
   undoSendDelay: 10,

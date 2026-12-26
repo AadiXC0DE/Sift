@@ -36,6 +36,8 @@ function applyTheme(s: Settings) {
     // Without storage the launch starts in Sift's own colour.
   }
   root.dataset.density = s.density;
+  // What the user writes is as large as what they read.
+  root.style.setProperty('--fs-message', `${s.messageFontSize}px`);
   applyUiFont(s.uiFont);
 }
 
@@ -64,6 +66,7 @@ export const useSettings = create<S>((set, get) => ({
     set({ settings: next });
     applyTheme(next);
     if (p.readingPane) applyPane(next);
+    if (p.interfaceScale) void api.window_scale(p.interfaceScale).catch(() => {});
     // A body rendered under one privacy policy must not survive a change to it.
     if (remotePolicyChanged(prev, next)) bumpPrivacyGeneration();
     try {

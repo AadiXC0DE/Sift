@@ -214,6 +214,7 @@ export const api = {
   /** Close the window the way the user chose: hide it, or quit. */
   window_close: () => call<void>('window_close'),
   window_show: () => call<void>('window_show'),
+  window_scale: (percent: number) => call<void>('window_scale', { percent }),
   background_get: () => call<BackgroundState>('background_get'),
   background_set: (next: BackgroundState) => call<BackgroundState>('background_set', { ...next }),
   unsubscribe: (account_id: string, message_id: string) =>

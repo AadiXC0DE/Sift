@@ -311,6 +311,11 @@ pub async fn window_close(app: tauri::AppHandle) {
     crate::background::close(&app);
 }
 
+#[tauri::command]
+pub async fn window_scale(app: tauri::AppHandle, percent: i64) {
+    crate::background::set_scale(&app, percent);
+}
+
 /// Bring it back: something in it needs the user.
 #[tauri::command]
 pub async fn window_show(app: tauri::AppHandle) {

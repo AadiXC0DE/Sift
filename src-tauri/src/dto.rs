@@ -1220,6 +1220,9 @@ pub struct Settings {
     pub message_font: String,
     #[serde(rename = "messageFontSize")]
     pub message_font_size: i64,
+    /// Percent of the normal size, for the whole window.
+    #[serde(rename = "interfaceScale", default = "settings_scale")]
+    pub interface_scale: i64,
     #[serde(rename = "darkModeEmails")]
     pub dark_mode_emails: String,
     #[serde(rename = "afterArchive")]
@@ -1307,6 +1310,10 @@ fn settings_true() -> bool {
     true
 }
 
+fn settings_scale() -> i64 {
+    100
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -1323,6 +1330,7 @@ impl Default for Settings {
             sidebar_labels: "collapse".into(),
             message_font: "system".into(),
             message_font_size: 14,
+            interface_scale: 100,
             dark_mode_emails: "auto".into(),
             after_archive: "next".into(),
             undo_send_delay: 10,

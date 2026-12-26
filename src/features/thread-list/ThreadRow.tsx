@@ -126,7 +126,9 @@ export const ThreadRowView = memo(function ThreadRowView({
 }: Props) {
   const avatars = useSettings((s) => s.settings.avatarsInList);
   const density = useSettings((s) => s.settings.density);
+  const lines = useSettings((s) => s.settings.snippetLines);
   const compact = density === 'compact';
+  const ownLine = lines > 1 && !compact;
   const unread = row.unreadCount > 0;
   // Chips carry real label names, resolved per account (P3.6).
   const names = useLabels((s) => s.names);
@@ -149,9 +151,10 @@ export const ThreadRowView = memo(function ThreadRowView({
     </span>
   );
   const subject = decodeRfc2047(row.subject) || '(No subject)';
-  const beside = row.matchedFile ? '' : decodeRfc2047(row.snippet);
+  const preview = row.matchedFile || lines === 0 ? '' : decodeRfc2047(row.snippet);
+  const beside = ownLine ? '' : preview;
   const text =
-    row.line && !row.matchedFile ? (
+    row.line && !row.matchedFile && !ownLine ? (
       <span className="sift-row-text" data-prepared title={row.line}>
         <b>{subject}</b> <span>{row.line}</span>
       </span>
@@ -190,7 +193,10 @@ export const ThreadRowView = memo(function ThreadRowView({
       data-density={density}
       data-row-key={rowKey(row)}
       data-testid={`row-${row.id}`}
-      style={{ height: rowHeightForDensity(density), background: rowSurface(focused, selected, hovered) }}
+      style={{
+        height: rowHeightForDensity(density, lines),
+        background: rowSurface(focused, selected, hovered),
+      }}
       title={showStripe && accountLabel ? accountLabel : undefined}
       onClick={(e) => {
         // Modifier clicks keep the current anchor: resolve the toggle before
@@ -237,6 +243,14 @@ export const ThreadRowView = memo(function ThreadRowView({
             {overflow > 0 && <span className="sift-row-date">+{overflow}</span>}
             {flags}
           </div>
+          {ownLine && (
+            <div>
+              {/* What it is about, when that is known, and its first words when not. */}
+              <span className="sift-row-text" title={row.line ?? undefined}>
+                {row.line || preview}
+              </span>
+            </div>
+          )}
         </div>
       )}
     </div>

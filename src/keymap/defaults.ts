@@ -61,6 +61,8 @@ export const siftKeymap: Keymap = {
   'global:settings': ['⌘,'],
   'global:toggleSidebar': ['⌘\\'],
   'global:cyclePane': ['`'],
+  'global:larger': ['⌘=', '⌘+'],
+  'global:smaller': ['⌘-'],
   'global:help': ['?'],
 };
 

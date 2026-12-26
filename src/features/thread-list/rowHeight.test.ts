@@ -9,6 +9,9 @@ describe('P3.5 shared row-height token', () => {
     expect(rowHeightForDensity('comfortable')).toBe(66);
     expect(rowHeightForDensity(undefined)).toBe(DEFAULT_ROW_HEIGHT);
     expect(rowHeightForDensity('nonsense')).toBe(DEFAULT_ROW_HEIGHT);
+    // The preview below the subject needs a line, except where all is one line.
+    expect(rowHeightForDensity('default', 2)).toBe(74);
+    expect(rowHeightForDensity('compact', 2)).toBe(32);
   });
 
   it('restores the top visible row and its offset across a density change', () => {

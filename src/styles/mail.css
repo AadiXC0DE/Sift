@@ -464,6 +464,7 @@
 }
 .sift-editor .ProseMirror {
   min-height: 100%;
+  font-size: var(--fs-message);
   outline: none;
   box-shadow: none;
 }
