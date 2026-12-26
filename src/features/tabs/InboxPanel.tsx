@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { toast } from 'sonner';
-import { api } from '../../app/ipc/commands';
 import type { InboxTab } from '../../app/ipc/types';
 import { readSiftError } from '../../lib/siftError';
 import { useSettings } from '../../stores/settingsStore';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import { Switch } from '../../ui/Switch';
+import { SortingState } from './SortingState';
+import { TabEditor } from './TabEditor';
 import { useTabs } from './tabsStore';
 import '../../styles/tabs.css';
 
@@ -55,7 +56,7 @@ export function InboxPanel({ accountIds }: { accountIds: string[] }) {
               <li key={tab.id}>
                 <button onClick={() => setEditing(tab)}>
                   <b>{tab.name}</b>
-                  <span>{tab.query}</span>
+                  <span>{tab.words ?? tab.query}</span>
                 </button>
                 <IconButton
                   size="sm"
@@ -77,106 +78,9 @@ export function InboxPanel({ accountIds }: { accountIds: string[] }) {
             ))}
           </ul>
         )}
+        {tabs.some((t) => t.words != null) && <SortingState />}
         <Button onClick={() => setEditing({ id: '', name: '', query: '' })}>New tab</Button>
       </div>
     </>
   );
-}
-
-const EXAMPLES = ['from:acme.com', 'subject:invoice', 'label:Travel', 'has:attachment'];
-
-function TabEditor({ tab, accountIds, onDone }: { tab: InboxTab; accountIds: string[]; onDone: () => void }) {
-  const { tabs, save } = useTabs();
-  const [name, setName] = useState(tab.name);
-  const [query, setQuery] = useState(tab.query);
-  const [error, setError] = useState<string | null>(null);
-  const count = useCount(accountIds, query);
-  const commit = async (next: InboxTab[]) => {
-    try {
-      await save(next);
-      onDone();
-    } catch (e) {
-      setError(readSiftError(e).message);
-    }
-  };
-  return (
-    <form
-      className="sift-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const next = { id: tab.id || crypto.randomUUID(), name, query };
-        void commit(tab.id ? tabs.map((t) => (t.id === tab.id ? next : t)) : [...tabs, next]);
-      }}
-    >
-      <label>
-        Name
-        <input
-          className="sift-field"
-          autoFocus
-          maxLength={24}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Clients"
-        />
-      </label>
-      <label>
-        What belongs in it
-        <input
-          className="sift-field"
-          spellCheck={false}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setError(null);
-          }}
-          placeholder="from:acme.com OR from:globex.com"
-        />
-      </label>
-      <p>
-        The same words as in the search field, such as {EXAMPLES.slice(0, -1).join(', ')} or {EXAMPLES.at(-1)}
-        . Put OR between two that both count.
-      </p>
-      {count && !error && <p role="status">{count}</p>}
-      {error && <p role="alert">{error}</p>}
-      <div>
-        {tab.id && (
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => void commit(tabs.filter((t) => t.id !== tab.id))}
-          >
-            Delete
-          </Button>
-        )}
-        <span />
-        <Button type="button" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" variant="primary">
-          Save tab
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-/** What the tab would show, a moment after the last key. */
-function useCount(accountIds: string[], query: string): string | null {
-  const [text, setText] = useState<string | null>(null);
-  const accounts = accountIds.join(',');
-  useEffect(() => {
-    if (!query.trim()) return setText(null);
-    let live = true;
-    const wait = setTimeout(() => {
-      api.tabs_count(accounts ? accounts.split(',') : [], query).then(
-        (n) => live && setText(`${n === 1 ? '1 conversation' : `${n} conversations`} in your inbox now.`),
-        (e) => live && setText(readSiftError(e).message),
-      );
-    }, 250);
-    return () => {
-      live = false;
-      clearTimeout(wait);
-    };
-  }, [accounts, query]);
-  return text;
 }

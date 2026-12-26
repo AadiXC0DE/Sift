@@ -59,3 +59,100 @@
 .sift-tabs-own li > button:first-child:hover span {
   color: var(--fg-2);
 }
+.sift-tabs-own p {
+  margin: 0;
+  color: var(--fg-2);
+}
+
+/* What belongs in a tab: a search, or words with a try on recent mail. */
+.sift-tab-what {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sift-tab-what > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+/* It has the room at its sides already. */
+.sift-tab-what .sift-ai-connect {
+  padding: 4px 0 0;
+}
+.sift-try {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+.sift-try > header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--fg-3);
+}
+.sift-try > header .sift-btn {
+  flex-shrink: 0;
+}
+.sift-try > header > span[role='status'] {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.sift-try > p[role='status'] {
+  color: var(--fg);
+}
+.sift-try > ul {
+  align-self: stretch;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+.sift-try li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 48px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.sift-try li > div {
+  flex: 1;
+  min-width: 0;
+}
+.sift-try li > div > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-try li b {
+  margin-right: 6px;
+  font-weight: 500;
+}
+.sift-try li small {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-try li[data-out] span {
+  color: var(--fg-3);
+}
+.sift-try li .sift-btn {
+  flex-shrink: 0;
+  width: 96px;
+  padding: 0 !important;
+}
+
+/* The line in an open conversation that says why it is in its tab. */
+.sift-in-tab {
+  font-size: 12.5px;
+  color: var(--fg-2);
+}
+.sift-in-tab .sift-link {
+  color: var(--fg-3);
+}
+.sift-in-tab .sift-link:hover {
+  color: var(--fg);
+}

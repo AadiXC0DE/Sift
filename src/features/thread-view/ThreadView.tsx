@@ -40,6 +40,7 @@ import { runOwnAction } from '../own-actions/run';
 import { Summary, hasSummary, summaryKey } from '../ai/Summary';
 import { InvitationCard } from '../calendar/InvitationCard';
 import { canBeDone, markDone } from '../prepared/done';
+import { InTab, useMoveToTab } from '../tabs/InTab';
 import { AttachmentStrip } from './AttachmentStrip';
 import { PersonName } from '../people/PersonName';
 import { ABOUT_SENDER, cardId, isMine, usePersonCard } from '../people/personStore';
@@ -717,6 +718,7 @@ export function ThreadView({
             ))}
           </div>
         )}
+        <InTab thread={detail} />
       </header>
       <div className="sift-reader-body">
         {summaryOpen && aiName && <Summary thread={detail} onClose={() => setSummaryFor('')} />}
@@ -909,6 +911,7 @@ export function ThreadView({
 
 function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mode: string) => void }) {
   const customActions = useSettings((s) => s.settings.customActions);
+  const moveToTab = useMoveToTab(detail);
   const keymap = useKeymapStore((s) => s.keymap);
   const { accountId, id: threadId } = detail;
   const starred = detail.messages.some((m) => m.isStarred);
@@ -1060,6 +1063,7 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
               setLabelOpen(true);
             },
           },
+          ...moveToTab,
           {
             label: unread ? 'Mark as read' : 'Mark as unread',
             hint: '⇧i',

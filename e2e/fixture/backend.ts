@@ -18,6 +18,7 @@
  */
 import { aiCommands, aiControl, aiStatus } from './ai';
 import { preparedControl, preparedInbox } from './prepared';
+import { sortingControl, sortingInbox } from './sorting';
 import { calendarCommands, calendarControl } from './calendar';
 import { cleanupCommands } from './cleanup';
 import { peopleCommands } from './people';
@@ -395,7 +396,12 @@ const inTab = (t: FixtureThread, query: string): boolean =>
       .toLowerCase()
       .includes(word);
   });
-const tabOf = (t: FixtureThread): string => tabs.find((tab) => inTab(t, tab.query))?.id ?? 'rest';
+const tabOf = (t: FixtureThread): string => {
+  const row = sorting.row(t);
+  const fits = (tab: InboxTab) => (tab.words == null ? inTab(t, tab.query) : row?.tabId === tab.id);
+  const own = row?.byUser ? tabs.find((tab) => tab.id === row.tabId) : undefined;
+  return (own ?? tabs.find(fits))?.id ?? 'rest';
+};
 
 function pageOf(query: ThreadsQuery, source: FixtureThread[], tab?: string | null): ThreadsPage {
   if (query.split === 'waiting') {
@@ -453,6 +459,16 @@ const isPerson = (t: FixtureThread) =>
   splitOf(t) === 'people' && !messagesOf(t.accountId, t.id).some((m) => m.listUnsubscribe);
 const prepared = preparedInbox(database, isPerson, aiStatus);
 if (new URLSearchParams(window.location.search).has('ready')) prepared.all();
+const setTabs = (next: InboxTab[]) => {
+  tabs = next;
+  localStorage.setItem('fixture:tabs', JSON.stringify(tabs));
+};
+const sorting = sortingInbox(
+  database,
+  (t) => viewMatches(t, { kind: 'inbox' }),
+  { get: () => tabs, set: setTabs },
+  aiStatus,
+);
 
 function threadRows(): FixtureThread[] {
   return database().threads;
@@ -727,6 +743,7 @@ function threadDetail(accountId: string, threadId: string): ThreadDetail {
     labelIds: [...t.labelIds],
     messages: messagesOf(accountId, threadId).map(stripMessage),
     ...prepared.detail(t),
+    ...sorting.detail(t, tabOf(t)),
   };
 }
 
@@ -963,6 +980,7 @@ let background = { keepRunning: true, startAtLogin: false };
 const handlers: Record<string, (args: Args) => unknown> = {
   ...aiCommands(threadRows, prepared.changed),
   ...prepared.commands,
+  ...sorting.commands,
   ...calendarCommands({
     enqueue: (accountId, subject, to) => {
       const localId = `answer-${database().nextOpId}`;
@@ -1131,8 +1149,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
   threads_query: (args) => pageOf(args.query as ThreadsQuery, threadRows(), args.tab as string | null),
   tabs_get: () => tabs,
   tabs_set: (args) => {
-    tabs = args.tabs as InboxTab[];
-    localStorage.setItem('fixture:tabs', JSON.stringify(tabs));
+    setTabs(args.tabs as InboxTab[]);
     return tabs;
   },
   tabs_count: (args) =>
@@ -2066,6 +2083,7 @@ export interface FixtureControl {
     ai: typeof aiControl;
     calendar: typeof calendarControl;
     prepared: typeof preparedControl;
+    sorting: typeof sortingControl;
     mutateThread: (accountId: string, threadId: string, patch: Partial<FixtureThread>) => void;
     injectNewMail: (accountId: string, id: string, subject: string) => void;
     reset: () => void;
@@ -2199,6 +2217,7 @@ export function installControl(): void {
       ai: aiControl,
       calendar: calendarControl,
       prepared: preparedControl,
+      sorting: sortingControl,
       mutateThread: (accountId, threadId, patch) => {
         const t = findThread(accountId, threadId);
         if (!t) throw new Error('thread_not_found');
@@ -2247,6 +2266,7 @@ export function installControl(): void {
         database().threads.push(t);
         afterMutation([accountId], [id]);
         prepared.arrived();
+        sorting.arrived(t);
         // The runtime notifies after the metadata commit, exactly once per
         // message unless a burst was grouped (P8.4).
         notifyThread(accountId, t);
