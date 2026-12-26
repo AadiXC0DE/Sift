@@ -2,13 +2,13 @@
 import '../styles/landing.css';
 import CompareTable from '../components/CompareTable.astro';
 import Downloads from '../components/Downloads.astro';
+import Look from '../components/Look.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
 import { gallery } from '../../../src/features/themes/gallery';
 import sift from '../../../src/features/themes/sift.json';
 import { faqs } from '../lib/faq';
 import { LICENSE_NAME, LICENSE_URL, REPO_URL, githubMark } from '../lib/project';
 import { releaseState, releaseView } from '../lib/release';
-import { slug } from '../lib/themes';
 
 const release = releaseView(await releaseState());
 const version = release.version?.replace(/^v/, '');
@@ -88,8 +88,6 @@ const inbox = (() => {
     ...quiet.splice(0, k === needs.length - 1 ? 99 : 3).map(([from, subject]) => ({ from, subject, text: '', line: '', k: -1 })),
   ]);
 })();
-/** Which slice shows its light side. */
-const light = new Set(['Sift', 'Harbor', 'Moss', 'Rosé Pine']);
 /** Four rows of a keyboard: what is on the key, how wide it is, and what it does here. */
 const keyboard = [
   [['tab', 1.5], ...'qwertyuiop[]'.split(''), ['\\', 1]],
@@ -120,9 +118,7 @@ const faqLd = {
 
   <section class="hero band">
     <div class="wrap hero-copy">
-      <h1 aria-label="Mail, sifted.">
-        {[...'Mail, sifted.'].map((c) => (c === ' ' ? ' ' : <span data-letter aria-hidden="true">{c}</span>))}
-      </h1>
+      <h1>Mail, sifted.</h1>
       <div class="hero-side">
         <p>
           Sift is a fast Gmail app for Mac, Windows and Linux. It says what each message wants, has your reply ready,
@@ -277,27 +273,23 @@ const faqLd = {
   </section>
 
   <section class="yours" aria-labelledby="yours-title">
-    <div class="wrap">
-      <header>
+    <div class="wrap yours-grid">
+      <div>
         <h2 id="yours-title">Make it yours.</h2>
-        <p>Click a slice: this page and the app change with it. Or mix your own from four colors.</p>
-      </header>
-    </div>
-    <div class="fan" aria-hidden="true">
-      {[sift, ...gallery].map((theme) => (<img data-slug={slug(theme.name)} data-mode={light.has(theme.name) ? 'light' : 'dark'} width="1600" height="1000" alt="" decoding="async" />))}
-    </div>
-    <div class="wrap yours-foot">
-      <p class="fan-name" aria-hidden="true"><span>Sift</span></p>
-      <div class="themes" role="group" aria-label="Themes">
-        {
-          [sift, ...gallery].map((theme) => (
-            <button type="button" aria-pressed={theme.name === 'Sift' ? 'true' : 'false'} data-theme-name={theme.name}>
-              {theme.name}
-            </button>
-          ))
-        }
+        <div class="themes" role="group" aria-label="Themes">
+          <span class="themes-mark" aria-hidden="true"></span>
+          {
+            [sift, ...gallery].map((theme) => (
+              <button type="button" aria-pressed={theme.name === 'Sift' ? 'true' : 'false'} data-theme-name={theme.name}>
+                {theme.name}
+              </button>
+            ))
+          }
+        </div>
       </div>
+      <Look />
       <div class="wells">
+        <p>Or mix your own:</p>
         {
           ['background', 'sidebar', 'text', 'accent'].map((part) => (
             <label>
@@ -306,10 +298,7 @@ const faqLd = {
             </label>
           ))
         }
-        <button type="button" class="btn btn-secondary" id="shuffle">
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="3" /><path d="M5.500 5.500h.01M10.500 5.500h.01M8 8h.01M5.500 10.500h.01M10.500 10.500h.01" /></svg>
-          Surprise me
-        </button>
+        <button type="button" class="btn btn-secondary" id="shuffle">Surprise me</button>
         <button type="button" class="btn btn-secondary" id="copy-theme" aria-live="polite">Copy it for Sift</button>
       </div>
     </div>

@@ -144,6 +144,19 @@ const graph = {
     </script>
   </head>
   <body>
+    <script is:inline>
+      // Not letter by letter as they arrive: headline, text and buttons together.
+      // If a typeface takes too long, Arial stands in for it at the same size.
+      (() => {
+        const root = document.documentElement;
+        const faces = ["600 1em 'Funnel Display'", "400 1em 'Schibsted Grotesk'"];
+        if (!document.fonts || faces.every((f) => document.fonts.check(f))) return;
+        root.dataset.early = '';
+        const show = () => delete root.dataset.early;
+        Promise.all(faces.map((f) => document.fonts.load(f))).then(show, show);
+        setTimeout(show, 1500);
+      })();
+    </script>
     <a class="skip-link" href="#main">Skip to content</a>
     <SiteNav path={path} />
 

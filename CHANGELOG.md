@@ -3,7 +3,7 @@
 ## v2.2.1 (2026-12-26)
 
 - **A new mark**: a disc cut in half, with the halves moved apart. Sorted, and an S. It is the same everywhere now, from the taskbar to the browser tab.
-- The [website](https://usesift.xyz) is new. You can throw its mail around, press its keys and cut it into eleven themes.
+- The [website](https://usesift.xyz) is new. You can throw its mail around, press its keys and try on its themes.
 
 ## v2.2.0 (2026-12-26)
 

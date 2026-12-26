@@ -53,15 +53,12 @@ test('a theme colors the page, follows light and dark, and Sift’s own comes ba
   await page.goto('/');
   const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   const own = await background();
-  // Its slice is a dark one, and so the page is.
+  // It shows its dark side first, and so does the page.
   await page.getByRole('button', { name: 'Gruvbox' }).click();
   await expect.poll(background).toBe('rgb(40, 40, 40)');
   await page.click('#theme-toggle');
   await expect.poll(background).toBe('rgb(251, 241, 199)');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  const picture = page.locator('.fan img[data-slug=gruvbox]');
-  await expect(picture).toHaveAttribute('src', '/theme-gruvbox-light.webp');
-  await expect.poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
   await page.click('#theme-toggle');
   await expect.poll(background).toBe('rgb(40, 40, 40)');
   await page.click('#theme-toggle');
@@ -380,4 +377,81 @@ test('the app looks like its picture when it takes its place', async ({ page }) 
   // The picture has twice the pixels, so its letters are a little softer. A
   // different time or a row out of place is far more than this.
   expect(different).toBeLessThan(0.012);
+});
+
+test('the first screen is blue at once, and its words come together', async ({ page }) => {
+  await page.route(/\.woff2$/, async (route) => {
+    // One typeface much later than the other.
+    await new Promise((r) => setTimeout(r, route.request().url().includes('schibsted') ? 700 : 50));
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'commit' });
+  const seen: { words: number; fonts: boolean; high: boolean }[] = [];
+  for (let i = 0; i < 40; i++) {
+    const now = await page.evaluate(() => {
+      const copy = document.querySelector('.hero-copy');
+      const hero = document.querySelector('.hero');
+      return copy && hero
+        ? {
+            words: Number(getComputedStyle(copy).opacity),
+            fonts: ["600 1em 'Funnel Display'", "400 1em 'Schibsted Grotesk'"].every((f) =>
+              document.fonts.check(f),
+            ),
+            high: hero.getBoundingClientRect().bottom >= innerHeight,
+          }
+        : null;
+    });
+    if (now) seen.push(now);
+    await page.waitForTimeout(40);
+  }
+  expect(seen.every((s) => s.high)).toBe(true);
+  expect(seen.filter((s) => s.words > 0 && !s.fonts)).toEqual([]);
+  expect(seen.some((s) => s.words === 0)).toBe(true);
+  expect(seen.at(-1)!.words).toBe(1);
+});
+
+test('a theme somebody points at colors its section, and the page only when it is pressed', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.locator('.look').scrollIntoViewIfNeeded();
+  const color = (what: string) => page.locator(what).evaluate((e) => getComputedStyle(e).backgroundColor);
+  const own = await color('body');
+  await page.hover('[data-theme-name=Nord]');
+  await expect.poll(() => color('.yours')).toBe('rgb(46, 52, 64)');
+  await expect.poll(() => color('.look')).toBe('rgb(46, 52, 64)');
+  expect(await color('body')).toBe(own);
+  // It stops going around by itself, and is as before when nobody points.
+  await page.waitForTimeout(2200);
+  expect(await color('.yours')).toBe('rgb(46, 52, 64)');
+  await page.mouse.move(1430, 860);
+  await expect.poll(() => color('.yours')).toBe(own);
+  await page.click('[data-theme-name=Nord]');
+  await expect.poll(() => color('body')).toBe('rgb(46, 52, 64)');
+  await page.click('[data-theme-name=Sift]');
+  await expect(page.locator('[data-theme-name=Sift]')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the mail that falls never covers the headline', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect
+    .poll(() =>
+      page
+        .locator('.sky .slip')
+        .evaluateAll((all) => all.filter((s) => (s as HTMLElement).style.visibility === 'visible').length),
+    )
+    .toBeGreaterThan(4);
+  for (let i = 0; i < 12; i++) {
+    const top = await page.evaluate(() => {
+      const r = document.querySelector('h1')!.getBoundingClientRect();
+      return [0.1, 0.35, 0.6, 0.85].map(
+        (x) =>
+          document.elementFromPoint(r.left + r.width * x, r.top + r.height / 2)?.closest('.slip') ?? null,
+      );
+    });
+    expect(top.every((t) => t === null)).toBe(true);
+    await page.waitForTimeout(120);
+  }
 });

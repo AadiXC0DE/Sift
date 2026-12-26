@@ -3,13 +3,13 @@
   font-family: 'Funnel Display';
   src: url('/fonts/funnel-display.woff2') format('woff2');
   font-weight: 300 800;
-  font-display: block;
+  font-display: swap;
 }
 @font-face {
   font-family: 'Schibsted Grotesk';
   src: url('/fonts/schibsted-grotesk.woff2') format('woff2');
   font-weight: 400 900;
-  font-display: block;
+  font-display: swap;
 }
 
 /* As wide and as high as the two above, so that nothing moves if they are late. */
@@ -136,6 +136,11 @@ button:focus-visible,
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 6px;
+}
+
+/* Words come when both typefaces are there, all at once (see SiteLayout). */
+:root[data-early] :is(.nav-inner, .hero-copy, .page) {
+  opacity: 0;
 }
 
 /* ---------- Nav ---------- */
