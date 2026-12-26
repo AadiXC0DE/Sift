@@ -15,6 +15,7 @@ import { StoragePanel } from './StoragePanel';
 import { UpdatesPanel } from '../updates/UpdatesPanel';
 import { NotificationSettings } from '../notifications/NotificationSettings';
 import { VipPanel } from '../notifications/VipPanel';
+import { ActionsPanel } from '../own-actions/ActionsPanel';
 import { InboxPanel } from '../tabs/InboxPanel';
 import { ThemePicker } from '../themes/ThemePicker';
 import { SnippetsPanel } from '../snippets/SnippetsPanel';
@@ -460,6 +461,7 @@ export function SettingsDialog({
           )}
           {tab === 'VIPs' && <VipPanel accountIds={accountIds} accountNames={accountNames} />}
           {tab === 'Rules' && <RulesPanel accountIds={accountIds} accountNames={accountNames} />}
+          {tab === 'Actions' && <ActionsPanel />}
           {tab === 'Snippets' && <SnippetsPanel />}
           {tab === 'Privacy' && (
             <>

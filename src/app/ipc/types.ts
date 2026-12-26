@@ -1,4 +1,5 @@
 // DTO mirror of src-tauri/src/dto.rs - check-dto-sync.ts enforces field parity.
+import type { StepKind } from '../../features/actions/steps';
 import type { Theme } from '../../features/themes/theme';
 
 export interface Account {
@@ -538,6 +539,18 @@ export interface Contact {
   lastUsedAt: number;
   useCount: number;
 }
+export interface OwnStep {
+  what: StepKind;
+  /** For labels: the name. */
+  label: string;
+  /** For snooze: “tomorrow”, worked out each time. */
+  when: string;
+}
+export interface OwnAction {
+  id: string;
+  name: string;
+  steps: OwnStep[];
+}
 export interface Settings {
   theme: string;
   /** One of Sift's accents, or `theme` for the one the colour theme brings. */
@@ -546,6 +559,8 @@ export interface Settings {
   colorTheme: Theme | null;
   /** The ones the user made or pasted. */
   customThemes: Theme[];
+  /** Several steps under one name; see features/own-actions. */
+  customActions: OwnAction[];
   uiFont: string;
   density: string;
   readingPane: string;
@@ -598,6 +613,7 @@ export const defaultSettings: Settings = {
   accent: 'blue',
   colorTheme: null,
   customThemes: [],
+  customActions: [],
   uiFont: 'system',
   density: 'default',
   readingPane: 'right',

@@ -15,6 +15,7 @@ export const SETTINGS_TABS = [
   'Notifications',
   'VIPs',
   'Rules',
+  'Actions',
   'Snippets',
   'Shortcuts',
   'Privacy',

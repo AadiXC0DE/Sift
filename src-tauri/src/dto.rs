@@ -1202,6 +1202,9 @@ pub struct Settings {
     pub color_theme: Option<serde_json::Value>,
     #[serde(rename = "customThemes", default)]
     pub custom_themes: Vec<serde_json::Value>,
+    /// Several steps under one name. Run and checked by the interface.
+    #[serde(rename = "customActions", default)]
+    pub custom_actions: Vec<serde_json::Value>,
     #[serde(rename = "uiFont")]
     pub ui_font: String,
     pub density: String,
@@ -1311,6 +1314,7 @@ impl Default for Settings {
             accent: "blue".into(),
             color_theme: None,
             custom_themes: Vec::new(),
+            custom_actions: Vec::new(),
             ui_font: "system".into(),
             density: "default".into(),
             reading_pane: "right".into(),

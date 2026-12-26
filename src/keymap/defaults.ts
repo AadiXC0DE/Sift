@@ -107,6 +107,10 @@ export function toBindings(map: Keymap): Binding[] {
       }
     }
   }
+  for (const [id, keys] of Object.entries(map)) {
+    if (!id.startsWith('global:own-')) continue;
+    for (const key of keys) out.push({ key, scope: 'global', action: id.slice('global:'.length) });
+  }
   return out;
 }
 

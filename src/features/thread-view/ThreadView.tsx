@@ -35,6 +35,8 @@ import { unsubscribe } from './unsubscribe';
 import { SUMMARIZE, useAiFor } from '../ai/aiStore';
 import { ReplyChoices, useReadyReplies } from '../ai/ReplyChoices';
 import { Translation, ownLanguage } from '../ai/Translation';
+import { keyId, readActions } from '../own-actions/ownActions';
+import { runOwnAction } from '../own-actions/run';
 import { Summary, hasSummary, summaryKey } from '../ai/Summary';
 import { InvitationCard } from '../calendar/InvitationCard';
 import { canBeDone, markDone } from '../prepared/done';
@@ -906,6 +908,8 @@ export function ThreadView({
 }
 
 function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mode: string) => void }) {
+  const customActions = useSettings((s) => s.settings.customActions);
+  const keymap = useKeymapStore((s) => s.keymap);
   const { accountId, id: threadId } = detail;
   const starred = detail.messages.some((m) => m.isStarred);
   const unread = detail.messages.some((m) => m.isUnread);
@@ -1043,6 +1047,11 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
                 },
               ]
             : []),
+          ...readActions(customActions).map((a) => ({
+            label: a.name,
+            hint: keymap[keyId(a.id)]?.[0],
+            action: () => runOwnAction(a, [{ accountId, threadIds: [threadId] }]),
+          })),
           {
             label: 'Move to…',
             hint: 'v',
