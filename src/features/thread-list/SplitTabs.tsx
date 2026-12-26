@@ -1,33 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import { on } from '../../app/ipc/events';
 import { useUi } from '../../stores/uiStore';
 import { useAiConnected } from '../ai/aiStore';
 import { usePrepares } from '../prepared/state';
-import type { InboxSplit, SplitCounts } from '../../app/ipc/types';
+import type { SplitCounts } from '../../app/ipc/types';
+import type { Place } from '../tabs/tabsStore';
 
-export const SPLITS: { value: InboxSplit; label: string }[] = [
-  { value: 'people', label: 'People' },
-  { value: 'notifications', label: 'Notifications' },
-  { value: 'newsletters', label: 'Newsletters' },
-];
-
-const WHOLE = [{ value: null, label: 'Inbox' }];
-
-/** The parts of the split inbox, each with its own unread count. */
+/** The parts of the inbox, each with its own unread count. */
 export function SplitTabs({
   accountIds,
-  split = true,
+  places,
   value,
   onChange,
   extras = false,
 }: {
   accountIds: string[];
-  /** False when the inbox is one list; then only what waits is set apart. */
-  split?: boolean;
-  /** `null` is the whole inbox. */
-  value: InboxSplit | null;
-  onChange: (split: InboxSplit | null) => void;
+  places: Place[];
+  /** `waiting`, or the id of a place; `null` is the whole inbox. */
+  value: string | null;
+  onChange: (id: string | null) => void;
   /** Offer “Catch up” when enough people wrote, and “Clean up” beside newsletters. */
   extras?: boolean;
 }) {
@@ -58,16 +50,49 @@ export function SplitTabs({
       clearTimeout(pending);
       off();
     };
-  }, [key]);
+  }, [key, places]);
+
+  const unread = (id: string | null): number =>
+    id === null || !counts ? 0 : ((counts as unknown as Record<string, number>)[id] ?? counts.tabs[id] ?? 0);
+  // More tabs than fit are scrolled; the one that is open is always in sight.
+  const row = useRef<HTMLDivElement>(null);
+  const [hidden, setHidden] = useState({ before: false, after: false });
+  const look = useCallback(() => {
+    const el = row.current;
+    if (!el) return;
+    const before = el.scrollLeft > 1;
+    const after = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setHidden((was) => (was.before === before && was.after === after ? was : { before, after }));
+  }, []);
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined' || !row.current) return;
+    const observer = new ResizeObserver(look);
+    observer.observe(row.current);
+    return () => observer.disconnect();
+  }, [look]);
+  useEffect(look, [look, places, counts]);
+  useEffect(() => {
+    row.current
+      ?.querySelector('[aria-pressed="true"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [value, places]);
 
   return (
     <div className="sift-splits" role="group" aria-label="Inbox split">
-      {(split ? SPLITS : WHOLE).map((s) => (
-        <button key={s.value} aria-pressed={value === s.value} onClick={() => onChange(s.value)}>
-          {s.label}
-          {s.value && !!counts?.[s.value] && <span className="num">{counts[s.value]}</span>}
-        </button>
-      ))}
+      <div
+        className="sift-splits-places"
+        ref={row}
+        onScroll={look}
+        data-before={hidden.before || undefined}
+        data-after={hidden.after || undefined}
+      >
+        {places.map((p) => (
+          <button key={p.id} aria-pressed={value === p.id} onClick={() => onChange(p.id)}>
+            {p.label}
+            {!!unread(p.id) && <span className="num">{unread(p.id)}</span>}
+          </button>
+        ))}
+      </div>
       {extras && prepares && (
         <div className="sift-splits-waiting">
           <button aria-pressed={value === 'waiting'} onClick={() => onChange('waiting')}>

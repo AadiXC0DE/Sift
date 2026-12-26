@@ -33,6 +33,7 @@ pub mod secrets;
 pub mod send_later;
 pub mod snooze;
 pub mod sync;
+pub mod tabs;
 pub mod unsubscribe;
 pub mod uri_scheme;
 
@@ -348,6 +349,9 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::settings::snippets_get,
             commands::settings::snippets_set,
             commands::threads::split_counts,
+            commands::threads::tabs_get,
+            commands::threads::tabs_set,
+            commands::threads::tabs_count,
             commands::storage::storage_usage,
             commands::storage::storage_clear_attachment_cache,
             commands::accounts::accounts_list,

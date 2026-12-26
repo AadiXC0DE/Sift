@@ -486,6 +486,38 @@
   padding: 0 14px 0 22px;
   border-bottom: 1px solid var(--border);
 }
+/* Tabs that don't fit are scrolled to, by wheel, finger or keyboard. */
+.sift-splits-places {
+  display: flex;
+  gap: 18px;
+  min-width: 0;
+  margin-bottom: -1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sift-splits-places::-webkit-scrollbar {
+  display: none;
+}
+/* Fades where there is more. */
+.sift-splits-places {
+  --before: 0px;
+  --after: 0px;
+}
+.sift-splits-places:is([data-before], [data-after]) {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--before),
+    black calc(100% - var(--after)),
+    transparent
+  );
+}
+.sift-splits-places[data-before] {
+  --before: 28px;
+}
+.sift-splits-places[data-after] {
+  --after: 28px;
+}
 /* The last thing in, the first to go: it is also in the palette. */
 .sift-list-column {
   container-type: inline-size;

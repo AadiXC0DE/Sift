@@ -209,6 +209,9 @@ pub struct SplitCounts {
     pub newsletters: i64,
     /// Conversations that wait for the user, read or unread.
     pub waiting: i64,
+    /// In the user's own tabs, by id. The other parts leave these out.
+    #[serde(default)]
+    pub tabs: crate::tabs::Counts,
 }
 
 /// Reusable text the composer inserts with `;name`.

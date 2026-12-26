@@ -1,0 +1,61 @@
+/* Settings → Inbox. */
+.sift-tabs-own {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+  padding-top: 16px;
+  font-size: 13px;
+  border-top: 1px solid var(--border);
+}
+.sift-tabs-own small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-tabs-own ul {
+  align-self: stretch;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.sift-tabs-own li {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+.sift-tabs-own li:first-child {
+  border-top: 1px solid var(--border);
+}
+.sift-tabs-own li > button:first-child {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  align-items: baseline;
+  min-width: 0;
+  padding: 10px 8px 10px 0;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+}
+.sift-tabs-own li button:disabled {
+  opacity: 0.35;
+}
+.sift-tabs-own li b {
+  flex: 0 0 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sift-tabs-own li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+.sift-tabs-own li > button:first-child:hover span {
+  color: var(--fg-2);
+}

@@ -4,6 +4,7 @@ import { SUMMARIZE, useAi } from '../ai/aiStore';
 import { ABOUT_SENDER } from '../people/personStore';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
 import { prepares, showWaiting } from '../prepared/state';
+import { places, showPlace, tabFromSearch, useTabs } from '../tabs/tabsStore';
 import { useAccounts } from '../../stores/accountsStore';
 import { useLabels } from '../../stores/labelsStore';
 import { useSettings } from '../../stores/settingsStore';
@@ -166,6 +167,24 @@ registerCommand({
   section: 'App',
   when: () => true,
   run: () => void api.diagnostics_export(),
+});
+registerCommandProvider(() => {
+  const all = places(useSettings.getState().settings.splitInbox, useTabs.getState().tabs);
+  if (all.length < 2) return [];
+  return all.map((p) => ({
+    id: `tab-${p.id}`,
+    title: p.label,
+    section: 'Inbox',
+    when: () => true,
+    run: () => showPlace(p.id),
+  }));
+});
+registerCommand({
+  id: 'tab-from-search',
+  title: 'Make an inbox tab from this search',
+  section: 'Inbox',
+  when: () => useView.getState().view.kind === 'search',
+  run: tabFromSearch,
 });
 registerCommandProvider(() => {
   const { accounts } = useAccounts.getState();

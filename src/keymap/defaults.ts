@@ -41,6 +41,8 @@ export const siftKeymap: Keymap = {
   'thread:summarize': ['m'],
   'thread:person': ['i'],
   'global:goInbox': ['g i'],
+  'global:nextTab': ['}'],
+  'global:prevTab': ['{'],
   'global:goStarred': ['g s'],
   'global:goSnoozed': ['g h'],
   'global:goSent': ['g t'],

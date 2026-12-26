@@ -36,12 +36,13 @@ import { api } from '../../app/ipc/commands';
 import { Popover } from '../../ui/Popover';
 import { hasBlockingSurface } from '../../ui/overlayStack';
 import { LabelPicker } from '../actions/lazyLabelPicker';
+import { asQuery, current as currentPlace, places, showPlace, useTabs } from '../tabs/tabsStore';
 import { SplitTabs } from './SplitTabs';
 import { markDone } from '../prepared/done';
 import { usePrepares } from '../prepared/state';
 import { NO_ANSWER_HEIGHT, NoAnswerHeading } from '../prepared/NoAnswerHeading';
 import { EmptyTrashButton } from './EmptyTrashButton';
-import type { InboxSplit, Label } from '../../app/ipc/types';
+import type { Label } from '../../app/ipc/types';
 import { useKeymap } from '../../keymap/engine';
 import { Paperclip, Sun } from 'lucide-react';
 import { toast } from 'sonner';
@@ -61,18 +62,16 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [hasAtt, setHasAtt] = useState(false);
   const inbox = view.kind === 'inbox';
-  const splitOn = useSettings((s) => s.settings.splitInbox) && inbox;
-  const [split, setSplit] = useState<InboxSplit>('people');
+  const splitOn = useSettings((s) => s.settings.splitInbox);
+  const ownTabs = useTabs((s) => s.tabs);
+  const allPlaces = useMemo(() => places(splitOn, ownTabs), [splitOn, ownTabs]);
+  const place = currentPlace(
+    allPlaces,
+    useTabs((s) => s.shown),
+  );
   const prepares = usePrepares();
   const waiting = prepares && inbox && view.waiting === true;
-  const tabs = splitOn || (prepares && inbox);
-  const shownSplit = waiting ? 'waiting' : splitOn ? split : null;
-  const showSplit = (next: InboxSplit | null) => {
-    if (next && next !== 'waiting') setSplit(next);
-    if ((next === 'waiting') !== waiting) {
-      useView.getState().setView(next === 'waiting' ? { kind: 'inbox', waiting: true } : { kind: 'inbox' });
-    }
-  };
+  const divided = inbox && allPlaces.length > 1;
   const [pickerHost, setPickerHost] = useState<null | { kind: ListPickerKind; groups: TargetGroup[] }>(null);
   const [hostLabels, setHostLabels] = useState<Label[]>([]);
   const [labelName, setLabelName] = useState<string | null>(null);
@@ -103,7 +102,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   }: ThreadsWindowResult = useThreadsWindow(view, {
     unreadOnly,
     hasAttachment: hasAtt,
-    split: shownSplit,
+    ...(waiting ? { split: 'waiting' as const } : inbox ? asQuery(place.id) : {}),
     paused: ownResults || view.kind === 'drafts',
   });
 
@@ -577,7 +576,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
           alignItems: 'center',
           gap: 8,
           padding: '0 14px 0 22px',
-          borderBottom: tabs ? undefined : '1px solid var(--border)',
+          borderBottom: inbox && (divided || prepares) ? undefined : '1px solid var(--border)',
           flexShrink: 0,
           minWidth: 0,
           overflow: 'hidden',
@@ -626,12 +625,16 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
         </button>
         {view.kind === 'trash' && <EmptyTrashButton accountIds={scopedIds} />}
       </div>
-      {tabs && (
+      {inbox && (divided || prepares) && (
         <SplitTabs
           accountIds={includedScope}
-          split={splitOn}
-          value={shownSplit}
-          onChange={showSplit}
+          places={allPlaces}
+          value={waiting ? 'waiting' : place.id}
+          onChange={(next) =>
+            next === 'waiting'
+              ? useView.getState().setView({ kind: 'inbox', waiting: true })
+              : showPlace(next)
+          }
           extras
         />
       )}
@@ -698,8 +701,8 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
                   line={
                     waiting
                       ? 'Nobody is waiting for you.'
-                      : splitOn
-                        ? 'Nothing left in this split.'
+                      : divided
+                        ? 'Nothing left in this tab.'
                         : "You're all caught up."
                   }
                   sub={emptySub}

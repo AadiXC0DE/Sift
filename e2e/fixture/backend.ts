@@ -24,6 +24,7 @@ import { peopleCommands } from './people';
 import type { AgendaEvent } from '../../src/features/calendar/ipc';
 import { demoDatabase } from './demo';
 import type {
+  InboxTab,
   Account,
   AttachmentRef,
   AttachmentRefKey,
@@ -385,7 +386,18 @@ function splitOf(t: FixtureThread): string {
       : 'people';
 }
 
-function pageOf(query: ThreadsQuery, source: FixtureThread[]): ThreadsPage {
+let tabs: InboxTab[] = JSON.parse(localStorage.getItem('fixture:tabs') ?? '[]');
+/** A word of the sender or subject is enough here; the real rules are tested in Rust. */
+const inTab = (t: FixtureThread, query: string): boolean =>
+  query.split(' OR ').some((q) => {
+    const word = q.replace(/^\w+:/, '').toLowerCase();
+    return `${t.participants.map((p) => `${p.n} ${p.e}`).join(' ')} ${t.subject}`
+      .toLowerCase()
+      .includes(word);
+  });
+const tabOf = (t: FixtureThread): string => tabs.find((tab) => inTab(t, tab.query))?.id ?? 'rest';
+
+function pageOf(query: ThreadsQuery, source: FixtureThread[], tab?: string | null): ThreadsPage {
   if (query.split === 'waiting') {
     const rows = prepared
       .waiting(query.accountIds)
@@ -402,7 +414,8 @@ function pageOf(query: ThreadsQuery, source: FixtureThread[]): ThreadsPage {
     .filter((t) => viewMatches(t, query.view))
     .filter((t) => (query.unread_only ? t.unreadCount > 0 : true))
     .filter((t) => (query.has_attachment ? t.hasAttachments : true))
-    .filter((t) => (query.split ? splitOf(t) === query.split : true))
+    .filter((t) => (query.split ? splitOf(t) === query.split && tabOf(t) === 'rest' : true))
+    .filter((t) => (tab ? tabOf(t) === tab : true))
     .sort((a, b) => compareTuple(tupleOf(a), tupleOf(b)));
   const after = cursor ? matched.filter((t) => compareTuple(tupleOf(t), cursor) > 0) : matched;
   const rows = after.slice(0, limit);
@@ -1115,7 +1128,15 @@ const handlers: Record<string, (args: Args) => unknown> = {
     emit('store:labels', { account_id });
     return l;
   },
-  threads_query: (args) => pageOf(args.query as ThreadsQuery, threadRows()),
+  threads_query: (args) => pageOf(args.query as ThreadsQuery, threadRows(), args.tab as string | null),
+  tabs_get: () => tabs,
+  tabs_set: (args) => {
+    tabs = args.tabs as InboxTab[];
+    localStorage.setItem('fixture:tabs', JSON.stringify(tabs));
+    return tabs;
+  },
+  tabs_count: (args) =>
+    threadRows().filter((t) => viewMatches(t, { kind: 'inbox' }) && inTab(t, args.query as string)).length,
   thread_get: (args) => threadDetail(String(args.accountId), String(args.threadId)),
   message_body: (args) => {
     const id = String(args.messageId);
@@ -1633,10 +1654,19 @@ const handlers: Record<string, (args: Args) => unknown> = {
   },
   split_counts: (args) => {
     const waiting = prepared.count(args.accountIds as string[]);
-    const counts = { people: 0, notifications: 0, newsletters: 0, waiting };
+    const counts = {
+      people: 0,
+      notifications: 0,
+      newsletters: 0,
+      waiting,
+      tabs: {} as Record<string, number>,
+    };
     for (const t of threadRows()) {
       if (!(args.accountIds as string[]).includes(t.accountId) || !t.unreadCount) continue;
-      if (viewMatches(t, { kind: 'inbox' })) counts[splitOf(t) as keyof typeof counts] += 1;
+      if (!viewMatches(t, { kind: 'inbox' })) continue;
+      const tab = tabOf(t);
+      if (tab !== 'rest') counts.tabs[tab] = (counts.tabs[tab] ?? 0) + 1;
+      else counts[splitOf(t) as 'people' | 'notifications' | 'newsletters'] += 1;
     }
     return counts;
   },

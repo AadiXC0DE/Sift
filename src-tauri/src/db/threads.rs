@@ -179,6 +179,15 @@ impl Db {
         &self,
         q: ThreadsQuery,
     ) -> std::result::Result<ThreadsPage, SiftError> {
+        self.threads_query_in(q, None).await
+    }
+
+    /// The same for one of the user's own inbox tabs. See `tabs`.
+    pub async fn threads_query_in(
+        &self,
+        q: ThreadsQuery,
+        tab: Option<String>,
+    ) -> std::result::Result<ThreadsPage, SiftError> {
         let limit = q.limit.clamp(1, 100);
         let (sort, scope, query) = page_identity(&q.view, &q.account_ids);
         let cursor = match q.cursor.as_deref() {
@@ -225,6 +234,13 @@ impl Db {
             });
         }
         let (where_c, wparams) = Self::view_where(&q.view);
+        // A part of the split inbox leaves out what is in a tab of the user.
+        let in_tab = if matches!(q.view, View::Inbox) && (tab.is_some() || q.split.is_some()) {
+            let tabs = crate::tabs::load(self).await.map_err(internal)?;
+            crate::tabs::condition(&tabs, tab.as_deref())
+        } else {
+            Default::default()
+        };
         // The keyset predicate compares exactly the ORDER BY tuple.
         let (order, keyset) = match sort {
             SortKind::Snoozed => (
@@ -265,8 +281,9 @@ impl Db {
         let sql = format!(
             "SELECT t.*, (SELECT r.remind_at FROM reminders r WHERE r.account_id=t.account_id \
                 AND r.thread_id=t.id AND r.completed_at IS NULL) AS reminder_at, {} \
-         FROM threads t WHERE t.account_id IN ({placeholders}) AND {where_c}{extra_unread}{extra_att}{extra_split}{keyset_clause} ORDER BY {order} LIMIT ?",
-            crate::prepared::ROW_COLUMNS
+         FROM threads t WHERE t.account_id IN ({placeholders}) AND {where_c}{extra_unread}{extra_att}{extra_split}{}{keyset_clause} ORDER BY {order} LIMIT ?",
+            crate::prepared::ROW_COLUMNS,
+            in_tab.sql
         );
         let account_ids = q.account_ids.clone();
         let key = cursor.map(|c| c.key);
@@ -279,6 +296,10 @@ impl Db {
             }
             for w in &wparams {
                 stmt.raw_bind_parameter(idx, w)?;
+                idx += 1;
+            }
+            for value in &in_tab.values {
+                stmt.raw_bind_parameter(idx, value)?;
                 idx += 1;
             }
             if let Some((date, account, id)) = &key {
@@ -330,9 +351,15 @@ impl Db {
 }
 
 impl Db {
-    /// Unread inbox conversations per split, for the tab badges.
+    /// What is in the inbox, as a condition on `threads t` without values.
+    pub(crate) fn inbox_condition() -> &'static str {
+        Self::view_where(&View::Inbox).0
+    }
+
+    /// Unread inbox conversations per split and tab, for the badges.
     pub async fn split_counts(&self, account_ids: &[String]) -> Result<crate::dto::SplitCounts> {
         let ids = account_ids.to_vec();
+        let tabs = crate::tabs::load(self).await?;
         self.read(move |c| {
             let mut counts = crate::dto::SplitCounts::default();
             if ids.is_empty() {
@@ -340,17 +367,26 @@ impl Db {
             }
             counts.waiting = crate::prepared::count_waiting(c, &ids)?;
             let holes = vec!["?"; ids.len()].join(",");
-            let (inbox, _) = Self::view_where(&View::Inbox);
+            let inbox = Self::inbox_condition();
+            let place = crate::tabs::placed(&tabs, "t.split");
             let mut stmt = c.prepare(&format!(
-                "SELECT t.split, count(*) FROM threads t
-                 WHERE t.account_id IN ({holes}) AND {inbox} AND t.unread_count>0 GROUP BY t.split"
+                "SELECT CAST({} AS TEXT) AS place, count(*) FROM threads t
+                 WHERE t.account_id IN ({holes}) AND {inbox} AND t.unread_count>0 GROUP BY place",
+                place.sql
             ))?;
-            let rows = stmt.query_map(rusqlite::params_from_iter(ids), |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+            let ids = ids.into_iter().map(rusqlite::types::Value::Text);
+            let values = rusqlite::params_from_iter(place.values.into_iter().chain(ids));
+            let rows = stmt.query_map(values, |r| {
+                Ok((r.get::<_, Option<String>>(0)?, r.get::<_, i64>(1)?))
             })?;
             for row in rows {
-                let (split, n) = row?;
-                match split.as_str() {
+                let (place, n) = row?;
+                let place = place.unwrap_or_default();
+                if let Some(tab) = place.parse().ok().and_then(|at: usize| tabs.get(at)) {
+                    counts.tabs.insert(tab.id.clone(), n);
+                    continue;
+                }
+                match place.as_str() {
                     "notifications" => counts.notifications = n,
                     "newsletters" => counts.newsletters = n,
                     _ => counts.people += n,

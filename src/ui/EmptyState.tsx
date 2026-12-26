@@ -8,6 +8,7 @@ export function EmptyState({ icon, line, sub }: { icon?: React.ReactNode; line: 
         alignItems: 'center',
         justifyContent: 'center',
         height: '100%',
+        padding: '40px 16px',
         gap: 8,
         color: 'var(--fg-3)',
       }}

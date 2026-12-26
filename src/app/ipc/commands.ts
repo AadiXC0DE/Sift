@@ -11,6 +11,7 @@ import type {
   Contact,
   Draft,
   DraftPage,
+  InboxTab,
   Label,
   MessageBody,
   RemovalCounts,
@@ -92,7 +93,12 @@ export const api = {
   labels_list: (account_id: string) => call<Label[]>('labels_list', { accountId: account_id }),
   labels_create: (account_id: string, name: string) =>
     call<Label>('labels_create', { accountId: account_id, name }),
-  threads_query: (q: ThreadsQuery) => call<ThreadsPage>('threads_query', { query: q }),
+  /** `tab` is one of the user's inbox tabs, or `rest` for what is in none. */
+  threads_query: (q: ThreadsQuery, tab: string | null = null) =>
+    call<ThreadsPage>('threads_query', { query: q, tab }),
+  tabs_get: () => call<InboxTab[]>('tabs_get'),
+  tabs_set: (tabs: InboxTab[]) => call<InboxTab[]>('tabs_set', { tabs }),
+  tabs_count: (accountIds: string[], query: string) => call<number>('tabs_count', { accountIds, query }),
   split_counts: (accountIds: string[]) => call<SplitCounts>('split_counts', { accountIds }),
   snippets_get: () => call<Snippet[]>('snippets_get'),
   snippets_set: (snippets: Snippet[]) => call<Snippet[]>('snippets_set', { snippets }),

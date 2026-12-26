@@ -88,6 +88,78 @@ async fn conversations_land_in_the_split_their_newest_message_implies() {
     );
 }
 
+/// What a tab of the user shows, oldest rule first.
+async fn threads_in_tab(db: &sift::db::Db, account: &str, tab: &str) -> Vec<String> {
+    let query = ThreadsQuery {
+        account_ids: vec![account.into()],
+        view: View::Inbox,
+        cursor: None,
+        limit: 50,
+        unread_only: false,
+        has_attachment: false,
+        split: None,
+    };
+    let page = db.threads_query_in(query, Some(tab.into())).await.unwrap();
+    let mut ids: Vec<_> = page.rows.into_iter().map(|r| r.id).collect();
+    ids.sort();
+    ids
+}
+
+#[tokio::test]
+async fn every_conversation_is_in_exactly_one_tab() {
+    let (db, a, _dir) = open().await;
+    for m in [
+        message(&a, "friend", "m1", "maya@home.org", 1),
+        message(&a, "client", "m2", "jo@acme.com", 2),
+        // Matches both tabs, by two of its messages: the first tab has it.
+        message(&a, "both", "m3", "jo@acme.com", 3),
+        message(&a, "both", "m4", "no-reply@shop.com", 4),
+        message(&a, "receipt", "m5", "no-reply@shop.com", 5),
+        message(&a, "alert", "m6", "no-reply@bank.com", 6),
+    ] {
+        db.messages_upsert(m).await.unwrap();
+    }
+    let tab = |id: &str, name: &str, query: &str| sift::tabs::Tab {
+        id: id.into(),
+        name: name.into(),
+        query: query.into(),
+    };
+    let clients = tab("c", "Clients", "from:acme.com");
+    let shop = tab("s", "Shop", "from:shop.com");
+    sift::tabs::save(&db, vec![clients.clone(), shop.clone()])
+        .await
+        .unwrap();
+
+    assert_eq!(threads_in_tab(&db, &a, "c").await, ["both", "client"]);
+    assert_eq!(threads_in_tab(&db, &a, "s").await, ["receipt"]);
+    assert_eq!(threads_in_tab(&db, &a, "rest").await, ["alert", "friend"]);
+    assert_eq!(
+        threads_in(&db, &a, Some(InboxSplit::People)).await,
+        ["friend"]
+    );
+    assert_eq!(
+        threads_in(&db, &a, Some(InboxSplit::Notifications)).await,
+        ["alert"]
+    );
+    assert_eq!(threads_in(&db, &a, None).await.len(), 5);
+    let ids = [a.clone()];
+    let counts = db.split_counts(&ids).await.unwrap();
+    assert_eq!((counts.people, counts.notifications), (1, 1));
+    assert_eq!(counts.tabs["c"], 2);
+    assert_eq!(counts.tabs["s"], 1);
+    assert_eq!(
+        sift::tabs::count(&db, &ids, "from:shop.com").await.unwrap(),
+        2
+    );
+
+    // The order decides, and a tab that is gone gives back what it had.
+    sift::tabs::save(&db, vec![shop, clients]).await.unwrap();
+    assert_eq!(threads_in_tab(&db, &a, "s").await, ["both", "receipt"]);
+    sift::tabs::save(&db, vec![]).await.unwrap();
+    assert_eq!(threads_in_tab(&db, &a, "rest").await.len(), 5);
+    assert!(threads_in_tab(&db, &a, "c").await.is_empty());
+}
+
 #[tokio::test]
 async fn a_follow_up_ends_with_a_reply_and_only_with_a_reply() {
     let (db, a, _dir) = open().await;

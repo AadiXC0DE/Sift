@@ -19,7 +19,11 @@ const MAX_RESULTS = 40;
 
 export function Palette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
-  useLayoutEffect(() => setQ((text) => takeTyped() + text), []);
+  useLayoutEffect(() => {
+    // Taken here and not while updating, which React may do twice.
+    const typed = takeTyped();
+    if (typed) setQ((text) => typed + text);
+  }, []);
   const keymap = useKeymapStore((s) => s.keymap);
   const query = q.trim();
   const results = useMemo(() => filterCommands(query).slice(0, MAX_RESULTS), [query]);
@@ -33,7 +37,8 @@ export function Palette({ onClose }: { onClose: () => void }) {
 
   const provider = useAi((s) => s.status?.provider);
   // Two words are more likely a command or a search; a sentence is a wish.
-  const isCommand = results.some((c) => c.title.toLowerCase().startsWith(query.toLowerCase()));
+  // One that is part of a command's name word for word is that command.
+  const isCommand = results.some((c) => c.title.toLowerCase().includes(query.toLowerCase()));
   const isSentence = !isCommand && (query.endsWith('?') || query.split(/\s+/).length > 2);
   const wish = useAiRun();
   const [change, setChange] = useState<Change | null>(null);

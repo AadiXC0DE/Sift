@@ -16,7 +16,7 @@
     border-top: 1px solid var(--border);
   }
   /* The mark of the tab above stays on top of that line. */
-  .sift-splits:has(.sift-splits-waiting) > button {
+  .sift-splits > .sift-splits-places {
     z-index: 1;
   }
   .sift-splits-waiting > button {

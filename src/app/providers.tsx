@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { Toaster } from 'sonner';
 import { Tooltip } from '@base-ui/react/tooltip';
+import { useTabs } from '../features/tabs/tabsStore';
 import { applyTheme, useSettings } from '../stores/settingsStore';
 import { useAccounts } from '../stores/accountsStore';
 import { useUpdates } from '../features/updates/updatesStore';
@@ -13,6 +14,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const refresh = useAccounts((s) => s.refresh);
   useEffect(() => {
     void useKeymapStore.getState().load();
+    void useTabs.getState().load();
     refresh();
     /*
      * The one automatic update check (P11.1) rides on the settings load rather

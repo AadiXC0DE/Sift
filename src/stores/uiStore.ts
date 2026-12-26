@@ -8,6 +8,7 @@ export const readsBeside = (utility: UtilityPanel | null): boolean =>
 export const SETTINGS_TABS = [
   'General',
   'Appearance',
+  'Inbox',
   'Accounts',
   'AI',
   'Calendar',

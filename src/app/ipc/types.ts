@@ -133,8 +133,14 @@ export interface ThreadsQuery {
   split?: InboxSplit | null;
 }
 export type InboxSplit = 'people' | 'notifications' | 'newsletters' | 'waiting';
-/** Unread inbox conversations in each split. */
-export type SplitCounts = Record<InboxSplit, number>;
+/** Unread inbox conversations in each split, and in each of the user's tabs by id. */
+export type SplitCounts = Record<InboxSplit, number> & { tabs: Record<string, number> };
+/** One of the user's own inbox tabs: a search with a name. Mirrors `tabs.rs`. */
+export interface InboxTab {
+  id: string;
+  name: string;
+  query: string;
+}
 /** Reusable text the composer inserts with `;name`. */
 export interface Snippet {
   name: string;

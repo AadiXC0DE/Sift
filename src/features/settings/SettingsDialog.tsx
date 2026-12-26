@@ -15,6 +15,7 @@ import { StoragePanel } from './StoragePanel';
 import { UpdatesPanel } from '../updates/UpdatesPanel';
 import { NotificationSettings } from '../notifications/NotificationSettings';
 import { VipPanel } from '../notifications/VipPanel';
+import { InboxPanel } from '../tabs/InboxPanel';
 import { ThemePicker } from '../themes/ThemePicker';
 import { SnippetsPanel } from '../snippets/SnippetsPanel';
 import { RulesPanel } from '../rules/RulesPanel';
@@ -314,9 +315,6 @@ export function SettingsDialog({
                   onChange={(v) => void set({ sendAndArchiveDefault: v })}
                 />
               </Row>
-              <Row label="Split inbox" hint="Separate people from notifications and newsletters.">
-                <Switch checked={settings.splitInbox} onChange={(v) => void set({ splitInbox: v })} />
-              </Row>
               {/*
                 The snooze timer lives on this device (P6.5), so the policy that
                 decides whether a woken conversation returns unread belongs next
@@ -421,6 +419,7 @@ export function SettingsDialog({
               </Row>
             </>
           )}
+          {tab === 'Inbox' && <InboxPanel accountIds={accountIds} />}
           {tab === 'Accounts' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {accounts.map((account) => (
