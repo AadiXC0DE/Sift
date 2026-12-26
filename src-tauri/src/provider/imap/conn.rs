@@ -26,12 +26,19 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{Mutex as TokioMutex, RwLock};
 use tokio_util::sync::CancellationToken;
 
 const BACKOFFS: [u64; 5] = [1, 2, 5, 15, 60];
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long the server may be silent in the middle of an answer. The time
+/// starts again with every byte, so a large message on a slow line arrives.
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
+/// When an idle socket is probed. A connection that died without a word (sleep,
+/// another network) is found within minutes, not when IDLE is renewed.
+const KEEPALIVE_AFTER: Duration = Duration::from_secs(60);
+const KEEPALIVE_EVERY: Duration = Duration::from_secs(20);
 const KEEPALIVE_IDLE: Duration = Duration::from_secs(5 * 60);
 /// Foreground connections idle longer than this are dropped (P1.5).
 pub const FOREGROUND_IDLE: Duration = Duration::from_secs(60);
@@ -351,6 +358,7 @@ struct PoolInner {
     host: String,
     port: u16,
     plaintext: bool,
+    read_timeout: Duration,
     backoff_idx: StdMutex<usize>,
     caps: RwLock<Caps>,
     last_used: StdMutex<Instant>,
@@ -461,6 +469,8 @@ pub struct Conn {
     /// count plus bounded framing; `None` means a whole-message/header read,
     /// bounded by [`MAX_WHOLE_MESSAGE_BYTES`] / [`MAX_FRAME_BYTES`].
     pending_literal_cap: Option<usize>,
+    /// A line that turned out to belong to the next response.
+    next_line: Option<Vec<u8>>,
 }
 
 impl ImapPool {
@@ -472,6 +482,7 @@ impl ImapPool {
                 host,
                 port,
                 plaintext,
+                read_timeout: READ_TIMEOUT,
                 backoff_idx: StdMutex::new(0),
                 caps: RwLock::new(Caps::default()),
                 last_used: StdMutex::new(Instant::now()),
@@ -483,6 +494,14 @@ impl ImapPool {
 
     pub fn gmail(email: String, pw: String) -> Self {
         Self::new(email, pw, "imap.gmail.com".into(), 993, false)
+    }
+
+    /// A shorter patience with a silent server, for tests.
+    pub fn with_read_timeout(mut self, timeout: Duration) -> Self {
+        if let Some(inner) = Arc::get_mut(&mut self.inner) {
+            inner.read_timeout = timeout;
+        }
+        self
     }
 
     pub async fn caps(&self) -> Caps {
@@ -641,6 +660,12 @@ impl ImapPool {
         // in two writes waits for the peer's delayed ACK (up to 200 ms on
         // Windows) every single time.
         stream.set_nodelay(true).map_err(errors::io_err)?;
+        let keepalive = socket2::TcpKeepalive::new()
+            .with_time(KEEPALIVE_AFTER)
+            .with_interval(KEEPALIVE_EVERY);
+        socket2::SockRef::from(&stream)
+            .set_tcp_keepalive(&keepalive)
+            .map_err(errors::io_err)?;
         Ok(stream)
     }
 
@@ -710,6 +735,7 @@ impl Conn {
             poisoned: false,
             poison_flag: Arc::new(AtomicBool::new(false)),
             pending_literal_cap: None,
+            next_line: None,
         }
     }
 
@@ -722,6 +748,7 @@ impl Conn {
             poisoned: false,
             poison_flag: Arc::new(AtomicBool::new(false)),
             pending_literal_cap: None,
+            next_line: None,
         }
     }
 
@@ -748,6 +775,7 @@ impl Conn {
     async fn reconnect(&mut self) -> Result<(), SiftError> {
         self.selected = None;
         self.poisoned = false;
+        self.next_line = None;
         // A fresh stream is framed correctly by definition: a poison flag set
         // for the *old* socket must not invalidate this one.
         self.poison_flag.store(false, Ordering::SeqCst);
@@ -759,6 +787,7 @@ impl Conn {
             host: self.inner.host.clone(),
             port: self.inner.port,
             plaintext: self.inner.plaintext,
+            read_timeout: self.inner.read_timeout,
             backoff_idx: StdMutex::new(0),
             caps: RwLock::new(Caps::default()),
             last_used: StdMutex::new(Instant::now()),
@@ -775,46 +804,83 @@ impl Conn {
         Ok(())
     }
 
+    /// Wait until the server says something, for as long as that takes. Giving
+    /// up on it loses nothing: no byte is taken from the stream.
+    pub(crate) async fn wait_for_data(&mut self) -> Result<(), SiftError> {
+        if self.next_line.is_some() {
+            return Ok(());
+        }
+        let result = match self.io.fill_buf().await {
+            Ok([]) => Err(std::io::ErrorKind::UnexpectedEof.into()),
+            Ok(_) => Ok(()),
+            Err(e) => Err(e),
+        };
+        result.map_err(|e| self.broken(e))
+    }
+
+    fn broken(&mut self, e: std::io::Error) -> SiftError {
+        self.invalidate();
+        errors::io_err(e)
+    }
+
+    fn silent(&mut self) -> SiftError {
+        self.invalidate();
+        SiftError::app("offline", "No connection to Gmail.", true)
+    }
+
+    /// One line, with its CRLF.
+    async fn read_line(&mut self) -> Result<Vec<u8>, SiftError> {
+        if let Some(line) = self.next_line.take() {
+            return Ok(line);
+        }
+        let mut line: Vec<u8> = vec![];
+        loop {
+            let used = match tokio::time::timeout(self.inner.read_timeout, self.io.fill_buf()).await
+            {
+                Ok(Ok([])) => return Err(self.broken(std::io::ErrorKind::UnexpectedEof.into())),
+                Ok(Ok(chunk)) => {
+                    let used = chunk
+                        .iter()
+                        .position(|b| *b == b'\n')
+                        .map_or(chunk.len(), |i| i + 1);
+                    line.extend_from_slice(&chunk[..used]);
+                    used
+                }
+                Ok(Err(e)) => return Err(self.broken(e)),
+                Err(_) => return Err(self.silent()),
+            };
+            self.io.consume(used);
+            if line.ends_with(b"\r\n") {
+                return Ok(line);
+            }
+            if line.len() > MAX_FRAME_BYTES {
+                // Typed, not a panic/assert (P2.4).
+                return Err(protocol_error("IMAP response line exceeds the 8 MiB cap"));
+            }
+        }
+    }
+
+    /// Whether a line can only be the start of a response, not the rest of one.
+    fn starts_response(&self, line: &[u8]) -> bool {
+        line.starts_with(b"* ") || line.starts_with(format!("s{:04} ", self.tag).as_bytes())
+    }
+
     pub(crate) async fn read_response(&mut self) -> Result<Response, SiftError> {
         let mut buf = vec![];
         // Non-literal framing bytes accumulated for this response; a spliced
         // literal is tracked separately so a large BODY[] never trips the
         // 8 MiB metadata cap.
         let mut frame_bytes: usize = 0;
+        // The parser wants more although no literal was announced. That is
+        // either a line break inside a quoted string or an unbalanced response.
+        let mut wants_more = false;
         loop {
-            // Read one line (or fail on timeout/close).
-            let read_line = async {
-                let mut line: Vec<u8> = vec![];
-                loop {
-                    let b = self.io.read_u8().await?;
-                    line.push(b);
-                    if line.ends_with(b"\r\n") {
-                        break;
-                    }
-                    if line.len() > MAX_FRAME_BYTES {
-                        return Err(std::io::Error::new(
-                            std::io::ErrorKind::InvalidData,
-                            "line too long",
-                        ));
-                    }
-                }
-                Ok::<Vec<u8>, std::io::Error>(line)
-            };
-            let line = match tokio::time::timeout(CONNECT_TIMEOUT, read_line).await {
-                Ok(Ok(line)) => line,
-                Ok(Err(e)) if e.kind() == std::io::ErrorKind::InvalidData => {
-                    // Typed, not a panic/assert (P2.4).
-                    return Err(protocol_error("IMAP response line exceeds the 8 MiB cap"));
-                }
-                Ok(Err(e)) => {
-                    self.invalidate();
-                    return Err(errors::io_err(e));
-                }
-                Err(_) => {
-                    self.invalidate();
-                    return Err(SiftError::app("offline", "No connection to Gmail.", true));
-                }
-            };
+            let line = self.read_line().await?;
+            if wants_more && self.starts_response(&line) {
+                self.next_line = Some(line);
+                return unreadable(&buf, "it ends too early");
+            }
+            wants_more = false;
             frame_bytes = frame_bytes
                 .checked_add(line.len())
                 .ok_or_else(|| protocol_error("IMAP response framing length overflow"))?;
@@ -856,22 +922,17 @@ impl Conn {
                 buf.try_reserve(n).map_err(|_| {
                     protocol_error("IMAP literal allocation exceeded available memory")
                 })?;
+                let mut at = buf.len();
                 buf.resize(end, 0);
-                let start = end - n;
-                match tokio::time::timeout(
-                    CONNECT_TIMEOUT,
-                    self.io.read_exact(&mut buf[start..end]),
-                )
-                .await
-                {
-                    Ok(Ok(_)) => {}
-                    Ok(Err(e)) => {
-                        self.invalidate();
-                        return Err(errors::io_err(e));
-                    }
-                    Err(_) => {
-                        self.invalidate();
-                        return Err(SiftError::app("offline", "No connection to Gmail.", true));
+                while at < end {
+                    let read = self.io.read(&mut buf[at..end]);
+                    match tokio::time::timeout(self.inner.read_timeout, read).await {
+                        Ok(Ok(0)) => {
+                            return Err(self.broken(std::io::ErrorKind::UnexpectedEof.into()))
+                        }
+                        Ok(Ok(got)) => at += got,
+                        Ok(Err(e)) => return Err(self.broken(e)),
+                        Err(_) => return Err(self.silent()),
                     }
                 }
                 continue;
@@ -882,12 +943,8 @@ impl Conn {
                     let _ = used;
                     return Ok(r);
                 }
-                Err(proto::ParseError::Incomplete) => continue,
-                Err(proto::ParseError::Malformed(msg)) => {
-                    return Err(protocol_error(&format!(
-                        "Could not parse Gmail response: {msg}"
-                    )));
-                }
+                Err(proto::ParseError::Incomplete) => wants_more = true,
+                Err(proto::ParseError::Malformed(msg)) => return unreadable(&buf, &msg),
             }
         }
     }
@@ -968,11 +1025,20 @@ impl Conn {
     /// locator resolver can invalidate the stale UID mapping instead of
     /// fetching a UID that now names a different message.
     pub async fn read_cmd(&mut self, body: &str) -> Result<CommandResult, SiftError> {
+        self.read_cmd_with(body, None).await
+    }
+
+    /// [`Conn::read_cmd`] for a command that ends in a literal.
+    async fn read_cmd_with(
+        &mut self,
+        body: &str,
+        literal: Option<&[u8]>,
+    ) -> Result<CommandResult, SiftError> {
         // Capture the selection BEFORE the read: a failed literal/stream
         // invalidates it, but the recovery still has to restore the mailbox
         // the caller was reading from.
         let want = self.selected.clone();
-        match self.cmd_once(body).await {
+        match self.cmd_once_with(body, literal).await {
             Err(e) if is_conn_error(&e) => {
                 log::debug!(
                     target: "sift::imap",
@@ -996,22 +1062,34 @@ impl Conn {
                         )));
                     }
                 }
-                self.cmd_once(body).await
+                self.cmd_once_with(body, literal).await
             }
             other => other,
         }
     }
 
     async fn cmd_once(&mut self, body: &str) -> Result<CommandResult, SiftError> {
+        self.cmd_once_with(body, None).await
+    }
+
+    async fn cmd_once_with(
+        &mut self,
+        body: &str,
+        literal: Option<&[u8]>,
+    ) -> Result<CommandResult, SiftError> {
         // A cancelled command leaves the stream mid-response; the flag makes
         // sure no other task can ever reuse that connection (P4.3).
         let guard = PoisonOnDrop::new(self.poison_flag.clone());
-        let out = self.cmd_once_inner(body).await;
+        let out = self.cmd_once_inner(body, literal).await;
         guard.disarm();
         out
     }
 
-    async fn cmd_once_inner(&mut self, body: &str) -> Result<CommandResult, SiftError> {
+    async fn cmd_once_inner(
+        &mut self,
+        body: &str,
+        mut literal: Option<&[u8]>,
+    ) -> Result<CommandResult, SiftError> {
         if self.poison_flag.swap(false, Ordering::SeqCst) {
             self.invalidate();
         }
@@ -1067,7 +1145,12 @@ impl Conn {
                     });
                 }
                 Response::Untagged(u) => untagged.push(Response::Untagged(u)),
-                Response::Cont(_) => {}
+                // The server is ready for the literal this command ends in.
+                Response::Cont(_) => {
+                    if let Some(bytes) = literal.take() {
+                        self.write_raw(&[bytes, b"\r\n"].concat()).await?;
+                    }
+                }
                 // Tagged completion for a *different* tag: protocol desync.
                 r => {
                     self.invalidate();
@@ -1472,12 +1555,17 @@ impl Conn {
     }
 
     /// Gmail web-syntax search (X-GM-RAW), newest UID order not guaranteed.
+    ///
+    /// A quoted string holds ASCII only. Anything else travels as a literal,
+    /// with the character set named.
     pub async fn uid_search_raw(&mut self, query: &str) -> Result<Vec<u32>, SiftError> {
-        // Quote-escape the query; Gmail syntax travels verbatim otherwise.
-        let q = query.replace('\\', "\\\\").replace('"', "\\\"");
-        let r = self
-            .read_cmd(&format!("UID SEARCH X-GM-RAW \"{q}\""))
-            .await?;
+        let r = if query.bytes().all(|b| (0x20..0x7f).contains(&b)) {
+            self.read_cmd(&format!("UID SEARCH X-GM-RAW {}", imap_quote(query)))
+                .await?
+        } else {
+            let head = format!("UID SEARCH CHARSET UTF-8 X-GM-RAW {{{}}}", query.len());
+            self.read_cmd_with(&head, Some(query.as_bytes())).await?
+        };
         if !r.tagged.ok {
             super::errors::map_response("UID SEARCH", &r.tagged.text)?;
         }
@@ -1490,7 +1578,8 @@ impl Conn {
         Ok(out)
     }
 
-    /// STORE ±FLAGS.SILENT / ±X-GM-LABELS over a UID set.
+    /// STORE ±FLAGS.SILENT / ±X-GM-LABELS over a UID set. The values are sent
+    /// as they are: flags, or labels from [`super::labels::to_wire`].
     pub async fn uid_store(
         &mut self,
         uid_set: &str,
@@ -1498,17 +1587,7 @@ impl Conn {
         values: &[String],
     ) -> Result<(), SiftError> {
         // mode: "+FLAGS" / "-FLAGS" / "+X-GM-LABELS" / "-X-GM-LABELS"
-        let list = values
-            .iter()
-            .map(|v| {
-                if v.starts_with('\\') || !v.contains(&[' ', '"'][..]) {
-                    v.clone()
-                } else {
-                    format!("\"{v}\"")
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(" ");
+        let list = values.join(" ");
         let r = self
             .cmd(&format!("UID STORE {uid_set} {mode}.SILENT ({list})"))
             .await?;
@@ -1552,7 +1631,8 @@ impl Conn {
         Ok(())
     }
 
-    /// CREATE a folder (user labels). Name travels as given (already UTF-7).
+    /// CREATE a folder (user labels). `folder` is the plain name; it is encoded
+    /// here, as in every mailbox command.
     pub async fn create(&mut self, folder: &str) -> Result<(), SiftError> {
         let r = self
             .cmd(&format!("CREATE {}", quote_folder(folder)))
@@ -1563,9 +1643,9 @@ impl Conn {
         Ok(())
     }
 
-    /// RENAME a folder (P8.5). Folder names travel as sent, already encoded by
-    /// the caller; Gmail may report this as a delete plus a create, which is
-    /// exactly the case the label-id reconciliation exists for.
+    /// RENAME a folder (P8.5), by its plain names. Gmail may report this as a
+    /// delete plus a create, which is exactly the case the label-id
+    /// reconciliation exists for.
     pub async fn rename(&mut self, from: &str, to: &str) -> Result<(), SiftError> {
         if from.eq_ignore_ascii_case("INBOX") {
             return Err(SiftError::app(
@@ -1776,6 +1856,26 @@ fn literal_cap_for(line: &[u8]) -> usize {
     } else {
         MAX_WHOLE_MESSAGE_BYTES
     }
+}
+
+/// A response the parser could not make sense of. One FETCH row must not stop
+/// the rows after it, and the stream is still framed, so it is passed over;
+/// whoever asked for that message sees that its row is missing.
+fn unreadable(buf: &[u8], why: &str) -> Result<Response, SiftError> {
+    let digits = buf
+        .strip_prefix(b"* ")
+        .map(|rest| rest.iter().take_while(|b| b.is_ascii_digit()).count())
+        .unwrap_or(0);
+    if digits > 0 && buf[2 + digits..].starts_with(b" FETCH") {
+        log::warn!(target: "sift::imap", "skipping an unreadable FETCH response: {why}");
+        return Ok(Response::Untagged(Untagged::Other {
+            kind: "FETCH".into(),
+            rest: String::new(),
+        }));
+    }
+    Err(protocol_error(&format!(
+        "Could not parse Gmail response: {why}"
+    )))
 }
 
 /// Typed protocol error: never a panic, never a silent truncation (P2.4).

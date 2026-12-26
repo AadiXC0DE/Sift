@@ -312,14 +312,23 @@ impl<'a> Cur<'a> {
         self.eat_ws();
         match self.peek() {
             Some(b'(') => {
-                self.pos += 1;
+                // Counted, not recursed: a list is skipped when it could not be
+                // parsed, and too deep is one of the reasons.
+                let mut depth = 0usize;
                 loop {
                     self.eat_ws();
                     match self.peek() {
                         None => return Err(ParseError::Incomplete),
+                        Some(b'(') => {
+                            self.pos += 1;
+                            depth += 1;
+                        }
                         Some(b')') => {
                             self.pos += 1;
-                            return Ok(());
+                            depth -= 1;
+                            if depth == 0 {
+                                return Ok(());
+                            }
                         }
                         _ => self.skip_item()?,
                     }
@@ -711,19 +720,17 @@ fn parse_fetch_attrs(c: &mut Cur) -> Result<Vec<FetchAttr>, ParseError> {
             Ok(a) => out.push(a),
             Err(ParseError::Incomplete) => return Err(ParseError::Incomplete),
             Err(e) => {
-                // Tolerance is for attributes we do NOT understand. A
-                // malformed BODYSTRUCTURE (or bare BODY) must surface its
-                // typed error — e.g. the nesting cap (P2.4) — instead of
-                // being skipped as opaque `Raw`.
-                if matches!(
-                    attr_name(&c.b[attr_start..]).as_str(),
-                    "BODY" | "BODYSTRUCTURE"
-                ) {
-                    return Err(e);
+                // One attribute that makes no sense costs that attribute, never
+                // the message or the ones after it. A message without its
+                // BODYSTRUCTURE is still listed, and its parts are found when
+                // it is opened.
+                let name = attr_name(&c.b[attr_start..]);
+                if name == "BODYSTRUCTURE" {
+                    log::warn!(target: "sift::imap", "skipping an unreadable BODYSTRUCTURE: {e:?}");
                 }
                 // Rewind and skip the whole attribute, not just the part the
                 // failed parse consumed.
-                c.pos = attr_start;
+                c.pos = attr_start + name.len();
                 c.skip_item()?;
                 out.push(FetchAttr::Raw(lossy(&c.b[attr_start..c.pos])));
             }
@@ -1026,6 +1033,9 @@ fn parse_nstring_token(c: &mut Cur) -> Result<String, ParseError> {
     if c.peek() == Some(b'"') {
         return Ok(lossy(&c.quoted_bytes()?));
     }
+    if c.peek() == Some(b'{') {
+        return Ok(lossy(&c.literal()?));
+    }
     Ok(lossy(c.atom()?).to_string())
 }
 
@@ -1036,6 +1046,9 @@ fn parse_nstring_opt(c: &mut Cur) -> Result<Option<String>, ParseError> {
     }
     if c.peek() == Some(b'"') {
         return Ok(Some(lossy(&c.quoted_bytes()?)));
+    }
+    if c.peek() == Some(b'{') {
+        return Ok(Some(lossy(&c.literal()?)));
     }
     // bare atoms (e.g. unquoted encodings on sloppy servers)
     Ok(Some(lossy(c.atom()?).to_string()))
@@ -1152,7 +1165,13 @@ pub fn parse_internaldate(s: &str) -> Option<i64> {
 }
 
 /// Modified UTF-7 (IMAP mailbox names) → UTF-8. `&` alone means `&`.
+///
+/// The encoding is pure ASCII, so a name with other characters in it was not
+/// encoded and is returned as it is.
 pub fn decode_utf7_mailbox(s: &str) -> String {
+    if !s.is_ascii() {
+        return s.to_string();
+    }
     let mut out = String::new();
     let mut rest = s;
     while let Some(i) = rest.find('&') {
@@ -1163,13 +1182,13 @@ pub fn decode_utf7_mailbox(s: &str) -> String {
             rest = &rest[1..];
             continue;
         }
-        let end = rest.find('-').unwrap_or(rest.len());
-        let b64 = &rest[..end].replace(',', "/");
-        rest = if end < rest.len() {
-            &rest[end + 1..]
-        } else {
-            ""
+        // Without its closing `-` this is no encoded run but a plain `&`.
+        let Some(end) = rest.find('-') else {
+            out.push('&');
+            break;
         };
+        let b64 = &rest[..end].replace(',', "/");
+        rest = &rest[end + 1..];
         // modified BASE64 → UTF-16BE → String
         let mut bits: u32 = 0;
         let mut nbits = 0;
@@ -1551,16 +1570,18 @@ mod tests {
         let r = parse_response(line.as_bytes());
         assert!(r.is_ok(), "shallow nesting must parse: {r:?}\n{line}");
 
-        // 101 nested multiparts must be rejected, not recursed into.
+        // 101 nested multiparts are not recursed into. The message keeps
+        // everything else the server said about it.
         let mut inner = leaf.to_string();
         for _ in 0..(MAX_BODY_NESTING + 1) {
             inner = format!("({inner} \"mixed\" (\"boundary\" \"b\") NIL NIL NIL)");
         }
-        let line = format!("* 1 FETCH (UID 1 BODYSTRUCTURE {inner})\r\n");
-        let e = parse_response(line.as_bytes()).expect_err("must reject deep nesting");
-        assert!(
-            format!("{e:?}").contains("nesting too deep"),
-            "typed malformed error, got {e:?}"
-        );
+        let attrs = fetch_attrs_of(&format!(
+            "* 1 FETCH (UID 1 BODYSTRUCTURE {inner} X-GM-MSGID 7)"
+        ));
+        assert!(attrs.contains(&FetchAttr::Uid(1)) && attrs.contains(&FetchAttr::GmailMsgId(7)));
+        assert!(!attrs
+            .iter()
+            .any(|a| matches!(a, FetchAttr::BodyStructure(_))));
     }
 }
