@@ -5,6 +5,7 @@ pub mod chatgpt;
 pub mod claude_code;
 pub mod codex;
 pub mod compatible;
+pub mod opencode;
 mod program;
 pub mod responses;
 
@@ -70,6 +71,7 @@ pub async fn run(
         }
         Provider::ClaudeCode => claude_code::run(model, request, on_text).await,
         Provider::Codex => codex::run(model, request, on_text).await,
+        Provider::Opencode => opencode::run(model, request, on_text).await,
         Provider::Anthropic => {
             anthropic::run(anthropic::BASE, &secret(provider)?, model, request, on_text).await
         }

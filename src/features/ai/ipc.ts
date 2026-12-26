@@ -4,7 +4,8 @@ import type { ThreadRef, ThreadRow } from '../../app/ipc/types';
 import type { RuleActionKind, RuleCondition } from '../mail-utilities/ipc';
 
 /** Mirrors `src-tauri/src/ai` and `commands/ai.rs`; the design is in docs/ai.md. */
-export type AiProvider = 'chatgpt' | 'claude_code' | 'codex' | 'anthropic' | 'openai' | 'gemini' | 'local';
+export type AiProvider =
+  'chatgpt' | 'claude_code' | 'codex' | 'opencode' | 'anthropic' | 'openai' | 'gemini' | 'local';
 
 export interface AiStatus {
   provider: AiProvider | null;
@@ -28,6 +29,7 @@ export interface AiStatus {
   };
   hasClaudeCode: boolean;
   hasCodex: boolean;
+  hasOpencode: boolean;
   /** ChatGPT accounts used before, the last one first. */
   chatgptAccounts: string[];
   /** Whether the local model's address really is on this computer. */

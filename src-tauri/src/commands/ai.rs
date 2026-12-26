@@ -2,7 +2,7 @@
 
 use crate::ai::config::{check_base_url, is_this_computer, AiConfig, Provider};
 use crate::ai::providers::{
-    anthropic, chatgpt, claude_code, codex, compatible, responses, Model, GEMINI_BASE,
+    anthropic, chatgpt, claude_code, codex, compatible, opencode, responses, Model, GEMINI_BASE,
 };
 use crate::ai::tasks::{self, Event, Output, Task};
 use crate::app_state::AppState;
@@ -72,6 +72,8 @@ pub struct AiStatus {
     has_claude_code: bool,
     /// Whether the Codex program is.
     has_codex: bool,
+    /// Whether the OpenCode program is.
+    has_opencode: bool,
     /// ChatGPT accounts used before, to offer them again. The last one first.
     chatgpt_accounts: Vec<String>,
     /// Whether a local model's address really is on this computer.
@@ -98,6 +100,7 @@ pub(super) async fn status(state: &AppState, config: AiConfig) -> Result<AiStatu
         config,
         has_claude_code: claude_code::find().is_some(),
         has_codex: codex::find().is_some(),
+        has_opencode: opencode::find().is_some(),
         chatgpt_accounts: chatgpt::Registrations::load(&state.db).await?.emails(),
         prepared: prepared::today(&state.db).await?,
     })
@@ -142,6 +145,11 @@ pub async fn ai_connect(
                 Provider::Codex => {
                     let models;
                     (account, models) = codex::account_and_models().await?;
+                    models
+                }
+                Provider::Opencode => {
+                    let models;
+                    (account, models) = opencode::account_and_models().await?;
                     models
                 }
                 Provider::Anthropic => {
@@ -200,6 +208,8 @@ fn default_model(provider: Provider, models: &[Model]) -> String {
         Provider::Gemini => {
             m.id.contains("flash") && !m.id.contains("lite") && !m.id.contains("preview")
         }
+        // The user chose one there already.
+        Provider::Opencode => true,
         _ => !m.id.contains("pro"),
     };
     models
@@ -257,6 +267,7 @@ pub async fn ai_models(
         Provider::Chatgpt => responses::models(&ai.chatgpt.access_token(&state.db).await?).await,
         Provider::ClaudeCode => Ok(claude_code::models()),
         Provider::Codex => codex::models().await,
+        Provider::Opencode => Ok(opencode::account_and_models().await?.1),
         Provider::Anthropic => Ok(anthropic::models()),
         Provider::Openai => responses::models(&key()?).await,
         Provider::Gemini => compatible::models(GEMINI_BASE, &key()?).await,

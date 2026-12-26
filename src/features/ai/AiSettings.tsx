@@ -184,6 +184,20 @@ function Choose({ status }: { status: AiStatus }) {
         )}
       </section>
 
+      {status.hasOpencode && (
+        <section>
+          <div>
+            <h3>OpenCode</h3>
+            <p>
+              Uses the AI you connected to OpenCode on this computer, such as Claude, Copilot or OpenRouter.
+            </p>
+          </div>
+          <Button disabled={busy} onClick={() => void connect({ provider: 'opencode' })}>
+            {connecting === 'opencode' ? 'Checking…' : 'Connect'}
+          </Button>
+        </section>
+      )}
+
       <section>
         <form
           onSubmit={(e) => {
@@ -261,6 +275,7 @@ const HOW: Record<NonNullable<AiStatus['provider']>, string> = {
   chatgpt: 'Using ChatGPT plan',
   claude_code: 'Using Claude Code',
   codex: 'Using Codex',
+  opencode: 'Using OpenCode',
   anthropic: 'Using your Anthropic API key',
   openai: 'Using your OpenAI API key',
   gemini: 'Using your Gemini API key',

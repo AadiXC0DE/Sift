@@ -26,6 +26,7 @@ let status: AiStatus = {
   excludedAccounts: [],
   hasClaudeCode: true,
   hasCodex: true,
+  hasOpencode: true,
   prepareInbox: params.has('ready'),
   prepareLimit: 100,
   prepared: preparedToday(),

@@ -16,6 +16,8 @@ pub enum Provider {
     ClaudeCode,
     /// The user's ChatGPT plan, through the Codex they installed.
     Codex,
+    /// Whatever is connected to the OpenCode the user installed.
+    Opencode,
     Anthropic,
     Openai,
     Gemini,
@@ -29,6 +31,7 @@ impl Provider {
             Self::Chatgpt => "ai:chatgpt",
             Self::ClaudeCode => "ai:claude_code",
             Self::Codex => "ai:codex",
+            Self::Opencode => "ai:opencode",
             Self::Anthropic => "ai:anthropic",
             Self::Openai => "ai:openai",
             Self::Gemini => "ai:gemini",
