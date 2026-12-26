@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef,
 import { createPortal } from 'react-dom';
 import { useAiFor } from '../ai/aiStore';
 import { findPlaceholders } from '../ai/answer';
-import { findText } from './ownText';
 import { formatBytes } from '../../lib/bytes';
 import { WriteBar } from './WriteBar';
 import { PromptAnchor, closePrompt, openPrompt, promptElement } from './promptAnchor';
 import { Ghosts, ghostText, hasGhost, showGhost, typed } from './ghost';
 import { useGhost } from './useGhost';
-import { LiveRange, ownRange } from './ownText';
+import { TextSelection } from '@tiptap/pm/state';
+import { findText, LiveRange, ownRange } from './ownText';
 import { AiError } from '../ai/AiError';
 import { OfferTimes } from '../calendar/OfferTimes';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
@@ -282,6 +282,16 @@ export function ComposerSheet({
     editorProps: {
       // Plain-text mode never lets pasted markup carry formatting in.
       transformPastedHTML: (html) => (plainRef.current ? escapeHtml(htmlToPlainText(html)) : html),
+      // A click on the empty part below goes on with the text, not after the
+      // signature and what was quoted.
+      handleClick: (view, _pos, event) => {
+        if (event.target !== view.dom) return false;
+        const { doc, tr } = view.state;
+        const { to } = ownRange(doc);
+        if (to >= doc.content.size) return false;
+        view.dispatch(tr.setSelection(TextSelection.near(doc.resolve(to), -1)));
+        return true;
+      },
     },
   });
   editorRef.current = editor;
@@ -1638,14 +1648,24 @@ export function ComposerSheet({
           {editor && !locked && (
             <SnippetMenu
               editor={editor}
-              onPick={(text) =>
-                textToHtml(
+              onPick={(snippet) => {
+                const fill = (text: string) =>
                   expandSnippet(text, {
                     to: recipientRef.current.to[0],
                     myName: accounts.find((a) => a.id === from)?.display_name ?? undefined,
-                  }),
-                )
-              }
+                  });
+                if (snippet.subject && activeMode === 'new' && !subjectRef.current.trim()) {
+                  setSubject(fill(snippet.subject));
+                }
+                const text = fill(snippet.body);
+                written(text);
+                return textToHtml(text);
+              }}
+              // The first gap is selected, to be typed over.
+              onInserted={() => {
+                const at = gaps.current.map((g) => findText(editor.state.doc, g)).find(Boolean);
+                if (at) editor.chain().focus().setTextSelection(at).run();
+              }}
             />
           )}
         </div>

@@ -219,6 +219,9 @@ pub struct SplitCounts {
 pub struct Snippet {
     pub name: String,
     pub body: String,
+    /// For a new message that has none yet.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub subject: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -296,12 +299,13 @@ pub struct Prepared {
 
 /// The tab in words an open conversation is in, and why.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct InTab {
+    #[serde(rename = "tabId")]
     pub tab_id: String,
     pub name: String,
     /// Empty when the user put it there, or when no usable reason came back.
     pub reason: String,
+    #[serde(rename = "byUser")]
     pub by_user: bool,
 }
 

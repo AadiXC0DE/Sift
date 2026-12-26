@@ -40,7 +40,7 @@ function SetupRow() {
       useSettings.getState().load(),
       useKeymapStore.getState().load(),
       useTabs.getState().load(),
-      useSnippets.getState().load(),
+      useSnippets.getState().load(true),
     ]);
     toast.success('Your setup is in place');
   };

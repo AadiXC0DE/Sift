@@ -147,6 +147,7 @@ mod tests {
         Snippet {
             name: name.into(),
             body: body.into(),
+            subject: String::new(),
         }
     }
 

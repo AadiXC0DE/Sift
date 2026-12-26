@@ -5,15 +5,16 @@ import type { Snippet } from '../../app/ipc/types';
 interface State {
   snippets: Snippet[];
   loaded: boolean;
-  load: () => Promise<void>;
+  /** Read once, or `again` when they changed behind the interface. */
+  load: (again?: boolean) => Promise<void>;
   save: (snippets: Snippet[]) => Promise<void>;
 }
 
 export const useSnippets = create<State>((set, get) => ({
   snippets: [],
   loaded: false,
-  load: async () => {
-    if (get().loaded) return;
+  load: async (again = false) => {
+    if (get().loaded && !again) return;
     try {
       set({ snippets: await api.snippets_get(), loaded: true });
     } catch {

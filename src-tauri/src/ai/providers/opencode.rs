@@ -490,7 +490,7 @@ fn parse_models(options: &Value) -> Vec<Model> {
             (!free).then(|| Model::new(id, &format!("{}: {}", company.trim(), name.trim())))
         })
         .collect();
-    models.sort_by_key(|m| current.is_none_or(|c| *c != Value::from(m.id.as_str())));
+    models.sort_by_key(|m| current.is_none_or(|c| c.as_str() != Some(&m.id)));
     models
 }
 

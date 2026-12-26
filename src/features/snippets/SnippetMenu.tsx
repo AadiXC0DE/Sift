@@ -25,7 +25,16 @@ function readTrigger(editor: Editor): Trigger | null {
 }
 
 /** Completion list for snippets, opened by typing `;` in the message. */
-export function SnippetMenu({ editor, onPick }: { editor: Editor; onPick: (body: string) => string }) {
+export function SnippetMenu({
+  editor,
+  onPick,
+  onInserted,
+}: {
+  editor: Editor;
+  /** What it becomes in this message, as HTML. */
+  onPick: (snippet: Snippet) => string;
+  onInserted?: () => void;
+}) {
   const snippets = useSnippets((s) => s.snippets);
   const [trigger, setTrigger] = useState<Trigger | null>(null);
   const [index, setIndex] = useState(0);
@@ -53,7 +62,8 @@ export function SnippetMenu({ editor, onPick }: { editor: Editor; onPick: (body:
 
   const insert = (s: Snippet) => {
     if (!trigger) return;
-    editor.chain().focus().insertContentAt({ from: trigger.from, to: trigger.to }, onPick(s.body)).run();
+    editor.chain().focus().insertContentAt({ from: trigger.from, to: trigger.to }, onPick(s)).run();
+    onInserted?.();
   };
   const latest = useRef({ insert, matches, index, trigger });
   latest.current = { insert, matches, index, trigger };

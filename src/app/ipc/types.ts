@@ -136,16 +136,20 @@ export interface ThreadsQuery {
 export type InboxSplit = 'people' | 'notifications' | 'newsletters' | 'waiting';
 /** Unread inbox conversations in each split, and in each of the user's tabs by id. */
 export type SplitCounts = Record<InboxSplit, number> & { tabs: Record<string, number> };
-/** One of the user's own inbox tabs: a search with a name. Mirrors `tabs.rs`. */
+/** One of the user's own inbox tabs: a name with a search or a description. Mirrors `tabs.rs`. */
 export interface InboxTab {
   id: string;
   name: string;
   query: string;
+  /** Instead of a search: what belongs in it, for the user's AI to decide. */
+  words?: string;
 }
 /** Reusable text the composer inserts with `;name`. */
 export interface Snippet {
   name: string;
   body: string;
+  /** For a new message that has none yet. */
+  subject?: string;
 }
 export interface Address {
   n?: string;
@@ -313,6 +317,8 @@ export interface ThreadDetail {
   messages: MessageMeta[];
   /** Ready before the conversation was opened, if nothing newer has arrived. */
   prepared?: { replies: { label: string; text: string }[]; waiting: boolean };
+  /** The tab in words it is in, and why. */
+  inTab?: { tabId: string; name: string; reason: string; byUser: boolean };
 }
 export interface MessageBody {
   messageId: string;

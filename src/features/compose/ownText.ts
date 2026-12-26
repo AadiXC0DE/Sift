@@ -205,9 +205,11 @@ export class LiveRange {
   }
 }
 
-export function findText(doc: PmDoc, text: string, range: TextRange = ownRange(doc)): TextRange | null {
+/** Where a text stands: in `range`, or anywhere but in what somebody else wrote. */
+export function findText(doc: PmDoc, text: string, range?: TextRange): TextRange | null {
   let found: TextRange | null = null;
-  doc.nodesBetween(range.from, range.to, (node, pos) => {
+  doc.nodesBetween(range?.from ?? 0, range?.to ?? doc.content.size, (node, pos) => {
+    if (!range && (node.type.name === 'siftQuote' || node.type.name === 'siftForward')) return false;
     if (found || !node.isText) return !found;
     const at = node.text?.indexOf(text) ?? -1;
     if (at >= 0) found = { from: pos + at, to: pos + at + text.length };

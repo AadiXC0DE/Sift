@@ -178,7 +178,11 @@ pub(crate) fn normalize_snippets(snippets: Vec<Snippet>) -> Result<Vec<Snippet>,
         if !seen.insert(name.clone()) {
             return Err(invalid(format!("There are two snippets named “{name}”.")));
         }
-        out.push(Snippet { name, body: s.body });
+        out.push(Snippet {
+            name,
+            body: s.body,
+            subject: s.subject.trim().chars().take(200).collect(),
+        });
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(out)
@@ -192,6 +196,7 @@ mod tests {
         Snippet {
             name: name.into(),
             body: body.into(),
+            subject: String::new(),
         }
     }
 
