@@ -1,0 +1,44 @@
+name: Something doesn’t work
+description: A bug, or mail that looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: The steps to see it again help most. Please remove names, addresses and anything private.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Sift
+      description: In Settings, Updates
+      placeholder: 2.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - macOS
+        - Windows
+        - Linux
+    validations:
+      required: true
+  - type: dropdown
+    id: account
+    attributes:
+      label: How is Gmail connected?
+      options:
+        - App password
+        - Sign in with Google
+        - It isn’t yet
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: >
+        A screenshot, your Linux distribution and desktop, or the file from Settings, Advanced, “Export
+        diagnostics”. It holds no mail, but look at it before you attach it.
