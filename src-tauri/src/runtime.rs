@@ -217,7 +217,8 @@ async fn spawn_account_loops(
             tokio::spawn(async move {
                 let state = app.state::<AppState>();
                 let host = RuntimeHost::for_app(&app);
-                $loops(&state, &account_id, generation, &cancel, &host).await;
+                let run = || $loops(&state, &account_id, generation, &cancel, &host);
+                keep_running(&cancel, PANIC_WAIT_SECS, run).await;
             })
         }};
     }
@@ -230,6 +231,30 @@ async fn spawn_account_loops(
     ];
     for handle in handles {
         state.register_task(account_id, generation, handle).await;
+    }
+}
+
+/// How long a loop waits after a panic before it starts again.
+const PANIC_WAIT_SECS: u64 = 30;
+
+/// Run one of an account's loops until it is done. A panic, over one message
+/// nobody foresaw, ends that pass: without this it would end the loop, and the
+/// account would stay without that work until the app is started again.
+async fn keep_running<F, Fut>(cancel: &CancellationToken, wait_secs: u64, run: F)
+where
+    F: Fn() -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    use futures::FutureExt;
+    while std::panic::AssertUnwindSafe(run())
+        .catch_unwind()
+        .await
+        .is_err()
+    {
+        log::error!("background work for an account stopped unexpectedly, starting it again");
+        if !sleep_or_cancel(cancel, wait_secs).await {
+            return;
+        }
     }
 }
 
@@ -277,10 +302,11 @@ async fn poll_loop(
         } else {
             settings.poll_background.max(15) as u64
         };
-        // While the account is offline (or awaiting reauth) repeated network
-        // work pauses; the resume path and the user's Retry run a tick
-        // directly instead of waiting for this cadence (P4.6).
-        if !crate::demo::is_demo() && !state.network_paused(account_id) {
+        // Without a network, or while the account needs a sign-in, this waits;
+        // the resume path and the user's Retry run a tick directly (P4.6). A
+        // provider that could not be reached is tried again from here, and the
+        // other loops go on once that works.
+        if !crate::demo::is_demo() && !state.connectivity.stopped(account_id) {
             if let Some(provider) = provider(state, account_id, cancel).await {
                 let coordinator = state.coordinator_for(account_id).await;
                 coordinator
@@ -310,8 +336,40 @@ async fn poll_loop(
                 }
             }
         }
-        if !sleep_or_cancel(cancel, wait).await {
+        if !until_next_poll(state, account_id, cancel, wait).await {
             return;
+        }
+    }
+}
+
+/// Sleep until the next poll, or until an unreachable provider is due for
+/// another try, whichever applies when it is over. `false` means: stop.
+async fn until_next_poll(
+    state: &AppState,
+    account_id: &str,
+    cancel: &CancellationToken,
+    secs: u64,
+) -> bool {
+    use crate::connectivity::FIRST_WAIT_MS;
+    let connectivity = &state.connectivity;
+    let poll = tokio::time::Instant::now() + Duration::from_secs(secs);
+    loop {
+        // Listening before the state is read, so no failure falls in between.
+        let unreachable = connectivity.unreachable.notified();
+        tokio::pin!(unreachable);
+        unreachable.as_mut().enable();
+        let until = match connectivity.retry_in(account_id, crate::db::now_ms()) {
+            // This loop has only just tried, so never at once.
+            Some(ms) if !connectivity.stopped(account_id) => {
+                let wait = Duration::from_millis(ms.max(FIRST_WAIT_MS) as u64);
+                tokio::time::Instant::now() + wait
+            }
+            _ => poll,
+        };
+        tokio::select! {
+            _ = cancel.cancelled() => return false,
+            _ = unreachable => {}
+            _ = tokio::time::sleep_until(until) => return true,
         }
     }
 }
@@ -321,7 +379,8 @@ async fn poll_loop(
 /// It no longer relies on the poll interval alone (P6.6): a nudge arrives the
 /// moment something is queued or the network comes back, and the interval
 /// remains as the backstop for time-based work (a send's undo deadline, an
-/// uncertain send's reconciliation schedule).
+/// uncertain send's reconciliation schedule). While nothing can be delivered it
+/// sleeps: [`reached`] nudges it when the provider answers again.
 async fn drain_loop(
     state: &AppState,
     account_id: &str,
@@ -332,8 +391,11 @@ async fn drain_loop(
     loop {
         let wake = state.outbox_wake(account_id).await;
         let mut worked = false;
+        let mut tried = false;
+        let looked = crate::db::now_ms();
         if !crate::demo::is_demo() && !state.network_paused(account_id) {
             if let Some(provider) = provider(state, account_id, cancel).await {
+                tried = true;
                 let drained = tokio::select! {
                     _ = cancel.cancelled() => return,
                     drained = crate::outbox::drain_one(&state.db, &*provider, account_id, true) => drained,
@@ -387,10 +449,12 @@ async fn drain_loop(
         // `kick_outbox` still cuts the sleep short.
         let wait_ms = if worked {
             1_000
+        } else if !tried {
+            60_000
         } else {
             let deadline = state
                 .db
-                .outbox_next_deadline(Some(account_id.to_string()))
+                .outbox_next_deadline(Some(account_id.to_string()), looked)
                 .await
                 .ok()
                 .flatten();
@@ -503,14 +567,19 @@ async fn idle_loop(
 ) {
     use futures::StreamExt;
     loop {
-        let stream = tokio::select! {
+        let built = tokio::select! {
             _ = cancel.cancelled() => return,
-            provider = state.provider_for(account_id) => match provider {
-                Ok(provider) => provider.watch(),
-                Err(_) => None,
-            },
+            built = state.provider_for(account_id) => built,
         };
-        let Some(mut stream) = stream else {
+        // A locked keyring or a token that could not be refreshed passes. Mail
+        // would come only as often as the poll loop asks if this gave up.
+        let Ok(source) = built else {
+            if !sleep_or_cancel(cancel, 60).await {
+                return;
+            }
+            continue;
+        };
+        let Some(mut stream) = source.watch() else {
             // REST accounts (and unknown): the poll loop covers them.
             return;
         };
@@ -534,7 +603,8 @@ async fn idle_loop(
                     return;
                 }
             }
-            if !crate::demo::is_demo() && !state.network_paused(account_id) {
+            // The server just said something, so it can be reached.
+            if !crate::demo::is_demo() && !state.connectivity.stopped(account_id) {
                 if let Some(provider) = provider(state, account_id, cancel).await {
                     let coordinator = state.coordinator_for(account_id).await;
                     coordinator
@@ -583,7 +653,7 @@ async fn partial_tick(
             on_partial_synced(state, host, account_id, &changed_threads, &new_inbox).await;
         }
         Ok(PartialOutcome::NeedsFull) => {
-            state.record_provider_ok(account_id);
+            reached(state, account_id).await;
             recover_full(state, account_id, generation, cancel, provider, host).await;
         }
         Err(e) => {
@@ -593,6 +663,18 @@ async fn partial_tick(
                 serde_json::json!({"account_id": account_id, "phase": "error", "done": 0, "total": 0, "total_known": false, "last_error": e.to_string()}),
             );
         }
+    }
+}
+
+/// The provider answered. When it did not before, the user interface hears of
+/// it and what waited in the outbox goes out.
+async fn reached(state: &AppState, account_id: &str) {
+    let now = crate::db::now_ms();
+    let before = state.connectivity.state_for(account_id, now).state;
+    state.record_provider_ok(account_id);
+    if before != crate::connectivity::ONLINE {
+        state.emit_connectivity(account_id);
+        state.kick_outbox(account_id).await;
     }
 }
 
@@ -608,7 +690,7 @@ pub(crate) async fn on_partial_synced(
     changed_threads: &[(String, String)],
     new_inbox: &[crate::provider::NewMail],
 ) {
-    state.record_provider_ok(account_id);
+    reached(state, account_id).await;
     emit_store(host, account_id, changed_threads).await;
     if !changed_threads.is_empty() {
         state.prepared.mail_arrived();
@@ -760,7 +842,7 @@ async fn recover_full(
             }
             match rebuilt {
                 Ok(cursor) => {
-                    state.record_provider_ok(account_id);
+                    reached(state, account_id).await;
                     let _ = state
                         .db
                         .accounts_set_history(account_id, &cursor.render(), crate::db::now_ms())
@@ -1199,6 +1281,210 @@ mod tests {
         })
         .await
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_loop_that_panics_starts_again() {
+        let runs = AtomicUsize::new(0);
+        keep_running(&CancellationToken::new(), 0, || async {
+            assert!(runs.fetch_add(1, Ordering::SeqCst) == 2, "unforeseen");
+        })
+        .await;
+        assert_eq!(runs.load(Ordering::SeqCst), 3);
+    }
+
+    /// A short outage, noticed by a send: nobody tells Sift that the network is
+    /// back, and the message still leaves. While the mailbox cannot be reached
+    /// the queue is left alone, so it does not run out of attempts.
+    #[tokio::test]
+    async fn a_short_outage_is_over_without_help() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path()).unwrap();
+        let account = db.new_account("blip@x.com", None, None).await.unwrap();
+        let state = Arc::new(AppState::new(db, dir.path().to_path_buf()));
+        let provider = Arc::new(FlakyProvider {
+            refuses: AtomicUsize::new(0),
+            sends: AtomicUsize::new(0),
+            syncs: AtomicUsize::new(0),
+        });
+        state
+            .providers
+            .write()
+            .await
+            .insert(account.id.clone(), provider.clone());
+        // Only the outage may bring the next sync forward.
+        state
+            .db
+            .settings_set(serde_json::json!({ "pollFocused": 3600 }))
+            .await
+            .unwrap();
+        let (generation, cancel) = state.begin_generation(&account.id).await;
+        let events = Arc::new(AtomicUsize::new(0));
+        let poll = {
+            let (state, id, cancel) = (state.clone(), account.id.clone(), cancel.clone());
+            let host = host(events.clone());
+            tokio::spawn(async move { poll_loop(&state, &id, generation, &cancel, &host).await })
+        };
+        state.register_task(&account.id, generation, poll).await;
+        until(|| provider.syncs.load(Ordering::SeqCst) == 1).await;
+
+        // The send runs into it, and so does the first try after that.
+        provider.refuses.store(2, Ordering::SeqCst);
+        let raw_path = dir.path().join("prepared.eml");
+        let raw = b"From: blip@x.com\r\nTo: someone@y.com\r\n\r\nbody";
+        std::fs::write(&raw_path, raw).unwrap();
+        let payload = serde_json::json!({
+            "rawPath": raw_path.to_string_lossy(),
+            "envelopeRecipients": ["someone@y.com"],
+        });
+        let op = state
+            .db
+            .outbox_enqueue(&account.id, "send", &payload.to_string(), None, 0)
+            .await
+            .unwrap();
+        let drain = {
+            let (state, id, cancel) = (state.clone(), account.id.clone(), cancel.clone());
+            let host = host(events.clone());
+            tokio::spawn(async move { drain_loop(&state, &id, generation, &cancel, &host).await })
+        };
+        state.register_task(&account.id, generation, drain).await;
+
+        until(|| provider.sends.load(Ordering::SeqCst) == 1).await;
+        until(|| provider.sends.load(Ordering::SeqCst) == 2).await;
+        for _ in 0..100 {
+            let row = state.db.outbox_get(op).await.unwrap().unwrap();
+            if row.state == "done" {
+                assert_eq!(row.attempts, 2, "one failure, one delivery");
+                state.cancel_account(&account.id).await;
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the message was not delivered");
+    }
+
+    async fn until(done: impl Fn() -> bool) {
+        tokio::time::timeout(Duration::from_secs(30), async {
+            while !done() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("in time");
+    }
+
+    /// Cannot be reached for the next `refuses` calls.
+    struct FlakyProvider {
+        refuses: AtomicUsize,
+        sends: AtomicUsize,
+        syncs: AtomicUsize,
+    }
+
+    impl FlakyProvider {
+        fn call(&self) -> Result<(), SiftError> {
+            let left = self.refuses.load(Ordering::SeqCst);
+            if left == 0 {
+                return Ok(());
+            }
+            self.refuses.store(left - 1, Ordering::SeqCst);
+            Err(SiftError::app("imap_transient", "unreachable", true))
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Provider for FlakyProvider {
+        fn kind(&self) -> ProviderKind {
+            ProviderKind::GmailImap
+        }
+        async fn verify(&self) -> Result<ProfileInfo, SiftError> {
+            Err(unused())
+        }
+        async fn list_labels(&self) -> Result<Vec<Label>, SiftError> {
+            Ok(vec![])
+        }
+        async fn create_label(&self, _name: &str) -> Result<Label, SiftError> {
+            Err(unused())
+        }
+        async fn rename_label(&self, _id: &str, _name: &str) -> Result<Label, SiftError> {
+            Err(unused())
+        }
+        async fn delete_label(&self, _id: &str) -> Result<(), SiftError> {
+            Err(unused())
+        }
+        async fn full_sync(
+            &self,
+            _sink: &dyn SyncSink,
+            _cancel: CancellationToken,
+        ) -> Result<Cursor, SiftError> {
+            Err(unused())
+        }
+        async fn partial_sync(
+            &self,
+            _cursor: &Cursor,
+            _sink: &dyn SyncSink,
+        ) -> Result<PartialOutcome, SiftError> {
+            self.syncs.fetch_add(1, Ordering::SeqCst);
+            self.call()?;
+            Ok(PartialOutcome::Synced {
+                changed_threads: vec![],
+                new_inbox: vec![],
+            })
+        }
+        async fn fetch_body(
+            &self,
+            _message_id: &str,
+        ) -> Result<crate::provider::gmail::mime::ParsedMessage, SiftError> {
+            Err(unused())
+        }
+        async fn fetch_attachment(
+            &self,
+            _message_id: &str,
+            _attachment_id: &str,
+        ) -> Result<Vec<u8>, SiftError> {
+            Err(unused())
+        }
+        async fn fetch_raw(&self, _message_id: &str) -> Result<String, SiftError> {
+            Err(unused())
+        }
+        async fn fetch_raw_bytes(&self, _message_id: &str) -> Result<Vec<u8>, SiftError> {
+            Err(unused())
+        }
+        async fn apply(&self, _op: &OutboxOp) -> Result<ApplyOutcome, SiftError> {
+            Err(unused())
+        }
+        async fn send(&self, _req: &crate::provider::SendRequest) -> Result<SentInfo, SiftError> {
+            self.sends.fetch_add(1, Ordering::SeqCst);
+            self.call()?;
+            Ok(SentInfo {
+                id: "sent".into(),
+                thread_id: "t1".into(),
+            })
+        }
+        async fn draft_upsert(
+            &self,
+            _remote_id: Option<&str>,
+            _raw: &[u8],
+            _rfc_message_id: &str,
+        ) -> Result<crate::dto::RemoteDraft, SiftError> {
+            Err(unused())
+        }
+        async fn draft_delete(&self, _remote_id: &str) -> Result<(), SiftError> {
+            Err(unused())
+        }
+        async fn server_search(
+            &self,
+            _q: &str,
+            _limit: u32,
+            _sink: &dyn SyncSink,
+        ) -> Result<Vec<ThreadRef>, SiftError> {
+            Err(unused())
+        }
+        async fn send_as_list(&self) -> Result<Vec<SendAs>, SiftError> {
+            Ok(vec![])
+        }
+        fn watch(&self) -> Option<BoxStream<'static, WatchEvent>> {
+            None
+        }
     }
 
     /// Remove during sync: the loop exits, and the network result that lands

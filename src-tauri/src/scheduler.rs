@@ -42,13 +42,21 @@ fn db_error(e: anyhow::Error) -> SiftError {
     SiftError::app("db", e.to_string(), false)
 }
 
-/// The nearest instant at which *any* local deadline is due, across snoozes,
-/// reminders and the outbox of every account.
-pub async fn next_deadline(db: &Db) -> Result<Option<i64>, SiftError> {
+/// The nearest instant after `after` at which *any* local deadline is due,
+/// across snoozes, reminders and the outbox of every account.
+///
+/// `after` is the time of the last tick. What was due by then has been handed
+/// over: when it is still there, it cannot be done yet (no network, or
+/// notifications are off), and asking again at once would change nothing.
+pub async fn next_deadline(db: &Db, after: i64) -> Result<Option<i64>, SiftError> {
     let snooze = crate::snooze::next_deadline(db).await?;
     let reminder = crate::reminders::next_deadline(db).await?;
-    let outbox = db.outbox_next_deadline(None).await.map_err(db_error)?;
-    Ok([snooze, reminder, outbox].into_iter().flatten().min())
+    let outbox = db
+        .outbox_next_deadline(None, after)
+        .await
+        .map_err(db_error)?;
+    let all = [snooze, reminder, outbox].into_iter().flatten();
+    Ok(all.filter(|when| *when > after).min())
 }
 
 /// How long to sleep before the next tick, bounded by the fallback.
@@ -97,12 +105,13 @@ pub async fn tick(app: &AppHandle) -> anyhow::Result<TickReport> {
 /// Run the scheduler forever. Started once by the supervisor.
 pub async fn run(app: AppHandle) {
     loop {
+        let started = crate::db::now_ms();
         if let Err(e) = tick(&app).await {
             log::warn!("scheduler tick: {e}");
         }
         let deadline = {
             let state = app.state::<AppState>();
-            next_deadline(&state.db).await.ok().flatten()
+            next_deadline(&state.db, started).await.ok().flatten()
         };
         let wait = sleep_for(deadline, crate::db::now_ms());
         tokio::time::sleep(Duration::from_millis(wait as u64)).await;
@@ -156,11 +165,11 @@ mod tests {
         .await
         .unwrap();
         let now = crate::db::now_ms();
-        assert_eq!(next_deadline(&db).await.unwrap(), None);
+        assert_eq!(next_deadline(&db, now).await.unwrap(), None);
 
         // A reminder 30 s out.
         db.reminder_upsert("a", "t1", now + 30_000).await.unwrap();
-        assert_eq!(next_deadline(&db).await.unwrap(), Some(now + 30_000));
+        assert_eq!(next_deadline(&db, now).await.unwrap(), Some(now + 30_000));
 
         // A snooze 10 s out wins.
         db.write(move |c| {
@@ -172,26 +181,29 @@ mod tests {
         })
         .await
         .unwrap();
-        assert_eq!(next_deadline(&db).await.unwrap(), Some(now + 10_000));
+        assert_eq!(next_deadline(&db, now).await.unwrap(), Some(now + 10_000));
 
         // A queued send at 20 s is behind both; a queued send at 5 s wins.
         db.outbox_enqueue("a", "modify_labels", "{}", None, now + 20_000)
             .await
             .unwrap();
-        assert_eq!(next_deadline(&db).await.unwrap(), Some(now + 10_000));
+        assert_eq!(next_deadline(&db, now).await.unwrap(), Some(now + 10_000));
         db.outbox_enqueue("a", "modify_labels", "{}", None, now + 5_000)
             .await
             .unwrap();
-        assert_eq!(next_deadline(&db).await.unwrap(), Some(now + 5_000));
+        assert_eq!(next_deadline(&db, now).await.unwrap(), Some(now + 5_000));
 
-        // An operation that is already due reports "now", never a past time
-        // that would make the loop sleep for zero.
+        // An operation that is already due went out with the tick: the loop
+        // sleeps until the next one, not for zero.
         db.outbox_enqueue("a", "modify_labels", "{}", None, 0)
             .await
             .unwrap();
-        let now = crate::db::now_ms();
-        let d = next_deadline(&db).await.unwrap().unwrap();
-        assert!(d >= now - 1_000 && d <= now + 1_000, "{d} vs {now}");
+        assert_eq!(next_deadline(&db, now).await.unwrap(), Some(now + 5_000));
+        // The queue of one account answers the same.
+        let own = db.outbox_next_deadline(Some("a".into()), now);
+        assert_eq!(own.await.unwrap(), Some(now + 5_000));
+        let other = db.outbox_next_deadline(Some("b".into()), now);
+        assert_eq!(other.await.unwrap(), None);
         assert_eq!(
             db.outbox_due_accounts(crate::db::now_ms()).await.unwrap(),
             vec!["a".to_string()]
@@ -212,16 +224,17 @@ mod tests {
         .await
         .unwrap();
         db.reminder_upsert("a", "t1", 1).await.unwrap();
-        // Still due, so the scheduler keeps seeing it: that is what keeps the
-        // reminder visible when notifications are denied.
-        assert_eq!(next_deadline(&db).await.unwrap(), Some(1));
+        // Still due, which is what keeps the reminder visible when
+        // notifications are denied, but nothing to wake up for.
+        let now = crate::db::now_ms();
+        assert_eq!(next_deadline(&db, now).await.unwrap(), None);
         assert_eq!(
             db.reminders_due(crate::db::now_ms()).await.unwrap().len(),
             1
         );
         // Once delivery is recorded it stops being due but stays visible.
         db.reminder_mark_delivered("a", "t1").await.unwrap();
-        assert_eq!(next_deadline(&db).await.unwrap(), None);
+        assert_eq!(next_deadline(&db, now).await.unwrap(), None);
         assert_eq!(db.reminders_list(&[], false).await.unwrap().len(), 1);
     }
 }
