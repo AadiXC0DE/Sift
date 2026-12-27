@@ -34,6 +34,10 @@ Connect the AI you already have, and it gets to work. And the mail itself: what 
 - Very long messages were cut off at the end.
 - New mail that arrived while you were at the top of a list was placed above the edge, out of sight.
 
+### Security
+
+- On Linux, another program on the same computer could cut Sift off from the desktop, so that notifications and opening links stopped working ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724), in a library). Mail was not at risk.
+
 ## v2.2.1 (2026-12-26)
 
 - **A new mark**: a disc cut in half, with the halves moved apart. Sorted, and an S. It is the same everywhere now, from the taskbar to the browser tab.

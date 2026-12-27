@@ -77,6 +77,10 @@ tokio-util = "0.7"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
 criterion = { version = "0.8", features = ["html_reports"] }
 
+# Only for tests/linux_message_bus.rs. The plugins use it already.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = "5"
+
 [[bench]]
 name = "threads_query"
 harness = false
@@ -106,3 +110,8 @@ debug = "line-tables-only"
 # SQLite dominates test time when its C code is built without optimization.
 [profile.dev.package.libsqlite3-sys]
 opt-level = 3
+
+# The fix for RUSTSEC-2026-0724, which has no release for this version. See
+# vendor/zbus/README.sift.md.
+[patch.crates-io]
+zbus = { path = "vendor/zbus" }
