@@ -279,6 +279,15 @@ async fn a_draft_that_could_not_be_removed_is_removed_later() {
     assert_eq!(ctx.state(op).await, "done");
     assert!(ctx.imap.state.lock().unwrap().msgs.contains_key(&copy));
 
+    // Discarded once more in the meantime, it is still one removal.
+    let remote = draft.remote_draft_id.clone().unwrap();
+    sift::outbox::remove_remote_draft(&ctx.db, &ctx.provider, &ctx.account, &remote).await;
+    let queued = ctx.db.read(|c| {
+        let count = "SELECT count(*) FROM outbox_ops WHERE kind='draft_delete' AND state='pending'";
+        Ok(c.query_row(count, [], |r| r.get::<_, i64>(0))?)
+    });
+    assert_eq!(queued.await.unwrap(), 1);
+
     ctx.imap.state.lock().unwrap().behavior.transient_first_n = 0;
     ctx.db
         .write(|c| {
