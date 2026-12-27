@@ -990,7 +990,7 @@ mod tests {
         check(&conn);
         // Once more over its own result.
         conn.execute_batch(
-            "DROP TABLE body_retries; DROP TABLE sorted; DROP TABLE sort_examples;
+            "DROP TABLE body_retries; DROP TABLE sorted; DROP TABLE sort_examples; DROP TABLE follow_ups;
              UPDATE schema_version SET version=24;",
         )
         .unwrap();

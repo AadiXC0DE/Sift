@@ -5,7 +5,7 @@
 //
 // <cleaned> comes from src-tauri/tests/render_corpus.rs. Nothing is loaded from
 // the network: every picture is replaced by one of the size its tag asks for.
-import { chromium } from '@playwright/test';
+import * as engines from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -32,7 +32,8 @@ const original = (html) => {
   return `${doctype}<meta name="viewport" content="width=device-width"><style>${css}</style>${body}`;
 };
 
-const browser = await chromium.launch();
+// WebKit is what the Mac app uses: SIFT_ENGINE=webkit.
+const browser = await engines[process.env.SIFT_ENGINE ?? 'chromium'].launch();
 const context = await browser.newContext({ deviceScaleFactor: 1 });
 await context.route('**/*', (route) => {
   const url = route.request().url();
@@ -82,7 +83,7 @@ const difference = (a, b) =>
       const [x, y] = [await load(one), await load(two)];
       const [w, h] = [Math.max(x.width, y.width), Math.min(6000, Math.max(x.height, y.height))];
       const pixels = (i) => {
-        const c = new OffscreenCanvas(w, h);
+        const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
         const g = c.getContext('2d');
         g.fillStyle = '#fff';
         g.fillRect(0, 0, w, h);

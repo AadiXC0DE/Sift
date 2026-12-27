@@ -239,25 +239,31 @@ async fn a_sent_message_is_there_at_once_and_its_draft_is_gone() {
 
     // The copy in Sent is found by the ordinary sync and takes its place.
     let rfc = ctx.db.outbox_get(op).await.unwrap().unwrap();
-    ctx.db
-        .messages_upsert(sift::db::messages::MsgUpsert {
-            id: "beef".into(),
-            account_id: ctx.account.clone(),
-            thread_id: "t-sent".into(),
-            internal_date: sift::db::now_ms(),
-            from_email: Some("user@gmail.com".into()),
-            to_json: r#"[{"n":"Bob","e":"bob@example.com"}]"#.into(),
-            subject: "Numbers".into(),
-            rfc_message_id: rfc.rfc_message_id,
-            is_sent_by_me: true,
-            label_ids: vec!["SENT".into()],
-            ..Default::default()
-        })
-        .await
-        .unwrap();
-    let arrived = ctx.db.on_the_way(&accounts).await.unwrap();
-    assert_eq!(arrived[0].arrived_in.as_deref(), Some("t-sent"));
-    assert!(!ctx.db.sent_copy_expected(&ctx.account).await.unwrap());
+    // Also when a server gave it another id: it must not be listed twice.
+    for (id, rfc_message_id) in [
+        ("beef", Some("<own@server>".into())),
+        ("beef", rfc.rfc_message_id),
+    ] {
+        ctx.db
+            .messages_upsert(sift::db::messages::MsgUpsert {
+                id: id.into(),
+                account_id: ctx.account.clone(),
+                thread_id: "t-sent".into(),
+                internal_date: sift::db::now_ms(),
+                from_email: Some("user@gmail.com".into()),
+                to_json: r#"[{"n":"Bob","e":"bob@example.com"}]"#.into(),
+                subject: "Numbers".into(),
+                rfc_message_id,
+                is_sent_by_me: true,
+                label_ids: vec!["SENT".into()],
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let arrived = ctx.db.on_the_way(&accounts).await.unwrap();
+        assert_eq!(arrived[0].arrived_in.as_deref(), Some("t-sent"));
+        assert!(!ctx.db.sent_copy_expected(&ctx.account).await.unwrap());
+    }
 }
 
 /// Gmail can't be reached just after it took the message. The draft goes when

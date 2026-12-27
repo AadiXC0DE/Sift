@@ -9,14 +9,14 @@
 | Where mail is processed | Their servers, then an AI company | Your computer, then the AI you chose              |
 | Price                   | About $18 to $120 a month         | Free; uses your existing plan, key or local model |
 | Which model             | Mostly theirs                     | ChatGPT, Claude, Gemini, OpenCode or a local one  |
-| Acts by itself          | Increasingly                      | Never. It writes and proposes; you decide         |
+| Acts by itself          | Increasingly                      | It reads and writes ahead; you say yes to each    |
 
 In reviews, people value drafts that sound like them, finding things in old mail, and knowing what needs an answer. They dislike generic drafts, mail that was sorted away without a reason they can see, price, and too many features at once. So every feature here is a verb in the place where that verb already belongs, and shows its work.
 
 ## What it does
 
 1. **Summary.** One key on a long conversation: what it is about, what was decided, what is asked of you.
-2. **Suggest.** A reply is offered in grey where it will stand. Tab takes it, typing goes another way, and it is no part of the message until it is taken. It is based on the conversation, on how you wrote to that person before, and on a short note about your style that Sift can write from your sent mail and you can edit. Where only you know the answer it leaves a gap, and Sift won't send until you've filled it in. Ctrl+→ at the end of a text goes on from there.
+2. **Suggest.** A reply is offered in grey where it will stand. Tab takes it, typing goes another way, and it is no part of the message until it is taken. It is based on the conversation, on how you wrote to that person before, and on a short note about your style that Sift can write from your sent mail and you can edit. Where only you know the answer it leaves a gap, and Sift won't send until you've filled it in. Ctrl+→ at the end of a text goes on from there. **While you write**, if you agreed to that, a pause in the middle of a sentence brings the rest of it, a few words at a time.
 3. **Change.** Select text and say what should change, or pick shorter, clearer, friendlier. The prompt opens above that paragraph, and the text changes in its place. Links and lists survive.
 4. **Ask.** A question typed into the search field gets an answer, and the results below it are the conversations it came from.
 5. **Do.** A sentence in the command palette can archive, delete, label, star, snooze, write or find. The model sees the sentence and the names of your labels, never mail. Sift finds the conversations and shows them before anything changes, and one undo takes back every step.
@@ -24,10 +24,32 @@ In reviews, people value drafts that sound like them, finding things in old mail
 7. **Translate.** A message in your language, in its place.
 8. **Rules from a sentence.** It fills in the rule editor. You read it and save it, and from then on it runs without AI.
 9. **Prepare.** On a meeting in your calendar: what it is about, what is open with each person, and what you said you would do. Sift looks up recent mail with the people in it; nothing in the event can choose what is searched. A draft that is about meeting also gets your free times, worked out by Sift, and no event.
-10. **Prepared inbox.** Off until you turn it on. New mail from people then has one line in the list that says what it brings or wants, where its first words were, and its replies are ready when you open it. “Waiting for you” above the list shows only what needs an answer or something done, the longest first, and then your own mail that nobody answered.
+10. **Prepared inbox.** Off until you turn it on. New mail from people then has one line in the list that says what it brings or wants, where its first words were, and its replies are ready when you open it. All of it is also in “For you”.
 11. **Tabs in words.** An inbox tab can be described instead of searched for: “Anybody who wants to invest in us”. You try it on recent mail and say what is wrong or missing before you save it. From then on new mail is sorted as it arrives, and an open conversation says why it is in its tab.
+12. **Follow-ups.** Your own mail that nobody answered for three days gets a short nudge, if an answer is still expected.
+13. **For you.** Everything above that is ready and waits for a yes, in one place: the text, who it goes to, and Send. Without an AI it is where you connect one.
 
-Apart from the prepared inbox and tabs in words, nothing runs in the background. Every other request starts with something you did, which keeps plan usage predictable and means no message is sent anywhere just because it arrived.
+**Asked once.** Right after an AI is connected, one question lists what it may do by itself, with every switch in sight: preparing new mail, the next words, follow-ups, learning how you write, and the morning brief. “Not now” leaves all of it off. It comes again only for another AI. Apart from these and tabs in words, every request starts with something you did, and no message is sent anywhere just because it arrived.
+
+### For you
+
+- **The text that is shown is the text that is sent**, in full, with your signature and the quote below, like from the composer. The addresses stand above it, because a message can ask for its answers to go somewhere else than where it came from.
+- **A gap is never sent.** With `[date]` in it, the button opens the composer.
+- **It takes your time to change your mind.** The undo window from Settings applies.
+- **It is made of what is known anyway.** Opening it sends nothing to an AI. “You never open these” is counted on this computer, without AI.
+
+### The next words
+
+- **What is sent.** The line you're in and up to 1,500 characters before it, the last two messages of the conversation with 1,200 characters each, the recipients, the subject and your note on how you write. No files, no older mail and no note about the person: a small model takes facts along with the tone.
+- **When.** 450 milliseconds after you stop, at the end of your text, in the middle of a sentence of at least twelve letters. After five offers in a row that you passed over, or Escape, it stops for this message.
+- **Which model.** The quick one of the AI you connected, such as Sonnet or a “mini”; the smallest mixed up who does what. Through Claude Code an answer took about two and a half seconds when this was measured, so it helps when you pause to think.
+- **What is offered** is only what the answer adds to your line, up to the end of the sentence. An answer that doesn't begin with your line, or has a gap in it, is thrown away.
+
+### Follow-ups
+
+- **What is read.** Conversations where you wrote last, three days to three weeks ago: the last four messages and up to two short pieces of what you wrote to that person before. They count towards the same daily limit as prepared mail.
+- **What is kept.** One text for each conversation, or that none is needed. It no longer applies when somebody writes again, and is deleted with the conversation or the account, and when you turn it off.
+- **The same guards** as for the prepared inbox: a text with something from another conversation, or with a gap, is dropped.
 
 ### The prepared inbox
 
@@ -36,7 +58,7 @@ Apart from the prepared inbox and tabs in words, nothing runs in the background.
 - **What is kept.** The line, what is needed and the replies, in the database on your computer. The line and the replies no longer apply when a newer message arrives. What waited for you goes on waiting until that message was looked at. They are deleted with the message, the conversation or the account, when you exclude the account, and when you turn it off.
 - **Another AI has to be agreed to again.** Connecting a different one turns it off. So does another address for a local model.
 - **When it fails** the list looks as it always did. Settings says why it is paused; Sift tries again after a minute, then after longer and longer, at most an hour. After a plan limit it waits until the next day.
-- **What the user does ends it.** An answer (not forwarding), archiving, snoozing or “Done” (`d`) takes a conversation out of “Waiting for you”. The model changes nothing by itself.
+- **What the user does ends it.** An answer (not forwarding), archiving, snoozing or “Done” (`d`) takes a conversation out of “For you”. The model changes nothing by itself.
 
 ### Tabs in words
 
@@ -113,10 +135,12 @@ The text of PDF, Word (.docx), Excel (.xlsx) and plain files is read on this com
 
 `src-tauri/src/prepared/` decides when new mail is prepared and keeps the result; `ai/tasks/prepare_inbox.rs` asks the model and checks its answer.
 
-`src-tauri/src/sorting/` does the same for tabs in words, with `ai/tasks/sort_mail.rs`. The daily limit, the pause after a failure and the loop are in `ai/background.rs` for both. `judge_sorting_into_tabs_in_words` tries twenty messages in three languages, with near misses, on a real model.
+`src-tauri/src/follow_ups.rs` does the same for mail that nobody answered, with `ai/tasks/follow_up.rs`. `judge_follow_ups_and_the_next_words` tries both on a real model.
+
+`src-tauri/src/sorting/` does the same for tabs in words, with `ai/tasks/sort_mail.rs`. The daily limit, the pause after a failure and the loop are in `ai/background.rs` for all of them. `judge_sorting_into_tabs_in_words` tries twenty messages in three languages, with near misses, on a real model.
 
 The interface streams through a Tauri channel, and closing it cancels the request.
 
 ## Design rules
 
-It should feel like the mail app got better, not like a chatbot was bolted to it. The next step is already where you work, and one key takes it: a reply in the reply, an answer in the search, a line in the list, a prompt at the selected words. There is no page for AI. No sparkles, no gradients, no assistant name or avatar, no “Hi! How can I help?”. While it works, text appears where it will stay. When it fails, one sentence says why and what to do.
+It should feel like the mail app got better, not like a chatbot was bolted to it. The next step is already where you work, and one key takes it: a reply in the reply, an answer in the search, a line in the list, a prompt at the selected words. There is one page, “For you”, and it is a list of mail and not of features: people who had connected an AI couldn’t find what it had done. No sparkles, no gradients, no assistant name or avatar, no “Hi! How can I help?”. While it works, text appears where it will stay. When it fails, one sentence says why and what to do.

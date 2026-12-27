@@ -1,5 +1,39 @@
 # Changelog
 
+## v2.3.0 (2026-12-28)
+
+Connect the AI you already have, and it gets to work. And the mail itself: what you send is there at once, and what you get looks the way it was made.
+
+### New
+
+- **For you.** One place for everything that waits for a word from you: replies that are ready, things to do, people who haven't answered, and mail you never open. You read what it would send and to whom, and say yes, change it, or say it isn't needed. Ctrl+Enter sends, `j` and `k` move, `d` is done. It takes the place of “Waiting for you”.
+- **Asked once.** Right after you connect an AI, Sift asks what it may do: read new mail and have replies ready, finish your sentences, follow up, learn how you write, and tell you in the morning what needs you. Until you say yes, nothing of that happens. If you connected one before, you're asked after this update.
+- **The next words while you write.** When you stop in the middle of a sentence, Sift offers the rest of it in grey. Tab takes it, Ctrl+→ takes one word, and going on writing passes it over. Never for something only you can know.
+- **Follow-ups.** When somebody hasn't answered for three days and you're still waiting for something, a short nudge is ready to send.
+- **You never open these.** Senders whose mail you never read, archived with one click.
+
+### Changed
+
+- **Images load** unless you switch them off in Settings, Privacy. New installations used to ask for every message, and mail looked broken. If yours was set to “Ask”, it now loads them too; “Never load” stays as it is. Tracking pixels are still removed.
+
+### Fixed: sending
+
+- A message you sent is in Sent and in its conversation at once, with Undo while there is time. It used to appear only after Gmail had filed its copy.
+- The draft of a sent message stayed in Gmail for some seconds, and for good when the connection failed just then. It now goes as soon as the message is handed over, and is removed later if that isn't possible.
+- Opening Reply and closing it again left an empty draft, here and in Gmail.
+- A draft in a conversation looked like a message that had been sent. It now says that it is a draft, and can be continued or discarded there. It no longer counts as a message either.
+- “Undo” opens the message again instead of only keeping it in Drafts.
+- Sent mail is listed by who it went to, not by your own name.
+
+### Fixed: reading
+
+- Mail that was made for a wider window fits, instead of being cut off or squeezed.
+- Pictures in a narrow window keep their shape.
+- Pictures that were cut into pieces no longer have white lines between them.
+- A forwarded message was folded away as if it were a quote. Quotes from Outlook on the web now fold completely.
+- Very long messages were cut off at the end.
+- New mail that arrived while you were at the top of a list was placed above the edge, out of sight.
+
 ## v2.2.1 (2026-12-26)
 
 - **A new mark**: a disc cut in half, with the halves moved apart. Sorted, and an S. It is the same everywhere now, from the taskbar to the browser tab.

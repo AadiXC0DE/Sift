@@ -37,12 +37,21 @@ export const faqs: Question[] = [
   {
     home: true,
     q: 'Does it use AI?',
-    a: 'Only if you connect one. You can use your ChatGPT plan (also through Codex), your Claude plan through Claude Code, whatever you connected to OpenCode, an Anthropic, OpenAI or Gemini API key, or a model on your own computer. Then it suggests replies in your style, answers questions in search, does what you type into the command palette, and summarizes, translates and prepares you for meetings. Nothing is sent until you ask, with two exceptions that are off until you turn them on: preparing new mail from people as it arrives, and sorting new mail into tabs you described in words. You can keep an account out of all of it. People, notifications and newsletters are told apart by simple rules, not AI.',
+    a: 'Only if you connect one. You can use your ChatGPT plan (also through Codex), your Claude plan through Claude Code, whatever you connected to OpenCode, an Anthropic, OpenAI or Gemini API key, or a model on your own computer. Then it suggests replies in your style, answers questions in search, does what you type into the command palette, and summarizes, translates and prepares you for meetings. Right after you connect it, Sift asks once what it may do by itself: read new mail and have replies ready, offer the next words while you write, and draft follow-ups. Without your yes it gets nothing until you ask for something. You can keep an account out of all of it. People, notifications and newsletters are told apart by simple rules, not AI.',
   },
   {
     home: true,
     q: 'Can an email trick the AI into doing something?',
     a: 'It can’t do anything. The model only gets text and only returns text: it cannot send, delete, open links or read other mail. When you type what should happen, the model sees your sentence and no mail, and Sift shows you what will change first. A malicious message could still make a summary or a suggested reply misleading, so check what matters in the message itself.',
+  },
+  {
+    home: true,
+    q: 'Does the AI send mail by itself?',
+    a: 'No. It writes ahead, and everything it has ready is in “For you”, with the full text and who it goes to. It leaves when you press Send, and you can still take it back for some seconds.',
+  },
+  {
+    q: 'Do senders see that I opened their mail?',
+    a: 'Sift removes the invisible pixels that are there to report it. The normal pictures in a message load from the sender’s server, which can also tell. You can switch them off in Settings, Privacy.',
   },
   {
     q: 'Does AI cost extra?',

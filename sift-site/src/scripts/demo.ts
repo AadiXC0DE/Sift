@@ -191,17 +191,20 @@ function player(id: number) {
 
 type Player = ReturnType<typeof player>;
 const PLAYS: Record<string, { ms: number; do: (p: Player) => Promise<void> }> = {
-  reply: {
-    ms: 5200,
+  yes: {
+    ms: 6600,
     do: async (p) => {
-      (await p.find('[data-testid="row-w-offsite"]')).click();
-      await p.pause(500);
-      await p.press('r', 'R');
-      await p.find('.sift-ghost');
-      await p.pause(1300);
-      (await p.find('.ProseMirror')).focus({ preventScroll: true });
-      await p.press('Tab', 'Tab');
+      await p.press('g', 'G');
+      await p.press('c', 'C');
+      await p.find('.sift-for-you-item[data-current]');
       await p.pause(900);
+      // What was sent the last time is gone, as it should be.
+      const left = ['w-review', 'h-mum'].map((id) => `[data-testid="for-you-${id}"]`);
+      const card = left.find((c) => page().querySelector(c)) ?? '.sift-for-you-item[data-current]';
+      (await p.find(`${card} .sift-for-you-what`)).click();
+      await p.pause(1700);
+      if (card.startsWith('[')) (await p.find(`${card} footer button`, /^Send$/)).click();
+      await p.pause(1500);
     },
   },
   do: {

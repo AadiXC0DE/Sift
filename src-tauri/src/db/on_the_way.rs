@@ -16,10 +16,15 @@ const SHOWN_MS: i64 = 10 * 60_000;
 const LOOKED_FOR_MS: i64 = 90_000;
 
 /// The conversation the copy of one send is in, once it is here. The draft had
-/// the same Message-ID, so a draft is never taken for it.
+/// the same Message-ID, so a draft is never taken for it. Should a server give
+/// the message an id of its own, its subject and time tell: otherwise it would
+/// be listed twice.
 const ARRIVED: &str = "(SELECT m.thread_id FROM messages m WHERE m.account_id=o.account_id \
     AND m.is_sent_by_me=1 AND m.is_draft=0 AND m.internal_date>o.created_at-86400000 \
-    AND trim(m.rfc_message_id,'<>')=trim(o.rfc_message_id,'<>') LIMIT 1)";
+    AND (trim(m.rfc_message_id,'<>')=trim(o.rfc_message_id,'<>') OR (o.completed_at IS NOT NULL \
+      AND m.internal_date>=o.completed_at-60000 \
+      AND m.subject=(SELECT s.subject FROM drafts s WHERE s.local_id=o.draft_id))) \
+    ORDER BY trim(m.rfc_message_id,'<>')=trim(o.rfc_message_id,'<>') DESC LIMIT 1)";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

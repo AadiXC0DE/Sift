@@ -115,7 +115,7 @@ async fn an_older_mailbox_shows_images_and_never_stays_never() {
                 .await
                 .unwrap();
             db.write(|c| {
-                c.execute("UPDATE schema_version SET version=27", [])?;
+                c.execute_batch("DROP TABLE follow_ups; UPDATE schema_version SET version=27;")?;
                 Ok(())
             })
             .await
@@ -346,6 +346,7 @@ async fn p9_t09_a_remembered_sender_changes_the_read_without_a_policy_change() {
     let db = Db::open(dir.path()).unwrap();
     let account = db.new_account("one@example.com", None, None).await.unwrap();
     let state = sift::app_state::AppState::new(db.clone(), dir.path().to_path_buf());
+    db.privacy_set_mode(RemoteContentMode::Ask).await.unwrap();
     seed_cached_body(
         &db,
         &account.id,

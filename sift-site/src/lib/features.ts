@@ -2,7 +2,8 @@
 export const FEATURES = [
   'Gmail and Google Workspace, any number of accounts in one inbox',
   'One line per message that says what it wants from you, written by the AI you connect',
-  'Suggested replies in your own style, taken with Tab and never sent by themselves',
+  'Replies, follow-ups and things to do in one place, each sent with one yes and never by itself',
+  'The next words offered while you write, taken with Tab',
   'Inbox tabs from a search, or described in your own words and sorted by AI',
   'Commands in plain language that show what will change first, with undo',
   'Answers about your mail and attachments, with the messages they come from',
