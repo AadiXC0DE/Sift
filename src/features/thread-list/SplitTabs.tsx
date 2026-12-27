@@ -17,7 +17,7 @@ export function SplitTabs({
 }: {
   accountIds: string[];
   places: Place[];
-  /** `waiting`, or the id of a place; `null` is the whole inbox. */
+  /** The id of a place; `null` is the whole inbox. */
   value: string | null;
   onChange: (id: string | null) => void;
   /** Offer “Catch up” when enough people wrote, and “Clean up” beside newsletters. */
@@ -93,14 +93,6 @@ export function SplitTabs({
           </button>
         ))}
       </div>
-      {extras && prepares && (
-        <div className="sift-splits-waiting">
-          <button aria-pressed={value === 'waiting'} onClick={() => onChange('waiting')}>
-            Waiting for you
-            {!!counts?.waiting && <span className="num">{counts.waiting}</span>}
-          </button>
-        </div>
-      )}
       {extras && connected && !prepares && value === 'people' && (counts?.people ?? 0) > 2 && (
         <button className="sift-splits-extra" onClick={() => useUi.getState().setUtility('catch_up')}>
           Catch up

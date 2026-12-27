@@ -7,6 +7,7 @@ use crate::ai::providers::{
 use crate::ai::tasks::{self, Event, Output, Task};
 use crate::app_state::AppState;
 use crate::errors::SiftError;
+use crate::follow_ups;
 use crate::prepared;
 use crate::sorting;
 use serde::{Deserialize, Serialize};
@@ -80,6 +81,8 @@ pub struct AiStatus {
     /// Whether a local model's address really is on this computer.
     on_this_computer: bool,
     prepared: prepared::Today,
+    /// The user has yet to say what this AI may do by itself.
+    needs_setup: bool,
 }
 
 #[derive(Deserialize)]
@@ -97,6 +100,7 @@ pub struct Connection {
 
 pub(super) async fn status(state: &AppState, config: AiConfig) -> Result<AiStatus, SiftError> {
     Ok(AiStatus {
+        needs_setup: !config.is_set_up(),
         on_this_computer: is_this_computer(&config.base_url),
         config,
         has_claude_code: claude_code::find().is_some(),
@@ -184,9 +188,12 @@ pub async fn ai_connect(
         config.model = default_model(provider, &models);
     }
     config.provider = Some(provider);
+    config.fast_model = fast_model(provider, &models);
     // It was turned on for somebody else's AI: that has to be decided again.
-    let other = config.prepare_inbox && !config.agreed();
+    let other = !config.agreed();
     config.prepare_inbox &= !other;
+    config.complete &= !other;
+    config.follow_ups &= !other;
     if !was_connected {
         // What came while nothing was connected is left alone.
         config.prepare_since = crate::db::now_ms();
@@ -205,9 +212,15 @@ pub async fn ai_connect(
     }
     if other {
         prepared::forget(&state.db, None).await?;
-    } else if config.prepares() {
+        follow_ups::forget(&state.db, None).await?;
+    }
+    if config.prepares() {
         prepared::resume(&state.db).await?;
         state.prepared.start_now();
+    }
+    if config.follows_up() {
+        follow_ups::resume(&state.db).await?;
+        state.follow_ups.start_now();
     }
     status(&state, config).await
 }
@@ -230,6 +243,27 @@ fn default_model(provider: Provider, models: &[Model]) -> String {
         .or(models.first())
         .map(|m| m.id.clone())
         .unwrap_or_default()
+}
+
+/// A quick model for the words offered while somebody writes. A list says
+/// nothing about speed, but the small ones are named alike. Not the smallest:
+/// those mix up who does what, and are hardly any quicker.
+fn fast_model(provider: Provider, models: &[Model]) -> String {
+    let small = ["mini", "sonnet", "flash", "nano", "haiku"];
+    let named = |name: &str| {
+        models.iter().find(|m| {
+            let other = ["preview", "audio", "lite"];
+            m.id.contains(name) && !other.iter().any(|o| m.id.contains(o))
+        })
+    };
+    match provider {
+        // Whatever the user runs or chose there is what there is.
+        Provider::Local | Provider::Opencode => None,
+        Provider::Gemini => named("flash"),
+        _ => small.iter().find_map(|name| named(name)),
+    }
+    .map(|m| m.id.clone())
+    .unwrap_or_default()
 }
 
 #[derive(Serialize)]
@@ -260,6 +294,7 @@ pub async fn ai_disconnect(
     config.save(&state.db).await?;
     state.prepared.stop_request();
     state.sorting.stop_request();
+    state.follow_ups.stop_request();
     Ok(Disconnected {
         status: status(&state, config).await?,
         confirmed,
@@ -272,6 +307,14 @@ pub async fn ai_models(
     ai: State<'_, AiState>,
 ) -> Result<Vec<Model>, SiftError> {
     let config = AiConfig::load(&state.db).await?;
+    models_of(&state, &ai, &config).await
+}
+
+async fn models_of(
+    state: &AppState,
+    ai: &AiState,
+    config: &AiConfig,
+) -> Result<Vec<Model>, SiftError> {
     let Some(provider) = config.provider else {
         return Ok(vec![]);
     };
@@ -297,6 +340,10 @@ pub struct Preferences {
     excluded_accounts: Option<Vec<String>>,
     prepare_inbox: Option<bool>,
     prepare_limit: Option<u32>,
+    complete: Option<bool>,
+    follow_ups: Option<bool>,
+    /// The user has decided what this AI may do.
+    set_up: Option<bool>,
 }
 
 #[tauri::command]
@@ -305,8 +352,20 @@ pub async fn ai_update(
     ai: State<'_, AiState>,
     preferences: Preferences,
 ) -> Result<AiStatus, SiftError> {
+    // Connected before there was a use for a second model.
+    let before = AiConfig::load(&state.db).await?;
+    let quick = match before.provider {
+        Some(provider) if preferences.complete == Some(true) && before.fast_model.is_empty() => {
+            let models = models_of(&state, &ai, &before).await.unwrap_or_default();
+            Some((provider, fast_model(provider, &models)))
+        }
+        _ => None,
+    };
     let _one_at_a_time = ai.settings.lock().await;
     let mut config = AiConfig::load(&state.db).await?;
+    if let Some((_, model)) = quick.filter(|(provider, _)| config.provider == Some(*provider)) {
+        config.fast_model = model;
+    }
     if let Some(model) = preferences.model {
         config.model = model;
     }
@@ -326,7 +385,31 @@ pub async fn ai_update(
         prepared::begin(&state.db, &mut config, true).await?;
     }
     config.prepare_inbox = (config.prepare_inbox || turned_on) && !turned_off;
+    if let Some(on) = preferences.complete {
+        config.complete = on;
+    }
+    if let Some(on) = preferences.follow_ups {
+        config.follow_ups = on;
+    }
+    if preferences.complete == Some(true) || preferences.follow_ups == Some(true) {
+        config.agree();
+    }
+    if preferences.set_up == Some(true) {
+        config.set_up_with = config.provider;
+        config.set_up_at = config.base_url.clone();
+    }
     config.save(&state.db).await?;
+    match preferences.follow_ups {
+        Some(true) => {
+            follow_ups::resume(&state.db).await?;
+            state.follow_ups.start_now();
+        }
+        Some(false) => {
+            follow_ups::forget(&state.db, None).await?;
+            state.follow_ups.stop_request();
+        }
+        None => {}
+    }
     // Only after it is saved: what is running looks at the setting again.
     if turned_off {
         prepared::forget(&state.db, None).await?;
@@ -336,6 +419,9 @@ pub async fn ai_update(
         state.prepared.stop_request();
     }
     if excluding {
+        follow_ups::forget(&state.db, Some(config.excluded_accounts.clone())).await?;
+        state.follow_ups.stop_request();
+        state.follow_ups.start_now();
         sorting::forget(&state.db, config.excluded_accounts.clone()).await?;
         state.sorting.stop_request();
         state.sorting.start_now();
@@ -384,6 +470,26 @@ pub fn ai_cancel(ai: State<'_, AiState>, id: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn suggestions_while_writing_use_a_small_model() {
+        let fast = |provider, ids: &[&str]| {
+            let models: Vec<_> = ids.iter().map(|id| Model::new(id, id)).collect();
+            fast_model(provider, &models)
+        };
+        let openai = ["gpt-6", "gpt-6-mini", "gpt-6-nano"];
+        assert_eq!(fast(Provider::Openai, &openai), "gpt-6-mini");
+        assert_eq!(fast(Provider::Chatgpt, &openai[..2]), "gpt-6-mini");
+        assert_eq!(fast(Provider::Chatgpt, &openai[..1]), "");
+        assert_eq!(
+            fast(Provider::ClaudeCode, &["opus", "sonnet", "haiku"]),
+            "sonnet"
+        );
+        // “gemini” has “mini” in it.
+        let gemini = ["gemini-pro", "gemini-flash-lite", "gemini-flash"];
+        assert_eq!(fast(Provider::Gemini, &gemini), "gemini-flash");
+        assert_eq!(fast(Provider::Local, &["phi-mini"]), "");
+    }
 
     #[test]
     fn the_default_is_not_the_most_expensive_model() {

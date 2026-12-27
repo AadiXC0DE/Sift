@@ -84,8 +84,7 @@ export interface Label {
   depth: number;
 }
 export type View =
-  /** `waiting`: only what waits for the user, see features/prepared. */
-  | { kind: 'inbox'; waiting?: true }
+  | { kind: 'inbox' }
   | { kind: 'starred' }
   | { kind: 'snoozed' }
   | { kind: 'sent' }

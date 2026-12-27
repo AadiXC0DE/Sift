@@ -9,7 +9,7 @@
 mod store;
 
 pub(crate) use store::{count_waiting, ROW_COLUMNS};
-pub use store::{forget, forget_queue, mark_done, of_thread, waiting};
+pub use store::{forget, forget_queue, mark_done, of_thread, queued, waiting};
 
 pub use crate::ai::background::{Control, Conversation, Step, Today};
 
@@ -32,8 +32,10 @@ const BATCH: usize = 10;
 /// Unread conversations prepared when it is turned on.
 const AT_FIRST: usize = 25;
 
+/// Follow-ups are counted together with these.
+pub(crate) const COUNT: &str = "ai_ready_count";
 const ALLOWANCE: Allowance = Allowance {
-    count: "ai_ready_count",
+    count: COUNT,
     pause: "ai_prepare_pause",
 };
 /// Sent to the interface when the count or a pause changed.
@@ -73,8 +75,7 @@ pub async fn resume(db: &Db) -> Result<(), SiftError> {
 /// is waiting unread, once.
 pub async fn begin(db: &Db, config: &mut AiConfig, unread: bool) -> Result<(), SiftError> {
     config.prepare_since = now_ms();
-    config.prepare_with = config.provider;
-    config.prepare_at = config.base_url.clone();
+    config.agree();
     resume(db).await?;
     if unread {
         let accounts = config.allowed(db).await?;

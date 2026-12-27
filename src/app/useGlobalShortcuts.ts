@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { undoLast } from '../features/actions/dispatch';
 import { changeScale } from '../lib/scale';
 import { stepPlace } from '../features/tabs/tabsStore';
-import { prepares, showWaiting } from '../features/prepared/state';
+import { showsForYou } from '../features/prepared/state';
 import { engine } from '../keymap/engine';
 import { activeKeyScopes } from '../keymap/scopes';
 import { useAccounts } from '../stores/accountsStore';
@@ -56,7 +56,7 @@ export function runGlobalAction(action: string): void {
       // Asking happens in the search field.
       return useAi.getState().status?.provider ? focusSearch() : ui.openSettings('AI');
     case 'catchUp':
-      return prepares() ? showWaiting() : ui.setUtility('catch_up');
+      return ui.setUtility(showsForYou() ? 'for_you' : 'catch_up');
     case 'goCalendar':
       return ui.setUtility('calendar');
     case 'cleanUp':

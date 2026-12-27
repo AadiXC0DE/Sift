@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { ThreadDetail } from '../../app/ipc/types';
 import { Kbd } from '../../ui/Kbd';
-import { aiName, useAi, useAiFor } from './aiStore';
+import { useAiFor } from './aiStore';
 import { ai, type ReplyIdea } from './ipc';
 import { summaryKey } from './Summary';
 import { usePrepares } from '../prepared/state';
@@ -65,15 +65,6 @@ export function useReadyReplies(thread: ThreadDetail | null | undefined, away: b
   return ready ?? NO_REPLIES;
 }
 
-const ASKED = 'sift.readyReplies.asked';
-const wasAsked = (): boolean => {
-  try {
-    return localStorage.getItem(ASKED) === '1';
-  } catch {
-    return true;
-  }
-};
-
 /** What to answer, in a few words each. Choosing one opens it, written. */
 export function ReplyChoices({
   thread,
@@ -84,37 +75,8 @@ export function ReplyChoices({
   replies: ReplyIdea[];
   onChoose: (reply: ReplyIdea) => void;
 }) {
-  const status = useAi((s) => s.status);
   const mayRead = useAiFor(thread.accountId) != null;
-  const [asked, setAsked] = useState(wasAsked);
-  const settle = (on: boolean) => {
-    setAsked(true);
-    try {
-      localStorage.setItem(ASKED, '1');
-    } catch {
-      /* asked again next time */
-    }
-    if (on) void ai.update({ prepareInbox: true }).then(useAi.getState().apply, () => setAsked(false));
-  };
-  if (!status?.provider || !mayRead || !worthAnswering(thread)) return null;
-  if (!status.prepareInbox) {
-    if (asked) return null;
-    return (
-      <p className="sift-reply-offer">
-        Have new mail read before you open it? The list then says what each person wants, and a reply is
-        ready. Sift sends mail from people to {aiName(status.provider)} as it arrives, and other recent mail
-        when you open it, at most {status.prepareLimit} messages a day.
-        <span>
-          <button className="sift-link" onClick={() => settle(true)}>
-            Turn on
-          </button>
-          <button className="sift-link" onClick={() => settle(false)}>
-            No thanks
-          </button>
-        </span>
-      </p>
-    );
-  }
+  if (!mayRead || !worthAnswering(thread)) return null;
   if (!replies.length) return null;
   return (
     <div className="sift-reply-choices" role="group" aria-label="Suggested replies">

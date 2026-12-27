@@ -43,8 +43,7 @@ test('tabs: mail goes to the first tab it fits and leaves the others', async ({ 
   await page.keyboard.press('}');
   await expect(tab(page, /^Brightline/)).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('{');
-  await page.keyboard.press('{');
-  await expect(tab(page, /^Waiting for you/)).toHaveAttribute('aria-pressed', 'true');
+  await expect(tab(page, /^Brightline/)).toHaveAttribute('aria-pressed', 'false');
   await page.reload();
   await expect(tab(page, /^Money/)).toBeVisible();
 });

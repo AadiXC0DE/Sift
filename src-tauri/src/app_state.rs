@@ -92,6 +92,7 @@ pub struct AppState {
     pub prepared: crate::prepared::Control,
     /// The same for the loop that sorts it into tabs.
     pub sorting: crate::ai::background::Control,
+    pub follow_ups: crate::ai::background::Control,
 }
 
 impl AppState {
@@ -124,6 +125,7 @@ impl AppState {
             pending_mailto: std::sync::Mutex::new(None),
             prepared: Default::default(),
             sorting: Default::default(),
+            follow_ups: Default::default(),
         }
     }
 

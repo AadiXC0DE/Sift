@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import { readSiftError } from '../../lib/siftError';
 import { useAccounts } from '../../stores/accountsStore';
+import { useUi } from '../../stores/uiStore';
 import { Button } from '../../ui/Button';
 import { Spinner } from '../../ui/Spinner';
 import { Switch } from '../../ui/Switch';
@@ -32,7 +33,7 @@ export function AiSettings() {
   if (!status) return <Spinner />;
   return (
     <div className="sift-ai-settings">
-      {status.provider ? <Connected status={status} /> : <Choose status={status} />}
+      {status.provider ? <Connected status={status} /> : <ChooseAi status={status} />}
       <MayRead status={status} />
       <OtherApps />
     </div>
@@ -71,7 +72,8 @@ function MayRead({ status }: { status: AiStatus }) {
   );
 }
 
-function Choose({ status }: { status: AiStatus }) {
+/** Every way to connect one. */
+export function ChooseAi({ status, intro = true }: { status: AiStatus; intro?: boolean }) {
   const notice = useAi((s) => s.notice);
   const [connecting, setConnecting] = useState<AiConnection['provider'] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +87,10 @@ function Choose({ status }: { status: AiStatus }) {
     setConnecting(connection.provider);
     id.current = crypto.randomUUID();
     try {
-      useAi.getState().apply(await ai.connect(id.current, connection));
+      const next = await ai.connect(id.current, connection);
+      useAi.getState().apply(next);
+      // The question what it may do comes next, and wants the screen.
+      if (next.needsSetup) useUi.getState().closeSettings();
     } catch (e) {
       const { code, message } = readSiftError(e);
       if (code !== 'ai_cancelled') setError(message);
@@ -100,13 +105,15 @@ function Choose({ status }: { status: AiStatus }) {
   const keySource = KEYS.find((k) => k.value === keyFor)!;
   return (
     <>
-      <p>
-        Use an AI you already have to summarize, draft and find mail. Sift sends it only what you ask about,
-        straight from this computer.{' '}
-        <button className="sift-link" onClick={() => openUrl(HOW_IT_WORKS)}>
-          How it works
-        </button>
-      </p>
+      {intro && (
+        <p>
+          Use an AI you already have to summarize, draft and find mail. Sift sends it only what you ask about,
+          straight from this computer.{' '}
+          <button className="sift-link" onClick={() => openUrl(HOW_IT_WORKS)}>
+            How it works
+          </button>
+        </p>
+      )}
       {notice && !error && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
 
@@ -285,6 +292,28 @@ const HOW: Record<NonNullable<AiStatus['provider']>, string> = {
 const SIGN_OUT_NOTE =
   'You’re signed out here, but ChatGPT didn’t confirm it. To be sure, remove Sift under Settings in ChatGPT.';
 
+function OnOff({
+  title,
+  text,
+  on,
+  onChange,
+}: {
+  title: string;
+  text: string;
+  on: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <div className="sift-setting">
+      <span className="sift-ai-style">
+        {title}
+        <small>{text}</small>
+      </span>
+      <Switch checked={on} ariaLabel={title} onChange={onChange} />
+    </div>
+  );
+}
+
 function Connected({ status }: { status: AiStatus }) {
   const provider = status.provider!;
   const accounts = useAccounts((s) => s.accounts);
@@ -370,6 +399,18 @@ function Connected({ status }: { status: AiStatus }) {
       </label>
 
       <PrepareSettings status={status} />
+      <OnOff
+        title="Finish my sentences"
+        text="Sends what you’re writing and the messages before it when you pause. Tab takes the words on offer."
+        on={status.complete}
+        onChange={(complete) => void update({ complete })}
+      />
+      <OnOff
+        title="Follow up for me"
+        text="Reads your own mail that nobody answered for three days and writes a nudge. It counts towards the same daily limit."
+        on={status.followUps}
+        onChange={(followUps) => void update({ followUps })}
+      />
 
       <label className="sift-ai-style">
         How you write
@@ -412,8 +453,10 @@ function Connected({ status }: { status: AiStatus }) {
       </div>
 
       <p>
-        {status.prepareInbox ? 'Other than new mail and mail you open, nothing' : 'Nothing'} is sent until you
-        ask for a summary, a draft or an answer, and nothing is ever sent as mail for you.{' '}
+        {status.prepareInbox || status.complete || status.followUps
+          ? 'Other than for what is on above, nothing'
+          : 'Nothing'}{' '}
+        goes to {aiName(provider)} until you ask for something, and no mail is ever sent without your yes.{' '}
         <button className="sift-link" onClick={() => openUrl(HOW_IT_WORKS)}>
           What is sent
         </button>

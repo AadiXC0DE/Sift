@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useAiFor } from '../ai/aiStore';
+import { useAi, useAiFor } from '../ai/aiStore';
 import { findPlaceholders } from '../ai/answer';
 import { formatBytes } from '../../lib/bytes';
 import { WriteBar } from './WriteBar';
@@ -938,10 +938,12 @@ export function ComposerSheet({
     gaps.current = [...new Set([...gaps.current, ...findPlaceholders(text)])];
     markChanged();
   };
+  const completes = useAi((s) => s.status?.complete === true);
   const ghost = useGhost({
     editor,
     enabled: canWrite && !stopWriting && !writeOpen && !plainText,
     replying,
+    whileWriting: completes,
     context: draftContext,
     onWritten: written,
   });

@@ -112,6 +112,57 @@ impl Runner<'_> {
         })
     }
 
+    /// The next few words, while the user is writing. This one is asked for by
+    /// a pause and not by a key, so it checks for itself that the user turned
+    /// it on, reads little, and goes to the quickest model. Older mail stays
+    /// out: a small model takes its facts along with its tone.
+    pub(super) async fn next_words(
+        &self,
+        about: Writing<'_>,
+        current_text: &str,
+    ) -> Result<Output, SiftError> {
+        self.config.check_account(about.account_id)?;
+        if !self.config.complete || !self.config.agreed() {
+            return Err(failed("Suggestions while you write are turned off.", false));
+        }
+        let (before, line) = current_text.rsplit_once('\n').unwrap_or(("", current_text));
+        let mut data = json!({
+            "me": self.me(about.account_id).await?,
+            "to": about.to,
+            "subject": about.subject,
+            "style": self.config.style,
+            "today": mail::local_date(crate::db::now_ms()),
+            "before": tail(before, WRITTEN_CHARS),
+            "line": line,
+            "conversation": [],
+        });
+        let db = &self.state.db;
+        if let Some(thread) = about.thread_id {
+            self.config.check_account(about.owner)?;
+            let mut mail = mail::read_thread(db, about.owner, thread).await?;
+            let mail = mail.split_off(mail.len().saturating_sub(READ_BEFORE));
+            data["conversation"] = mail
+                .iter()
+                .map(|m| json!({ "from": if m.mine { "me" } else { &m.from }, "text": clip(&m.text, READ_CHARS) }))
+                .collect();
+        }
+        let request = Request {
+            instructions: prompt::next_words(),
+            data,
+            schema: None,
+            quick: true,
+        };
+        let quickest = self.config.quickest();
+        let runner = Runner {
+            config: &quickest,
+            ..*self
+        };
+        Ok(Output {
+            text: few_words(&runner.request(&request, false).await?, line),
+            ..Default::default()
+        })
+    }
+
     /// What comes after the text the user has written so far.
     pub(super) async fn go_on(
         &self,
@@ -136,6 +187,68 @@ impl Runner<'_> {
     }
 }
 
+/// Of a message being written, of the ones before it, and how many of those.
+const WRITTEN_CHARS: usize = 1_500;
+const READ_CHARS: usize = 1_200;
+const READ_BEFORE: usize = 2;
+const MOST_WORDS: usize = 24;
+
+fn tail(text: &str, chars: usize) -> String {
+    let skip = text.chars().count().saturating_sub(chars);
+    text.chars().skip(skip).collect()
+}
+
+/// What may be offered in the middle of writing: what an answer adds to the
+/// line, up to the end of a sentence. An answer that is about something else,
+/// and a gap to fill in, are no such thing.
+fn few_words(answer: &str, line: &str) -> String {
+    let answer = answer.trim_start_matches(['"', '“', '\n', ' ']);
+    let answer = answer.lines().next().unwrap_or_default();
+    let Some(added) = after(answer, line.trim_end()) else {
+        return String::new();
+    };
+    let added = added.trim_end_matches(['"', '”', ' ']);
+    let sentence = added
+        .char_indices()
+        // Not at a number or an abbreviation: a space and a capital follow.
+        .find(|(i, c)| {
+            let mut rest = added[i + c.len_utf8()..].chars();
+            matches!(c, '.' | '!' | '?')
+                && rest.next() == Some(' ')
+                && rest.next().is_some_and(char::is_uppercase)
+        })
+        .map_or(added, |(i, c)| &added[..i + c.len_utf8()]);
+    // The whole of a short sentence when the line had ended with one.
+    let words = sentence.split_whitespace().count();
+    if words == 0 || words > MOST_WORDS || sentence.contains(['[', ']', '{', '}']) {
+        return String::new();
+    }
+    sentence.to_string()
+}
+
+/// What stands after `line` in `text`, however its spaces and quotes are
+/// written.
+fn after<'a>(text: &'a str, line: &str) -> Option<&'a str> {
+    let plain = |c: char| match c {
+        '’' | '‘' => '\'',
+        '“' | '”' => '"',
+        '\u{a0}' => ' ',
+        c => c.to_lowercase().next().unwrap_or(c),
+    };
+    let mut rest = text.char_indices();
+    for wanted in line.chars() {
+        let (_, found) = rest.next()?;
+        if plain(found) != plain(wanted) {
+            return None;
+        }
+    }
+    let at = rest.next().map_or(text.len(), |(i, _)| i);
+    let added = &text[at..];
+    // “I thin” is not finished by “I think”: only whole words are added.
+    let cut = added.starts_with(char::is_alphanumeric) && line.ends_with(char::is_alphanumeric);
+    (!cut).then_some(added)
+}
+
 pub(super) fn usable(ideas: Vec<ReplyIdea>) -> Vec<ReplyIdea> {
     let mut seen = HashSet::new();
     ideas
@@ -153,6 +266,38 @@ pub(super) fn usable(ideas: Vec<ReplyIdea>) -> Vec<ReplyIdea> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_rest_of_a_sentence_is_offered_while_writing() {
+        let line = "Thanks. I don't think we";
+        for (answer, offered) in [
+            ("Thanks. I don’t think we should wait.", " should wait."),
+            ("“Thanks. I don't think we should wait.”", " should wait."),
+            (
+                "Thanks. I don't think we need 2.5 m. Best, Ana",
+                " need 2.5 m.",
+            ),
+            (
+                "Thanks. I don't think we should wait.\n\nAna",
+                " should wait.",
+            ),
+            ("Thanks. I don't think we", ""),
+            ("Thanks. I don't think wells are dry.", ""),
+            ("should wait.", ""),
+            ("Thanks. I don't think we meet on [date].", ""),
+            ("Sure! Here is the line:", ""),
+            ("", ""),
+        ] {
+            assert_eq!(few_words(answer, line), offered, "{answer}");
+        }
+        let long = format!("{line} {}", "word ".repeat(30));
+        assert_eq!(few_words(&long, line), "");
+        assert_eq!(
+            few_words("That works. See you then.", "That works."),
+            " See you then."
+        );
+        assert_eq!(tail("grüße", 2), "ße");
+    }
 
     #[test]
     fn choices_are_short_different_and_at_most_three() {

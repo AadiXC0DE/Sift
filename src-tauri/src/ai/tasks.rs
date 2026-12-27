@@ -27,6 +27,8 @@ mod prepare_inbox;
 pub use prepare_inbox::prepare_inbox;
 mod sort_mail;
 pub use sort_mail::{sort_mail, usable_reason, Described, Sorted};
+mod follow_up;
+pub use follow_up::follow_up;
 
 /// Most messages a question may read, and most conversations in a catch-up.
 const MAX_SOURCES: usize = 12;
@@ -75,6 +77,9 @@ pub enum Task {
         to: Vec<String>,
         subject: String,
         current_text: String,
+        /// Asked for by a pause in the writing: a few words, and at once.
+        #[serde(default)]
+        brief: bool,
     },
     Rewrite {
         account_id: String,
@@ -299,6 +304,7 @@ pub async fn run(
             to,
             subject,
             current_text,
+            brief,
         } => {
             let about = Writing {
                 account_id: &account_id,
@@ -307,7 +313,11 @@ pub async fn run(
                 to: &to,
                 subject: &subject,
             };
-            runner.go_on(about, &current_text).await
+            if brief {
+                runner.next_words(about, &current_text).await
+            } else {
+                runner.go_on(about, &current_text).await
+            }
         }
         Task::Rewrite {
             account_id,
@@ -901,6 +911,7 @@ mod tests {
 
     mod act;
     mod calendar;
+    mod follow_up;
     mod people;
     mod prepare_inbox;
     mod replies;
@@ -1340,6 +1351,7 @@ mod tests {
             to: vec!["jonas@brightline.example".into()],
             subject: "Re".into(),
             current_text: current_text.into(),
+            brief: false,
         };
         let act = |wish: &str| Task::Act {
             account_ids: fake.accounts.clone(),

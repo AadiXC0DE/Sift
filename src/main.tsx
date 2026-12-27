@@ -8,6 +8,7 @@ import './styles/base.css';
 import './styles/shell.css';
 import './styles/mail.css';
 import './styles/ai.css';
+import './styles/for-you.css';
 import './styles/calendar.css';
 import './styles/cleanup.css';
 import './styles/people.css';

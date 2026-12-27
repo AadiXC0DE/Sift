@@ -8,6 +8,7 @@ import { Onboarding } from '../features/onboarding/Onboarding';
 import { ConnectivityStrip } from '../features/sync/ConnectivityStrip';
 import { LabelPicker } from '../features/actions/lazyLabelPicker';
 import { useScheduled } from '../features/send-later/scheduledStore';
+import { useFollowForYou } from '../features/for-you/store';
 import { useFollowSends } from '../features/on-the-way/onTheWay';
 import { useReminders } from '../features/reminders/remindersStore';
 import { useNotificationBridge } from '../features/notifications/bridge';
@@ -31,6 +32,8 @@ import { usePaneGeometry } from './usePaneGeometry';
 // Not needed for the first paint, so each stays out of the startup bundle.
 const Palette = lazyNow(() => import('../features/palette/Palette').then((m) => m.Palette));
 const CleanUpView = lazyNow(() => import('../features/cleanup/CleanUpView').then((m) => m.CleanUpView));
+const ForYouView = lazyNow(() => import('../features/for-you/ForYouView').then((m) => m.ForYouView));
+const HandOver = lazyNow(() => import('../features/for-you/HandOver').then((m) => m.HandOver));
 const CatchUpView = lazyNow(() => import('../features/ai/CatchUpView').then((m) => m.CatchUpView));
 const AgendaView = lazyNow(() => import('../features/calendar/AgendaView').then((m) => m.AgendaView));
 const SendLaterView = lazyNow(() =>
@@ -75,6 +78,7 @@ export function App() {
     void useReminders.getState().refresh(scopedIds);
   }, [scopedIds]);
   useFollowSends(scopedIds);
+  useFollowForYou(scopedIds);
   // Choosing any mailbox leaves the panel, including the one already behind it.
   useEffect(() => {
     setUtility(null);
@@ -128,6 +132,8 @@ export function App() {
                         setCompose({ mode: draft.mode || 'new', draftId: draft.localId });
                       }}
                     />
+                  ) : utility === 'for_you' ? (
+                    <ForYouView accountIds={scopedIds} onClose={() => setUtility(null)} />
                   ) : utility === 'catch_up' ? (
                     <CatchUpView accountIds={scopedIds} onClose={() => setUtility(null)} />
                   ) : utility === 'calendar' ? (
@@ -186,7 +192,8 @@ function usePrefetchedOverlays(): void {
       Palette.preload();
       ComposerSheet.preload();
       LabelPicker.preload();
-      for (const View of [AgendaView, CatchUpView, CleanUpView, SendLaterView, RemindersView]) View.preload();
+      for (const View of [ForYouView, AgendaView, CatchUpView, CleanUpView, SendLaterView, RemindersView])
+        View.preload();
       void useAi.getState().load();
       void useCalendar.getState().load();
     });
@@ -213,6 +220,20 @@ function useMountedOnce(open: boolean): boolean {
   return mounted || open;
 }
 
+/** Once an AI is connected, and never over the settings it was connected in. */
+function AskWhatItMayDo() {
+  const status = useAi((s) => s.status);
+  const asked = useUi((s) => s.handOver);
+  const settings = useUi((s) => s.settings);
+  const hasMail = useAccounts((s) => s.accounts.length > 0);
+  if (!hasMail || !status?.provider || settings || !(asked || status.needsSetup)) return null;
+  return (
+    <Suspense fallback={null}>
+      <HandOver key={status.provider} status={status} />
+    </Suspense>
+  );
+}
+
 function Overlays() {
   const { palette, settings, help, addAccount, compose } = useUi();
   const ui = useUi.getState();
@@ -227,6 +248,7 @@ function Overlays() {
   return (
     <>
       <Onboarding force={addAccount} onClose={() => ui.setAddAccount(false)} />
+      <AskWhatItMayDo />
       <Suspense fallback={<KeepTyping />}>
         {palette && (
           <ErrorBoundary what="The command palette" onClose={() => ui.setPalette(false)}>

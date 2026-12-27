@@ -76,6 +76,16 @@ pub struct AiConfig {
     pub sort_with: Option<Provider>,
     pub sort_at: String,
     pub sort_since: i64,
+    /// Offer the next words while the user writes, without being asked.
+    pub complete: bool,
+    /// Write a follow-up when nobody answers.
+    pub follow_ups: bool,
+    /// The quickest model of the one that is connected, for `complete`.
+    pub fast_model: String,
+    /// Whose AI the user has decided about, and its address: what it may do by
+    /// itself is asked once, right after connecting.
+    pub set_up_with: Option<Provider>,
+    pub set_up_at: String,
 }
 
 impl Default for AiConfig {
@@ -96,6 +106,11 @@ impl Default for AiConfig {
             sort_with: None,
             sort_at: String::new(),
             sort_since: 0,
+            complete: false,
+            follow_ups: false,
+            fast_model: String::new(),
+            set_up_with: None,
+            set_up_at: String::new(),
         }
     }
 }
@@ -115,6 +130,31 @@ impl AiConfig {
     /// Whether the AI that is connected is the one it was turned on for.
     pub fn agreed(&self) -> bool {
         self.provider == self.prepare_with && self.base_url == self.prepare_at
+    }
+
+    /// The user agrees that the AI connected now may be asked by itself.
+    pub fn agree(&mut self) {
+        self.prepare_with = self.provider;
+        self.prepare_at = self.base_url.clone();
+    }
+
+    pub fn follows_up(&self) -> bool {
+        self.follow_ups && self.provider.is_some() && self.agreed()
+    }
+
+    /// Whether the user has said what the AI connected now may do by itself.
+    pub fn is_set_up(&self) -> bool {
+        self.provider.is_none()
+            || (self.provider == self.set_up_with && self.base_url == self.set_up_at)
+    }
+
+    /// The same AI with its quickest model.
+    pub fn quickest(&self) -> Self {
+        let mut config = self.clone();
+        if !config.fast_model.is_empty() {
+            config.model = config.fast_model.clone();
+        }
+        config
     }
 
     /// Leave out some mail accounts, and only those. One that comes back starts

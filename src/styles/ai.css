@@ -465,11 +465,8 @@
     opacity: 0.3;
   }
 }
-.sift-reply-choices,
-.sift-reply-offer {
-  padding: 12px 0 0 44px;
-}
 .sift-reply-choices {
+  padding: 12px 0 0 44px;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 20px;
@@ -491,17 +488,6 @@
 .sift-reply-choices button:hover {
   color: var(--fg);
 }
-.sift-reply-offer {
-  margin: 0;
-  max-width: 60ch;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--fg-2);
-}
-.sift-reply-offer > span {
-  display: flex;
-  gap: 16px;
-}
 @keyframes sift-arrive {
   from {
     opacity: 0;
@@ -514,8 +500,7 @@
   }
 }
 @media (max-width: 900px) {
-  .sift-reply-choices,
-  .sift-reply-offer {
+  .sift-reply-choices {
     padding-left: 0;
   }
 }

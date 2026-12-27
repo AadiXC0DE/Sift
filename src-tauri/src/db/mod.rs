@@ -133,6 +133,10 @@ static MIGRATIONS: &[(&str, &str)] = &[
         "0028_images_load",
         include_str!("migrations/0028_images_load.sql"),
     ),
+    (
+        "0029_follow_ups",
+        include_str!("migrations/0029_follow_ups.sql"),
+    ),
 ];
 
 #[derive(Clone)]

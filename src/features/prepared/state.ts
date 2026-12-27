@@ -1,5 +1,3 @@
-import { useUi } from '../../stores/uiStore';
-import { useView } from '../../stores/viewStore';
 import { useAi } from '../ai/aiStore';
 import type { AiStatus } from '../ai/ipc';
 
@@ -9,8 +7,8 @@ const isOn = (status: AiStatus | null): boolean => status?.provider != null && s
 export const usePrepares = (): boolean => useAi((s) => isOn(s.status));
 export const prepares = (): boolean => isOn(useAi.getState().status);
 
-/** Show only what waits for the user. */
-export function showWaiting(): void {
-  useUi.getState().setUtility(null);
-  useView.getState().setView({ kind: 'inbox', waiting: true });
-}
+/** Whether the AI has anything ready by itself, so “For you” is where to look. */
+export const showsForYou = (): boolean => {
+  const { status } = useAi.getState();
+  return isOn(status) || (status?.provider != null && status.followUps) || status?.provider == null;
+};
