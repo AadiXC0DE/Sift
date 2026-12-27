@@ -44,6 +44,20 @@ test('connecting an AI asks once what it may do, and then it begins', async ({ p
     .toContain('style');
 });
 
+test('the first one stays open while more come in, until another is chosen', async ({ page }) => {
+  await open(page, '&ai=1&ready=1');
+  await nav(page).click();
+  const current = page.locator('.sift-for-you-item[data-current]');
+  await expect(current).toHaveAttribute('data-testid', 'for-you-h-mum');
+  await card(page, 'w-offsite').getByRole('button').first().click();
+  await page.evaluate(() => {
+    window.__siftFixture!.control.advanceClock(1000);
+    window.__siftFixture!.control.injectNewMail('work', 'late', 'One more thing');
+  });
+  await expect(card(page, 'late')).toBeVisible();
+  await expect(current).toHaveAttribute('data-testid', 'for-you-w-offsite');
+});
+
 test('Not now leaves everything off, and is not asked again', async ({ page }) => {
   await open(page, '&asks=1');
   await nav(page).click();
@@ -110,9 +124,12 @@ test('by keyboard: down the list, yes, done, and back', async ({ page }) => {
   await page.keyboard.press('z');
   await expect(page.getByTestId(first!)).toBeVisible();
 
-  await card(page, 'h-mum').getByRole('button').first().click();
+  // Back to the first one. Once it is sent, the next takes its place.
+  await page.keyboard.press('k');
+  await expect(card(page, 'h-mum')).toHaveAttribute('data-current', 'true');
   await page.keyboard.press('Control+Enter');
   await expect(card(page, 'h-mum')).toHaveCount(0);
+  await expect(card(page, 'w-review')).toHaveAttribute('data-current', 'true');
   expect(await sent(page)).toHaveLength(1);
 });
 

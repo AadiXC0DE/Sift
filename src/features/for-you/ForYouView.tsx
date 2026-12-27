@@ -99,7 +99,13 @@ function List({ accountIds }: { accountIds: string[] }) {
   // In the order they stand on screen, for the keys.
   const items = useMemo(() => GROUPS.flatMap((g) => ready.filter((i) => i.kind === g.kind)), [ready]);
   const focused = useSelection((s) => s.focusedKey);
-  const current = items.find((i) => rowKey(i.row) === focused) ?? items[0];
+  // The first one, however many come in above it, until the user goes to one.
+  // When that is dealt with, the one that takes its place.
+  const [picked, setPicked] = useState(false);
+  const place = useRef(0);
+  const found = picked ? items.findIndex((i) => rowKey(i.row) === focused) : 0;
+  if (found >= 0) place.current = found;
+  const current = items[Math.min(place.current, items.length - 1)];
   const rows = useMemo(() => items.map((i) => i.row), [items]);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -122,9 +128,13 @@ function List({ accountIds }: { accountIds: string[] }) {
 
   // Archiving, Done and the like work here as in any list.
   useEffect(() => setListContext({ rows, openPicker: () => {} }), [rows]);
+  const pick = (item: Ready | undefined) => {
+    setPicked(true);
+    show(item);
+  };
   const step = (by: number) => {
     const i = items.findIndex((x) => x === current);
-    show(items[Math.max(0, Math.min(items.length - 1, i + by))]);
+    pick(items[Math.max(0, Math.min(items.length - 1, i + by))]);
   };
   const edit = (item: Ready | undefined) => {
     if (item) useView.getState().setOpenThread(refOf(item));
@@ -156,7 +166,7 @@ function List({ accountIds }: { accountIds: string[] }) {
               {title} <span className="num">{group.length}</span>
             </h3>
             {group.map((item) => (
-              <Item key={rowKey(item.row)} item={item} current={item === current} onShow={() => show(item)} />
+              <Item key={rowKey(item.row)} item={item} current={item === current} onShow={() => pick(item)} />
             ))}
           </section>
         );
