@@ -747,7 +747,11 @@ pub async fn draft_upsert(
     // The next sync stores the copy with its UID, like any other new message.
     let hex = resolve_hex(pool, &drafts, uid).await;
     if let Some(prev) = prev_remote {
-        let _ = draft_delete(pool, db, folders, account_id, prev).await;
+        if let Err(e) = draft_delete(pool, db, folders, account_id, prev).await {
+            // Two copies of one draft are a duplicate to whoever looks in Gmail.
+            log::info!("the older copy of a draft will be removed later: {e}");
+            let _ = db.outbox_enqueue_draft_delete(account_id, prev).await;
+        }
     }
     Ok(crate::dto::RemoteDraft {
         remote_draft_id: encode_draft_locator(uidvalidity.unwrap_or_default(), uid, &hex),

@@ -490,6 +490,18 @@ impl Db {
         .await
     }
 
+    /// Remove a draft's copy from the server when it can be reached again.
+    pub async fn outbox_enqueue_draft_delete(
+        &self,
+        account_id: &str,
+        remote_draft_id: &str,
+    ) -> Result<i64> {
+        let payload = serde_json::json!({ "remoteDraftId": remote_draft_id }).to_string();
+        let not_before = super::now_ms() + 2_000;
+        self.outbox_enqueue(account_id, "draft_delete", &payload, None, not_before)
+            .await
+    }
+
     /// Drop pending remote-sync work for one draft (explicit discard, or a
     /// send that supersedes it).
     pub async fn outbox_cancel_draft_sync(

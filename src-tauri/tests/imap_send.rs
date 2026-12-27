@@ -80,6 +80,31 @@ impl Ctx {
             .unwrap()
     }
 
+    /// A draft that is in Gmail as well.
+    async fn synced_draft(&self, body: &str) -> Draft {
+        let draft = self.draft(&[], body).await;
+        let sync = self
+            .db
+            .outbox_enqueue_draft_sync(&self.account, &draft.local_id, draft.revision)
+            .await
+            .unwrap();
+        self.db
+            .outbox_set(sync, "pending", 0, 0, None)
+            .await
+            .unwrap();
+        assert!(self.drain().await.unwrap());
+        self.db.drafts_get(&draft.local_id).await.unwrap().unwrap()
+    }
+
+    fn gmail_id(&self, subject: &str) -> u64 {
+        let st = self.imap.state.lock().unwrap();
+        st.msgs
+            .values()
+            .find(|m| m.subject == subject)
+            .unwrap()
+            .msgid
+    }
+
     async fn send(&self, draft: &Draft) -> i64 {
         let identity = sift::outgoing::Identity {
             email: "user@gmail.com".into(),
@@ -182,6 +207,86 @@ async fn an_unconfirmed_send_is_not_proved_by_its_own_draft() {
     assert_eq!(ctx.state(op).await, "done");
     let sent = ctx.db.drafts_get(&draft.local_id).await.unwrap().unwrap();
     assert_eq!(sent.state, "sent");
+}
+
+/// Gmail showed the message as sent and, for a while, as a draft too. The draft
+/// goes as soon as the message is handed over, and until Gmail files the copy
+/// the user finds it here.
+#[tokio::test]
+async fn a_sent_message_is_there_at_once_and_its_draft_is_gone() {
+    let ctx = start(SmtpBehavior::default()).await;
+    let draft = ctx.synced_draft("<p>Hello Bob</p>").await;
+    let copy = ctx.gmail_id("Numbers");
+    let accounts = [ctx.account.clone()];
+
+    let op = ctx.send(&draft).await;
+    let waiting = ctx.db.on_the_way(&accounts).await.unwrap();
+    assert_eq!(waiting.len(), 1);
+    assert_eq!((waiting[0].op_id, waiting[0].state), (op, "waiting"));
+    assert_eq!(waiting[0].to[0].e, "bob@example.com");
+    assert_eq!(waiting[0].snippet, "Hello Bob");
+
+    assert!(ctx.drain().await.unwrap());
+    assert_eq!(ctx.state(op).await, "done");
+    let left = ctx.imap.state.lock().unwrap().msgs.contains_key(&copy);
+    assert!(
+        !left,
+        "the draft is still in Gmail after the message was sent"
+    );
+    let sent = ctx.db.on_the_way(&accounts).await.unwrap();
+    assert_eq!((sent[0].state, &sent[0].arrived_in), ("sent", &None));
+    assert!(ctx.db.sent_copy_expected(&ctx.account).await.unwrap());
+
+    // The copy in Sent is found by the ordinary sync and takes its place.
+    let rfc = ctx.db.outbox_get(op).await.unwrap().unwrap();
+    ctx.db
+        .messages_upsert(sift::db::messages::MsgUpsert {
+            id: "beef".into(),
+            account_id: ctx.account.clone(),
+            thread_id: "t-sent".into(),
+            internal_date: sift::db::now_ms(),
+            from_email: Some("user@gmail.com".into()),
+            to_json: r#"[{"n":"Bob","e":"bob@example.com"}]"#.into(),
+            subject: "Numbers".into(),
+            rfc_message_id: rfc.rfc_message_id,
+            is_sent_by_me: true,
+            label_ids: vec!["SENT".into()],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let arrived = ctx.db.on_the_way(&accounts).await.unwrap();
+    assert_eq!(arrived[0].arrived_in.as_deref(), Some("t-sent"));
+    assert!(!ctx.db.sent_copy_expected(&ctx.account).await.unwrap());
+}
+
+/// Gmail can't be reached just after it took the message. The draft goes when
+/// it can be again, and the message is not sent a second time.
+#[tokio::test]
+async fn a_draft_that_could_not_be_removed_is_removed_later() {
+    let ctx = start(SmtpBehavior::default()).await;
+    let draft = ctx.synced_draft("<p>Hello</p>").await;
+    let copy = ctx.gmail_id("Numbers");
+    let op = ctx.send(&draft).await;
+    ctx.imap.state.lock().unwrap().behavior.transient_first_n = usize::MAX;
+    let _ = ctx.drain().await;
+    assert_eq!(ctx.state(op).await, "done");
+    assert!(ctx.imap.state.lock().unwrap().msgs.contains_key(&copy));
+
+    ctx.imap.state.lock().unwrap().behavior.transient_first_n = 0;
+    ctx.db
+        .write(|c| {
+            c.execute(
+                "UPDATE outbox_ops SET not_before=0 WHERE kind='draft_delete'",
+                [],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(ctx.drain().await.unwrap());
+    assert!(!ctx.imap.state.lock().unwrap().msgs.contains_key(&copy));
+    assert_eq!(ctx.smtp.accepted.lock().unwrap().len(), 1);
 }
 
 /// Two blind copies are one header, and the message may well talk about Bcc.

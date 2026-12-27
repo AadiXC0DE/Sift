@@ -8,6 +8,7 @@ import { Onboarding } from '../features/onboarding/Onboarding';
 import { ConnectivityStrip } from '../features/sync/ConnectivityStrip';
 import { LabelPicker } from '../features/actions/lazyLabelPicker';
 import { useScheduled } from '../features/send-later/scheduledStore';
+import { useFollowSends } from '../features/on-the-way/onTheWay';
 import { useReminders } from '../features/reminders/remindersStore';
 import { useNotificationBridge } from '../features/notifications/bridge';
 import { onIdle } from '../lib/idle';
@@ -73,6 +74,7 @@ export function App() {
     void useScheduled.getState().refresh(scopedIds);
     void useReminders.getState().refresh(scopedIds);
   }, [scopedIds]);
+  useFollowSends(scopedIds);
   // Choosing any mailbox leaves the panel, including the one already behind it.
   useEffect(() => {
     setUtility(null);

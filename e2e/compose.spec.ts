@@ -102,7 +102,7 @@ test('compose: send queues an undoable operation and Undo returns the draft to e
 
   // Queueing closes the box at once; Undo lives in the toast, not a kept-open banner.
   await expect(page.getByLabel('To recipients')).toHaveCount(0);
-  const sentToast = page.locator('[data-sonner-toast]', { hasText: 'Sent' }).first();
+  const sentToast = page.locator('[data-sonner-toast]', { hasText: 'Sending…' }).first();
   await expect(sentToast).toBeVisible();
 
   const queued = await outbox(page);
@@ -222,6 +222,7 @@ test('P5.4 reply quotes the full message body and threads to its parent', async 
   await expect(page.locator('.tiptap')).not.toContainText('Blue account snippet 0');
   await expect(quote.locator('summary')).toContainText('Ada Lovelace <ada@example.test>');
 
+  await typeBody(page, 'My answer');
   await expect.poll(async () => (await drafts(page)).length).toBe(1);
   const stored = (await drafts(page))[0];
   expect(stored.mode).toBe('reply');

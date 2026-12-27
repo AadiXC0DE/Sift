@@ -350,6 +350,7 @@ async fn drain_loop(
         let wake = state.outbox_wake(account_id).await;
         let mut worked = false;
         let mut tried = false;
+        let mut expecting = false;
         let looked = crate::db::now_ms();
         if !crate::demo::is_demo() && !state.network_paused(account_id) {
             if let Some(provider) = provider(state, account_id, cancel).await {
@@ -382,7 +383,25 @@ async fn drain_loop(
                                 .await;
                         }
                     }
-                    Ok(false) => {}
+                    // Gmail has a message whose copy in Sent is not here yet.
+                    // It takes a few seconds, and somebody is looking for it.
+                    Ok(false) => {
+                        expecting = state
+                            .db
+                            .sent_copy_expected(account_id)
+                            .await
+                            .unwrap_or(false);
+                        if expecting {
+                            let coordinator = state.coordinator_for(account_id).await;
+                            coordinator
+                                .tick_now(|| {
+                                    refresh_after_outbox(
+                                        state, account_id, generation, cancel, &*provider, host,
+                                    )
+                                })
+                                .await;
+                        }
+                    }
                     Err(e) => {
                         // Failed ops revert + toast at the action layer via
                         // outbox:state; connectivity records the evidence.
@@ -410,7 +429,7 @@ async fn drain_loop(
         // deadline is the schedule, so a message queued for 08:00 leaves at
         // 08:00 rather than when a poll interval happens to fall; a nudge from
         // `kick_outbox` still cuts the sleep short.
-        let wait_ms = if worked {
+        let wait_ms = if worked || expecting {
             1_000
         } else if !tried {
             60_000

@@ -6,55 +6,136 @@
   function post(m) {
     parent.postMessage({ __sift: true, token: TOKEN, ...m }, '*');
   }
-  function report() {
-    var root = document.documentElement;
+  // Mail that is laid out for a wider window is made smaller as a whole, like on
+  // a phone, instead of being cut off or squeezed. Below this it would be too
+  // small to read, and the rest scrolls sideways.
+  var SMALLEST = 0.6;
+  var scale = 1;
+  var fittedFor = 0;
+
+  function setBody(name, value) {
+    if (value) document.body.style.setProperty(name, value, 'important');
+    else document.body.style.removeProperty(name);
+  }
+
+  function fit() {
     var body = document.body;
+    var room = window.innerWidth;
+    if (!body || !room) return;
+    fittedFor = room;
+    if (scale !== 1) {
+      ['width', 'max-width', 'transform', 'transform-origin'].forEach(function (name) {
+        setBody(name, '');
+      });
+      scale = 1;
+    }
+    var needs = Math.max(document.documentElement.scrollWidth, body.scrollWidth);
+    if (needs > room + 1) {
+      scale = Math.max(SMALLEST, room / needs);
+      // With the room it needs, words may wrap differently and need no more.
+      setBody('width', room / scale + 'px');
+      setBody('max-width', 'none');
+      setBody('transform-origin', '0 0');
+      setBody('transform', 'scale(' + scale + ')');
+    }
+    for (var i = 0; i < document.images.length; i++) mendPicture(document.images[i]);
+  }
+
+  // A picture that had to become narrower keeps its shape.
+  function mendPicture(img) {
+    var wanted = parseFloat(img.getAttribute('width') || img.style.width);
+    var percent = /%/.test(img.getAttribute('width') || img.style.width || '');
+    if (!wanted || percent || img.style.height === 'auto') return;
+    var tall = img.hasAttribute('height') || img.style.height;
+    if (tall && img.offsetWidth > 1 && img.offsetWidth < wanted - 1) {
+      img.style.setProperty('height', 'auto', 'important');
+    }
+  }
+
+  // Cut-up pictures in tables were made for a mode in which a line with nothing
+  // but a picture is as high as the picture. In a frame like this one it always
+  // has room for letters too, and white lines run through the design.
+  var INLINE = /^(A|SPAN|FONT|B|STRONG|I|EM|IMG|BR)$/;
+  function closeGaps() {
+    Array.prototype.forEach.call(document.images, function (img) {
+      var block = img.parentNode;
+      while (INLINE.test(block.nodeName)) block = block.parentNode;
+      if (block === document.body || block.textContent.trim()) return;
+      var all = block.querySelectorAll('*');
+      for (var i = 0; i < all.length; i++) if (!INLINE.test(all[i].nodeName)) return;
+      block.style.lineHeight = '0';
+    });
+  }
+
+  function report() {
+    var body = document.body;
+    if (body && window.innerWidth !== fittedFor) fit();
     // Root scrollHeight is at least the iframe viewport, so using it prevents
     // the frame shrinking after a quote closes or a responsive layout reflows.
-    var box = body ? body.getBoundingClientRect() : null;
-    var h = body ? Math.max(body.scrollHeight, body.offsetHeight, box.height) + Math.max(0, box.top) : 1;
+    var top = body ? Math.max(0, body.getBoundingClientRect().top) : 0;
+    var h = body ? Math.max(body.scrollHeight, body.offsetHeight) * scale + top : 1;
     post({ type: 'size', height: Math.max(1, Math.ceil(h)) });
   }
 
-  // Collapse quoted history from HTML mail (Gmail, Apple Mail, Outlook, Yahoo).
-  function collapseQuotes() {
-    var sels = [
-      '.gmail_quote',
-      '.yahoo_quoted',
-      '[id^="divRplyFwdMsg"]',
-      'blockquote[type="cite"]',
-      'blockquote.cite',
-      '#divRplyFwdMsg',
-    ];
-    var seen = [];
-    sels.forEach(function (s) {
-      try {
-        document.querySelectorAll(s).forEach(function (n) {
-          if (seen.indexOf(n) < 0) seen.push(n);
-        });
-      } catch (e) {}
-    });
-    seen.forEach(function (n) {
-      if (n.closest && n.closest('details.sift-quote')) return;
-      var wrap = document.createElement('details');
-      wrap.className = 'sift-quote';
-      var sum = document.createElement('summary');
-      sum.textContent = 'Show quoted text';
-      n.parentNode.insertBefore(wrap, n);
-      wrap.appendChild(sum);
+  // What stands above a quote, so that something is left when it is folded.
+  function hasTextBefore(node) {
+    for (var n = node; n && n !== document.body; n = n.parentNode) {
+      for (var p = n.previousSibling; p; p = p.previousSibling) {
+        if (p.nodeName === 'STYLE' || p.nodeType === 8) continue;
+        if (p.textContent.trim() || (p.querySelector && p.querySelector('img'))) return true;
+      }
+    }
+    return false;
+  }
+
+  // Fold quoted history (Gmail, Apple Mail, Outlook, Yahoo). A forwarded message
+  // is what the mail is about, and is never folded.
+  var FORWARDED = /^\s*(-{2,}\s*\S.{0,60}?-{2,}|Begin forwarded message:)/i;
+
+  function fold(nodes) {
+    var wrap = document.createElement('details');
+    wrap.className = 'sift-quote';
+    var sum = document.createElement('summary');
+    sum.textContent = 'Show quoted text';
+    nodes[0].parentNode.insertBefore(wrap, nodes[0]);
+    wrap.appendChild(sum);
+    nodes.forEach(function (n) {
       wrap.appendChild(n);
     });
   }
 
-  try {
-    collapseQuotes();
-  } catch (e) {}
+  function collapseQuotes() {
+    var quotes = document.querySelectorAll(
+      '.gmail_quote, .yahoo_quoted, blockquote[type="cite"], blockquote.cite, [id$="divRplyFwdMsg"]',
+    );
+    Array.prototype.forEach.call(quotes, function (n) {
+      if (n.closest('details.sift-quote')) return;
+      if (FORWARDED.test(n.textContent) || !hasTextBefore(n)) return;
+      var nodes = [n];
+      // Outlook marks only the lines about the older message. Itself, it follows.
+      if (/divRplyFwdMsg$/.test(n.id)) {
+        for (var next = n.nextSibling; next; next = next.nextSibling) {
+          if (next.nodeName !== 'SCRIPT') nodes.push(next);
+        }
+        var line = n.previousElementSibling;
+        if (line && line.nodeName === 'HR') line.remove();
+      }
+      fold(nodes);
+    });
+  }
+
+  [collapseQuotes, closeGaps, fit].forEach(function (step) {
+    try {
+      step();
+    } catch (e) {}
+  });
 
   var ro = new ResizeObserver(report);
   ro.observe(document.documentElement);
   if (document.body) ro.observe(document.body);
 
   window.addEventListener('load', function () {
+    fit();
     report();
     setTimeout(report, 100);
     setTimeout(report, 400);
@@ -64,7 +145,10 @@
   document.addEventListener(
     'load',
     function (e) {
-      if (e.target && e.target.tagName === 'IMG') report();
+      if (!e.target || e.target.tagName !== 'IMG') return;
+      // Only now is it known how wide it is.
+      fit();
+      report();
     },
     true,
   );

@@ -16,6 +16,7 @@ pub mod fts;
 pub mod imap;
 pub mod labels;
 pub mod messages;
+pub mod on_the_way;
 pub mod outbox;
 pub mod privacy;
 pub mod raw_cache;
@@ -128,6 +129,10 @@ static MIGRATIONS: &[(&str, &str)] = &[
         include_str!("migrations/0026_send_later_times.sql"),
     ),
     ("0027_sorted", include_str!("migrations/0027_sorted.sql")),
+    (
+        "0028_images_load",
+        include_str!("migrations/0028_images_load.sql"),
+    ),
 ];
 
 #[derive(Clone)]
@@ -194,7 +199,7 @@ fn recover_outbox(conn: &Connection) -> Result<()> {
     let now = now_ms();
     conn.execute(
         "UPDATE outbox_ops SET state='pending', attempts=0, not_before=0, started_at=NULL, last_error=NULL \
-         WHERE state='inflight' AND kind IN ('modify_labels','trash','untrash','delete','draft_sync','create_label','label_rename','label_delete','rule_apply')",
+         WHERE state='inflight' AND kind IN ('modify_labels','trash','untrash','delete','draft_sync','draft_delete','create_label','label_rename','label_delete','rule_apply')",
         [],
     )?;
     conn.execute(
@@ -412,6 +417,9 @@ impl Db {
                 backup_before_migration(&boot, dir, current)?;
             }
             run_migrations(&mut boot)?;
+            if (1..28).contains(&current) {
+                threads::summarize_sent_again(&boot)?;
+            }
         }
         // Startup repair for the outbox, also on the bootstrap connection.
         recover_outbox(&boot)?;

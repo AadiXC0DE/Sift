@@ -139,11 +139,12 @@ export const ThreadRowView = memo(function ThreadRowView({
   const overflow = noChips ? 0 : labels.length - chips.length;
   // A conversation the reader sent is headed by its recipients, not by the
   // account that sent it (P3.6).
-  const headline =
-    ((row.waiting === 'them' || (row.labelIds.includes('SENT') && !row.labelIds.includes('INBOX'))) &&
-    accountLabel
-      ? recipientsLabel(row.participants, [accountLabel])
-      : null) ?? participantsLabel(row.participants, 1);
+  const sent = row.waiting === 'them' || (row.labelIds.includes('SENT') && !row.labelIds.includes('INBOX'));
+  const recipients = sent && accountLabel ? recipientsLabel(row.participants, [accountLabel]) : null;
+  const headline = recipients ?? participantsLabel(row.participants, 1);
+  const pictured =
+    (recipients && row.participants.find((p) => p.e.toLowerCase() !== accountLabel?.toLowerCase())) ||
+    row.participants[0];
   const people = (
     <span className="sift-row-from" title={`${headline}: ${decodeRfc2047(row.subject)}`}>
       {headline}
@@ -219,9 +220,7 @@ export const ThreadRowView = memo(function ThreadRowView({
         className="sift-row-dot"
         style={unread && showStripe ? { background: accentHex(accountColor ?? 'blue') } : undefined}
       />
-      {avatars && !compact && (
-        <Avatar email={row.participants[0]?.e ?? '?'} name={row.participants[0]?.n} size={30} />
-      )}
+      {avatars && !compact && <Avatar email={pictured?.e ?? '?'} name={pictured?.n} size={30} />}
       {compact ? (
         <>
           {people}

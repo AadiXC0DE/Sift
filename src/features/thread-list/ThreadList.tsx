@@ -26,6 +26,8 @@ import { useScopedConnectivity } from '../sync/ConnectivityStrip';
 import { relativeTime } from '../../lib/dates';
 import { SearchInput } from '../search/SearchInput';
 import { useAiConnected } from '../ai/aiStore';
+import { OnTheWayRows } from '../on-the-way/OnTheWayRows';
+import { isOnTheWay } from '../on-the-way/onTheWay';
 import { Answer } from '../search/Answer';
 import { isQuestion } from '../search/answerStore';
 import { startServerSearch, useSearch, type SearchOrigin } from '../../stores/searchStore';
@@ -381,10 +383,12 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
 
   // A window refresh replaces rows in place; keep the row that was at the top
   // of the viewport (and its offset) there instead of letting the list jump.
+  // Whoever is at the top of the list wants to see what comes in, though: there
+  // the new rows would be pushed out of sight, above the edge.
   useEffect(() => {
     const el = parentRef.current;
     const anchor = anchorRef.current;
-    if (!el || !anchor) return;
+    if (!el || !anchor || el.scrollTop <= 1) return;
     const index = rows.findIndex((r) => rowKey(r) === anchor.key);
     if (index < 0) return;
     el.scrollTop = index * rowH + (headed >= 0 && index > headed ? NO_ANSWER_HEIGHT : 0) + anchor.offset;
@@ -396,7 +400,9 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   // removes rows above the viewport (P3.4/P3.5).
   useEffect(() => {
     const el = parentRef.current;
-    const first = virtual.getVirtualItems()[0];
+    // The first row in sight, not the ones kept ready above it: mail can also
+    // arrive between those and this one.
+    const first = virtual.getVirtualItems().find((item) => el != null && item.end > el.scrollTop);
     if (!el || !first) return;
     const row = rows[first.index];
     if (row) anchorRef.current = { key: rowKey(row), offset: el.scrollTop - first.start };
@@ -494,7 +500,8 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   useEffect(() => {
     if (useView.getState().paneLayout === 'off') return;
     const open = useView.getState().openThread;
-    if (open == null) return;
+    // One that was just sent stands above the list until Gmail has it.
+    if (open == null || isOnTheWay(open.threadId)) return;
     if (initialLoading) return;
     if (rows.some((r) => r.accountId === open.accountId && r.id === open.threadId)) return;
     if (!rows.length) {
@@ -509,6 +516,8 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
     }
   }, [rows, initialLoading, focusedIndex, setFocus, setOpenThread]);
 
+  // The message in the reader is not in this list yet.
+  const readsJustSent = useView((s) => isOnTheWay(s.openThread?.threadId));
   const title = useMemo(() => {
     if (view.kind === 'label') return labelName ?? view.labelId;
     if (view.kind === 'search') return `Results for “${view.q}”`;
@@ -640,6 +649,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
         />
       )}
       {view.kind === 'search' && <Answer />}
+      {view.kind === 'sent' && <OnTheWayRows accountIds={scopedIds} />}
       {rows.length > 0 && <SyncInlineBar progress={progress} />}
       {error && rows.length > 0 && (
         <div
@@ -736,7 +746,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
                     {vi.index === headed && <NoAnswerHeading />}
                     <ThreadRowView
                       row={r}
-                      focused={vi.index === focusedIndex}
+                      focused={vi.index === focusedIndex && !readsJustSent}
                       selected={selectedIds.has(key)}
                       hovered={hoveredKey === key}
                       accountColor={colorOf(r.accountId)}

@@ -128,12 +128,22 @@ async fn save(
 #[tauri::command]
 pub async fn drafts_delete(state: State<'_, AppState>, local_id: String) -> Result<(), SiftError> {
     // Explicit user discard: the local row and its staged files go away, and
-    // the remote copy is removed best effort. The send path never calls this.
+    // the remote copy goes with them, later when Gmail can't be reached now: it
+    // would come back as a draft. The send path never calls this.
     let draft = state.db.drafts_get(&local_id).await.map_err(db_error)?;
     if let Some(d) = &draft {
         if let Some(rid) = d.remote_draft_id.clone() {
-            if let Ok(p) = state.provider_for(&d.account_id).await {
-                let _ = p.draft_delete(&rid).await;
+            match state.provider_for(&d.account_id).await {
+                Ok(p) => {
+                    crate::outbox::remove_remote_draft(&state.db, &*p, &d.account_id, &rid).await
+                }
+                Err(_) => {
+                    state
+                        .db
+                        .outbox_enqueue_draft_delete(&d.account_id, &rid)
+                        .await
+                        .map_err(db_error)?;
+                }
             }
         }
         let _ = state
@@ -297,6 +307,29 @@ async fn queue_send(
     drafts_changed(state, &draft.account_id, local_id);
     state.kick_outbox(&draft.account_id).await;
     Ok(handle)
+}
+
+/// Answers in one conversation that were begun and not sent.
+#[tauri::command]
+pub async fn drafts_of_thread(
+    state: State<'_, AppState>,
+    account_id: String,
+    thread_id: String,
+) -> Result<Vec<Draft>, SiftError> {
+    state
+        .db
+        .drafts_of_thread(&account_id, &thread_id)
+        .await
+        .map_err(db_error)
+}
+
+/// Messages the user has sent that Gmail does not list yet.
+#[tauri::command]
+pub async fn on_the_way_list(
+    state: State<'_, AppState>,
+    account_ids: Vec<String>,
+) -> Result<Vec<crate::db::on_the_way::OnTheWay>, SiftError> {
+    state.db.on_the_way(&account_ids).await.map_err(db_error)
 }
 
 /// The Send Later menu (P8.1). The backend computes "tomorrow 08:00" so the

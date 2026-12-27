@@ -438,6 +438,8 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::actions::labels_create,
             commands::compose::drafts_get,
             commands::compose::drafts_list,
+            commands::compose::drafts_of_thread,
+            commands::compose::on_the_way_list,
             commands::compose::drafts_upsert,
             commands::compose::drafts_delete,
             commands::compose::drafts_send,

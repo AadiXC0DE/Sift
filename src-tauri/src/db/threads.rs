@@ -43,10 +43,36 @@ pub(crate) fn thread_row_from(r: &rusqlite::Row<'_>) -> rusqlite::Result<ThreadR
 /// so a partial-sync batch can write its messages and their thread rows in one
 /// commit (P4.5).
 pub(crate) fn recompute_thread_conn(c: &rusqlite::Connection, a: &str, t: &str) -> Result<()> {
-    // 8 aggregate columns in one row scan; tuple keeps it in one query (perf hot path).
-    #[allow(clippy::type_complexity)]
-      let (mc, uc, starred, has_att, min_d, max_d, subj, snip): (i64,i64,i64,i64,Option<i64>,Option<i64>,Option<String>,Option<String>) =
-        c.query_row("SELECT count(*), COALESCE(SUM(is_unread),0), COALESCE(MAX(is_starred),0), COALESCE(MAX(has_attachments),0), MIN(internal_date), MAX(internal_date), NULL, NULL FROM messages WHERE account_id=? AND thread_id=?", params![a,t], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,None,None)))?;
+    // A draft in a conversation is not one of its messages: nobody has sent it.
+    // It counts only where there is nothing else.
+    let is_draft_only: bool = c.query_row(
+        "SELECT NOT EXISTS(SELECT 1 FROM messages WHERE account_id=? AND thread_id=? AND is_draft=0)",
+        params![a, t],
+        |r| r.get(0),
+    )?;
+    let counted = if is_draft_only { "" } else { " AND is_draft=0" };
+    // One row scan: this is the hot path of every sync.
+    let (mc, uc, starred, has_att, min_d, max_d, all_mine): (i64, i64, i64, i64, i64, i64, bool) =
+        c.query_row(
+            &format!(
+                "SELECT count(*), COALESCE(SUM(is_unread),0), COALESCE(MAX(is_starred),0), \
+                   COALESCE(MAX(has_attachments),0), COALESCE(MIN(internal_date),0), \
+                   COALESCE(MAX(internal_date),0), COALESCE(MIN(is_sent_by_me),0) \
+                 FROM messages WHERE account_id=? AND thread_id=?{counted}"
+            ),
+            params![a, t],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                ))
+            },
+        )?;
     if mc == 0 {
         c.execute(
             "DELETE FROM threads WHERE account_id=? AND id=?",
@@ -58,27 +84,38 @@ pub(crate) fn recompute_thread_conn(c: &rusqlite::Connection, a: &str, t: &str) 
     let all_trash: i64 = c.query_row("SELECT CASE WHEN EXISTS(SELECT 1 FROM messages m LEFT JOIN message_labels ml ON ml.account_id=m.account_id AND ml.message_id=m.id AND ml.label_id='TRASH' WHERE m.account_id=? AND m.thread_id=? AND ml.label_id IS NULL) THEN 0 ELSE 1 END", params![a,t], |r| r.get(0))?;
     let all_spam: i64 = c.query_row("SELECT CASE WHEN EXISTS(SELECT 1 FROM messages m LEFT JOIN message_labels ml ON ml.account_id=m.account_id AND ml.message_id=m.id AND ml.label_id='SPAM' WHERE m.account_id=? AND m.thread_id=? AND ml.label_id IS NULL) THEN 0 ELSE 1 END", params![a,t], |r| r.get(0))?;
     let subject: String = c.query_row("SELECT subject FROM messages WHERE account_id=? AND thread_id=? AND subject<>'' ORDER BY internal_date LIMIT 1", params![a,t], |r| r.get(0)).unwrap_or_default();
-    let snippet: String = c.query_row("SELECT snippet FROM messages WHERE account_id=? AND thread_id=? AND is_draft=0 ORDER BY internal_date DESC LIMIT 1", params![a,t], |r| r.get(0)).unwrap_or_default();
-    // participants: distinct from_email in date order
-    let mut ps = c.prepare("SELECT from_name, from_email FROM messages WHERE account_id=? AND thread_id=? ORDER BY internal_date")?;
+    let snippet: String = c.query_row(&format!("SELECT snippet FROM messages WHERE account_id=? AND thread_id=?{counted} ORDER BY internal_date DESC LIMIT 1"), params![a,t], |r| r.get(0)).unwrap_or_default();
+    // Who takes part, in date order: who wrote, and who was written to where
+    // nobody else has written. A list of sent mail names the recipients.
+    const MOST: usize = 6;
     let mut parts: Vec<Address> = vec![];
-    let mut seen = std::collections::HashSet::new();
-    for row in ps.query_map(params![a, t], |r| {
-        Ok((
-            r.get::<_, Option<String>>(0)?,
-            r.get::<_, Option<String>>(1)?,
-        ))
-    })? {
-        let (n, e) = row?;
-        if let Some(e) = e {
-            if seen.insert(e.clone()) {
-                parts.push(Address { n, e, me: None });
-                if parts.len() >= 6 {
-                    break;
-                }
-            }
+    let mut add = |person: Address| {
+        let known = parts.iter().any(|p| p.e.eq_ignore_ascii_case(&person.e));
+        if parts.len() < MOST && !person.e.is_empty() && !known {
+            parts.push(person);
+        }
+    };
+    let mut recipients: Vec<Address> = vec![];
+    let mut ps = c.prepare(&format!(
+        "SELECT from_name, from_email, CASE WHEN ?3 THEN to_json END FROM messages \
+         WHERE account_id=?1 AND thread_id=?2{counted} ORDER BY internal_date"
+    ))?;
+    let rows = ps.query_map(params![a, t, all_mine], |r| {
+        let from = Address {
+            n: r.get(0)?,
+            e: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
+            me: None,
+        };
+        Ok((from, r.get::<_, Option<String>>(2)?))
+    })?;
+    for row in rows {
+        let (from, to) = row?;
+        add(from);
+        if let Some(to) = to.filter(|_| recipients.len() < MOST) {
+            recipients.extend(serde_json::from_str::<Vec<Address>>(&to).unwrap_or_default());
         }
     }
+    recipients.into_iter().for_each(&mut add);
     let parts_json = serde_json::to_string(&parts)?;
     // union labels
     let mut ls = c.prepare("SELECT DISTINCT label_id FROM message_labels WHERE account_id=? AND message_id IN (SELECT id FROM messages WHERE account_id=? AND thread_id=?)")?;
@@ -86,16 +123,31 @@ pub(crate) fn recompute_thread_conn(c: &rusqlite::Connection, a: &str, t: &str) 
         .query_map(params![a, a, t], |r| r.get(0))?
         .collect::<Result<Vec<_>, _>>()?;
     let labels_json = serde_json::to_string(&labels)?;
-    let is_draft_only: i64 = c.query_row("SELECT CASE WHEN EXISTS(SELECT 1 FROM messages WHERE account_id=? AND thread_id=? AND is_draft=0) THEN 0 ELSE 1 END", params![a,t], |r| r.get(0))?;
-    let _ = (subj, snip);
     c.execute("INSERT INTO threads (account_id,id,subject,snippet,last_message_at,first_message_at,message_count,unread_count,is_starred,has_attachments,participants,label_ids,in_inbox,in_trash,in_spam,is_draft_only) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(account_id,id) DO UPDATE SET subject=excluded.subject, snippet=excluded.snippet, last_message_at=excluded.last_message_at, first_message_at=excluded.first_message_at, message_count=excluded.message_count, unread_count=excluded.unread_count, is_starred=excluded.is_starred, has_attachments=excluded.has_attachments, participants=excluded.participants, label_ids=excluded.label_ids, in_inbox=excluded.in_inbox, in_trash=excluded.in_trash, in_spam=excluded.in_spam, is_draft_only=excluded.is_draft_only",
-        params![a,t,subject,snippet,max_d.unwrap_or(0),min_d.unwrap_or(0),mc,uc,starred,has_att,parts_json,labels_json,in_inbox,all_trash,all_spam,is_draft_only])?;
+        params![a,t,subject,snippet,max_d,min_d,mc,uc,starred,has_att,parts_json,labels_json,in_inbox,all_trash,all_spam,is_draft_only])?;
     c.execute(
         "UPDATE threads SET split=(SELECT v.split FROM thread_splits v WHERE v.account_id=?1 AND v.thread_id=?2)
          WHERE account_id=?1 AND id=?2",
         params![a, t],
     )?;
+    Ok(())
+}
+
+/// Work out again who sent mail went to, and leave drafts out of what a
+/// conversation says about itself. Once, for a mailbox from before 2.2.2.
+pub(crate) fn summarize_sent_again(c: &rusqlite::Connection) -> Result<()> {
+    let threads: Vec<(String, String)> = c
+        .prepare(
+            "SELECT DISTINCT account_id, thread_id FROM messages WHERE is_sent_by_me=1 OR is_draft=1",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let tx = c.unchecked_transaction()?;
+    for (account, thread) in &threads {
+        recompute_thread_conn(&tx, account, thread)?;
+    }
+    tx.commit()?;
     Ok(())
 }
 
@@ -478,5 +530,72 @@ mod tests {
         // Sent membership survives the draft arriving in the other thread.
         let sent = db.threads_query(q(View::Sent)).await.unwrap();
         assert_eq!(sent.rows.len(), 1);
+    }
+
+    /// Sent mail is listed by who it went to, and a reply somebody began and
+    /// left is no second message.
+    #[tokio::test]
+    async fn sent_mail_names_its_recipients_and_does_not_count_drafts() {
+        use crate::db::messages::MsgUpsert;
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path()).unwrap();
+        let a = db.new_account("me@x.com", None, None).await.unwrap();
+        let up = |id: &str, date: i64, from: &str, label: &str| MsgUpsert {
+            id: id.into(),
+            account_id: a.id.clone(),
+            thread_id: "t".into(),
+            internal_date: date,
+            from_email: Some(from.into()),
+            to_json: r#"[{"n":"Bob Stone","e":"bob@x.com"},{"e":"ME@x.com"}]"#.into(),
+            subject: "Plans".into(),
+            snippet: format!("words of {id}"),
+            is_sent_by_me: from == "me@x.com",
+            is_draft: label == "DRAFT",
+            label_ids: vec![label.into()],
+            ..Default::default()
+        };
+        let row = || async {
+            let query = crate::dto::ThreadsQuery {
+                account_ids: vec![a.id.clone()],
+                view: View::AllMail,
+                cursor: None,
+                limit: 50,
+                unread_only: false,
+                has_attachment: false,
+                split: None,
+            };
+            db.threads_query(query).await.unwrap().rows.remove(0)
+        };
+        let people = |row: &ThreadRow| {
+            let emails = row.participants.iter().map(|p| p.e.to_lowercase());
+            emails.collect::<Vec<_>>()
+        };
+
+        db.messages_upsert(up("draft", 9, "me@x.com", "DRAFT"))
+            .await
+            .unwrap();
+        assert_eq!(
+            (row().await.message_count, row().await.snippet.as_str()),
+            (1, "words of draft")
+        );
+
+        db.messages_upsert(up("sent", 1, "me@x.com", "SENT"))
+            .await
+            .unwrap();
+        let sent = row().await;
+        assert_eq!((sent.message_count, sent.last_message_at), (1, 1));
+        assert_eq!(sent.snippet, "words of sent");
+        assert_eq!(people(&sent), ["me@x.com", "bob@x.com"]);
+
+        db.messages_upsert(up("answer", 2, "eve@x.com", "INBOX"))
+            .await
+            .unwrap();
+        let answered = row().await;
+        assert_eq!(answered.message_count, 2);
+        assert_eq!(
+            people(&answered),
+            ["me@x.com", "eve@x.com"],
+            "who wrote, not who was copied"
+        );
     }
 }

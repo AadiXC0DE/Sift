@@ -576,7 +576,14 @@ fn find_body_tag(html: &str) -> Option<usize> {
 /// Drop characters that could terminate the generated CSS rule or introduce a
 /// new one; active-CSS vectors are removed by `is_active_css` downstream.
 fn clean_css_value(value: &str) -> String {
+    // As it stands in the attribute. In a stylesheet, the ";" of an entity
+    // would end the font list it is in.
     value
+        .replace("&quot;", "\"")
+        .replace("&#34;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
         .chars()
         .filter(|c| !matches!(c, '<' | '>' | '{' | '}'))
         .collect::<String>()
@@ -808,6 +815,15 @@ mod tests {
         assert_eq!(inline_image_refs(&out.html, "m1"), vec!["logo".to_string()]);
     }
 
+    #[test]
+    fn page_fonts_in_quotes_survive() {
+        let body = r#"<body style="font-family:&quot;Open Sans&quot;,Arial;color:#123456"><p>x</p></body>"#;
+        let html = sanitize("a/m", body).html;
+        assert!(
+            html.contains(r#"body{font-family:"Open Sans",Arial;color:#123456}"#),
+            "{html}"
+        );
+    }
     #[test]
     fn body_presentation_drops_active_css() {
         let out = sanitize(

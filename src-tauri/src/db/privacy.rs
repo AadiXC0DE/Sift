@@ -3,10 +3,10 @@
 //! The policy is explicit and versioned:
 //!
 //! * `block` — nothing external ever loads.
-//! * `ask` — the default for a newly configured installation. A read blocks
-//!   until the user grants "load once" for that message (a session grant) or
+//! * `ask` — a read blocks until the user grants "load once" for that message (a session grant) or
 //!   "always for sender" (a persisted, account-scoped preference).
-//! * `allow` — loads the HTTPS images a message needs without asking.
+//! * `allow` — the default: loads the HTTPS images a message needs without
+//!   asking. Tracking pixels are taken out all the same.
 //!
 //! A database upgraded from a build that treated a legacy ambiguous `ask` as
 //! `allow` keeps `allow` **behaviour** and records that the one-time compact
@@ -59,7 +59,7 @@ impl Db {
         let settings = self.settings_get().await?;
         Ok(PrivacyState {
             stored_mode: RemoteContentMode::parse(&settings.remote_content_mode)
-                .unwrap_or(RemoteContentMode::Ask),
+                .unwrap_or(RemoteContentMode::Allow),
             choice_pending: settings.remote_content_choice_pending,
         })
     }
