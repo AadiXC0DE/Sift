@@ -111,6 +111,26 @@
   cursor: default;
   transition: background-color 80ms ease;
 }
+/* A message that was just sent, above the list of sent mail. */
+.sift-on-the-way {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+}
+.sift-on-the-way .sift-row:hover {
+  background: var(--bg-row-hover);
+}
+.sift-row-open {
+  position: absolute;
+  inset: 0;
+  background: none;
+  border: none;
+}
+.sift-on-the-way .sift-text-btn {
+  position: relative;
+  flex-shrink: 0;
+  /* As high as the line it stands in, and level with what is above it. */
+  margin: -4px -8px -4px 0;
+}
 .sift-row > svg,
 .sift-row-body svg {
   flex-shrink: 0;
@@ -342,6 +362,22 @@
 /* Lined up with the sender's name, not with the avatar. */
 .sift-message-body {
   padding: 0 0 8px 44px;
+}
+.sift-sent-to {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+/* Not a message yet, so it doesn't look like one. */
+.sift-draft .sift-message-from > span {
+  font-weight: 500;
+  color: var(--accent-text);
+}
+.sift-draft .sift-message-head > :first-child {
+  opacity: 0.55;
 }
 /* Icon buttons in the reader, all the same size. */
 .sift-tool {

@@ -29,6 +29,9 @@ let status: AiStatus = {
   hasOpencode: true,
   prepareInbox: params.has('ready'),
   prepareLimit: 100,
+  complete: params.has('ready') || params.has('complete'),
+  followUps: params.has('ready'),
+  needsSetup: false,
   prepared: preparedToday(),
   chatgptAccounts: [],
   onThisComputer: false,
@@ -37,6 +40,7 @@ let failure: { code: string; message: string; retryable: boolean } | null = null
 const cancelled = new Set<string>();
 const tasks: AiTask[] = [];
 
+const QUIET = { onmessage: () => {} } as unknown as Channel<AiEvent>;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function write(id: string, text: string, onEvent: Channel<AiEvent>): Promise<string> {
@@ -195,6 +199,7 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
         account: connection.apiKey ? '' : 'ada@example.com',
         baseUrl: connection.baseUrl ?? '',
         onThisComputer: !!connection.baseUrl,
+        needsSetup: params.has('asks'),
       };
       return status;
     },
@@ -214,7 +219,8 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
           ],
     ai_update: (args: Record<string, unknown>) => {
       const before = status;
-      status = { ...status, ...(args.preferences as Partial<AiStatus>) };
+      const { setUp, ...change } = args.preferences as Partial<AiStatus> & { setUp?: true };
+      status = { ...status, ...change, ...(setUp ? { needsSetup: false } : {}) };
       if ('prepareInbox' in (args.preferences as object) || status.prepareInbox) onPreferences(before);
       return aiStatus();
     },
@@ -242,7 +248,9 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
         case 'replies':
           return { text: '', replies: REPLIES };
         case 'continue':
-          return { text: await write(id, 'and I will bring the signed contract.', onEvent) };
+          return {
+            text: await write(id, 'and I will bring the signed contract.', task.brief ? QUIET : onEvent),
+          };
         case 'style':
           return {
             text: await write(

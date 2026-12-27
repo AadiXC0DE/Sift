@@ -84,8 +84,7 @@ export interface Label {
   depth: number;
 }
 export type View =
-  /** `waiting`: only what waits for the user, see features/prepared. */
-  | { kind: 'inbox'; waiting?: true }
+  | { kind: 'inbox' }
   | { kind: 'starred' }
   | { kind: 'snoozed' }
   | { kind: 'sent' }
@@ -507,6 +506,25 @@ export interface Draft {
   scheduledLocalTime?: string;
   updatedAt?: number;
 }
+/** A message the user has sent that Gmail doesn't list yet. */
+export interface OnTheWay {
+  accountId: string;
+  localId: string;
+  opId: number;
+  /** `waiting` can be undone, `sending` can't, `sent` is with Gmail. */
+  state: 'waiting' | 'sending' | 'sent';
+  at: number;
+  /** The conversation it answers. */
+  threadId?: string | null;
+  /** Where Gmail's copy is, once it is here. */
+  arrivedIn?: string | null;
+  to: Address[];
+  cc: Address[];
+  subject: string;
+  snippet: string;
+  bodyHtml: string;
+  files: string[];
+}
 export interface DraftPage {
   drafts: Draft[];
   nextCursor?: string;
@@ -600,7 +618,7 @@ export interface Settings {
   sound: string;
   dockBadge: string;
   remoteImages: string;
-  /** `block` | `ask` | `allow`; new installations default to `ask` (P9.1). */
+  /** `allow` (the default) | `ask` | `block`. */
   remoteContentMode: string;
   /** True while the one-time upgrade privacy choice is unanswered. */
   remoteContentChoicePending: boolean;
@@ -653,7 +671,7 @@ export const defaultSettings: Settings = {
   sound: 'subtle',
   dockBadge: 'unread',
   remoteImages: 'always',
-  remoteContentMode: 'ask',
+  remoteContentMode: 'allow',
   remoteContentChoicePending: false,
   stripTrackers: true,
   offlineBodyCache: '2y',

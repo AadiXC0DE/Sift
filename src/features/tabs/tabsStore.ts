@@ -4,7 +4,6 @@ import type { InboxSplit, InboxTab } from '../../app/ipc/types';
 import { useSettings } from '../../stores/settingsStore';
 import { useUi } from '../../stores/uiStore';
 import { useView } from '../../stores/viewStore';
-import { prepares } from '../prepared/state';
 
 /** What is in no tab, when the inbox isn't split into people and the rest. */
 export const REST = 'rest';
@@ -87,10 +86,6 @@ export function stepPlace(by: 1 | -1): void {
   const { tabs, shown } = useTabs.getState();
   const all = places(useSettings.getState().settings.splitInbox, tabs);
   if (view.kind !== 'inbox') return showPlace(all[0].id);
-  // “Waiting for you” stands at the end, after the parts of the inbox.
-  const stops = [...all.map((p) => p.id), ...(prepares() ? ['waiting'] : [])];
-  const at = stops.indexOf(view.waiting ? 'waiting' : current(all, shown).id);
-  const next = stops[(at + by + stops.length) % stops.length];
-  if (next === 'waiting') useView.getState().setView({ kind: 'inbox', waiting: true });
-  else showPlace(next);
+  const at = all.findIndex((p) => p.id === current(all, shown).id);
+  showPlace(all[(at + by + all.length) % all.length].id);
 }

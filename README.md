@@ -12,7 +12,7 @@ Sift keeps your mail in a local database, so opening, searching and clearing it 
 ## What it does
 
 - **An inbox in tabs.** People, notifications and newsletters apart, and tabs of your own: from a search, or described in words such as “anybody who wants to invest in us”. Every conversation can say why it is where it is.
-- **The next step is already there.** Replies in your style wait in grey, and Tab takes them. The inbox can say what each message wants. Uses the ChatGPT or Claude plan, API key or local model you have, or what you connected to OpenCode. [How it works](docs/ai.md).
+- **The next step is already there.** Replies in your style wait in grey, and Tab takes them. The inbox says what each message wants, “For you” has your answers and follow-ups ready for a yes, and the next words are there while you write. Uses the ChatGPT or Claude plan, API key or local model you have, or what you connected to OpenCode. [How it works](docs/ai.md).
 - **Say what to do.** Ctrl+K, then “archive newsletters older than two weeks”. You see what will change first, and one undo takes it back.
 - **Search that answers.** Words find mail, also inside attached files. Questions get an answer above the mail it came from.
 - **Calendar.** Answer invitations, see your week, offer free times, and prepare for a meeting.
@@ -47,7 +47,7 @@ Builds with their own Google client ID can offer “Sign in with Google” inste
 
 ## Where your data goes
 
-Mail travels directly between your computer and Google over TLS. Sign-ins are kept in the macOS Keychain, Windows Credential Manager or your Linux keyring, never in the database. Sift contacts GitHub to check for updates, which you can turn off, and loads a sender's images only when you allow it. If you add a calendar, Sift reads it from the address you gave. If you connect an AI, the messages a task needs go straight to it when you ask for that task, or when new mail arrives if you turned that on. The [privacy page](https://usesift.xyz/privacy) lists all of it.
+Mail travels directly between your computer and Google over TLS. Sign-ins are kept in the macOS Keychain, Windows Credential Manager or your Linux keyring, never in the database. Sift contacts GitHub to check for updates, which you can turn off, and loads the images in a message from its sender’s server, which you can turn off. Tracking pixels are removed either way. If you add a calendar, Sift reads it from the address you gave. If you connect an AI, the messages a task needs go straight to it when you ask for that task, or on its own for what you agreed to when you connected it. The [privacy page](https://usesift.xyz/privacy) lists all of it.
 
 ## Build it
 

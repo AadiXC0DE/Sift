@@ -4,6 +4,7 @@ import type { AttachmentRef } from '../../app/ipc/types';
 
 const mocks = vi.hoisted(() => {
   const toast = Object.assign(vi.fn(), {
+    dismiss: vi.fn(),
     error: vi.fn(),
     success: vi.fn(),
     warning: vi.fn(),
@@ -642,10 +643,55 @@ describe('P5.4 reply, reply-all and forward', () => {
     expect(html).toContain('<details');
     expect((screen.getByLabelText('Subject') as HTMLInputElement).value).toBe('Re: Quarterly report');
 
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Re: Quarterly report, page 2' } });
     await waitFor(() => expect(mocks.api.drafts_upsert).toHaveBeenCalled());
     const draft = lastSavedDraft();
     expect(draft.inReplyToMessageId).toBe('m1');
-    expect(draft.subject).toBe('Re: Quarterly report');
+    expect(draft.subject).toBe('Re: Quarterly report, page 2');
+  });
+
+  describe('a reply nobody has written yet', () => {
+    const opened = async (mode = 'reply') => {
+      const onClose = vi.fn();
+      mocks.api.thread_get.mockResolvedValue(base);
+      const thread = { accountId: 'a2', threadId: 't1' };
+      const view = render(<ComposerSheet mode={mode} thread={thread} onClose={onClose} />);
+      const subject = (await screen.findByLabelText('Subject')) as HTMLInputElement;
+      await waitFor(() => expect(document.querySelector('.tiptap[contenteditable="true"]')).toBeTruthy());
+      return { onClose, subject, ...view };
+    };
+    const settle = () => new Promise((r) => setTimeout(r, 400));
+
+    it('is not kept as a draft', async () => {
+      const { onClose } = await opened();
+      await settle();
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      await settle();
+      expect(mocks.api.drafts_upsert).not.toHaveBeenCalled();
+      expect(mocks.api.drafts_delete).not.toHaveBeenCalled();
+    });
+
+    it('goes again when what was written is taken out', async () => {
+      const { onClose, subject } = await opened();
+      const before = subject.value;
+      fireEvent.change(subject, { target: { value: 'Something else' } });
+      await waitFor(() => expect(mocks.api.drafts_upsert).toHaveBeenCalled());
+      await settle();
+      fireEvent.change(subject, { target: { value: before } });
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      await waitFor(() => expect(mocks.api.drafts_delete).toHaveBeenCalledWith(lastSavedDraft().localId));
+    });
+
+    it('can still be sent, as a forward without a word added', async () => {
+      await opened('forward');
+      const to = screen.getByLabelText('To recipients');
+      fireEvent.change(to, { target: { value: 'ben@y.org' } });
+      fireEvent.keyDown(to, { key: 'Enter' });
+      fireEvent.click(screen.getByText('Send ⌘↵'));
+      await waitFor(() => expect(mocks.api.drafts_send).toHaveBeenCalled());
+    });
   });
 
   it('reply-all drops own identities and never exposes a prior Bcc', async () => {
@@ -869,7 +915,7 @@ describe('P6.2 queued send closes the composer with Undo in the toast', () => {
     return onClose;
   }
 
-  /** The Undo action of the last `toast('Sent', …)` call, if any. */
+  /** The Undo action of the last toast about a send, if any. */
   function lastToastUndo(): (() => void) | null {
     const calls = mocks.toast.mock.calls;
     for (let i = calls.length - 1; i >= 0; i -= 1) {
@@ -883,11 +929,14 @@ describe('P6.2 queued send closes the composer with Undo in the toast', () => {
     const onClose = await sendOnce();
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(mocks.toast).toHaveBeenCalledWith('Sent', expect.objectContaining({ action: expect.anything() }));
+    expect(mocks.toast).toHaveBeenCalledWith(
+      'Sending…',
+      expect.objectContaining({ action: expect.anything() }),
+    );
     expect(screen.queryByTestId('compose-queued')).toBeNull();
   });
 
-  it('Undo in the toast cancels the send and keeps the draft', async () => {
+  it('Undo in the toast cancels the send and opens the message again', async () => {
     mocks.api.send_cancel.mockResolvedValue({
       localId: 'draft-1',
       accountId: 'a1',
@@ -911,7 +960,7 @@ describe('P6.2 queued send closes the composer with Undo in the toast', () => {
     undo();
 
     await waitFor(() => expect(mocks.api.send_cancel).toHaveBeenCalledWith({ opId: 1 }));
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('Send cancelled. The draft is kept.'));
+    await waitFor(() => expect(useUi.getState().compose).toEqual({ mode: 'new', draftId: 'draft-1' }));
   });
 
   it('a toast Undo past the undo window reports the honest failure', async () => {

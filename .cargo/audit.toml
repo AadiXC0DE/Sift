@@ -1,0 +1,9 @@
+# For `cargo audit --file src-tauri/Cargo.lock`, run in this folder.
+[advisories]
+ignore = [
+  # zbus before 6.9.0 gives up its connection over an unknown header field.
+  # 5.19.0, which Tauri's plugins use on Linux, is fixed in src-tauri/vendor/zbus. 4.4.0 is
+  # only in the lock file, for a part of `keyring` that Sift doesn't build:
+  # `cargo tree --target all -i zbus@4.4.0` finds nothing.
+  "RUSTSEC-2026-0724",
+]

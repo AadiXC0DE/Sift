@@ -5,7 +5,7 @@ type Page = import('@playwright/test').Page;
 const DEMO = '/e2e/fixture/index.e2e.html?ai=1&scenario=demo';
 const rows = (page: Page) => page.locator('[role=option]');
 const row = (page: Page, id: string) => page.getByTestId(`row-${id}`);
-const waiting = (page: Page) => page.getByRole('button', { name: /^Waiting for you/ });
+const forYou = (page: Page) => page.getByTestId('nav-for-you').locator('.num');
 const count = (page: Page, cmd: string) =>
   page.evaluate((c) => window.__siftFixture!.control.callCount(c), cmd);
 const open = async (page: Page, url: string) => {
@@ -23,7 +23,7 @@ const settings = async (page: Page) => {
 test('nothing changes until it is turned on, and turning it off takes everything back', async ({ page }) => {
   await open(page, DEMO);
   await expect(page.getByRole('button', { name: 'Catch up' })).toBeVisible();
-  await expect(waiting(page)).toHaveCount(0);
+  await expect(forYou(page)).toHaveCount(0);
   await expect(row(page, 'w-contract')).not.toContainText('Countersign the signed contract');
   const height = (await row(page, 'w-contract').boundingBox())!.height;
 
@@ -35,7 +35,7 @@ test('nothing changes until it is turned on, and turning it off takes everything
   await page.keyboard.press('Escape');
 
   await expect(page.getByRole('button', { name: 'Catch up' })).toHaveCount(0);
-  await expect(waiting(page)).toHaveText('Waiting for you6');
+  await expect(forYou(page)).toHaveText('6');
   const contract = page.getByRole('option', { name: /Jonas Weber.*Countersign the signed contract/ });
   await expect(contract).toBeVisible();
   await expect(contract).toHaveAttribute('data-unread', 'true');
@@ -46,7 +46,7 @@ test('nothing changes until it is turned on, and turning it off takes everything
   await settings(page);
   await dialog.getByRole('switch', { name: 'Prepare new mail' }).click();
   await page.keyboard.press('Escape');
-  await expect(waiting(page)).toHaveCount(0);
+  await expect(forYou(page)).toHaveCount(0);
   await expect(row(page, 'w-contract')).not.toContainText('Countersign the signed contract');
 });
 
@@ -64,37 +64,29 @@ test('new mail gets its line by itself', async ({ page }) => {
   await expect(row(page, 'late')).toContainText('Is Friday at three still fine?');
 });
 
-test('what waits is one key away, and done, archived and answered mail leaves it', async ({ page }) => {
+test('done, archived and answered mail leaves what waits', async ({ page }) => {
   await open(page, `${DEMO}&ready=1`);
+  await expect(forYou(page)).toHaveText('8');
   await page.keyboard.press('g');
   await page.keyboard.press('c');
-  await expect(waiting(page)).toHaveAttribute('aria-pressed', 'true');
-  await expect(waiting(page)).toHaveText('Waiting for you7');
-  // The longest first, and last what the user waits for.
-  await expect(rows(page).first()).toContainText('Print Works');
-  await expect(rows(page)).toHaveCount(8);
-  await expect(page.getByRole('option', { name: /No answer yet: .*To Elin/ })).toBeVisible();
-  await expect(page.locator('.sift-no-answer')).toHaveText('No answer yet');
+  const items = page.locator('.sift-for-you-item');
+  await expect(items).toHaveCount(8);
+  const card = (id: string) => page.getByTestId(`for-you-${id}`);
+  // The longest first in each part, and last what the user waits for.
+  await expect(items.first()).toContainText('Karin Lindqvist');
+  await expect(items.last()).toContainText('To Elin');
 
-  // Done, and back.
-  await rows(page).first().click();
-  await page.keyboard.press('d');
-  await expect(rows(page).first()).toContainText('Karin Lindqvist');
-  await expect(page.locator('.sift-reader-head h1')).toHaveText('Sunday lunch?');
-  await expect(waiting(page)).toHaveText('Waiting for you6');
-  await page.keyboard.press('z');
-  await expect(rows(page).first()).toContainText('Print Works');
-  await row(page, 'w-shelves').click();
+  await card('w-shelves').getByRole('button').first().click();
   await page.getByRole('button', { name: 'More actions', exact: true }).click();
   await page.getByRole('menuitem', { name: /^Mark as done/ }).click();
-  await expect(page.locator('.sift-no-answer')).toHaveCount(0);
+  await expect(card('w-shelves')).toHaveCount(0);
 
-  await row(page, 'w-invoice').click();
+  await card('w-invoice').getByRole('button').first().click();
   await page.keyboard.press('e');
-  await expect(row(page, 'w-invoice')).toHaveCount(0);
+  await expect(card('w-invoice')).toHaveCount(0);
 
   // The reply is there without a request, and sending it is the end of it.
-  await row(page, 'w-review').click();
+  await card('w-review').getByRole('button').first().click();
   const choices = page.getByRole('group', { name: 'Suggested replies' });
   await expect(choices.getByRole('button')).toHaveCount(2);
   await page.keyboard.press('r');
@@ -105,26 +97,15 @@ test('what waits is one key away, and done, archived and answered mail leaves it
   await page.keyboard.press('Tab');
   await expect(message.locator('.sift-ghost')).toHaveCount(0);
   await page.keyboard.press('Meta+Enter');
-  await expect(row(page, 'w-review')).toHaveCount(0);
-  await expect(waiting(page)).toHaveText('Waiting for you5');
+  await expect(card('w-review')).toHaveCount(0);
+  await expect(forYou(page)).toHaveText('5');
 
-  // The rest of the inbox is where it was.
-  await page.getByRole('button', { name: /^People/ }).click();
-  await expect(waiting(page)).toHaveAttribute('aria-pressed', 'false');
+  // The inbox is where it was.
+  await page
+    .locator('nav[aria-label="Mailbox"]')
+    .getByRole('button', { name: /^Inbox/ })
+    .click();
   await expect(row(page, 'w-review')).toBeVisible();
-});
-
-test('without the split inbox what waits still has its place', async ({ page }) => {
-  await open(page, '/e2e/fixture/index.e2e.html?ai=1&ready=1');
-  await expect(page.getByRole('button', { name: 'Inbox', exact: true }).last()).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await waiting(page).click();
-  await expect(rows(page).first()).toContainText(/still fine|due on the 14th/);
-  await page.keyboard.press('g');
-  await page.keyboard.press('i');
-  await expect(waiting(page)).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('a failure is quiet in the list, and Settings says why and tries again', async ({ page }) => {
@@ -137,7 +118,7 @@ test('a failure is quiet in the list, and Settings says why and tries again', as
   await expect(dialog.getByText('Paused: The AI is having problems.')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(waiting(page)).toHaveText('Waiting for you');
+  await expect(forYou(page)).toHaveCount(0);
 
   await fail(null);
   await settings(page);

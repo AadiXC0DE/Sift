@@ -300,7 +300,11 @@ test('a suggestion is no part of the message until it is taken', async ({ page }
 test('replies are ready under the mail once that is turned on', async ({ page }) => {
   await page.goto('/e2e/fixture/index.e2e.html?ai=1');
   await page.locator('[role=option]').nth(1).click();
-  await page.getByRole('button', { name: 'Turn on' }).click();
+  await page.keyboard.press('Meta+,');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.getByRole('button', { name: 'AI', exact: true }).click();
+  await dialog.getByRole('switch', { name: 'Prepare new mail' }).click();
+  await page.keyboard.press('Escape');
   const choices = page.getByRole('group', { name: 'Suggested replies' });
   await expect(choices.getByRole('button')).toHaveCount(3);
   const message = page.locator('.sift-editor .ProseMirror');
@@ -357,18 +361,18 @@ test('Settings: a described style can be undone, and a rule comes from a sentenc
   await expect(dialog.getByText('File receipts')).toBeVisible();
 });
 
-test('connecting an AI does not start a catch-up by itself', async ({ page }) => {
+test('connecting an AI sends no mail by itself', async ({ page }) => {
   await page.goto('/e2e/fixture/index.e2e.html');
   await page.locator('[role=option]').first().waitFor();
   await page.keyboard.press('g');
   await page.keyboard.press('c');
-  await page.getByRole('button', { name: 'Choose an AI' }).click();
   await page.getByRole('button', { name: 'Connect', exact: true }).first().click();
-  await expect(page.getByText('Using Codex')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Choose what it does' })).toBeVisible();
   await page.waitForTimeout(300);
   expect(await tasks(page)).toHaveLength(0);
-  await page.locator('.sift-ai-view').getByRole('button', { name: 'Catch up' }).click();
+  // With nothing prepared, the same key catches up on what is unread.
+  await page.keyboard.press('g');
+  await page.keyboard.press('c');
   await expect(page.getByRole('heading', { name: 'Waiting for your reply' })).toBeVisible();
 });
 

@@ -180,7 +180,7 @@ pub async fn apply_draft_sync(
         // The user kept typing during the push. The copy we just created is a
         // stale duplicate; the newer revision's op syncs the real content, and
         // it never sees this id because the row was not updated.
-        let _ = provider.draft_delete(&new.remote_draft_id).await;
+        remove_remote_draft(db, provider, account_id, &new.remote_draft_id).await;
     }
     Ok(ApplyOutcome::Done)
 }
@@ -208,7 +208,7 @@ pub async fn sync_remote_drafts(
     // Exactly one remote copy per draft lineage: an interrupted replacement
     // leaves the old draft behind, and Gmail would show two.
     for id in &report.stranded {
-        let _ = provider.draft_delete(id).await;
+        remove_remote_draft(db, provider, account_id, id).await;
     }
     Ok(report)
 }
@@ -349,6 +349,16 @@ async fn run_claimed(
             },
             Err(e) => Outcome::failed(&e),
         },
+        "draft_delete" => {
+            let remote = payload["remoteDraftId"].as_str().unwrap_or_default();
+            match provider.draft_delete(remote).await {
+                Ok(()) => Outcome::Done {
+                    already: false,
+                    result: None,
+                },
+                Err(e) => Outcome::failed(&e),
+            }
+        }
         "create_label" => execute_create_label(db, provider, account_id, &payload).await,
         _ => {
             // Symbolic label references (`name:Sift/Snoozed`) become real
@@ -570,10 +580,25 @@ async fn finish_send(db: &Db, provider: &dyn Provider, op: &Op) {
     // The remote draft is now a duplicate of a sent message.
     if let Ok(Some(draft)) = db.drafts_get(&draft_id).await {
         if let Some(remote) = draft.remote_draft_id.clone() {
-            if let Err(e) = provider.draft_delete(&remote).await {
-                log::debug!("remote draft {remote} of {draft_id} kept: {e}");
-            }
+            remove_remote_draft(db, provider, &op.account_id, &remote).await;
         }
+    }
+}
+
+/// Take a draft's copy out of Gmail, now or as soon as Gmail can be reached. A
+/// copy that stays behind looks like a message that was never sent.
+pub async fn remove_remote_draft(
+    db: &Db,
+    provider: &dyn Provider,
+    account_id: &str,
+    remote_id: &str,
+) {
+    let Err(e) = provider.draft_delete(remote_id).await else {
+        return;
+    };
+    log::info!("a draft's copy is still in Gmail and will be removed later: {e}");
+    if let Err(e) = db.outbox_enqueue_draft_delete(account_id, remote_id).await {
+        log::warn!("the removal of a draft's copy could not be queued: {e}");
     }
 }
 

@@ -1,0 +1,296 @@
+/* For you: what the AI has ready, one open at a time --------------------- */
+.sift-for-you > header {
+  border-bottom: 1px solid var(--border);
+}
+.sift-for-you .sift-ai-scroll {
+  padding-top: 4px;
+}
+.sift-for-you .sift-ai-scroll > section {
+  padding: 14px 0 0;
+}
+.sift-for-you section > h3 {
+  padding: 0 14px 6px 22px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg-3);
+}
+.sift-for-you section > h3 .num {
+  margin-left: 4px;
+}
+.sift-for-you-item[data-current] {
+  background: var(--bg-row-focus);
+}
+.sift-ai-scroll article.sift-for-you-item {
+  gap: 0;
+  padding: 0;
+  border: none;
+}
+.sift-for-you-what {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 9px 14px 9px 22px;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+.sift-for-you-item:not([data-current]) .sift-for-you-what:hover {
+  background: var(--bg-row-hover);
+}
+.sift-for-you-what > span {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+.sift-for-you-what b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sift-for-you-what time {
+  font-size: 12px;
+  color: var(--fg-row-meta);
+}
+.sift-for-you-what > span > span {
+  grid-column: 1 / -1;
+  line-height: 1.4;
+  color: var(--fg-row-meta);
+  overflow-wrap: anywhere;
+}
+.sift-for-you-item:not([data-current]) .sift-for-you-what > span > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* In line with the name above, not with the picture. */
+.sift-for-you-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 14px 14px 60px;
+}
+.sift-for-you-answer [role='radiogroup'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.sift-for-you-answer [role='radio'] {
+  padding: 2px 0;
+  font-size: 12.5px;
+  color: var(--fg-3);
+  cursor: pointer;
+  background: none;
+  border: none;
+  box-shadow: inset 0 -1px transparent;
+}
+.sift-for-you-answer [role='radio']:hover {
+  color: var(--fg);
+}
+.sift-for-you-answer [role='radio'][aria-checked='true'] {
+  font-weight: 500;
+  color: var(--fg);
+  box-shadow: inset 0 -1.5px var(--accent);
+}
+.sift-for-you-answer blockquote {
+  padding: 10px 12px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+}
+.sift-for-you-answer blockquote small {
+  display: block;
+  padding-bottom: 7px;
+  margin-bottom: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--fg-3);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+/* What only the user knows. */
+.sift-for-you-answer mark {
+  padding: 0 1px;
+  font-weight: 600;
+  color: var(--accent-text);
+  background: none;
+  border-bottom: 1.5px dashed currentcolor;
+}
+.sift-for-you-answer footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.sift-for-you-reading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 14px 0 22px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--fg-2);
+}
+.sift-for-you-reading > span {
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+  border-radius: 50%;
+  animation: sift-reading 1.4s ease-in-out infinite;
+}
+@keyframes sift-reading {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sift-for-you-reading > span {
+    animation: none;
+  }
+}
+.sift-for-you-none {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  padding: 56px 16px 40px;
+  font-size: 14px;
+  color: var(--fg-2);
+}
+.sift-for-you-none p {
+  margin: 0;
+}
+.sift-for-you-none svg {
+  color: var(--accent-text);
+}
+.sift-for-you-tidy {
+  padding: 0 14px 0 22px;
+  margin: 0;
+  list-style: none;
+}
+.sift-for-you-tidy label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 30px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sift-for-you-tidy label > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-for-you-tidy small {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-for-you-tidy-do {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 8px 14px 4px 22px;
+}
+/* Before an AI is connected. */
+.sift-for-you .sift-for-you-start {
+  padding: 22px 22px 32px;
+}
+.sift-for-you-start > h3 {
+  font-size: 18px;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.sift-for-you-start > ul {
+  padding-left: 18px;
+  margin: 12px 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+.sift-for-you-start > p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--fg-2);
+}
+
+.sift-for-you-start .sift-ai-settings {
+  margin-top: 18px;
+}
+.sift-for-you-start .sift-ai-settings section {
+  padding: 0 0 16px;
+}
+
+/* The question after connecting. */
+.sift-hand-over {
+  display: flex;
+  flex-direction: column;
+}
+.sift-hand-over > label {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 0;
+  font-size: 13.5px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+.sift-hand-over > label small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--fg-3);
+}
+.sift-hand-over fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 0 0;
+  margin: 0;
+  border: none;
+}
+.sift-hand-over legend {
+  float: left;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--fg-3);
+}
+.sift-hand-over fieldset input {
+  margin: 0;
+}
+.sift-hand-over fieldset label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.sift-hand-over > p {
+  margin: 14px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--fg-2);
+}
+.sift-hand-over > p b {
+  font-weight: 600;
+  color: var(--fg);
+}
+.sift-hand-over > footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 18px;
+}

@@ -311,6 +311,23 @@ pub(crate) fn count_waiting(c: &Connection, accounts: &[String]) -> Result<i64> 
     )?)
 }
 
+/// How many conversations are still to be read.
+pub async fn queued(db: &Db, accounts: &[String]) -> Result<i64, SiftError> {
+    let accounts = accounts.to_vec();
+    db.read(move |c| {
+        Ok(c.query_row(
+            &format!(
+                "SELECT count(*) FROM prepared WHERE state='waiting' AND tries<{MAX_TRIES} AND account_id IN ({})",
+                holes(accounts.len())
+            ),
+            params_from_iter(accounts),
+            |r| r.get(0),
+        )?)
+    })
+    .await
+    .map_err(db_error)
+}
+
 /// What waits for the user, the longest first, and then their own mail that
 /// nobody answered.
 pub async fn waiting(db: &Db, accounts: &[String]) -> Result<Vec<ThreadRow>, SiftError> {

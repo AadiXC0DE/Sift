@@ -555,6 +555,21 @@ impl Db {
         .await
     }
 
+    /// Answers in one conversation that were begun and not sent, oldest first.
+    pub async fn drafts_of_thread(&self, account_id: &str, thread_id: &str) -> Result<Vec<Draft>> {
+        let (account, thread) = (account_id.to_string(), thread_id.to_string());
+        self.read(move |c| {
+            // One on its way is shown as sent; one for later says when.
+            let mut statement = c.prepare(&format!(
+                "SELECT {COLS} FROM drafts WHERE account_id=? AND thread_id=? AND state<>'{SENT_STATE}' \
+                   AND (state<>'queued' OR scheduled_at IS NOT NULL) ORDER BY updated_at"
+            ))?;
+            let rows = statement.query_map(params![account, thread], row_to_draft)?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
+        })
+        .await
+    }
+
     /// One keyset page of drafts across the selected accounts, newest first.
     ///
     /// An empty `account_ids` means every account (the "All accounts" scope).

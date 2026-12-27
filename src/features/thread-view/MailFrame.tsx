@@ -31,7 +31,7 @@ interface Props {
 const MAX_URL_LENGTH = 2048;
 /** Message heights are clamped to a finite, sane band before they size the frame. */
 const MIN_FRAME_HEIGHT = 1;
-const MAX_FRAME_HEIGHT = 20_000;
+const MAX_FRAME_HEIGHT = 100_000;
 
 /**
  * Keys the frame may forward as list/reader navigation (P9.2). The shim already

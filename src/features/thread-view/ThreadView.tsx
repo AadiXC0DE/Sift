@@ -38,6 +38,9 @@ import { Translation, ownLanguage } from '../ai/Translation';
 import { keyId, readActions } from '../own-actions/ownActions';
 import { runOwnAction } from '../own-actions/run';
 import { Summary, hasSummary, summaryKey } from '../ai/Summary';
+import { ThreadDrafts } from '../drafts/ThreadDrafts';
+import { OnTheWayMessage, OnTheWayReader } from '../on-the-way/OnTheWayMessage';
+import { isOnTheWay, useOnTheWay } from '../on-the-way/onTheWay';
 import { InvitationCard } from '../calendar/InvitationCard';
 import { canBeDone, markDone } from '../prepared/done';
 import { InTab, useMoveToTab } from '../tabs/InTab';
@@ -118,7 +121,10 @@ export function ThreadView({
   obscured?: boolean;
 }) {
   const openThread = useView((s) => s.openThread);
-  const [loaded, setLoaded] = useState<ThreadDetail | null>(null);
+  const [loaded, setLoaded] = useState<Conversation | null>(null);
+  const loadedRef = useRef(loaded);
+  loadedRef.current = loaded;
+  const justSent = useOnTheWay((s) => s.rows);
   // Only the active thread's bodies live here (P9.2); the shared, budgeted
   // cache in bodyCache.ts is what survives navigation.
   const [bodies, setBodies] = useState<Record<string, BodyEntry>>({});
@@ -198,15 +204,16 @@ export function ThreadView({
     setExpanded({});
     setFocusMsg(0);
     setVisibleCount(MESSAGE_PAGE);
-    if (!openThread) return;
+    if (!openThread || isOnTheWay(openThread.threadId)) return;
     const controller = new AbortController();
     bodyAbortRef.current = controller;
     const { accountId, threadId } = openThread;
     let cancelled = false;
     void (async () => {
       const t0 = performance.now();
-      const d = await api.thread_get(accountId, threadId).catch(() => null);
-      if (cancelled || generationRef.current !== generation || !d) return;
+      const found = await api.thread_get(accountId, threadId).catch(() => null);
+      if (cancelled || generationRef.current !== generation || !found) return;
+      const d = apart(found);
       // The backend echoes the account it resolved; refuse a mismatched one.
       if (d.accountId !== accountId || d.id !== threadId) return;
       setLoaded(d);
@@ -380,7 +387,13 @@ export function ThreadView({
           if (cancelled || generationRef.current !== generation) return;
           const cur = useView.getState().openThread;
           if (!cur || cur.accountId !== accountId || cur.threadId !== threadId) return;
-          setLoaded(d);
+          const next = apart(d);
+          const known = new Set(loadedRef.current?.messages.map((m) => m.id));
+          // Gmail's copy of what was sent a moment ago stays open to read.
+          const mine = next.messages.filter((m) => m.isSentByMe && known.size > 0 && !known.has(m.id));
+          if (mine.length)
+            setExpanded((ex) => ({ ...ex, ...Object.fromEntries(mine.map((m) => [m.id, true])) }));
+          setLoaded(next);
         })
         .catch(() => {});
     })
@@ -678,6 +691,7 @@ export function ThreadView({
       </div>
     );
   }
+  if (isOnTheWay(openThread.threadId)) return <OnTheWayReader threadId={openThread.threadId} />;
   if (!detail) {
     return (
       <div style={{ flex: 1, padding: 16 }}>
@@ -853,11 +867,19 @@ export function ThreadView({
             </div>
           );
         })}
-        <div className="sift-reply-bar">
-          <Button onClick={() => reply('reply')}>Reply</Button>
-          <Button onClick={() => reply('reply_all')}>Reply all</Button>
-          <Button onClick={() => replyContext && onReply('forward', replyContext)}>Forward</Button>
-        </div>
+        {justSent
+          .filter((r) => r.accountId === detail.accountId && r.threadId === detail.id)
+          .map((r) => (
+            <OnTheWayMessage key={r.localId} row={r} />
+          ))}
+        <ThreadDrafts accountId={detail.accountId} threadId={detail.id} inGmail={detail.drafts} />
+        {detail.messages.length > 0 && (
+          <div className="sift-reply-bar">
+            <Button onClick={() => reply('reply')}>Reply</Button>
+            <Button onClick={() => reply('reply_all')}>Reply all</Button>
+            <Button onClick={() => replyContext && onReply('forward', replyContext)}>Forward</Button>
+          </div>
+        )}
         <ReplyChoices
           thread={detail}
           replies={readyReplies}
@@ -908,6 +930,14 @@ export function ThreadView({
     </div>
   );
 }
+
+/** A conversation with its drafts apart: nobody has sent those. */
+type Conversation = ThreadDetail & { drafts: MessageMeta[] };
+const apart = (d: ThreadDetail): Conversation => ({
+  ...d,
+  messages: d.messages.filter((m) => !m.isDraft),
+  drafts: d.messages.filter((m) => m.isDraft),
+});
 
 function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mode: string) => void }) {
   const customActions = useSettings((s) => s.settings.customActions);

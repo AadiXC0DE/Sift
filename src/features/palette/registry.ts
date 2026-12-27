@@ -3,7 +3,8 @@ import { runGlobalAction } from '../../app/useGlobalShortcuts';
 import { SUMMARIZE, useAi } from '../ai/aiStore';
 import { ABOUT_SENDER } from '../people/personStore';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
-import { prepares, showWaiting } from '../prepared/state';
+import { showsForYou } from '../prepared/state';
+import { useUi as ui } from '../../stores/uiStore';
 import { places, showPlace, tabFromSearch, useTabs } from '../tabs/tabsStore';
 import { useAccounts } from '../../stores/accountsStore';
 import { useLabels } from '../../stores/labelsStore';
@@ -115,14 +116,14 @@ for (const [action, title] of Object.entries(APP_COMMANDS)) {
   });
 }
 // With prepared mail the same key shows what is already known.
-regs.get('catchUp')!.when = () => !prepares();
+regs.get('catchUp')!.when = () => !showsForYou();
 registerCommand({
   id: 'waiting',
-  title: 'Show what waits for you',
+  title: 'For you: what is ready and waits for your yes',
   section: 'App',
   binding: 'global:catchUp',
-  when: prepares,
-  run: showWaiting,
+  when: showsForYou,
+  run: () => ui.getState().setUtility('for_you'),
 });
 for (const [kind, title] of [
   ['spam', 'Go to Spam'],

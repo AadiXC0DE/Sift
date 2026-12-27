@@ -13,6 +13,7 @@ pub mod db;
 pub mod demo;
 pub mod dto;
 pub mod errors;
+pub mod follow_ups;
 pub mod labels;
 pub mod logging;
 pub mod mailto;
@@ -226,6 +227,7 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             tauri::async_runtime::spawn(crate::brief::run(app.app_handle().clone()));
             tauri::async_runtime::spawn(crate::prepared::run(app.app_handle().clone()));
             tauri::async_runtime::spawn(crate::sorting::run(app.app_handle().clone()));
+            tauri::async_runtime::spawn(crate::follow_ups::run(app.app_handle().clone()));
             // Bounded retention for finished work (P6.6). It never touches
             // pending, failed, uncertain or scheduled operations.
             let prune_app = app.app_handle().clone();
@@ -438,6 +440,8 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::actions::labels_create,
             commands::compose::drafts_get,
             commands::compose::drafts_list,
+            commands::compose::drafts_of_thread,
+            commands::compose::on_the_way_list,
             commands::compose::drafts_upsert,
             commands::compose::drafts_delete,
             commands::compose::drafts_send,
@@ -476,6 +480,7 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::cleanup::cleanup_mark,
             commands::cleanup::cleanup_archive_from_now_on,
             commands::prepared::prepared_done,
+            commands::prepared::for_you,
             commands::prepared::prepared_retry,
             commands::people::person_get,
             commands::people::person_note_set,

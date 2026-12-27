@@ -26,6 +26,8 @@ import { useScopedConnectivity } from '../sync/ConnectivityStrip';
 import { relativeTime } from '../../lib/dates';
 import { SearchInput } from '../search/SearchInput';
 import { useAiConnected } from '../ai/aiStore';
+import { OnTheWayRows } from '../on-the-way/OnTheWayRows';
+import { isOnTheWay } from '../on-the-way/onTheWay';
 import { Answer } from '../search/Answer';
 import { isQuestion } from '../search/answerStore';
 import { startServerSearch, useSearch, type SearchOrigin } from '../../stores/searchStore';
@@ -39,8 +41,6 @@ import { LabelPicker } from '../actions/lazyLabelPicker';
 import { asQuery, current as currentPlace, places, showPlace, useTabs } from '../tabs/tabsStore';
 import { SplitTabs } from './SplitTabs';
 import { markDone } from '../prepared/done';
-import { usePrepares } from '../prepared/state';
-import { NO_ANSWER_HEIGHT, NoAnswerHeading } from '../prepared/NoAnswerHeading';
 import { EmptyTrashButton } from './EmptyTrashButton';
 import type { Label } from '../../app/ipc/types';
 import { useKeymap } from '../../keymap/engine';
@@ -69,8 +69,6 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
     allPlaces,
     useTabs((s) => s.shown),
   );
-  const prepares = usePrepares();
-  const waiting = prepares && inbox && view.waiting === true;
   const divided = inbox && allPlaces.length > 1;
   const [pickerHost, setPickerHost] = useState<null | { kind: ListPickerKind; groups: TargetGroup[] }>(null);
   const [hostLabels, setHostLabels] = useState<Label[]>([]);
@@ -102,7 +100,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   }: ThreadsWindowResult = useThreadsWindow(view, {
     unreadOnly,
     hasAttachment: hasAtt,
-    ...(waiting ? { split: 'waiting' as const } : inbox ? asQuery(place.id) : {}),
+    ...(inbox ? asQuery(place.id) : {}),
     paused: ownResults || view.kind === 'drafts',
   });
 
@@ -171,13 +169,10 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
     for (const id of ids) void api.sync_now(id).catch(() => {});
   }, [scope, accounts]);
 
-  // The user's own mail without an answer comes last, under a heading that is
-  // part of its first row.
-  const headed = waiting ? rows.findIndex((r) => r.waiting === 'them') : -1;
   const virtual = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: (index) => (index === headed ? rowH + NO_ANSWER_HEIGHT : rowH),
+    estimateSize: () => rowH,
     getItemKey: useCallback((index: number) => keys[index] ?? `row-${index}`, [keys]),
     overscan: 8,
   });
@@ -381,13 +376,15 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
 
   // A window refresh replaces rows in place; keep the row that was at the top
   // of the viewport (and its offset) there instead of letting the list jump.
+  // Whoever is at the top of the list wants to see what comes in, though: there
+  // the new rows would be pushed out of sight, above the edge.
   useEffect(() => {
     const el = parentRef.current;
     const anchor = anchorRef.current;
-    if (!el || !anchor) return;
+    if (!el || !anchor || el.scrollTop <= 1) return;
     const index = rows.findIndex((r) => rowKey(r) === anchor.key);
     if (index < 0) return;
-    el.scrollTop = index * rowH + (headed >= 0 && index > headed ? NO_ANSWER_HEIGHT : 0) + anchor.offset;
+    el.scrollTop = index * rowH + anchor.offset;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshRevision]);
 
@@ -396,7 +393,9 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   // removes rows above the viewport (P3.4/P3.5).
   useEffect(() => {
     const el = parentRef.current;
-    const first = virtual.getVirtualItems()[0];
+    // The first row in sight, not the ones kept ready above it: mail can also
+    // arrive between those and this one.
+    const first = virtual.getVirtualItems().find((item) => el != null && item.end > el.scrollTop);
     if (!el || !first) return;
     const row = rows[first.index];
     if (row) anchorRef.current = { key: rowKey(row), offset: el.scrollTop - first.start };
@@ -428,7 +427,6 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
 
   // Density changes invalidate every measured row. Reset measurement, then put
   // the previously top visible row and its offset back where they were.
-  useEffect(() => virtual.measure(), [headed, virtual]);
   const prevRowH = useRef(rowH);
   useEffect(() => {
     const prev = prevRowH.current;
@@ -494,7 +492,8 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   useEffect(() => {
     if (useView.getState().paneLayout === 'off') return;
     const open = useView.getState().openThread;
-    if (open == null) return;
+    // One that was just sent stands above the list until Gmail has it.
+    if (open == null || isOnTheWay(open.threadId)) return;
     if (initialLoading) return;
     if (rows.some((r) => r.accountId === open.accountId && r.id === open.threadId)) return;
     if (!rows.length) {
@@ -509,6 +508,8 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
     }
   }, [rows, initialLoading, focusedIndex, setFocus, setOpenThread]);
 
+  // The message in the reader is not in this list yet.
+  const readsJustSent = useView((s) => isOnTheWay(s.openThread?.threadId));
   const title = useMemo(() => {
     if (view.kind === 'label') return labelName ?? view.labelId;
     if (view.kind === 'search') return `Results for “${view.q}”`;
@@ -577,7 +578,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
           alignItems: 'center',
           gap: 8,
           padding: '0 14px 0 22px',
-          borderBottom: inbox && (divided || prepares) ? undefined : '1px solid var(--border)',
+          borderBottom: divided ? undefined : '1px solid var(--border)',
           flexShrink: 0,
           minWidth: 0,
           overflow: 'hidden',
@@ -626,20 +627,17 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
         </button>
         {view.kind === 'trash' && <EmptyTrashButton accountIds={scopedIds} />}
       </div>
-      {inbox && (divided || prepares) && (
+      {divided && (
         <SplitTabs
           accountIds={includedScope}
           places={allPlaces}
-          value={waiting ? 'waiting' : place.id}
-          onChange={(next) =>
-            next === 'waiting'
-              ? useView.getState().setView({ kind: 'inbox', waiting: true })
-              : showPlace(next)
-          }
+          value={place.id}
+          onChange={showPlace}
           extras
         />
       )}
       {view.kind === 'search' && <Answer />}
+      {view.kind === 'sent' && <OnTheWayRows accountIds={scopedIds} />}
       {rows.length > 0 && <SyncInlineBar progress={progress} />}
       {error && rows.length > 0 && (
         <div
@@ -679,7 +677,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
           // the keyboard and reports the active row through aria-activedescendant
           // instead of holding focus on each row.
           tabIndex={0}
-          aria-label={waiting ? 'Waiting for you' : title}
+          aria-label={title}
           aria-multiselectable
           aria-activedescendant={activeDescendant}
           onMouseOver={(e) => {
@@ -699,13 +697,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
                 <style>{'@keyframes sift-fade { from { opacity: 0; } }'}</style>
                 <EmptyState
                   icon={<Sun size={24} />}
-                  line={
-                    waiting
-                      ? 'Nobody is waiting for you.'
-                      : divided
-                        ? 'Nothing left in this tab.'
-                        : "You're all caught up."
-                  }
+                  line={divided ? 'Nothing left in this tab.' : "You're all caught up."}
                   sub={emptySub}
                 />
               </div>
@@ -733,10 +725,9 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
                       transform: `translateY(${vi.start}px)`,
                     }}
                   >
-                    {vi.index === headed && <NoAnswerHeading />}
                     <ThreadRowView
                       row={r}
-                      focused={vi.index === focusedIndex}
+                      focused={vi.index === focusedIndex && !readsJustSent}
                       selected={selectedIds.has(key)}
                       hovered={hoveredKey === key}
                       accountColor={colorOf(r.accountId)}

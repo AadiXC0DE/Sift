@@ -1380,9 +1380,46 @@ const handlers: Record<string, (args: Args) => unknown> = {
     const next = cursor + limit < all.length ? String(cursor + limit) : undefined;
     return { drafts: page.map(toDraftDto), nextCursor: next } satisfies DraftPage;
   },
+  drafts_of_thread: (args) =>
+    database()
+      .drafts.filter(
+        (d) =>
+          d.accountId === args.accountId &&
+          d.threadId === args.threadId &&
+          d.state !== 'sent' &&
+          (d.state !== 'queued' || d.scheduledAt != null),
+      )
+      .map(toDraftDto),
+  on_the_way_list: (args) =>
+    database()
+      .outbox.filter((o) => o.kind === 'send' && (args.accountIds as string[]).includes(o.accountId))
+      .flatMap((o) => {
+        const d = database().drafts.find((x) => x.localId === o.localId);
+        const state = { pending: 'waiting', inflight: 'sending', done: 'sent' }[o.state as string];
+        if (!d || !state || d.scheduledAt != null) return [];
+        return {
+          accountId: o.accountId,
+          localId: d.localId,
+          opId: o.op_id,
+          state,
+          at: o.notBefore,
+          threadId: d.mode === 'forward' ? null : d.threadId,
+          arrivedIn: o.arrivedIn ?? null,
+          to: d.toJson,
+          cc: d.ccJson,
+          subject: d.subject,
+          snippet: d.bodyHtml
+            .replace(/<[^>]+>/g, ' ')
+            .trim()
+            .slice(0, 200),
+          bodyHtml: d.bodyHtml,
+          files: d.attachmentsJson.map((a) => a.name),
+        };
+      }),
   drafts_delete: (args) => {
     db.drafts = db.drafts.filter((d) => d.localId !== args.localId);
     persist();
+    emit('store:drafts', { account_id: '', draft_id: args.localId });
     return null;
   },
   drafts_send: (args) => {
@@ -2085,7 +2122,11 @@ export interface FixtureControl {
     prepared: typeof preparedControl;
     sorting: typeof sortingControl;
     mutateThread: (accountId: string, threadId: string, patch: Partial<FixtureThread>) => void;
-    injectNewMail: (accountId: string, id: string, subject: string) => void;
+    injectNewMail: (accountId: string, id: string, subject: string, html?: string) => void;
+    /** Gmail files its copy of a sent message, in its conversation or a new one. */
+    fileSentCopy: (opId: number) => string;
+    /** A draft of this conversation as Gmail's All Mail lists it. */
+    injectGmailDraft: (accountId: string, threadId: string, id: string) => void;
     reset: () => void;
     /** Move the fixture clock and run due sends/reminders (P8.1/P8.2). */
     advanceClock: (ms: number) => void;
@@ -2224,7 +2265,70 @@ export function installControl(): void {
         Object.assign(t, patch);
         afterMutation([accountId], [threadId]);
       },
-      injectNewMail: (accountId, id, subject) => {
+      fileSentCopy: (opId) => {
+        const op = database().outbox.find((o) => o.op_id === opId)!;
+        const d = database().drafts.find((x) => x.localId === op.localId)!;
+        const threadId = d.threadId ?? `sent-${opId}`;
+        const from = database().accounts.find((a) => a.id === d.accountId)!;
+        const text = d.bodyHtml.replace(/<[^>]+>/g, ' ').trim();
+        const base = { accountId: d.accountId, subject: d.subject, snippet: text, isStarred: false };
+        const labelIds = ['SENT'];
+        const lastMessageAt = FIXED_NOW + 60_000;
+        database().messages.push({
+          ...base,
+          id: `sent-${opId}-m`,
+          threadId,
+          internalDate: lastMessageAt,
+          from: { e: from.email },
+          to: d.toJson,
+          cc: d.ccJson,
+          bcc: [],
+          isUnread: false,
+          isDraft: false,
+          isSentByMe: true,
+          labelIds,
+          hasAttachments: false,
+          attachments: [],
+          bodyState: 'fetched',
+          html: d.bodyHtml,
+          text,
+        });
+        if (!findThread(d.accountId, threadId)) {
+          database().threads.push({
+            ...base,
+            id: threadId,
+            participants: [{ e: from.email }, ...d.toJson],
+            lastMessageAt,
+            messageCount: 1,
+            unreadCount: 0,
+            hasAttachments: false,
+            labelIds,
+            searchText: d.subject.toLowerCase(),
+          });
+        }
+        op.arrivedIn = threadId;
+        d.state = 'sent';
+        afterMutation([d.accountId], [threadId]);
+        return threadId;
+      },
+      injectGmailDraft: (accountId, threadId, id) => {
+        const last = messagesOf(accountId, threadId).at(-1)!;
+        database().messages.push({
+          ...last,
+          id,
+          internalDate: last.internalDate + 60_000,
+          snippet: 'On 1 Jan, somebody wrote: > the older message',
+          isUnread: false,
+          isDraft: true,
+          isSentByMe: true,
+          labelIds: ['DRAFT'],
+          hasAttachments: false,
+          attachments: [],
+          html: '<p>half an answer</p>',
+        });
+        afterMutation([accountId], [threadId]);
+      },
+      injectNewMail: (accountId, id, subject, html) => {
         const ts = FIXED_NOW + 60_000;
         const m: FixtureMessage = {
           id: `${id}-m1`,
@@ -2245,7 +2349,7 @@ export function installControl(): void {
           hasAttachments: false,
           attachments: [],
           bodyState: 'fetched',
-          html: `<p>${subject}</p>`,
+          html: html ?? `<p>${subject}</p>`,
           text: subject,
         };
         database().messages.push(m);

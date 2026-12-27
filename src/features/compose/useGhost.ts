@@ -14,6 +14,15 @@ import {
 } from './ghost';
 import type { DraftContext } from './WriteBar';
 
+/** Long enough to be a stop, short enough to help before the user goes on. */
+const PAUSE_MS = 450;
+/** What follows a finished sentence is up to the user. ⌘→ asks for it. */
+const FINISHED = /[.!?:;…]['"”’)]*\s*$|\n\s*$/;
+/** Fewer letters than this could go anywhere. */
+const FEWEST = 12;
+/** This many offers in a row that were typed over: they are only in the way. */
+const PASSED_OVER = 5;
+
 /**
  * Text on offer in a message. Tab takes it, and in an empty reply asks for it.
  * ⌘→ takes one word, and at the end of a text asks for what comes next.
@@ -23,12 +32,15 @@ export function useGhost({
   editor,
   enabled,
   replying,
+  whileWriting,
   context,
   onWritten,
 }: {
   editor: Editor | null;
   enabled: boolean;
   replying: boolean;
+  /** Offer the next words at a pause, without being asked. */
+  whileWriting: boolean;
   context: () => DraftContext;
   /** Text went into the message. */
   onWritten: (text: string) => void;
@@ -40,13 +52,17 @@ export function useGhost({
   /** Escape was the answer to an offer, so Tab leaves this message now. */
   const declined = useRef(false);
   const { start, reset } = run;
+  // Of its own, and silent: nobody asked, so nobody waits and nothing failed.
+  const { start: look, reset: stopLooking } = useAiRun();
+  const passedOver = useRef(0);
 
   const dismiss = useCallback(() => {
     asking.current = false;
     declined.current = true;
     reset();
+    stopLooking();
     if (editor && !editor.isDestroyed) hideGhost(editor);
-  }, [editor, reset]);
+  }, [editor, reset, stopLooking]);
 
   /**
    * Ask for text to offer. False when there is nothing to go on from. With a
@@ -97,6 +113,52 @@ export function useGhost({
     };
   }, [editor, reset]);
 
+  // The next words, offered at a pause. Going on writing passes them over.
+  useEffect(() => {
+    if (!editor || !whileWriting) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let last = '';
+    let offered = false;
+    const pause = async () => {
+      const before = typed(editor.state.doc);
+      const ready =
+        latest.current.enabled &&
+        editor.isFocused &&
+        !editor.view.composing &&
+        !asking.current &&
+        !declined.current &&
+        passedOver.current < PASSED_OVER;
+      if (!ready || before === last || before.trim().length < FEWEST || FINISHED.test(before)) return;
+      if (hasGhost(editor) || !atEnd(editor.state)) return;
+      last = before;
+      const output = await look({
+        kind: 'continue',
+        ...latest.current.context(),
+        currentText: before,
+        brief: true,
+      });
+      const still = !editor.isDestroyed && typed(editor.state.doc) === before && atEnd(editor.state);
+      if (!output?.text || !still || hasGhost(editor) || asking.current) return;
+      offered = true;
+      showGhost(editor, join(before, output.text));
+    };
+    const changed = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (!transaction.docChanged) return;
+      clearTimeout(timer);
+      stopLooking();
+      if (offered && !hasGhost(editor)) {
+        offered = false;
+        passedOver.current += 1;
+      }
+      timer = setTimeout(() => void pause(), PAUSE_MS);
+    };
+    editor.on('update', changed);
+    return () => {
+      clearTimeout(timer);
+      editor.off('update', changed);
+    };
+  }, [editor, whileWriting, look, stopLooking]);
+
   /** True when the key was for this. */
   const onKey = (e: KeyboardEvent): boolean => {
     if (!editor || !enabled || e.isComposing || e.altKey) return false;
@@ -112,6 +174,8 @@ export function useGhost({
     if (e.key === 'Tab' && !e.shiftKey && !command) {
       if (asking.current) return true;
       if (ghostText(editor)) {
+        // Taken, so they are worth offering.
+        passedOver.current = -1;
         onWritten(acceptGhost(editor));
         return true;
       }

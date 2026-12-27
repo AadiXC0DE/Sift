@@ -88,6 +88,7 @@ async fn going_on_keeps_the_break_before_a_new_paragraph() {
             to: vec!["jonas@brightline.example".into()],
             subject: "Re: contract".into(),
             current_text: "I'll sign it tomorrow.".into(),
+            brief: false,
         })
         .await;
     assert_eq!(output.unwrap().text, "\n\nBest,\nNora");

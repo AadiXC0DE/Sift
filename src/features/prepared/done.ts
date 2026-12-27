@@ -6,14 +6,16 @@ import { registerUndo, undoGesture } from '../actions/dispatch';
 import { registerCommand } from '../palette/registry';
 import { advanceFrom, listRows, resolveCommandTargets, type ListScope } from '../thread-list/listCommands';
 import { prepared } from './ipc';
-import { prepares } from './state';
+import { useAi } from '../ai/aiStore';
+import { helps } from '../for-you/store';
 
+const keepsTrack = (): boolean => helps(useAi.getState().status);
 const rowWaits = (accountId: string, threadId: string): boolean =>
   listRows().some((r) => r.accountId === accountId && r.id === threadId && r.waiting != null);
 
 /** Whether “Done” means something for the open conversation. */
 export const canBeDone = (t: ThreadDetail): boolean =>
-  prepares() && (t.prepared?.waiting === true || rowWaits(t.accountId, t.id));
+  keepsTrack() && (t.prepared?.waiting === true || rowWaits(t.accountId, t.id));
 
 /** Nothing more is needed from the user here. Changes no mail, and `z` takes it back. */
 export async function markDone(scope: ListScope): Promise<void> {
@@ -21,7 +23,7 @@ export async function markDone(scope: ListScope): Promise<void> {
   const targets = groups.flatMap(({ accountId, threadIds }) =>
     threadIds.map((threadId) => ({ accountId, threadId })),
   );
-  if (!prepares() || !targets.length) return;
+  if (!keepsTrack() || !targets.length) return;
   advanceFrom('done', groups);
   try {
     await prepared.done(targets, true);
@@ -44,7 +46,7 @@ registerCommand({
   section: 'Actions',
   binding: 'list:done',
   when: () =>
-    prepares() &&
+    keepsTrack() &&
     resolveCommandTargets('list').some((g) => g.threadIds.some((id) => rowWaits(g.accountId, id))),
   run: () => markDone('list'),
 });

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useAiFor } from '../ai/aiStore';
+import { useAi, useAiFor } from '../ai/aiStore';
 import { findPlaceholders } from '../ai/answer';
 import { formatBytes } from '../../lib/bytes';
 import { WriteBar } from './WriteBar';
@@ -12,6 +12,7 @@ import { findText, LiveRange, ownRange } from './ownText';
 import { AiError } from '../ai/AiError';
 import { OfferTimes } from '../calendar/OfferTimes';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
+import { sendToast, undoSend } from '../on-the-way/onTheWay';
 import { SnippetMenu } from '../snippets/SnippetMenu';
 import { expandSnippet } from '../snippets/snippetsStore';
 import { formatShortcut, withShortcut } from '../../keymap/format';
@@ -47,7 +48,7 @@ import { useView } from '../../stores/viewStore';
 import { firstInvalid, mergeRecipients, parseAddressList } from './recipients';
 import { SignatureBlock, applySignature, composedBodyHtml, signatureSource } from './signature';
 import { basename, errorReason, stagingFailureMessage, useNativeDropListener } from './attachDrop';
-import { escapeHtml, htmlToPlainText } from './plainText';
+import { escapeHtml, htmlToPlainText, ownWords } from './plainText';
 import { readLastSender, rememberLastSender, resolveComposeAccount } from './composeAccount';
 import { DraftSaveQueue, newDraftId, type SaveStatus } from './draftQueue';
 import {
@@ -260,6 +261,26 @@ export function ComposerSheet({
     },
     [accountEmail],
   );
+
+  /** All there is in the message, to tell whether anything was changed. */
+  const contentKey = useCallback(
+    () =>
+      JSON.stringify([
+        recipientRef.current,
+        subjectRef.current,
+        editorRef.current?.getHTML() ?? '',
+        attsRef.current.map((a) => a.path),
+      ]),
+    [],
+  );
+  /** What a reply or a forward was opened with. */
+  const filledIn = useRef<string | null>(null);
+  const nothingWritten = useCallback(() => {
+    if (filledIn.current !== null) return contentKey() === filledIn.current;
+    const { to: a, cc: b, bcc: c } = recipientRef.current;
+    const text = editorRef.current ? ownWords(editorRef.current.getHTML()) : '';
+    return ![...a, ...b, ...c].length && !subjectRef.current.trim() && !text && !attsRef.current.length;
+  }, [contentKey]);
 
   /** The message as it was before the AI began to write over it. */
   const heldHtml = useRef<string | null>(null);
@@ -535,8 +556,9 @@ export function ComposerSheet({
         contentReadyRef.current = true;
         sigAppliedRef.current = detail.accountId;
         setQuoted(available ? 'ready' : 'error');
-        // Filling in the reply target, recipients, subject and quote is an edit.
-        markChanged();
+        // None of this was written by the user: opening Reply and closing it
+        // again must not leave a draft, here or in Gmail.
+        filledIn.current = contentKey();
       } catch {
         if (cancelled) return;
         setQuoted('error');
@@ -619,6 +641,15 @@ export function ComposerSheet({
     stopWritingRef.current?.();
     snapshotRecipientsRef.current(); // a half-typed address is still an edit
     const q = startQueue();
+    if (!draftId && nothingWritten()) {
+      closedRef.current = true;
+      const began = q.saved ?? (q.currentStatus === 'saving' ? await q.flush() : null);
+      q.dispose();
+      onClose();
+      // Something was written and taken out again.
+      if (began) await api.drafts_delete(began.localId).catch(() => {});
+      return;
+    }
     const saved = await q.flush();
     if (!saved && q.currentStatus === 'error' && !leftRef.current) {
       toast.error('Couldn’t save this draft. Check that the disk isn’t full, then try again.');
@@ -629,7 +660,7 @@ export function ComposerSheet({
     q.dispose();
     onClose();
     await resumeSchedule();
-  }, [onClose, startQueue, resumeSchedule]);
+  }, [draftId, nothingWritten, onClose, startQueue, resumeSchedule]);
 
   const closeRef = useRef(close);
   closeRef.current = close;
@@ -907,10 +938,12 @@ export function ComposerSheet({
     gaps.current = [...new Set([...gaps.current, ...findPlaceholders(text)])];
     markChanged();
   };
+  const completes = useAi((s) => s.status?.complete === true);
   const ghost = useGhost({
     editor,
     enabled: canWrite && !stopWriting && !writeOpen && !plainText,
     replying,
+    whileWriting: completes,
     context: draftContext,
     onWritten: written,
   });
@@ -1022,20 +1055,6 @@ export function ComposerSheet({
     }
   }, [applyReturnedDraft]);
 
-  /**
-   * Undo a send after the composer has closed (Gmail-like). The draft the
-   * backend returns is already back in storage, so this only reports the
-   * outcome — there is no open composer to refill.
-   */
-  const cancelAfterClose = useCallback(async (opId: number) => {
-    try {
-      await api.send_cancel({ opId });
-      toast('Send cancelled. The draft is kept.');
-    } catch (e) {
-      toast.error(readSiftError(e).message);
-    }
-  }, []);
-
   const send = async (archive = false, schedule?: ScheduleChoice | null) => {
     if (sending || queuedRef.current || stopWritingRef.current || quoted === 'loading') return;
     if (pending.length) {
@@ -1088,6 +1107,8 @@ export function ComposerSheet({
     const q = startQueue();
     // One successful save first: the queued operation uses the id and revision
     // storage actually acknowledged, never a guess (P5.1).
+    // A forward without a word added has not been stored yet.
+    if (!q.saved) q.change();
     const saved = await q.flush();
     if (!saved) {
       setSending(false);
@@ -1126,10 +1147,11 @@ export function ComposerSheet({
           `Scheduled for ${formatInZone(handle.notBefore || schedule.notBefore, handle.scheduledTimezone || schedule.timezone)}`,
         );
       } else {
-        toast('Sent', {
+        toast('Sending…', {
+          id: sendToast(opId),
           action: {
             label: 'Undo',
-            onClick: () => void cancelAfterClose(opId),
+            onClick: () => void undoSend(opId),
           },
           // The Undo toast lives as long as the undo window does.
           duration: Math.max(4000, settings.undoSendDelay * 1000),

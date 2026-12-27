@@ -1376,7 +1376,7 @@ impl Default for Settings {
             sound: "subtle".into(),
             dock_badge: "unread".into(),
             remote_images: "always".into(),
-            remote_content_mode: "ask".into(),
+            remote_content_mode: "allow".into(),
             remote_content_choice_pending: false,
             strip_trackers: true,
             offline_body_cache: "2y".into(),

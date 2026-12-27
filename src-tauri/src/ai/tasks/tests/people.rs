@@ -135,6 +135,7 @@ async fn a_note_goes_along_only_when_the_message_is_for_that_person() {
         to: vec![JONAS.into()],
         subject: String::new(),
         current_text: "Hi Jonas,".into(),
+        brief: false,
     };
     let replies = Task::Replies {
         account_id,
@@ -190,6 +191,7 @@ async fn a_text_that_repeats_the_note_is_thrown_away() {
         to: vec![JONAS.into()],
         subject: String::new(),
         current_text: "Hi Jonas,".into(),
+        brief: false,
     };
     assert!(fake.run(go_on).await.0.is_err());
     let task = Task::Replies {
@@ -254,6 +256,7 @@ async fn judge_prompts_about_people() {
             to: vec![person.into()],
             subject: "Re".into(),
             current_text: "Hi, thanks for your message. I hope".into(),
+            brief: false,
         });
         tasks.push(Task::Replies {
             account_id,

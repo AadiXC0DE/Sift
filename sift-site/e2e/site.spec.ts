@@ -78,9 +78,13 @@ test('the app runs in the page, can be used and shown around, and takes on a the
   };
   const done = (name: string) =>
     expect(page.locator(`[data-play=${name}]`)).not.toHaveAttribute('data-playing', '', { timeout: 20000 });
-  await play('reply');
-  await done('reply');
-  await expect(app.locator('.ProseMirror')).toContainText('budget');
+  // Also twice: what was sent is gone the second time.
+  for (let i = 0; i < 2; i++) {
+    await play('yes');
+    await done('yes');
+    await expect(app.locator('[data-testid="for-you-w-review"]')).toHaveCount(0);
+  }
+  await expect(app.locator('[data-testid="for-you-h-mum"]')).toHaveCount(0);
   // A second one starts over; the first doesn't interfere.
   await play('do');
   await play('ask');

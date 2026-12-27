@@ -91,16 +91,40 @@ fn p9_t01_blocked_rendering_has_no_external_target() {
 }
 
 #[tokio::test]
-async fn p9_t02_a_new_installation_asks_by_default() {
+async fn p9_t02_images_load_unless_they_are_switched_off() {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(dir.path()).unwrap();
     let settings = db.settings_get().await.unwrap();
-    assert_eq!(settings.remote_content_mode, "ask");
+    assert_eq!(settings.remote_content_mode, "allow");
+    assert!(settings.strip_trackers, "tracking pixels never load");
     assert!(!settings.remote_content_choice_pending);
     let state = db.privacy_state().await.unwrap();
-    assert_eq!(state.stored_mode, RemoteContentMode::Ask);
-    assert_eq!(state.effective(), RemoteContentMode::Ask);
-    assert!(!state.loads_without_asking());
+    assert_eq!(state.effective(), RemoteContentMode::Allow);
+    assert!(state.loads_without_asking());
+}
+
+/// Until 2.2.1 a new installation asked, and nobody had chosen that. Whoever
+/// switched images off did.
+#[tokio::test]
+async fn an_older_mailbox_shows_images_and_never_stays_never() {
+    for (before, after) in [("ask", "allow"), ("block", "block"), ("allow", "allow")] {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let db = Db::open(dir.path()).unwrap();
+            db.settings_set(serde_json::json!({ "remoteContentMode": before, "theme": "dark" }))
+                .await
+                .unwrap();
+            db.write(|c| {
+                c.execute_batch("DROP TABLE follow_ups; UPDATE schema_version SET version=27;")?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        }
+        let settings = Db::open(dir.path()).unwrap().settings_get().await.unwrap();
+        assert_eq!(settings.remote_content_mode, after, "from {before}");
+        assert_eq!(settings.theme, "dark");
+    }
 }
 
 #[tokio::test]
@@ -231,7 +255,10 @@ async fn p9_t07_load_once_is_a_session_permission_not_a_setting() {
     // and the stored policy is untouched.
     let reopened = sift::app_state::AppState::new(db.clone(), dir.path().to_path_buf());
     assert!(!reopened.session_remote_allowed(&account.id, "m1").await);
-    assert_eq!(db.settings_get().await.unwrap().remote_content_mode, "ask");
+    assert_eq!(
+        db.settings_get().await.unwrap().remote_content_mode,
+        "allow"
+    );
     assert!(db.sender_allow_list(&account.id).await.unwrap().is_empty());
 }
 
@@ -282,7 +309,8 @@ async fn p9_t08_reading_a_body_obeys_the_policy_and_reports_broken_inline_images
     )
     .await;
 
-    // Default policy is `ask`: nothing external loads until the user decides.
+    // Asked to ask, nothing external loads until the user decides.
+    db.privacy_set_mode(RemoteContentMode::Ask).await.unwrap();
     let body = sift::commands::threads::message_body_for(&state, &account.id, "m1")
         .await
         .unwrap();
@@ -318,6 +346,7 @@ async fn p9_t09_a_remembered_sender_changes_the_read_without_a_policy_change() {
     let db = Db::open(dir.path()).unwrap();
     let account = db.new_account("one@example.com", None, None).await.unwrap();
     let state = sift::app_state::AppState::new(db.clone(), dir.path().to_path_buf());
+    db.privacy_set_mode(RemoteContentMode::Ask).await.unwrap();
     seed_cached_body(
         &db,
         &account.id,

@@ -20,7 +20,7 @@ import { ISSUES_URL, REPO_URL } from '../lib/project';
         <ul>
           <li><strong>Google</strong>, to read, sync and send your mail over an encrypted connection.</li>
           <li><strong>GitHub</strong>, once when Sift starts, to see whether there is a newer version. You can turn this off in Settings → Updates.</li>
-          <li><strong>A sender’s own server</strong>, if you choose to load the images in their message. Loading them tells the sender you opened it, so Sift asks first.</li>
+          <li><strong>A sender’s own server</strong>, for the images in their message. That can tell them that you opened it, when, and from which internet address. Sift removes the pixels that are there only for that. To load none at all, choose “Never load” in Settings → Privacy.</li>
           <li><strong>A mailing list’s server</strong>, when you press Unsubscribe and the list supports it.</li>
           <li><strong>Your calendar’s server</strong>, if you add a calendar: when Sift starts, every 15 minutes, and when you press Refresh. The private address is kept in your system’s keychain.</li>
           <li><strong>The AI you connect</strong>, if you connect one. See below.</li>
@@ -45,8 +45,10 @@ import { ISSUES_URL, REPO_URL } from '../lib/project';
           <li><strong>What’s open with somebody, and suggestions for a note about them,</strong> send your recent mail with that person, and the note you have.</li>
         </ul>
         <p>Most of these include your name, your address and the date, so “me” and “tomorrow” make sense.</p>
-        <p>Two things run without asking each time, so both are off until you turn them on.</p>
+        <p>Four things run without asking each time. They are off until you say yes: right after you connect an AI, Sift asks once what it may do, and another AI has to be agreed to again.</p>
         <p><strong>Prepare new mail</strong> sends new inbox mail from people shortly after it arrives: up to four of the latest messages in the conversation, the names of attached files, your note on how you write, and up to two short excerpts of mail you sent that person before. When you open other recent mail from a person, it may also send that conversation, with text from attachments already on your computer and your note about them, to suggest replies. It starts with your 25 newest unread conversations and stops at the daily limit you set. It leaves out spam and what Sift recognizes as a mailing list or a notification, by simple rules about the sender, so now and then one may slip through. Connecting another AI turns it off until you agree again, and mail that arrives while an account is kept away from AI is not sent later.</p>
+        <p><strong>Finish my sentences</strong> sends, when you pause in the middle of one, the line you’re in and up to 1,500 characters before it, the start of the last two messages of the conversation, the recipients, the subject and your note on how you write.</p>
+        <p><strong>Follow up for me</strong> sends conversations where you wrote last and nobody answered for three days to three weeks: up to four of the latest messages, the names of attached files, and up to two short excerpts of mail you sent that person before. They count towards the same daily limit.</p>
         <p><strong>Tabs described in words</strong> send, for each new message in the inbox, the sender’s name and address, the subject and the first 400 characters, newsletters and notifications included. With them go the names and descriptions of those tabs, and up to twelve messages per tab that you marked as right or wrong, with 200 characters of each. When you try out a description, your newest 40 conversations are sent in the same way. It stops at 500 messages a day and leaves out spam, mail you sent and accounts you keep away from AI. Your computer remembers the tab, a short reason and your examples.</p>
         <p>All of it goes straight from your computer to the company you chose, whose own terms then apply. With a local model it doesn’t leave your computer. Sift asks OpenAI not to store requests. With Codex, Claude Code or OpenCode, the program you installed passes it on; Sift gives it no tools, and deletes the conversation from OpenCode’s own file as soon as there is an answer. If you switch AI off for an account, nothing from it is sent, including earlier answers made from its mail.</p>
       </div>
@@ -77,7 +79,7 @@ import { ISSUES_URL, REPO_URL } from '../lib/project';
     <section>
       <h2>Tracking pixels</h2>
       <div>
-        <p>Many senders hide an invisible image that reports when you open a message. Sift looks for these and removes them, even when you load the other images, and tells you how many it found. It can miss one it doesn’t recognise.</p>
+        <p>Many senders hide an invisible image that reports when you open a message. Sift looks for these and removes them, also when the other images load, and tells you how many it found. It can miss one it doesn’t recognise.</p>
       </div>
     </section>
     <section>

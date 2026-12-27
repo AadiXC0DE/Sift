@@ -21,6 +21,12 @@ export interface AiStatus {
   prepareInbox: boolean;
   /** Messages a day that may be prepared. */
   prepareLimit: number;
+  /** Offer the next words while the user writes. */
+  complete: boolean;
+  /** Write to people who haven't answered. */
+  followUps: boolean;
+  /** The user has yet to say what this AI may do by itself. */
+  needsSetup: boolean;
   prepared: {
     /** Messages prepared today. */
     used: number;
@@ -76,6 +82,8 @@ export type AiTask =
       to: string[];
       subject: string;
       currentText: string;
+      /** A pause asked for it: a few words, from the quickest model. */
+      brief?: boolean;
     }
   | { kind: 'rewrite'; accountId: string; text: string; change: string }
   | { kind: 'ask'; accountIds: string[]; question: string; earlier: Exchange[] }
@@ -183,7 +191,10 @@ export const ai = {
   models: () => call<AiModel[]>('ai_models'),
   update: (
     preferences: Partial<
-      Pick<AiStatus, 'model' | 'style' | 'excludedAccounts' | 'prepareInbox' | 'prepareLimit'>
+      Pick<
+        AiStatus,
+        'model' | 'style' | 'excludedAccounts' | 'prepareInbox' | 'prepareLimit' | 'complete' | 'followUps'
+      > & { setUp: true }
     >,
   ) => call<AiStatus>('ai_update', { preferences }),
   run: (id: string, task: AiTask, onEvent: (event: AiEvent) => void) => {

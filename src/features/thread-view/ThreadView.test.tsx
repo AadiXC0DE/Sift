@@ -16,6 +16,7 @@ const dispatchAction = vi.fn(async () => ({ undo_group: 'u1' }));
 
 vi.mock('../../app/ipc/commands', () => ({
   api: {
+    drafts_of_thread: vi.fn(() => Promise.resolve([])),
     thread_get: (accountId: string, threadId: string) => threadGet(accountId, threadId),
     message_body: (accountId: string, messageId: string) => messageBody(accountId, messageId),
     labels_list: () => labelsList(),

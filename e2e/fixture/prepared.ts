@@ -80,6 +80,10 @@ const PLAIN: Said[] = [
   { needs: 'nothing', line: 'The photos from the weekend are online' },
   { needs: 'action', line: '€840 due on the 14th' },
 ];
+const FOLLOW_UPS: Record<string, string> = {
+  'w-shelves':
+    'Hi Elin,\n\nCould you send me the quote for the oak shelves, and say when you could start? Then I can book the painter around it.\n\nNora',
+};
 const AT_FIRST = 25;
 
 const said = new Map<string, Entry>();
@@ -209,6 +213,18 @@ export function preparedInbox(
           emit('store:threads', { account_id: accountId, thread_ids: [threadId] });
         }
         return null;
+      },
+      for_you: (args: Record<string, unknown>) => {
+        const items = waiting(args.accountIds as string[]).flatMap((row) => {
+          if (row.waiting === 'them') {
+            const text = FOLLOW_UPS[row.id];
+            if (!status().followUps || !text) return [];
+            return { row, kind: 'followUp', replies: [{ label: 'Follow up', text }] };
+          }
+          const replies = fresh(row)?.replies ?? [];
+          return { row, kind: replies.length ? 'answer' : 'do', replies };
+        });
+        return { items, reading: 0 };
       },
       prepared_retry: () => {
         today.paused = null;

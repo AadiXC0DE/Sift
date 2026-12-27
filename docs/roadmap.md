@@ -12,16 +12,16 @@ Not everywhere yet.
 
 **Where it is behind.**
 
-|                              | Best today                                                         | Sift 2.2                           | Planned |
+|                              | Best today                                                         | Sift 2.3                           | Planned |
 | ---------------------------- | ------------------------------------------------------------------ | ---------------------------------- | ------- |
-| Drafts that look things up   | Superhuman: other mail, calendar, web                              | The conversation and how you write | 2.3     |
-| Follow-ups nobody has to set | Slashy, Superhuman                                                 | You set the reminder               | 2.3     |
-| Automations                  | Slashy: mail, meetings, times. Spark tries them on real mail first | Rules                              | 2.3     |
-| Mail that isn't Gmail        | Every desktop rival                                                | No                                 | 2.4     |
-| Sign in with Google          | Every paid rival                                                   | App password                       | 2.4     |
-| Creating events              | Superhuman, Mailspring                                             | Read-only calendar                 | 2.4     |
-| Aliases, several signatures  | Nimbra, Mimestream                                                 | One address                        | 2.4     |
-| PGP                          | Thunderbird, Hylki                                                 | No                                 | 2.4     |
+| Drafts that look things up   | Superhuman: other mail, calendar, web                              | The conversation and how you write | 2.4     |
+| Follow-ups nobody has to set | Slashy, Superhuman                                                 | A nudge after three days, one yes  | 2.4     |
+| Automations                  | Slashy: mail, meetings, times. Spark tries them on real mail first | Rules                              | 2.4     |
+| Mail that isn't Gmail        | Every desktop rival                                                | No                                 | 2.5     |
+| Sign in with Google          | Every paid rival                                                   | App password                       | 2.5     |
+| Creating events              | Superhuman, Mailspring                                             | Read-only calendar                 | 2.5     |
+| Aliases, several signatures  | Nimbra, Mimestream                                                 | One address                        | 2.5     |
+| PGP                          | Thunderbird, Hylki                                                 | No                                 | 2.5     |
 | Phone                        | Superhuman, Shortwave, Spark                                       | No                                 | 3.0     |
 
 **Not planned.** Tracking who opens your mail: Sift removes such pixels from the mail you get. Team inboxes and CRM: they need a server, and others do them well. Plugins that run code, and CSS snippets: an app that shows strangers' HTML and holds private mail can't keep them in check. The [MCP server](ai.md#sift-for-other-ai-apps) is the way to extend Sift.
@@ -54,23 +54,32 @@ Everything here is data, never code: small JSON files that Sift checks, and a se
 - [ ] **Mail notifications for chosen tabs**, any installed font, and formatting in templates.
 - [ ] **Speed that is measured.** Opening the app, moving in a list, opening a message, archiving and searching 100,000 messages, each with a limit that a build can't break.
 
-## 2.3: it knows
+## 2.3: ready when you are
+
+- [x] **For you.** Replies, things to do and follow-ups in one place, each with the text it would send. One yes each.
+- [x] **Asked once.** What a newly connected AI may do by itself, with every switch in sight.
+- [x] **The next words while you write.**
+- [x] **Follow-ups by themselves.** Sift notices which of your messages wait for an answer.
+- [x] **Sent means sent.** The message is there at once, its draft is gone from Gmail, and an untouched reply leaves none.
+- [x] **Mail looks the way it was made.** 172 open-source templates and four messages written for it are drawn as written and as Sift shows them, and compared: `scripts/mail-render-check.mjs`.
+
+## 2.4: it knows
 
 - [ ] **Drafts that look things up**: earlier mail with other people about the same thing, attached files, and your calendar, with the sources shown.
-- [ ] **Follow-ups by themselves.** Sift notices which of your messages wait for an answer, and what “not before spring” means.
+- [ ] **Follow-ups that understand time**, such as “not before spring”.
 - [ ] **It learns from what you change**, in a list you can read and edit.
 - [ ] **Automations.** When (mail arrives, a time, before a meeting), then (label, draft, brief, notify). Tried on real mail before you turn one on. Everything it did is listed and can be undone.
 - [ ] **Big questions.** “How much did we pay Print Works this year?” reads every matching message in parts and shows a table with its sources.
 - [ ] Scanned documents, read on this computer, and older Office files.
 - [ ] Dictation, on this computer.
 
-## 2.4: everywhere
+## 2.5: everywhere
 
 - [ ] **Other mail.** iCloud, Fastmail and any IMAP server, then Outlook and Microsoft 365. Needs an app registration with Microsoft.
 - [ ] **Sign in with Google.** Needs Google's review of the app.
 - [ ] **Aliases and signatures**, one for each address.
 - [ ] **Gmail's own filters and vacation reply**, edited in Sift, so they work while it is closed.
-- [ ] **Creating and moving events.**
+- [ ] **Creating and moving events.** Google’s calendar interface wants “Sign in with Google”; its older one may still take an app password, but Google calls it unsupported, so Sift doesn’t build on it.
 - [ ] **PGP**, with the GnuPG that is on the computer.
 - [ ] **Languages**, translated by people who speak them.
 - [ ] **Slack and Telegram** through your own bot; **Notion** and task lists with your own key.

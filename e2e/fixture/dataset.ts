@@ -109,6 +109,8 @@ export interface FixtureOutboxOp {
   requiresDuplicateAck: boolean;
   /** Internal to the fixture: the raw body never crosses the IPC boundary. */
   payload?: string;
+  /** The conversation Gmail filed its copy in. */
+  arrivedIn?: string;
 }
 
 export interface FixtureDb {

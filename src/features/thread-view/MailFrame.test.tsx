@@ -95,11 +95,11 @@ describe('P9.2 frame payload validation', () => {
     act(() => {
       postFromFrame(container, { type: 'size', height: 5_000_000 });
     });
-    expect(iframe.style.height).toBe('20000px');
+    expect(iframe.style.height).toBe('100000px');
     act(() => {
       postFromFrame(container, { type: 'size', height: Number.NaN });
     });
-    expect(iframe.style.height).toBe('20000px');
+    expect(iframe.style.height).toBe('100000px');
   });
 
   it('ignores a message without this frame token', () => {

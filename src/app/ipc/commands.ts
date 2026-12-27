@@ -11,6 +11,7 @@ import type {
   Contact,
   Draft,
   DraftPage,
+  OnTheWay,
   InboxTab,
   Label,
   MessageBody,
@@ -134,6 +135,10 @@ export const api = {
   drafts_get: (a: { localId: string }) => call<Draft>('drafts_get', a),
   drafts_list: (a: { accountIds: string[]; cursor?: string; limit?: number }) =>
     call<DraftPage>('drafts_list', a),
+  /** Answers in one conversation that were begun and not sent. */
+  drafts_of_thread: (a: { accountId: string; threadId: string }) => call<Draft[]>('drafts_of_thread', a),
+  /** What was sent and is not in Gmail's Sent yet. */
+  on_the_way_list: (a: { accountIds: string[] }) => call<OnTheWay[]>('on_the_way_list', a),
   drafts_upsert: (a: { draft: Draft; expectedRevision?: number }) => call<Draft>('drafts_upsert', a),
   // Explicit discard only: the send path must never call this.
   drafts_delete: (local_id: string) => call<void>('drafts_delete', { localId: local_id }),

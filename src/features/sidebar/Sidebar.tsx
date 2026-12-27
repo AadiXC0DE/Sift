@@ -14,6 +14,7 @@ import { readSiftError } from '../../lib/siftError';
 import type { Label } from '../../app/ipc/types';
 import { AccountSwitcher } from '../accounts/AccountSwitcher';
 import {
+  ListChecks,
   Inbox,
   Star,
   Clock,
@@ -42,6 +43,7 @@ import type { UtilityPanel } from '../../stores/uiStore';
 import { useScheduled } from '../send-later/scheduledStore';
 import { useReminders } from '../reminders/remindersStore';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
+import { useReady } from '../for-you/store';
 
 const views = [
   { kind: 'inbox', label: 'Inbox', icon: Inbox },
@@ -77,6 +79,7 @@ export function Sidebar({
   const scheduledCount = useScheduled((s) => s.items.length);
   const reminders = useReminders((s) => s.rows);
   const calendarConnected = useCalendar(hasCalendar);
+  const forYou = useReady().length;
   const dueReminders = reminders.filter((r) => r.state === 'due').length;
   const [labels, setLabels] = useState<Label[]>([]);
   const [counts, setCounts] = useState<Record<string, { unread: number; total: number }>>({});
@@ -190,6 +193,14 @@ export function Sidebar({
       </button>
       <SyncProgress />
       <nav style={{ flex: 1, overflowY: 'auto', padding: '4px 8px' }} aria-label="Mailbox">
+        <NavRow
+          icon={<ListChecks size={16} strokeWidth={1.5} />}
+          label="For you"
+          count={forYou}
+          active={utility === 'for_you'}
+          testId="nav-for-you"
+          onClick={() => useUi.getState().setUtility('for_you')}
+        />
         {views.map((v) => {
           const Icon = v.icon;
           return (
@@ -199,7 +210,11 @@ export function Sidebar({
               label={v.label}
               count={countFor(v.kind)}
               active={view.kind === v.kind && !utility}
-              onClick={() => setView({ kind: v.kind } as never)}
+              onClick={() => {
+                // Also the one that is behind the panel.
+                useUi.getState().setUtility(null);
+                setView({ kind: v.kind } as never);
+              }}
             />
           );
         })}
