@@ -30,7 +30,7 @@ export function AddressForm({
   const [email, setEmail] = useState(start?.email ?? '');
   const [name, setName] = useState((main ? account.display_name : (known?.name ?? start?.name)) ?? '');
   const [same, setSame] = useState(!main && (known?.signatureHtml ?? null) === null);
-  const [signature, setSignature] = useState(sender?.signature ?? '');
+  const [signature, setSignature] = useState(sender?.signature ?? account.signature_html ?? '');
   const [isDefault, setDefault] = useState(sender?.isDefault ?? false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

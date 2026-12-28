@@ -117,7 +117,7 @@ test('For you sends from the address the mail came to, and says so', async ({ pa
   await page.getByTestId('nav-for-you').click();
   const item = page.getByTestId('for-you-w-offsite');
   await item.getByRole('button').first().click();
-  await expect(item).toContainText(`from ${NORA}`);
+  await expect(item).toContainText(`From ${NORA}`);
 });
 
 test('one address: nothing to choose, and two quiet links', async ({ page }) => {

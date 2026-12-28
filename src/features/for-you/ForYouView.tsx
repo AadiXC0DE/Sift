@@ -295,8 +295,8 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
           {reply && (
             <blockquote>
               <small>
-                To {people.map((p) => p.e).join(', ') || '…'}
-                {own.length > 1 && from && `, from ${from}`}
+                {own.length > 1 && <span>From {from ?? '…'}</span>}
+                <span>To {people.map((p) => p.e).join(', ') || '…'}</span>
               </small>
               {piecesOf(reply.text, reply.facts ?? []).map((piece, n) =>
                 typeof piece === 'string' ? (
