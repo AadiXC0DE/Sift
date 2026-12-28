@@ -440,8 +440,22 @@ fn judge(all: &[&Line], c: &Candidate, strong: bool) -> Option<Sure> {
     if let Some(sure) = name_before(before, strong, c) {
         return sure;
     }
-    if let Some(sure) = name_after(after) {
+    // Plain text is broken into short lines, also between a name and its code.
+    let below = all
+        .get(c.line + 1)
+        .filter(|_| c.line > 0 && to == low.len());
+    let after_too = below.map_or(after.to_string(), |l| format!("{after} {}", l.low));
+    if let Some(sure) = name_after(&after_too) {
         return Some(sure);
+    }
+    if c.line > 1 && alone(&low[..c.start]) {
+        let above = all[c.line - 1].low.trim_end();
+        let open = &above[above.rfind(['.', '!', '?']).map_or(0, |i| i + 1)..];
+        let last = open.rsplit(' ').next().unwrap_or("");
+        let goes_on = open.ends_with(':') || (IS.contains(&last) && last.len() < open.len());
+        if goes_on && name_before(open, strong, c) == Some(Some(Sure::Plainly)) {
+            return Some(Sure::Plainly);
+        }
     }
     // “Enter 482913 to go on”, in a mail that says what it is.
     let told = first(before, USE).is_some_and(|(_, end)| before[end..].chars().count() <= 24)

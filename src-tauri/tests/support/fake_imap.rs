@@ -1954,7 +1954,12 @@ fn render_body_part(m: &FMsg, spec: &str, st: &State) -> Vec<u8> {
             out.extend_from_slice(bytes);
             return out;
         }
-        let full = full_mime(m);
+        // A message written for one test is stored under the empty section.
+        let own = st.section_bytes.get(&(m.msgid, String::new()));
+        let full = own.map_or_else(
+            || full_mime(m),
+            |bytes| String::from_utf8_lossy(bytes).into_owned(),
+        );
         let mut out = literal_head("BODY", section, origin, full.len());
         out.extend_from_slice(full.as_bytes());
         return out;

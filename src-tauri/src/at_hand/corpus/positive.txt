@@ -281,6 +281,23 @@ want: code 260495
 ---
 <p>Hi Nora,</p><p>We noticed a login from a new device.</p><p>Device: MacBook Pro<br>Location: Göteborg, SE<br>IP address: 192.0.2.44<br>Time: 2026-12-27 14:22 UTC</p><p>If this was you, enter this verification code to continue:</p><p>260495</p><p>If this wasn’t you, <a href="https://beacon.example/reset">reset your password</a>.</p><p>Beacon Labs, 88 Colin P Kelly Jr St, San Francisco, CA 94107</p>
 
+=== code: lines broken in the middle
+from: Halden Bank <no-reply@halden.example>
+subject: Halden Bank
+want: code 482913 120m
+---
+Hello Nora, you asked for a code on our website. Your sign-in code is
+482 913. It is valid for 2 hours. Write to us if you have any questions
+about it.
+
+=== code: lines broken behind it
+from: Gale <noreply@gale.example>
+subject: Hello
+want: code 604219
+---
+Somebody wants to use your address with Gale. If that was you: 604219 is your
+verification code. Please enter it soon.
+
 === parcel: UPS in words
 from: Hearth & Loom <orders@hearthloom.example>
 subject: Your order has shipped
