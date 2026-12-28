@@ -90,15 +90,9 @@ pub fn known(c: &Connection) -> Result<Vec<Face>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-fn own_addresses(c: &Connection) -> Result<HashSet<String>> {
-    let mut s = c.prepare("SELECT lower(email) FROM accounts")?;
-    let rows = s.query_map([], |r| r.get(0))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
 /// Organizations with their addresses, the newest mail first.
 fn senders(c: &Connection) -> Result<Vec<(String, Vec<String>)>> {
-    let own = own_addresses(c)?;
+    let own = crate::addresses::all_own(c)?;
     // Answered from the index alone, so a large mailbox is no trouble.
     let mut s = c.prepare(
         "SELECT lower(from_email) AS address, max(internal_date) FROM messages
@@ -307,6 +301,11 @@ pub fn forget(c: &Connection, domains: &[String]) -> Result<()> {
     Ok(())
 }
 
+pub fn forget_all(c: &Connection) -> Result<()> {
+    c.execute("DELETE FROM faces", [])?;
+    Ok(())
+}
+
 /// Say on each row whose logo it may carry.
 ///
 /// Only the organization the conversation is with, and only when every message
@@ -316,7 +315,7 @@ pub fn mark_rows(c: &Connection, rows: &mut [&mut ThreadRow]) -> Result<()> {
     if rows.is_empty() || !wanted(c)? {
         return Ok(());
     }
-    let own = own_addresses(c)?;
+    let own = crate::addresses::all_own(c)?;
     let mut s = c.prepare_cached(&format!(
         "SELECT from_email, from_name, auth_results, list_unsubscribe IS NOT NULL FROM messages
          WHERE account_id=? AND thread_id=? AND is_sent_by_me=0 AND is_draft=0

@@ -97,6 +97,10 @@ async fn round(db: &Db, web: &dyn Web, tell: &(dyn Fn(&Change) + Sync)) -> anyho
     let settings = db.settings_get().await?;
     let allowed =
         settings.remote_content_mode == "allow" && !settings.remote_content_choice_pending;
+    if !settings.show_logos {
+        // Also when a setup from a file switched them off.
+        db.write(store::forget_all).await?;
+    }
     if !settings.show_logos || !allowed {
         return Ok(false);
     }
@@ -178,8 +182,7 @@ pub async fn mark_messages(db: &Db, account: &str, messages: Vec<MessageMeta>) -
 /// After a change of the settings: switched off, everything goes at once.
 pub async fn settings_changed(db: &Db, patch: &serde_json::Value) -> anyhow::Result<()> {
     if patch.get("showLogos") == Some(&false.into()) {
-        db.write(|c| Ok(c.execute("DELETE FROM faces", [])?))
-            .await?;
+        db.write(store::forget_all).await?;
     } else if patch.get("showLogos").is_some() || patch.get("remoteContentMode").is_some() {
         WAKE.notify_one();
     }
