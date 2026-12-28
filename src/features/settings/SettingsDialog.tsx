@@ -48,7 +48,7 @@ function SetupRow() {
   return (
     <Row
       label="Your setup"
-      hint="Settings, themes, tabs, actions, shortcuts and snippets, in one file. No mail, accounts or passwords."
+      hint="Settings, themes, tabs, rules, actions, shortcuts and snippets, in one file. No mail, accounts or passwords."
     >
       <div style={{ display: 'flex', gap: 8 }}>
         <Button

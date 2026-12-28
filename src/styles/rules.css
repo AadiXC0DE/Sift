@@ -444,7 +444,7 @@
   color: var(--fg-3);
 }
 .sift-rule-log li > button:first-child:hover > span {
-  text-decoration: underline;
+  color: var(--accent-text);
 }
 .sift-rule-run ul {
   padding: 0;
