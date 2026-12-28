@@ -12,17 +12,15 @@ Not everywhere yet.
 
 **Where it is behind.**
 
-|                              | Best today                                                         | Sift 2.3                           | Planned |
-| ---------------------------- | ------------------------------------------------------------------ | ---------------------------------- | ------- |
-| Drafts that look things up   | Superhuman: other mail, calendar, web                              | The conversation and how you write | 2.4     |
-| Follow-ups nobody has to set | Slashy, Superhuman                                                 | A nudge after three days, one yes  | 2.4     |
-| Automations                  | Slashy: mail, meetings, times. Spark tries them on real mail first | Rules                              | 2.4     |
-| Mail that isn't Gmail        | Every desktop rival                                                | No                                 | 2.5     |
-| Sign in with Google          | Every paid rival                                                   | App password                       | 2.5     |
-| Creating events              | Superhuman, Mailspring                                             | Read-only calendar                 | 2.5     |
-| Aliases, several signatures  | Nimbra, Mimestream                                                 | One address                        | 2.5     |
-| PGP                          | Thunderbird, Hylki                                                 | No                                 | 2.5     |
-| Phone                        | Superhuman, Shortwave, Spark                                       | No                                 | 3.0     |
+|                            | Best today                                                         | Sift 2.4                               | Planned |
+| -------------------------- | ------------------------------------------------------------------ | -------------------------------------- | ------- |
+| Drafts that look things up | Superhuman: other mail, calendar, web                              | Other mail, files and free times       |         |
+| Automations                | Slashy: mail, meetings, times. Spark tries them on real mail first | Rules in words, tried first; mail only | 2.5     |
+| Mail that isn't Gmail      | Every desktop rival                                                | No                                     | 2.5     |
+| Sign in with Google        | Every paid rival                                                   | App password                           | 2.5     |
+| Creating events            | Superhuman, Mailspring                                             | Read-only calendar                     | 2.5     |
+| PGP                        | Thunderbird, Hylki                                                 | No                                     | 2.5     |
+| Phone                      | Superhuman, Shortwave, Spark                                       | No                                     | 3.0     |
 
 **Not planned.** Tracking who opens your mail: Sift removes such pixels from the mail you get. Team inboxes and CRM: they need a server, and others do them well. Plugins that run code, and CSS snippets: an app that shows strangers' HTML and holds private mail can't keep them in check. The [MCP server](ai.md#sift-for-other-ai-apps) is the way to extend Sift.
 
@@ -65,19 +63,23 @@ Everything here is data, never code: small JSON files that Sift checks, and a se
 
 ## 2.4: it knows
 
-- [ ] **Drafts that look things up**: earlier mail with other people about the same thing, attached files, and your calendar, with the sources shown.
-- [ ] **Follow-ups that understand time**, such as “not before spring”.
-- [ ] **It learns from what you change**, in a list you can read and edit.
-- [ ] **Automations.** When (mail arrives, a time, before a meeting), then (label, draft, brief, notify). Tried on real mail before you turn one on. Everything it did is listed and can be undone.
-- [ ] **Big questions.** “How much did we pay Print Works this year?” reads every matching message in parts and shows a table with its sources.
-- [ ] Scanned documents, read on this computer, and older Office files.
-- [ ] Dictation, on this computer.
+- [x] **At hand.** Codes, parcels, trips, bookings and bills, read on this computer without AI, and in the calendar.
+- [x] **Drafts that look things up**: other mail, attached files, and when you are taken, with the sources shown.
+- [x] **What you said you would do**, until it is done.
+- [x] **Follow-ups that understand time**, such as “not before spring”.
+- [x] **It learns from what you change**, in a list you can read and edit.
+- [x] **Rules in words.** Tried on real mail before you turn one on. Everything a rule did is listed and can be undone.
+- [x] **Big questions.** “How much did we pay Print Works this year?” reads every matching message in parts and shows a list with its sources and a sum.
+- [x] **Aliases and signatures**, one for each address.
+- [x] **Logos**, from the companies' own sites.
 
 ## 2.5: everywhere
 
-- [ ] **Other mail.** iCloud, Fastmail and any IMAP server, then Outlook and Microsoft 365. Needs an app registration with Microsoft.
+- [ ] **Other mail.** iCloud, Fastmail and any IMAP server, then Outlook and Microsoft 365. Needs an app registration with Microsoft. Gmail stops fetching such mail in January 2027, so people need a place for it.
 - [ ] **Sign in with Google.** Needs Google's review of the app.
-- [ ] **Aliases and signatures**, one for each address.
+- [ ] **Automations at a time or before a meeting**, next to those for new mail.
+- [ ] Scanned documents, read on this computer, and older Office files.
+- [ ] Dictation, on this computer.
 - [ ] **Gmail's own filters and vacation reply**, edited in Sift, so they work while it is closed.
 - [ ] **Creating and moving events.** Google’s calendar interface wants “Sign in with Google”; its older one may still take an app password, but Google calls it unsupported, so Sift doesn’t build on it.
 - [ ] **PGP**, with the GnuPG that is on the computer.

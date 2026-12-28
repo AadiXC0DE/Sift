@@ -11,9 +11,10 @@
 ## What it does
 
 - Reading: one line per message that says what it wants from the reader (opt-in), an inbox split into people, notifications and newsletters, and the user's own tabs. A tab is a search with a name, or a sentence such as "anybody who wants to invest in us" by which the user's AI sorts new mail and says why.
-- Writing: suggested replies in the user's style, taken with Tab and never sent by themselves, with gaps where only the user knows the answer; text rewritten in place; snippets with a subject and gaps to fill in; send later in plain words; undo send
-- Doing: sentences such as "archive newsletters older than two weeks" that show what will change first, with one undo; the user's own actions (several steps on one key); rules; bulk unsubscribe; snooze in plain words; reminders that end when a reply comes; a daily brief
-- Finding: offline search that includes the text of PDF, Word, Excel and plain files; questions answered with links to the messages used
+- At hand: sign-in codes, parcels, flights, trains, hotels, bookings and bills are read out of messages on the computer, without AI, shown as a card above the message and in the calendar
+- Writing: suggested replies in the user's style, taken with Tab and never sent by themselves, with gaps where only the user knows the answer; facts looked up in other mail and marked with their source; several addresses for each account, each with a signature; text rewritten in place; snippets with a subject and gaps to fill in; send later in plain words; undo send
+- Doing: sentences such as "archive newsletters older than two weeks" that show what will change first, with one undo; the user's own actions (several steps on one key); rules, also described in words, tried on recent mail first, with a log and undo; bulk unsubscribe; snooze in plain words; reminders that end when a reply comes; a daily brief
+- Finding: offline search that includes the text of PDF, Word, Excel and plain files; questions answered with links to the messages used, and questions about sums answered with a list that Sift adds up
 - Around mail: read-only calendar beside mail, answers to invitations, meeting preparation, notes about people
 - Looks and keys: ten themes and more from four colors, text sizes, every shortcut can be changed, Gmail and Superhuman presets, the whole setup exported as one file
 - Works offline, and in the background with its window closed
@@ -21,13 +22,13 @@
 ## AI
 
 - Uses the user's own ChatGPT plan (directly or through Codex), Claude plan (through Claude Code), anything connected to OpenCode, an Anthropic, OpenAI or Gemini API key, or a local model
-- Off until the user connects one. Runs when asked; preparing new mail and sorting into described tabs run by themselves only after the user turns them on.
+- Off until the user connects one. Runs when asked; preparing new mail, follow-ups, remembering promises, learning from edits, and tabs and rules in words run by themselves only after the user turns them on. Messages with a sign-in code are never sent to it.
 - The model has no tools. It cannot send, delete, move or open anything, so instructions hidden in a message have nothing to act with.
 - For other AI apps: a local MCP server (`sift mcp`, opt-in) lets Claude Code, Codex and similar apps search mail and save drafts, never send
 
 ## Privacy
 
-- Connects only to Google, to GitHub for update checks, to a sender's server when the user loads images, to a mailing list when the user unsubscribes, to a calendar the user adds, and to the AI the user connects
+- Connects only to Google, to GitHub for update checks, to a sender's server for the images in a message and a company's logo (both can be turned off), to a mailing list when the user unsubscribes, to a calendar the user adds, and to the AI the user connects
 - Removes tracking pixels. Does not tell the user who opened their mail, on purpose.
 - Built with Rust, Tauri 2, React and SQLite. It uses the system web view and bundles no browser.
 
