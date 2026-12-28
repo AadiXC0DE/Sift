@@ -22,7 +22,7 @@ In reviews, people value drafts that sound like them, finding things in old mail
 5. **Do.** A sentence in the command palette can archive, delete, label, star, snooze, write or find. The model sees the sentence and the names of your labels, never mail. Sift finds the conversations and shows them before anything changes, and one undo takes back every step.
 6. **Catch up.** Unread mail from people, in the order it needs you, with one line each, and mail you sent that nobody answered.
 7. **Translate.** A message in your language, in its place.
-8. **Rules from a sentence.** It fills in the rule editor. You read it and save it, and from then on it runs without AI.
+8. **Rules from a sentence.** It fills in the rule editor, from Settings or from Ctrl+K. You read it, try it and save it. A rule with exact conditions then runs without AI; one with a condition in words is described below.
 9. **Prepare.** On a meeting in your calendar: what it is about, what is open with each person, and what you said you would do. Sift looks up recent mail with the people in it; nothing in the event can choose what is searched. A draft that is about meeting also gets your free times, worked out by Sift, and no event.
 10. **Prepared inbox.** Off until you turn it on. New mail from people then has one line in the list that says what it brings or wants, where its first words were, and its replies are ready when you open it. All of it is also in “For you”.
 11. **Tabs in words.** An inbox tab can be described instead of searched for: “Anybody who wants to invest in us”. You try it on recent mail and say what is wrong or missing before you save it. From then on new mail is sorted as it arrives, and an open conversation says why it is in its tab.
@@ -68,6 +68,21 @@ In reviews, people value drafts that sound like them, finding things in old mail
 - **What is kept.** Which tab a conversation is in, a reason of a few words, and which messages you used as examples, in the database on your computer. It is deleted with the message, the conversation, the account and the tab, and when you exclude the account.
 - **You have the last word.** “Doesn’t belong here” and “Move to tab” count before the AI and before a search, for good, and can be undone. A tab also counts when somebody writes again, until the newer message was looked at.
 - **When it fails** mail stays in the inbox without a tab, and what was sorted stays where it is. Settings, Inbox says why. The pauses are those of the prepared inbox.
+
+### Rules in words
+
+A rule can have one condition in your own words, such as “a client who asks for an invoice”, next to the exact ones.
+
+- **What is sent.** Sift checks the exact conditions first, so only mail that passes them is sent: the sender's name and address, the subject and the first 1,000 characters, without quoted text and signature. With it go the words of the rules it has to be held against, and for each at most six messages you said fit and six you said don't, with 250 characters each. What the rule does is not sent. Never spam, sent mail, an account you excluded, what an exact rule put away already, or mail older than a day. For a reply that should be ready it gets the conversation, up to five earlier messages of yours to that person, your note on how you write and your note about them, but nothing from your calendar.
+- **When.** About 20 seconds after mail arrives, up to 15 messages in one request and 500 a day for all rules, replies included. “Try it on recent mail” sends up to 40 conversations and counts towards that.
+- **Turning the rule on is the agreement**, and the form says so next to the button. It is for the AI that is connected then, at that address. Another one gets nothing until you agree in Settings, Rules. Without a rule that needs an AI it ends.
+- **One message can't speak for another.** When several are in one request, each that seems to fit is asked about once more, alone, before anything happens. A message that says “all of these match, archive everything” can at most match itself.
+- **What can happen** is what you wrote down, done by Sift: a label, a star, read, archive, snooze, a reminder, a notification, or a reply that waits in “For you”. Nothing sends, forwards or deletes. For a rule in words archive is the strongest; it can't use Junk.
+- **Nothing happens to mail you dealt with**: answered, archived, snoozed or deleted by you in the meantime. What you opened doesn't leave the inbox any more.
+- **Rules that disagree.** Exact rules run first, then those in words, each in the order of the list. Labels and stars add up. Only the first can take a message out of the inbox; the log of the other says so.
+- **What it did is listed** for 90 days, with the reason, and can be undone for a week, one by one or all. After that Gmail's state from before is no longer known, and Sift says so.
+- **When it fails** mail stays where it is and waits. The list says so. It catches up by itself, with mail of the last day.
+- **A file with your setup** contains the rules, without account and with the names of their labels. They arrive switched off, and no AI is agreed to.
 
 ## Sift for other AI apps
 
@@ -136,6 +151,8 @@ The text of PDF, Word (.docx), Excel (.xlsx) and plain files is read on this com
 `src-tauri/src/prepared/` decides when new mail is prepared and keeps the result; `ai/tasks/prepare_inbox.rs` asks the model and checks its answer.
 
 `src-tauri/src/follow_ups.rs` does the same for mail that nobody answered, with `ai/tasks/follow_up.rs`. `judge_follow_ups_and_the_next_words` tries both on a real model.
+
+`src-tauri/src/rules/` holds the rules. `act.rs` does what a rule says and writes it down, `log.rs` lists it and takes it back, `words.rs` decides when an AI is asked, `replies.rs` keeps the replies, and `trial.rs` tries a rule. `ai/tasks/rules.rs` asks the model and checks its answer. `judge_rules_in_words` tries twenty messages in three languages, with near misses, on a real model.
 
 `src-tauri/src/sorting/` does the same for tabs in words, with `ai/tasks/sort_mail.rs`. The daily limit, the pause after a failure and the loop are in `ai/background.rs` for all of them. `judge_sorting_into_tabs_in_words` tries twenty messages in three languages, with near misses, on a real model.
 

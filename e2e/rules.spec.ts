@@ -149,7 +149,7 @@ test('several things are undone at once, and what can’t be is said', async ({ 
   await expect(dialog.getByText('Undone', { exact: true })).toHaveCount(2);
   await expect(page.getByText('Undid 2 things')).toBeVisible();
   await dialog.getByRole('button', { name: 'Rules', exact: true }).last().click();
-  await expect(dialog.getByText('Nothing to do this week')).toBeVisible();
+  await expect(dialog.getByText('Nothing yet this week')).toBeVisible();
 
   await control(page).sift('w-contract');
   await page.evaluate(() =>
@@ -263,11 +263,12 @@ test('a rule is made and put in order with the keyboard alone', async ({ page })
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`it fits a narrow window at 125 %, and nothing is out of reach, ${scheme}`, async ({ page }) => {
-    // What a window of 860 px has left when everything is a quarter larger.
-    await page.setViewportSize({ width: 688, height: 560 });
+    await page.setViewportSize({ width: 860, height: 700 });
     await page.emulateMedia({ colorScheme: scheme });
     await open(page);
     await openRules(page);
+    // What a window of 860 px has left when everything is a quarter larger.
+    await page.setViewportSize({ width: 688, height: 560 });
     const dialog = settings(page);
     await isAccessible(page);
     await dialog.getByLabel('Describe a rule').fill(WISH);

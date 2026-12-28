@@ -45,7 +45,7 @@ export function RulesPanel({
 }) {
   const [rules, setRules] = useState<Record<string, MailRule[]>>({});
   const [labels, setLabels] = useState<Record<string, Label[]>>({});
-  const [did, setDid] = useState<Record<string, number>>({});
+  const [did, setDid] = useState<Record<string, Record<string, number>>>({});
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [editing, setEditing] = useState<Draft | null>(null);
   const [logOf, setLogOf] = useState<MailRule | null>(null);
@@ -63,7 +63,7 @@ export function RulesPanel({
       }, say),
       api.labels_list(accountId).then((rows) => setLabels((all) => ({ ...all, [accountId]: rows })), say),
       ruleCalls.did(accountId).then(
-        (counts) => setDid((all) => ({ ...all, ...counts })),
+        (counts) => setDid((all) => ({ ...all, [accountId]: counts })),
         // The list is complete without it.
         () => {},
       ),
@@ -224,7 +224,7 @@ export function RulesPanel({
                   <Row
                     key={rule.id}
                     rule={rule}
-                    did={did[rule.id] ?? 0}
+                    did={did[account.id]?.[rule.id] ?? 0}
                     status={status}
                     labelName={(id) => labels[account.id]?.find((l) => l.id === id)?.name}
                     onEdit={() => open(draftOf(rule))}
@@ -313,7 +313,7 @@ function Row({
             Did {did === 1 ? 'one thing' : `${did} things`} this week
           </button>
         ) : (
-          rule.enabled && <small>Nothing to do this week</small>
+          rule.enabled && <small>Nothing yet this week</small>
         )}
       </div>
       <Menu
