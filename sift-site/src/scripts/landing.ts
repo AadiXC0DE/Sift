@@ -5,6 +5,7 @@ import { dress, loadDemo, reveal } from './demo';
 import { gate } from './gate';
 import { looks } from './looks';
 import { still, wait, whenSeen, whileSeen } from './motion';
+import { paid, picks } from './picks';
 
 const $ = <T extends HTMLElement>(what: string) => document.querySelector<T>(what);
 const root = document.documentElement;
@@ -157,6 +158,8 @@ $('#theme-toggle')?.addEventListener('click', () => hop());
 
 board();
 gate();
+picks();
+paid();
 
 /* Snooze: a week, and a message that lands on the time that was typed */
 const input = $<HTMLInputElement>('#snooze-when')!;

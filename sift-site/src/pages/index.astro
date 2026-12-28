@@ -48,7 +48,7 @@ const rest = [
 const plays = [
   { id: 'yes', say: 'Say yes to what is ready for me', keys: ['G', 'C'] },
   { id: 'do', say: 'Archive the newsletters I never opened', keys: ['Ctrl K'] },
-  { id: 'ask', say: 'How long do I have to terminate?', keys: ['/'] },
+  { id: 'ask', say: 'How much did we pay Print Works?', keys: ['/'] },
   { id: 'meet', say: 'Get me ready for “Quarter numbers”', keys: ['G', 'W'] },
 ];
 const more = [
@@ -61,6 +61,9 @@ const more = [
   'Won’t send a template with an open gap',
   'Gmail’s and Superhuman’s shortcuts, if you prefer',
   'Tracking pixels removed',
+  'Every address you own, with its own signature',
+  'Rules in your own words, tried on real mail first',
+  'Company logos, from their own sites',
 ];
 /** Made-up mail for tabs described in words, and which of them it fits. */
 const tabs = [
@@ -80,6 +83,86 @@ const passing = [
   { from: 'City Water', subject: 'Statement for December', why: { 1: '€64.20, due on the 4th' } },
   { from: 'Shoe Outlet', subject: 'Everything must go', why: {} },
 ];
+/** Mail as it is sent, with what somebody needs from it marked, and the card Sift makes of it. */
+const picks = [
+  {
+    name: 'A code',
+    from: 'Nordhamn Bank',
+    mail: [
+      'Dear customer, we noticed a sign-in to your account. To protect you, we ask for one more step. Your code is ',
+      ['code', '482 913'],
+      '. Never share it with anybody, not even with us. It is valid for ',
+      ['until', '10 minutes'],
+      '. If this wasn’t you, call our service line, open every day from 8 to 20. This message was sent automatically. Nordhamn Bank, Box 210, 111 21 Stockholm.',
+    ],
+    kind: 'Your code',
+    main: [['code', '482 913']],
+    small: [['until', 'Works until 13:09']],
+    does: 'Copy',
+  },
+  {
+    name: 'A flight',
+    from: 'Aerolane',
+    mail: [
+      'Thank you for choosing Aerolane! Earn double points when you add a hotel. Your trip: ',
+      ['day', 'Tuesday 20 January'],
+      ', Stockholm Arlanda ',
+      ['out', '09:05'],
+      ' to Lisbon ',
+      ['in', '12:25'],
+      ', operated by Aerolane, economy light, one small bag, seat ',
+      ['seat', '14C'],
+      '. Fare rules apply, see the conditions of carriage. Your booking reference is ',
+      ['ref', 'K7PWQX'],
+      '. Upgrade from €49.',
+    ],
+    kind: 'Flight to Lisbon',
+    main: [['out', '9:05'], ['in', '12:25']],
+    small: [['day', 'Tuesday 20 January'], ['seat', 'Seat 14C'], ['ref', 'K7PWQX']],
+    does: 'Copy reference',
+  },
+  {
+    name: 'A parcel',
+    from: 'Hearth & Loom',
+    mail: [
+      'Good news! Your ',
+      ['what', 'linen tablecloth'],
+      ' has left our workshop. We pack every order by hand, in paper from the mill next door. It is on its way with UPS, number 1Z999AA10123456784, and should be with you on ',
+      ['day', 'Friday'],
+      ' between ',
+      ['hour', '13:00 and 15:00'],
+      '. Follow us for ideas for your table. You might also like: napkins, runners, aprons.',
+    ],
+    kind: 'Parcel from Hearth & Loom',
+    main: [['day', 'Tomorrow']],
+    small: [['hour', '13:00 to 15:00'], ['what', 'Linen tablecloth']],
+    does: 'Track',
+  },
+  {
+    name: 'A bill',
+    from: 'Halden Energy',
+    mail: [
+      'Hi Nora, here is your bill for December. You used 412 kWh, 6% less than your neighbors. Well done! The amount is ',
+      ['sum', '€84.20'],
+      ' and is due on ',
+      ['day', 'Saturday 17 January'],
+      '. Go paperless, win a bicycle. Customer number 90077123, meter 118 402. Questions? Our help pages know a lot.',
+    ],
+    kind: 'Halden Energy',
+    main: [['sum', '€84.20']],
+    small: [['day', 'Due in two days, on Saturday']],
+    does: 'In your calendar',
+  },
+] as { name: string; from: string; mail: (string | [string, string])[]; kind: string; main: [string, string][]; small: [string, string][]; does: string }[];
+/** What Claude found in the made-up mailbox for the question in the headline. In cents. */
+const paid = [
+  { what: 'Business cards', when: '24 Feb', note: 'Invoice and receipt', cents: 21250 },
+  { what: 'Brochure', when: '9 May', note: 'Only an offer', cents: 390000, out: true },
+  { what: 'Window lettering', when: '17 Sep', note: 'Invoice', cents: 62500 },
+  { what: 'Posters', when: '14 Dec', note: 'Invoice, reminder and receipt', cents: 184000 },
+  { what: 'Damaged posters', when: '15 Dec', note: 'Refund', cents: -4000 },
+];
+const euros = (cents: number) => (cents / 100).toLocaleString('en', { style: 'currency', currency: 'EUR' });
 /** 27 messages in the order they came; seven of them need somebody. */
 const inbox = (() => {
   const quiet = [...rest];
@@ -244,7 +327,8 @@ const faqLd = {
     <div class="tab-copy">
       <h2 id="tab-title">Your reply is already there.</h2>
       <p>
-        In your words, learned from mail you sent. One yes sends it. Where only you know the answer, it leaves a gap.
+        In your words, learned from mail you sent. A fact it needs, it looks up in your mail and shows you where. What
+        only you know, it leaves open.
       </p>
       <button type="button" class="bigkey" id="tab-key"><span>Tab</span></button>
     </div>
@@ -270,6 +354,64 @@ const faqLd = {
         <output id="letter-says">Press Tab to take the suggestion</output>
       </p>
     </form>
+  </section>
+
+  <section class="wrap picks" aria-labelledby="picks-title">
+    <header>
+      <h2 id="picks-title">Just the code.</h2>
+      <p>
+        Or the flight, the parcel, the bill. Sift takes what you need out of a message and puts it on top. On your
+        computer, without AI.
+      </p>
+    </header>
+    <div class="picks-names" role="group" aria-label="What is in the message">
+      {picks.map((p, i) => (<button type="button" aria-pressed={i === 0 ? 'true' : 'false'}>{p.name}</button>))}
+    </div>
+    <div class="picks-stage">
+      {
+        picks.map((p, i) => (
+          <article hidden={i > 0}>
+            <div class="picks-mail">
+              <b>{p.from}</b>
+              <p>{p.mail.map((part) => (typeof part === 'string' ? part : <mark data-part={part[0]}>{part[1]}</mark>))}</p>
+            </div>
+            <div class="picks-card">
+              <small>{p.kind}</small>
+              <p class="picks-main">{p.main.map(([part, text]) => (<strong data-part={part}>{text}</strong>))}</p>
+              <p class="picks-small">{p.small.map(([part, text]) => (<span data-part={part}>{text}</span>))}</p>
+              <span class="picks-does">{p.does}</span>
+            </div>
+          </article>
+        ))
+      }
+    </div>
+  </section>
+
+  <section class="wrap paid" aria-labelledby="paid-title">
+    <div>
+      <h2 id="paid-title">How much did we pay Print Works?</h2>
+      <p>
+        Ask, and your AI reads every message that matches. An invoice and its receipt count once, and Sift does the
+        adding up itself.
+      </p>
+    </div>
+    <div>
+      <output class="paid-sum" aria-live="polite">{euros(paid.reduce((n, l) => n + (l.out ? 0 : l.cents), 0))}</output>
+      <ul>
+        {
+          paid.map((l) => (
+            <li>
+              <button type="button" aria-pressed={l.out ? 'false' : 'true'} data-cents={l.cents}>
+                <span>{l.what}</span>
+                <small>{l.when} · {l.note}</small>
+                <b>{euros(l.cents)}</b>
+              </button>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="fine">Cross a line out, and the sum follows.</p>
+    </div>
   </section>
 
   <section class="yours" aria-labelledby="yours-title">

@@ -412,6 +412,8 @@
 .yours,
 .board,
 .gate-section,
+.picks,
+.paid,
 .pair,
 .also,
 .versus,
@@ -689,6 +691,219 @@
   transition:
     transform 760ms cubic-bezier(0.6, -0.12, 0.8, 0.5),
     opacity 200ms 520ms ease;
+}
+
+/* ---------- What is in a message ---------- */
+.picks-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: clamp(32px, 4vw, 56px) 0 20px;
+}
+.picks-names button {
+  height: 44px;
+  padding: 0 20px;
+  font: inherit;
+  font-size: 17px;
+  color: var(--muted);
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+.picks-names button:hover {
+  color: var(--ink);
+}
+.picks-names button[aria-pressed='true'] {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+/* As high as the tallest of them, so that nothing below moves. */
+.picks-stage {
+  display: grid;
+}
+.picks-stage article {
+  position: relative;
+  display: grid;
+  grid-area: 1 / 1;
+  grid-template-columns: 7fr 5fr;
+  gap: clamp(24px, 5vw, 80px);
+  align-items: center;
+}
+.picks-stage article[hidden] {
+  visibility: hidden;
+}
+.picks-mail {
+  font-size: clamp(18px, 1.9vw, 27px);
+  line-height: 1.5;
+}
+.picks-mail b {
+  display: block;
+  margin-bottom: 0.5em;
+  font-size: 16px;
+}
+.picks-mail p {
+  margin: 0;
+  color: var(--faint);
+}
+.picks-mail mark {
+  padding: 0.05em 0.14em;
+  margin: 0 -0.14em;
+  color: var(--ink);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)) no-repeat 0 / 0% 100%;
+  border-radius: 4px;
+  transition: background-size 420ms var(--ease-out);
+}
+[data-done] .picks-mail mark {
+  background-size: 100% 100%;
+}
+.picks-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 268px;
+  padding: 26px 28px 28px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+}
+.picks-card small {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.picks-card p {
+  margin: 0;
+}
+.picks-main {
+  display: flex;
+  gap: 0.5em;
+  justify-content: space-between;
+  margin: 8px 0 6px !important;
+  font: 600 clamp(48px, 5vw, 72px) / 1.05 var(--display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+.picks-main:has(strong:nth-child(2)) {
+  font-size: clamp(40px, 4vw, 58px);
+}
+.picks-main strong {
+  font-weight: inherit;
+}
+.picks-small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  font-size: 17px;
+  color: var(--muted);
+}
+.picks-does {
+  align-self: flex-start;
+  padding: 9px 18px;
+  margin-top: auto;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: 9px;
+}
+.picks-flying {
+  position: absolute;
+  white-space: nowrap;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+@media (max-width: 860px) {
+  .picks-stage article {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  .picks-card {
+    min-height: 236px;
+  }
+}
+
+/* ---------- A sum ---------- */
+.paid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px clamp(40px, 6vw, 96px);
+  align-items: start;
+}
+.paid p:not(.fine) {
+  max-width: 42ch;
+  margin: 26px 0 0;
+  font-size: clamp(17px, 1.35vw, 20px);
+  line-height: 1.45;
+  color: var(--muted);
+}
+.paid-sum {
+  display: block;
+  font: 600 clamp(56px, 8.4vw, 128px) / 0.9 var(--display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.06em;
+  color: var(--accent);
+}
+.paid ul {
+  padding: 0;
+  margin: 26px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--line-strong);
+}
+.paid li {
+  border-bottom: 1px solid var(--line);
+}
+.paid li button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 16px;
+  align-items: baseline;
+  width: 100%;
+  padding: 13px 0;
+  font: inherit;
+  font-size: 19px;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+.paid li small {
+  grid-row: 2;
+  font-size: 15px;
+  color: var(--faint);
+}
+.paid li b {
+  font-weight: 600;
+}
+/* A pen goes through it. */
+.paid li span,
+.paid li b {
+  justify-self: start;
+  background: linear-gradient(currentcolor, currentcolor) no-repeat 0 58% / 0% 1.5px;
+  transition:
+    background-size 260ms var(--ease-out),
+    color 160ms ease;
+}
+.paid li [aria-pressed='false'] span,
+.paid li [aria-pressed='false'] b {
+  color: var(--faint);
+  background-size: 100% 1.5px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .paid li button:hover span {
+    color: var(--accent);
+  }
+}
+@media (max-width: 860px) {
+  .paid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* ---------- Themes ---------- */
