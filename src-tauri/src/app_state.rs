@@ -93,6 +93,8 @@ pub struct AppState {
     /// The same for the loop that sorts it into tabs.
     pub sorting: crate::ai::background::Control,
     pub follow_ups: crate::ai::background::Control,
+    pub promises: crate::ai::background::Control,
+    pub lessons: crate::ai::background::Control,
 }
 
 impl AppState {
@@ -126,6 +128,8 @@ impl AppState {
             prepared: Default::default(),
             sorting: Default::default(),
             follow_ups: Default::default(),
+            promises: Default::default(),
+            lessons: Default::default(),
         }
     }
 

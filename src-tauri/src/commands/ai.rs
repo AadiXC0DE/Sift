@@ -8,7 +8,9 @@ use crate::ai::tasks::{self, Event, Output, Task};
 use crate::app_state::AppState;
 use crate::errors::SiftError;
 use crate::follow_ups;
+use crate::lessons::{self, Lesson};
 use crate::prepared;
+use crate::promises;
 use crate::sorting;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -194,6 +196,8 @@ pub async fn ai_connect(
     config.prepare_inbox &= !other;
     config.complete &= !other;
     config.follow_ups &= !other;
+    config.promises &= !other;
+    config.learn &= !other;
     if !was_connected {
         // What came while nothing was connected is left alone.
         config.prepare_since = crate::db::now_ms();
@@ -213,6 +217,8 @@ pub async fn ai_connect(
     if other {
         prepared::forget(&state.db, None).await?;
         follow_ups::forget(&state.db, None).await?;
+        promises::forget(&state.db, None).await?;
+        lessons::forget_pairs(&state.db).await?;
     }
     if config.prepares() {
         prepared::resume(&state.db).await?;
@@ -221,6 +227,10 @@ pub async fn ai_connect(
     if config.follows_up() {
         follow_ups::resume(&state.db).await?;
         state.follow_ups.start_now();
+    }
+    if config.keeps_promises() {
+        promises::resume(&state.db).await?;
+        state.promises.start_now();
     }
     status(&state, config).await
 }
@@ -295,10 +305,48 @@ pub async fn ai_disconnect(
     state.prepared.stop_request();
     state.sorting.stop_request();
     state.follow_ups.stop_request();
+    state.promises.stop_request();
+    state.lessons.stop_request();
     Ok(Disconnected {
         status: status(&state, config).await?,
         confirmed,
     })
+}
+
+/// The user sent a text that the AI had written, with their changes.
+#[tauri::command]
+pub async fn ai_draft_sent(
+    state: State<'_, AppState>,
+    account_id: String,
+    written: String,
+    sent: String,
+) -> Result<(), SiftError> {
+    if lessons::sent(&state.db, &account_id, &written, &sent).await? {
+        state.lessons.mail_arrived();
+    }
+    Ok(())
+}
+
+/// What Sift learned from such changes.
+#[tauri::command]
+pub async fn lessons_list(state: State<'_, AppState>) -> Result<Vec<Lesson>, SiftError> {
+    lessons::all(&state.db).await
+}
+
+/// Write one down, put one right, or take one out with an empty text.
+#[tauri::command]
+pub async fn lessons_put(
+    state: State<'_, AppState>,
+    id: Option<i64>,
+    text: String,
+) -> Result<Vec<Lesson>, SiftError> {
+    lessons::put(&state.db, id, &text).await?;
+    lessons::all(&state.db).await
+}
+
+#[tauri::command]
+pub async fn lessons_seen(state: State<'_, AppState>) -> Result<(), SiftError> {
+    lessons::seen(&state.db).await
 }
 
 #[tauri::command]
@@ -342,6 +390,8 @@ pub struct Preferences {
     prepare_limit: Option<u32>,
     complete: Option<bool>,
     follow_ups: Option<bool>,
+    promises: Option<bool>,
+    learn: Option<bool>,
     /// The user has decided what this AI may do.
     set_up: Option<bool>,
 }
@@ -391,12 +441,23 @@ pub async fn ai_update(
     if let Some(on) = preferences.follow_ups {
         config.follow_ups = on;
     }
-    if preferences.complete == Some(true) || preferences.follow_ups == Some(true) {
+    if let Some(on) = preferences.promises {
+        config.promises = on;
+    }
+    if let Some(on) = preferences.learn {
+        config.learn = on;
+    }
+    let turned_on_more = [
+        preferences.complete,
+        preferences.follow_ups,
+        preferences.promises,
+        preferences.learn,
+    ];
+    if turned_on_more.contains(&Some(true)) {
         config.agree();
     }
     if preferences.set_up == Some(true) {
-        config.set_up_with = config.provider;
-        config.set_up_at = config.base_url.clone();
+        config.set_up();
     }
     config.save(&state.db).await?;
     match preferences.follow_ups {
@@ -410,6 +471,21 @@ pub async fn ai_update(
         }
         None => {}
     }
+    match preferences.promises {
+        Some(true) => {
+            promises::resume(&state.db).await?;
+            state.promises.start_now();
+        }
+        Some(false) => {
+            promises::forget(&state.db, None).await?;
+            state.promises.stop_request();
+        }
+        None => {}
+    }
+    if preferences.learn == Some(false) {
+        lessons::forget_pairs(&state.db).await?;
+        state.lessons.stop_request();
+    }
     // Only after it is saved: what is running looks at the setting again.
     if turned_off {
         prepared::forget(&state.db, None).await?;
@@ -422,6 +498,9 @@ pub async fn ai_update(
         follow_ups::forget(&state.db, Some(config.excluded_accounts.clone())).await?;
         state.follow_ups.stop_request();
         state.follow_ups.start_now();
+        promises::forget(&state.db, Some(config.excluded_accounts.clone())).await?;
+        state.promises.stop_request();
+        state.promises.start_now();
         sorting::forget(&state.db, config.excluded_accounts.clone()).await?;
         state.sorting.stop_request();
         state.sorting.start_now();

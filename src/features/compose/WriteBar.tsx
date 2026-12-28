@@ -3,7 +3,7 @@ import type { Editor } from '@tiptap/react';
 import { Button } from '../../ui/Button';
 import { Spinner } from '../../ui/Spinner';
 import { AiError } from '../ai/AiError';
-import type { AiTask } from '../ai/ipc';
+import type { AiFact, AiTask } from '../ai/ipc';
 import { useAiRun } from '../ai/useAiRun';
 import { typed } from './ghost';
 import { LiveRange, ownRange, ownSelection, textIn, type TextRange } from './ownText';
@@ -35,7 +35,7 @@ export function WriteBar({
   replying: boolean;
   context: () => DraftContext;
   /** Writing is over: with this text, or with none and the old text back. */
-  onDone: (text: string) => void;
+  onDone: (text: string, facts?: AiFact[]) => void;
   /** How to stop while it writes, or null. Nothing else may change the message then. */
   onBusy: (stop: (() => void) | null) => void;
   onClose: () => void;
@@ -82,7 +82,7 @@ export function WriteBar({
     setUndo(target);
     setWritten(true);
     setWish('');
-    onDone(output.text);
+    onDone(output.text, task.kind === 'draft' ? (output.facts ?? []) : undefined);
   };
 
   const stop = () => {
@@ -136,7 +136,12 @@ export function WriteBar({
       {running ? (
         <div>
           <span className="sift-ai-wait" role="status">
-            <Spinner size={12} /> {rewriting ? 'Rewriting…' : 'Writing…'}
+            <Spinner size={12} />{' '}
+            {rewriting
+              ? 'Rewriting…'
+              : run.searches.length && !run.text
+                ? `Looking in your mail for “${run.searches[0].replace(/\b\w+:/g, '')}”`
+                : 'Writing…'}
           </span>
           <Button size="sm" onClick={stop}>
             Stop

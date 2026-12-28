@@ -25,6 +25,10 @@ export interface AiStatus {
   complete: boolean;
   /** Write to people who haven't answered. */
   followUps: boolean;
+  /** Keep in sight what the user said they would do. */
+  promises: boolean;
+  /** Learn from what the user changes in texts written for them. */
+  learn: boolean;
   /** The user has yet to say what this AI may do by itself. */
   needsSetup: boolean;
   prepared: {
@@ -112,6 +116,24 @@ export interface AiSource {
   file?: string;
 }
 
+/** Words in a text to send that are from other mail. */
+export interface AiFact {
+  /** As they stand in the text. */
+  text: string;
+  /** Every number in it is in that mail. */
+  sure: boolean;
+  /** What that mail says. */
+  said: string;
+  source: AiSource;
+}
+
+/** How the user writes, learned from what they change. */
+export interface Lesson {
+  id: number;
+  text: string;
+  seen: boolean;
+}
+
 export interface CatchUpItem {
   accountId: string;
   threadId: string;
@@ -139,6 +161,7 @@ export type AiEvent =
 export interface ReplyIdea {
   label: string;
   text: string;
+  facts?: AiFact[];
 }
 
 export interface AiStep {
@@ -168,6 +191,7 @@ export interface AiOutput {
   /** For an answer: the conversations it came from. */
   rows?: ThreadRow[];
   replies?: ReplyIdea[];
+  facts?: AiFact[];
   sources?: AiSource[];
   items?: CatchUpItem[];
   rule?: RuleIdea;
@@ -193,7 +217,15 @@ export const ai = {
     preferences: Partial<
       Pick<
         AiStatus,
-        'model' | 'style' | 'excludedAccounts' | 'prepareInbox' | 'prepareLimit' | 'complete' | 'followUps'
+        | 'model'
+        | 'style'
+        | 'excludedAccounts'
+        | 'prepareInbox'
+        | 'prepareLimit'
+        | 'complete'
+        | 'followUps'
+        | 'promises'
+        | 'learn'
       > & { setUp: true }
     >,
   ) => call<AiStatus>('ai_update', { preferences }),
@@ -203,4 +235,14 @@ export const ai = {
     return call<AiOutput>('ai_run', { id, task, onEvent: channel });
   },
   cancel: (id: string) => call<void>('ai_cancel', { id }),
+  /** The user sent a text the AI had written, as it is now. */
+  draftSent: (accountId: string, written: string, sent: string) =>
+    call<void>('ai_draft_sent', { accountId, written, sent }),
+};
+
+export const lessons = {
+  list: () => call<Lesson[]>('lessons_list'),
+  /** Without an id it is a new one; an empty text takes it out. */
+  put: (id: number | null, text: string) => call<Lesson[]>('lessons_put', { id, text }),
+  seen: () => call<void>('lessons_seen'),
 };

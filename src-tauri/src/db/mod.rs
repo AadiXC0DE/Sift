@@ -137,6 +137,12 @@ static MIGRATIONS: &[(&str, &str)] = &[
         "0029_follow_ups",
         include_str!("migrations/0029_follow_ups.sql"),
     ),
+    (
+        "0030_what_was_said",
+        include_str!("migrations/0030_what_was_said.sql"),
+    ),
+    ("0031_faces", include_str!("migrations/0031_faces.sql")),
+    ("0032_facts", include_str!("migrations/0032_facts.sql")),
 ];
 
 #[derive(Clone)]
@@ -990,7 +996,7 @@ mod tests {
         check(&conn);
         // Once more over its own result.
         conn.execute_batch(
-            "DROP TABLE body_retries; DROP TABLE sorted; DROP TABLE sort_examples; DROP TABLE follow_ups;
+            "DROP TABLE facts; DROP TABLE facts_read; DROP TABLE faces; DROP TABLE promises; DROP TABLE changed_drafts; DROP TABLE lessons; DROP TABLE body_retries; DROP TABLE sorted; DROP TABLE sort_examples; DROP TABLE follow_ups;
              UPDATE schema_version SET version=24;",
         )
         .unwrap();

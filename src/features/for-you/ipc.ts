@@ -6,9 +6,11 @@ import type { ReplyIdea } from '../ai/ipc';
 export interface Ready {
   row: ThreadRow;
   /** `do` is something other than writing, such as signing or paying. */
-  kind: 'answer' | 'do' | 'followUp';
+  kind: 'answer' | 'do' | 'promise' | 'followUp';
   /** What can be sent, the most likely first. */
   replies: ReplyIdea[];
+  /** What the user said they would do; `due` is a day, `YYYY-MM-DD`. */
+  promise?: { text: string; due: string | null; saidAt: number };
 }
 
 export const forYou = {

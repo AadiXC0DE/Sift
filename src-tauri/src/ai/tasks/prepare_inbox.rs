@@ -40,10 +40,23 @@ pub async fn prepare_inbox(
         return Ok(vec![]);
     }
     let answer = runner.request(&request, false).await.map_err(unsent)?;
-    read(&answer, &asked).map_err(|error| Failed {
+    let items = read(&answer, &asked).map_err(|error| Failed {
         error,
         answered: true,
-    })
+    })?;
+    let mut all = Vec::new();
+    for (mut ready, missing) in items {
+        if !missing.is_empty() && !ready.replies.is_empty() {
+            // The replies are good enough without it.
+            match runner.look_up_for(&ready.about, missing).await {
+                Ok(informed) if !informed.is_empty() => ready.replies = informed,
+                Ok(_) => {}
+                Err(e) => log::warn!("looking something up for a reply: {}", e.code()),
+            }
+        }
+        all.push(ready);
+    }
+    Ok(all)
 }
 
 /// A conversation in the request, with everything that was sent about it.
@@ -53,11 +66,51 @@ struct Asked {
 }
 
 impl Runner<'_> {
+    /// Replies to one conversation with what they lacked. It counts like
+    /// another message, since it is another request.
+    async fn look_up_for(
+        &self,
+        about: &Conversation,
+        missing: Vec<String>,
+    ) -> Result<Vec<ReplyIdea>, SiftError> {
+        let (account, thread) = (about.account_id.as_str(), about.thread_id.as_str());
+        let mail = mail::read_thread(&self.state.db, account, thread).await?;
+        let Some(newest) = mail.last().filter(|m| m.id == about.message_id) else {
+            return Ok(vec![]);
+        };
+        let to = [newest.address().to_string()];
+        if !mail::wrote_to(&self.state.db, account, &to[0]).await?
+            || crate::prepared::take(&self.state.db, self.config.prepare_limit, 1).await? == 0
+        {
+            return Ok(vec![]);
+        }
+        let data = self
+            .writing(super::replies::Writing {
+                account_id: account,
+                owner: account,
+                thread_id: Some(thread),
+                to: &to,
+                subject: &newest.subject,
+            })
+            .await?;
+        let private = people::Private::of(&data);
+        let mut replies = self
+            .informed(account, thread, &to[0], data, missing)
+            .await?;
+        replies.retain(|r| {
+            r.text.chars().count() <= MAX_REPLY_CHARS
+                && !private.is_in(&r.label)
+                && !private.is_in(&r.text)
+        });
+        Ok(replies)
+    }
+
     async fn new_mail(&self, batch: &[Conversation]) -> Result<(Request, Vec<Asked>), SiftError> {
         let db = &self.state.db;
         let each = (self.budget() / batch.len().max(1)).min(MAX_EACH);
         let mut asked: Vec<Asked> = Vec::new();
         let mut conversations = Vec::new();
+        let mut newest_texts = String::new();
         for about in batch {
             self.config.check_account(&about.account_id)?;
             let (account, thread) = (&about.account_id, &about.thread_id);
@@ -70,6 +123,8 @@ impl Runner<'_> {
             else {
                 continue;
             };
+            newest_texts.push_str(&newest.text);
+            newest_texts.push('\n');
             let mut earlier = mail::sent_to(db, account, newest.address(), Some(thread)).await?;
             earlier.truncate(EARLIER);
             let (messages, _) = mail::fit(mail, each);
@@ -93,13 +148,17 @@ impl Runner<'_> {
             }
             conversations.push(numbered);
         }
+        let mut data = json!({
+            "today": mail::local_date(crate::db::now_ms()),
+            "style": self.voice().await?,
+            "conversations": conversations,
+        });
+        if let Some(taken) = calendar::taken(self.state, &newest_texts).await {
+            data["taken"] = taken;
+        }
         let request = Request {
             instructions: prompt::prepare_inbox(),
-            data: json!({
-                "today": mail::local_date(crate::db::now_ms()),
-                "style": self.config.style,
-                "conversations": conversations,
-            }),
+            data,
             schema: Some(prompt::prepare_inbox_schema()),
             quick: true,
         };
@@ -120,7 +179,8 @@ pub(super) fn texts(value: &Value) -> String {
 /// Take from an answer what it may say. An item with a number that was not
 /// sent, a second one for the same conversation, one without a usable line and
 /// one with an unknown need don't count; what is missing is asked for again.
-fn read(answer: &str, asked: &[Asked]) -> Result<Vec<Ready>, SiftError> {
+/// With each goes what its replies would have to know.
+fn read(answer: &str, asked: &[Asked]) -> Result<Vec<(Ready, Vec<String>)>, SiftError> {
     #[derive(Deserialize)]
     struct Items {
         items: Vec<Value>,
@@ -132,6 +192,8 @@ fn read(answer: &str, asked: &[Asked]) -> Result<Vec<Ready>, SiftError> {
         needs: Needs,
         #[serde(default)]
         replies: Vec<ReplyIdea>,
+        #[serde(default)]
+        missing: Vec<String>,
     }
     let sent: Vec<&str> = asked.iter().map(|a| a.sent.as_str()).collect();
     let mut seen = HashSet::new();
@@ -151,12 +213,13 @@ fn read(answer: &str, asked: &[Asked]) -> Result<Vec<Ready>, SiftError> {
             replies.retain(|r| {
                 r.text.chars().count() <= MAX_REPLY_CHARS && !tells_on(&r.text, own, &sent)
             });
-            Some(Ready {
+            let ready = Ready {
                 about: asked[own].about.clone(),
                 line,
                 needs: item.needs,
                 replies,
-            })
+            };
+            Some((ready, item.missing))
         })
         .collect())
 }
@@ -228,7 +291,11 @@ mod tests {
             { "n": 1, "line": long, "needs": "nothing", "replies": [] },
             { "n": 1, "line": "€840 due Friday.", "needs": "action", "replies": [{ "label": "Pay", "text": "Paid." }] },
         ] });
-        let ready = read(&answer.to_string(), &both).unwrap();
+        let ready: Vec<Ready> = read(&answer.to_string(), &both)
+            .unwrap()
+            .into_iter()
+            .map(|(ready, _)| ready)
+            .collect();
         assert_eq!(ready.len(), 2);
         assert_eq!(ready[0].about.thread_id, "t2");
         assert_eq!(ready[0].line, "Is Friday fine?");

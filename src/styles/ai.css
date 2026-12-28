@@ -411,6 +411,40 @@
   margin-top: -8px;
 }
 
+.sift-lessons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  margin-top: -6px;
+}
+.sift-lessons ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.sift-lessons li {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+/* Text to read until somebody wants to change it. */
+.sift-lessons li .sift-field:not(:focus, :hover) {
+  background: none;
+  border-color: transparent;
+}
+.sift-lessons li .sift-field {
+  margin-left: -10px;
+}
+.sift-lessons .sift-link {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  align-self: flex-start;
+}
 /* A translated message stands where the message would. */
 .sift-translation {
   margin-bottom: 12px;

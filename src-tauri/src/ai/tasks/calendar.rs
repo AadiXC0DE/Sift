@@ -40,6 +40,26 @@ pub(super) async fn free_times(
         .map(|days| slots::as_data(&days, user)))
 }
 
+/// When the user is taken in the coming days, for an answer to somebody who
+/// names a time. None without a calendar that is up to date.
+pub(super) async fn taken(state: &AppState, asked: &str) -> Option<serde_json::Value> {
+    if !slots::names_a_time(asked) {
+        return None;
+    }
+    let user = crate::calendar::system_zone();
+    let busy = feed::busy_time(&state.db, user).await.ok()??;
+    Some(slots::taken_as_data(&busy, crate::db::now_ms(), user))
+}
+
+/// The next meeting with the person a text is for.
+pub(super) async fn next_meeting(state: &AppState, email: &str) -> Option<serde_json::Value> {
+    let user = crate::calendar::system_zone();
+    let next = crate::people::meeting_with(&state.db, email, user)
+        .await
+        .ok()??;
+    Some(json!({ "title": next.title, "when": mail::local_date(next.when.start) }))
+}
+
 impl Runner<'_> {
     /// What is open with the people in a meeting. The searches are Sift's own:
     /// recent mail with each address, and nothing the event asks for.

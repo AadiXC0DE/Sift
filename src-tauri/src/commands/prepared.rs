@@ -9,6 +9,8 @@ use crate::dto::{GestureTarget, ThreadRow, Waiting};
 use crate::errors::SiftError;
 use crate::follow_ups;
 use crate::prepared;
+use crate::promises;
+use crate::search::local::rows_of;
 use serde::Serialize;
 use tauri::State;
 
@@ -38,6 +40,18 @@ pub struct Ready {
     /// What can be sent, the most likely first. For something else that has to
     /// be done there is none.
     replies: Vec<ReplyIdea>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    promise: Option<Said>,
+}
+
+/// What the user said they would do.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Said {
+    text: String,
+    /// `YYYY-MM-DD`
+    due: Option<String>,
+    said_at: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -45,6 +59,7 @@ pub struct Ready {
 enum Kind {
     Answer,
     Do,
+    Promise,
     FollowUp,
 }
 
@@ -79,7 +94,12 @@ async fn list(db: &Db, account_ids: &[String]) -> Result<ForYou, SiftError> {
                 items.push(Ready {
                     row,
                     kind: Kind::FollowUp,
-                    replies: vec![ReplyIdea { label, text }],
+                    replies: vec![ReplyIdea {
+                        label,
+                        text,
+                        facts: vec![],
+                    }],
+                    promise: None,
                 });
             }
             continue;
@@ -91,14 +111,63 @@ async fn list(db: &Db, account_ids: &[String]) -> Result<ForYou, SiftError> {
         } else {
             Kind::Answer
         };
-        items.push(Ready { row, kind, replies });
+        items.push(Ready {
+            row,
+            kind,
+            replies,
+            promise: None,
+        });
     }
+    add_promises(db, account_ids, &mut items).await?;
+    crate::faces::mark(db, items.iter_mut().map(|i| &mut i.row)).await;
     let reading = if config.prepares() {
         prepared::queued(db, account_ids).await?
     } else {
         0
     };
     Ok(ForYou { items, reading })
+}
+
+/// What the user said they would do. Somebody who waits for an answer in the
+/// same conversation comes first, and a reminder of it would only be in the
+/// way of a nudge to the others.
+async fn add_promises(
+    db: &Db,
+    account_ids: &[String],
+    items: &mut Vec<Ready>,
+) -> Result<(), SiftError> {
+    let mut open = promises::open(db, account_ids).await?;
+    let is = |item: &Ready, p: &promises::Open| {
+        item.row.account_id == p.account_id && item.row.id == p.thread_id
+    };
+    open.retain(|p| !items.iter().any(|i| is(i, p) && i.kind != Kind::FollowUp));
+    items.retain(|i| !open.iter().any(|p| is(i, p)));
+    let threads = open
+        .iter()
+        .map(|p| (p.account_id.clone(), p.thread_id.clone()))
+        .collect();
+    let mut rows = rows_of(db, threads)
+        .await
+        .map_err(|e| SiftError::app("db", e.to_string(), false))?;
+    for p in open {
+        let Some(at) = rows
+            .iter()
+            .position(|r| r.account_id == p.account_id && r.id == p.thread_id)
+        else {
+            continue;
+        };
+        items.push(Ready {
+            row: rows.swap_remove(at),
+            kind: Kind::Promise,
+            replies: vec![],
+            promise: Some(Said {
+                text: p.text,
+                due: p.due,
+                said_at: p.said_at,
+            }),
+        });
+    }
+    Ok(())
 }
 
 /// Try again now instead of when the pause is over.
@@ -108,5 +177,7 @@ pub async fn prepared_retry(state: State<'_, AppState>) -> Result<AiStatus, Sift
     state.prepared.start_now();
     follow_ups::resume(&state.db).await?;
     state.follow_ups.start_now();
+    promises::resume(&state.db).await?;
+    state.promises.start_now();
     status(&state, AiConfig::load(&state.db).await?).await
 }

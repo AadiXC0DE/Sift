@@ -18,10 +18,14 @@ import { hasBlockingSurface } from '../../ui/overlayStack';
 import { aiName, useAi } from '../ai/aiStore';
 import { findPlaceholders } from '../ai/answer';
 import { ChooseAi } from '../ai/AiSettings';
+import { FactLine } from '../facts/FactLine';
+import { piecesOf, titleOf } from '../facts/facts';
 import { markDone } from '../prepared/done';
 import { runMailCommand, setListContext } from '../thread-list/listCommands';
 import { rowKey } from '../thread-list/threadWindow';
+import { dueText } from './due';
 import type { Ready } from './ipc';
+import { Learned } from './Learned';
 import { peopleFor, sendReply } from './sendReply';
 import { helps, refOf, useForYou, useReady } from './store';
 import { Tidy } from './Tidy';
@@ -29,6 +33,7 @@ import { Tidy } from './Tidy';
 const GROUPS: { kind: Ready['kind']; title: string }[] = [
   { kind: 'answer', title: 'Waiting for your answer' },
   { kind: 'do', title: 'To do' },
+  { kind: 'promise', title: 'You said you would' },
   { kind: 'followUp', title: 'Nobody answered yet' },
 ];
 
@@ -177,18 +182,20 @@ function List({ accountIds }: { accountIds: string[] }) {
           <p>Nobody is waiting for you.</p>
         </div>
       )}
+      {loaded && <Learned />}
       {loaded && <Tidy accountIds={accountIds} />}
     </div>
   );
 }
 
 function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow: () => void }) {
-  const { row, replies, kind } = item;
+  const { row, replies, kind, promise } = item;
   const own = useAccounts((s) => s.accounts.find((a) => a.id === row.accountId)?.email);
   const [chosen, setChosen] = useState(0);
   const [sending, setSending] = useState(false);
   const [people, setPeople] = useState<Address[]>([]);
   const reply = replies[chosen] ?? replies[0];
+  const due = promise?.due ? dueText(promise.due) : null;
   const gaps = reply ? findPlaceholders(reply.text) : [];
   const { accountId, id: threadId } = row;
 
@@ -214,6 +221,8 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
       mode: kind === 'followUp' ? 'reply_all' : 'reply',
       thread: { accountId, threadId },
       chosen: reply?.text,
+      facts: reply?.facts,
+      write: promise && `I am now doing what I said I would: ${promise.text}.`,
     });
   const send = async () => {
     if (!reply || sending) return;
@@ -237,7 +246,7 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
   }, [current, reply]);
 
   const who =
-    (kind === 'followUp' && own ? recipientsLabel(row.participants, [own]) : null) ??
+    ((kind === 'followUp' || kind === 'promise') && own ? recipientsLabel(row.participants, [own]) : null) ??
     participantsLabel(row.participants, 1);
   const picture =
     row.participants.find((p) => p.e.toLowerCase() !== own?.toLowerCase()) ?? row.participants[0];
@@ -251,8 +260,14 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
         <Avatar email={picture?.e ?? '?'} name={picture?.n} size={28} />
         <span>
           <b>{who}</b>
-          <time className="num">{formatRowDate(row.lastMessageAt)}</time>
-          <span>{row.line || decodeRfc2047(row.subject)}</span>
+          {due ? (
+            <time className="num" dateTime={promise!.due!} data-late={due.late || undefined}>
+              {due.text}
+            </time>
+          ) : (
+            <time className="num">{formatRowDate(promise?.saidAt ?? row.lastMessageAt)}</time>
+          )}
+          <span>{promise?.text ?? (row.line || decodeRfc2047(row.subject))}</span>
         </span>
       </button>
       {current && (
@@ -269,11 +284,25 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
           {reply && (
             <blockquote>
               <small>To {people.map((p) => p.e).join(', ') || '…'}</small>
-              {reply.text
-                .split(/(\[[^\]\n]+\])/)
-                .map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}
+              {piecesOf(reply.text, reply.facts ?? []).map((piece, n) =>
+                typeof piece === 'string' ? (
+                  piece
+                    .split(/(\[[^\]\n]+\])/)
+                    .map((part, i) => (i % 2 ? <mark key={`${n}:${i}`}>{part}</mark> : part))
+                ) : (
+                  <span
+                    key={n}
+                    className="sift-fact"
+                    title={titleOf(piece.fact)}
+                    data-check={!piece.fact.sure}
+                  >
+                    {piece.fact.text}
+                  </span>
+                ),
+              )}
             </blockquote>
           )}
+          {!!reply?.facts?.length && <FactLine facts={reply.facts} />}
           <footer>
             {reply && (
               <Button
@@ -287,7 +316,7 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
               </Button>
             )}
             <Button size="sm" onClick={edit}>
-              {reply ? 'Edit' : 'Reply'}
+              {reply ? 'Edit' : promise ? 'Write it' : 'Reply'}
             </Button>
             <Button
               size="sm"

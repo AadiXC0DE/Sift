@@ -37,6 +37,8 @@ const NEWEST: &str =
     "(SELECT n.id FROM messages n WHERE n.account_id=t.account_id AND n.thread_id=t.id
    AND n.is_draft=0 ORDER BY n.internal_date DESC, n.id DESC LIMIT 1)";
 
+const NOT_TOO_EARLY: &str = "(f.not_before IS NULL OR f.not_before<=date('now','localtime'))";
+
 /// Conversations nothing was written for yet, or only for an older message.
 async fn next(db: &Db, accounts: &[String]) -> Result<Vec<Conversation>, SiftError> {
     let threads = mail::unanswered(db, accounts, LOOKED_AT, true).await?;
@@ -72,7 +74,7 @@ async fn next(db: &Db, accounts: &[String]) -> Result<Vec<Conversation>, SiftErr
 async fn keep(
     db: &Db,
     asked: Vec<Conversation>,
-    written: Vec<(Conversation, String)>,
+    written: Vec<(Conversation, tasks::FollowUp)>,
 ) -> Result<Vec<Conversation>, SiftError> {
     db.write(move |c| {
         let config = AiConfig::read(c)?;
@@ -80,29 +82,31 @@ async fn keep(
             return Ok(vec![]);
         }
         let mut put = c.prepare(
-            "INSERT INTO follow_ups (account_id,thread_id,message_id,text,tries)
-             SELECT ?1,?2,?3,?4,?5
+            "INSERT INTO follow_ups (account_id,thread_id,message_id,text,tries,not_before)
+             SELECT ?1,?2,?3,?4,?5,?6
              WHERE EXISTS (SELECT 1 FROM messages WHERE account_id=?1 AND id=?3 AND thread_id=?2)
                AND EXISTS (SELECT 1 FROM threads WHERE account_id=?1 AND id=?2)
              ON CONFLICT(account_id,thread_id) DO UPDATE SET
                tries=CASE WHEN excluded.tries=0 THEN 0
                  WHEN message_id=excluded.message_id THEN tries+1 ELSE 1 END,
-               message_id=excluded.message_id, text=excluded.text",
+               message_id=excluded.message_id, text=excluded.text, not_before=excluded.not_before",
         )?;
         let mut changed = Vec::new();
         for one in asked {
             if config.check_account(&one.account_id).is_err() {
                 continue;
             }
-            let text = written.iter().find(|(about, _)| *about == one);
+            let found = written.iter().find(|(about, _)| *about == one);
+            let found = found.map(|(_, found)| found);
             put.execute(params![
                 one.account_id,
                 one.thread_id,
                 one.message_id,
-                text.map_or("", |(_, text)| text.as_str()),
-                i64::from(text.is_none())
+                found.map_or("", |f| f.text.as_str()),
+                i64::from(found.is_none()),
+                found.and_then(|f| f.not_before.as_deref())
             ])?;
-            if text.is_some() {
+            if found.is_some() {
                 changed.push(one);
             }
         }
@@ -123,10 +127,37 @@ pub async fn texts(
         let mut s = c.prepare(&format!(
             "SELECT f.account_id, f.thread_id, f.text FROM follow_ups f
              JOIN threads t ON t.account_id=f.account_id AND t.id=f.thread_id
-             WHERE f.account_id IN ({holes}) AND f.text<>'' AND f.message_id={NEWEST}"
+             WHERE f.account_id IN ({holes}) AND f.text<>'' AND f.message_id={NEWEST} AND {NOT_TOO_EARLY}"
         ))?;
         let rows = s.query_map(rusqlite::params_from_iter(accounts), |r| {
             Ok(((r.get(0)?, r.get(1)?), r.get(2)?))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    })
+    .await
+    .map_err(db_error)
+}
+
+/// Conversations whose time has come after a longer wait than the usual three
+/// weeks: “not before spring”.
+pub async fn after_a_long_wait(
+    db: &Db,
+    accounts: &[String],
+) -> Result<Vec<(String, String)>, SiftError> {
+    let accounts = accounts.to_vec();
+    db.read(move |c| {
+        let holes = vec!["?"; accounts.len()].join(",");
+        let mut s = c.prepare(&format!(
+            "SELECT f.account_id, f.thread_id FROM follow_ups f
+             JOIN threads t ON t.account_id=f.account_id AND t.id=f.thread_id
+             WHERE f.account_id IN ({holes}) AND f.text<>'' AND f.message_id={NEWEST}
+               AND t.in_trash=0 AND t.in_spam=0
+               AND f.not_before BETWEEN date('now','localtime','-14 days') AND date('now','localtime')
+               AND NOT EXISTS (SELECT 1 FROM prepared p WHERE p.account_id=f.account_id
+                 AND p.thread_id=f.thread_id AND p.message_id=f.message_id AND p.done_at IS NOT NULL)"
+        ))?;
+        let rows = s.query_map(rusqlite::params_from_iter(accounts), |r| {
+            Ok((r.get(0)?, r.get(1)?))
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     })

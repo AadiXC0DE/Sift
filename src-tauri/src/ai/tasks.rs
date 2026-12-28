@@ -28,7 +28,13 @@ pub use prepare_inbox::prepare_inbox;
 mod sort_mail;
 pub use sort_mail::{sort_mail, usable_reason, Described, Sorted};
 mod follow_up;
-pub use follow_up::follow_up;
+pub use follow_up::{follow_up, FollowUp};
+mod look_up;
+pub use look_up::Fact;
+mod promises;
+pub use promises::promises;
+mod learn;
+pub use learn::learn;
 
 /// Most messages a question may read, and most conversations in a catch-up.
 const MAX_SOURCES: usize = 12;
@@ -149,7 +155,7 @@ pub enum Event {
 }
 
 /// A message, or a file in one, that an answer may point to as `[n]`.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
     pub n: usize,
@@ -160,7 +166,7 @@ pub struct Source {
     pub subject: String,
     pub at: i64,
     /// The attachment it is, when it is not the message itself.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
 }
 
@@ -215,6 +221,9 @@ pub struct Output {
     pub text: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<Source>,
+    /// For a text to send: what in it is from other mail.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub facts: Vec<Fact>,
     /// For an answer: the conversations it came from, as the list shows them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rows: Vec<ThreadRow>,
@@ -288,8 +297,14 @@ pub async fn run(
                 data["free_times"] = free;
             }
             let private = people::Private::of(&data);
+            let replying = thread_id.is_some();
             let draft = runner
-                .text(prompt::draft(thread_id.is_some()), data, false)
+                .write_with_facts(
+                    |step| prompt::draft(replying, step),
+                    data,
+                    &account_id,
+                    thread_id.as_deref(),
+                )
                 .await?;
             private.check(draft)
         }
@@ -912,6 +927,7 @@ mod tests {
     mod act;
     mod calendar;
     mod follow_up;
+    mod look_up;
     mod people;
     mod prepare_inbox;
     mod replies;

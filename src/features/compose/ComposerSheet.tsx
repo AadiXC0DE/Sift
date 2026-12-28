@@ -5,6 +5,9 @@ import { findPlaceholders } from '../ai/answer';
 import { formatBytes } from '../../lib/bytes';
 import { WriteBar } from './WriteBar';
 import { PromptAnchor, closePrompt, openPrompt, promptElement } from './promptAnchor';
+import { ai, type AiFact } from '../ai/ipc';
+import { FactLine } from '../facts/FactLine';
+import { Facts, factsIn, setFacts } from './facts';
 import { Ghosts, ghostText, hasGhost, showGhost, typed } from './ghost';
 import { useGhost } from './useGhost';
 import { TextSelection } from '@tiptap/pm/state';
@@ -99,6 +102,7 @@ export function ComposerSheet({
   write,
   suggested,
   chosen,
+  facts: chosenFacts,
   offer = false,
   schedule: choosesTime = false,
   onClose,
@@ -292,6 +296,7 @@ export function ComposerSheet({
       Placeholder.configure({ placeholder: () => placeholder.current }),
       PromptAnchor,
       Ghosts.configure({ onKey: (e) => ghostKey.current(e) }),
+      Facts,
       SignatureBlock,
       QuoteBlock,
       ForwardBlock,
@@ -938,6 +943,11 @@ export function ComposerSheet({
     gaps.current = [...new Set([...gaps.current, ...findPlaceholders(text)])];
     markChanged();
   };
+  /** The message as the AI wrote it, to learn from what becomes of it. */
+  const fromAi = useRef('');
+  const mark = (facts: AiFact[]) => {
+    if (editor && !editor.isDestroyed) setFacts(editor, facts);
+  };
   const completes = useAi((s) => s.status?.complete === true);
   const ghost = useGhost({
     editor,
@@ -945,11 +955,17 @@ export function ComposerSheet({
     replying,
     whileWriting: completes,
     context: draftContext,
-    onWritten: written,
+    onWritten: (text, whole) => {
+      if (whole) fromAi.current = text;
+      written(text);
+    },
+    onFacts: mark,
   });
   placeholder.current = canWrite && replying ? 'Write, or press Tab for a suggestion' : 'Write…';
   ghostKey.current = ghost.onKey;
   const offered = editor ? ghostText(editor) : '';
+  // Also of what is on offer: it is read before it is taken.
+  const shownFacts = editor ? factsIn(editor, offered) : [];
   useEffect(() => {
     setLayer('ghost', offered !== '' || ghost.asking, ghost.dismiss);
   }, [offered, ghost.asking, ghost.dismiss, setLayer]);
@@ -963,14 +979,18 @@ export function ComposerSheet({
       setTimeout(() => {
         if (editor.isDestroyed) return;
         new LiveRange(editor, ownRange(editor.state.doc)).finish(chosen);
+        fromAi.current = chosen;
+        mark(chosenFacts ?? []);
         written(chosen);
       }, 0);
     } else if (canWrite && (suggested || write !== undefined)) {
       began.current = true;
       setTimeout(() => {
         if (editor.isDestroyed) return;
-        if (suggested) showGhost(editor, suggested);
-        else ghost.ask(write);
+        if (suggested) {
+          showGhost(editor, suggested);
+          mark(chosenFacts ?? []);
+        } else ghost.ask(write);
       }, 0);
     }
     // Once, when the message can be written.
@@ -1134,6 +1154,9 @@ export function ComposerSheet({
       const { opId } = handle;
       setSending(false);
       setScheduleOpen(false);
+      if (fromAi.current && editor && !editor.isDestroyed) {
+        void ai.draftSent(from, fromAi.current, typed(editor.state.doc)).catch(() => {});
+      }
       // Gmail-like: the box closes as soon as the send is queued. The outbox
       // owns delivery from here and Undo lives in the toast, so a sent mail
       // never leaves a stale composer behind.
@@ -1650,7 +1673,13 @@ export function ComposerSheet({
                 editor={editor}
                 replying={replying}
                 context={draftContext}
-                onDone={written}
+                onDone={(text, facts) => {
+                  if (text && facts) {
+                    fromAi.current = text;
+                    mark(facts);
+                  }
+                  written(text);
+                }}
                 onBusy={setWriting}
                 onClose={() => {
                   setWriteOpen(false);
@@ -1691,6 +1720,12 @@ export function ComposerSheet({
             />
           )}
         </div>
+
+        {(ghost.searches.length > 0 || shownFacts.length > 0) && (
+          <div className="sift-compose-facts">
+            <FactLine facts={shownFacts} searches={ghost.searches} />
+          </div>
+        )}
 
         {activeMode === 'forward' && forwardedMeta.length > 0 && (
           <div

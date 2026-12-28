@@ -207,6 +207,7 @@ pub async fn mark_done(db: &Db, targets: Vec<GestureTarget>, done: bool) -> Resu
             thread_id,
         } in &targets
         {
+            crate::promises::mark_done(c, account_id, thread_id, done)?;
             if !done {
                 c.execute(
                     "UPDATE prepared SET done_at=NULL WHERE account_id=? AND thread_id=?",
@@ -334,7 +335,12 @@ pub async fn waiting(db: &Db, accounts: &[String]) -> Result<Vec<ThreadRow>, Sif
     if accounts.is_empty() {
         return Ok(vec![]);
     }
-    let unanswered = mail::unanswered(db, accounts, MAX_UNANSWERED, true).await?;
+    let mut unanswered = mail::unanswered(db, accounts, MAX_UNANSWERED, true).await?;
+    for one in crate::follow_ups::after_a_long_wait(db, accounts).await? {
+        if !unanswered.contains(&one) {
+            unanswered.push(one);
+        }
+    }
     let accounts = accounts.to_vec();
     db.read(move |c| {
         let row = crate::db::threads::thread_row_from;

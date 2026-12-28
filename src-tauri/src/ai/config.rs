@@ -80,13 +80,23 @@ pub struct AiConfig {
     pub complete: bool,
     /// Write a follow-up when nobody answers.
     pub follow_ups: bool,
+    /// Keep in sight what the user said they would do.
+    pub promises: bool,
+    /// Learn from what the user changes in texts that were written for them.
+    pub learn: bool,
     /// The quickest model of the one that is connected, for `complete`.
     pub fast_model: String,
     /// Whose AI the user has decided about, and its address: what it may do by
     /// itself is asked once, right after connecting.
     pub set_up_with: Option<Provider>,
     pub set_up_at: String,
+    /// Which of the things it can do there were then. See `OFFERS`.
+    pub set_up_offers: u32,
 }
+
+/// Goes up when there is something new to agree to, so that people who let the
+/// AI work for them are asked about it, once.
+const OFFERS: u32 = 2;
 
 impl Default for AiConfig {
     fn default() -> Self {
@@ -108,9 +118,12 @@ impl Default for AiConfig {
             sort_since: 0,
             complete: false,
             follow_ups: false,
+            promises: false,
+            learn: false,
             fast_model: String::new(),
             set_up_with: None,
             set_up_at: String::new(),
+            set_up_offers: 0,
         }
     }
 }
@@ -142,10 +155,27 @@ impl AiConfig {
         self.follow_ups && self.provider.is_some() && self.agreed()
     }
 
+    pub fn keeps_promises(&self) -> bool {
+        self.promises && self.provider.is_some() && self.agreed()
+    }
+
+    pub fn learns(&self) -> bool {
+        self.learn && self.provider.is_some() && self.agreed()
+    }
+
     /// Whether the user has said what the AI connected now may do by itself.
+    /// Who said no to all of it is not asked again because there is more.
     pub fn is_set_up(&self) -> bool {
-        self.provider.is_none()
-            || (self.provider == self.set_up_with && self.base_url == self.set_up_at)
+        let same = self.provider == self.set_up_with && self.base_url == self.set_up_at;
+        let works = self.prepares() || self.follows_up() || (self.complete && self.agreed());
+        self.provider.is_none() || (same && (self.set_up_offers >= OFFERS || !works))
+    }
+
+    /// They have.
+    pub fn set_up(&mut self) {
+        self.set_up_with = self.provider;
+        self.set_up_at = self.base_url.clone();
+        self.set_up_offers = OFFERS;
     }
 
     /// The same AI with its quickest model.

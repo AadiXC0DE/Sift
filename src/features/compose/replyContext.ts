@@ -1,3 +1,4 @@
+import type { AiFact } from '../ai/ipc';
 import type { Address, MessageMeta } from '../../app/ipc/types';
 import { isValidEmail, parseAddress } from './recipients';
 
@@ -26,6 +27,8 @@ export interface ComposeRequest {
   suggested?: string;
   /** A reply the user chose, written into the message. Never sent by itself. */
   chosen?: string;
+  /** What in it is from other mail. */
+  facts?: AiFact[];
   /** Open with free times from the calendar, ready to insert. */
   offer?: boolean;
   /** Open the choice of a time for Send Later. */

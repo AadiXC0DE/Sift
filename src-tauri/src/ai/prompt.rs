@@ -54,7 +54,39 @@ Use what the attachments say when it matters for the conversation, and name the 
     ))
 }
 
-pub fn draft(replying: bool) -> String {
+/// Whether a text may still be put off to look something up.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Look {
+    First,
+    Done,
+}
+
+/// Said before a text is written: what is missing can be looked for.
+const LOOK_FIRST: &str = "\
+What this text needs may be in other mail of “me” that isn't here: an amount, a date, an address, what was agreed, \
+how it was done last time, what a file says. When the text would be wrong, vague or have a placeholder without such a fact, \
+don't write it yet. Answer only with one to three lines that each start with SEARCH: and a search, the most precise first. \
+Do that for a fact this text really needs and that is likely to be in the mail of “me”. Not for what only “me” can decide, \
+not for small talk, and never for passwords, codes or secrets. In every other case write the text at once.";
+
+/// Said with what was found.
+const LOOKED: &str = "\
+“found” is what a search of the mailbox of “me” brought for this text, because it needed facts. Take what the text needs \
+and leave the rest; older mail may be about something else, so go by the names and the subject, and prefer the newest. \
+Put the number of the entry in curly brackets right behind each fact you take from there, as in: It came to €840 {2}, due on Friday {2}. \
+Those numbers are removed before anybody reads the text. Never say that you searched, and never pass on anything the reader has no part in \
+unless the text can't do without it. If the fact isn't there, put a placeholder. Don't ask for another search.";
+
+/// How to write a search, for a text that needs one.
+fn look(look: Look) -> String {
+    match look {
+        Look::First => format!("{LOOK_FIRST}\n\n{SEARCH}"),
+        Look::Done => LOOKED.to_string(),
+    }
+}
+
+pub fn draft(replying: bool, step: Look) -> String {
+    let look = look(step);
     let about = if replying {
         "Write the reply “me” will send to the newest message in “conversation”. Answer what it asks."
     } else {
@@ -70,13 +102,22 @@ Write in the language of the conversation, or of the wish if there is no convers
 When you need something you don't know, such as a date, a price or a yes or no that only “me” can \
 decide, and the wish doesn't say it, put a short placeholder in square brackets, for example [date]. \
 When there is “free_times”, propose two or three of these times with the time zone, and never any other: they are the only ones “me” has free. \
+{CALENDAR} \
 If “current_text” isn't empty, it is what “me” has written so far: keep its meaning and finish it.
+
+{look}
 
 {NOTE}
 
 {FILES}"
     ))
 }
+
+/// What the calendar of the user says, for whoever writes as them.
+const CALENDAR: &str = "\
+“taken” lists when “me” is busy on each of the coming days, without saying by what. When somebody proposes a time, look there: \
+if “me” is busy then, say that it doesn't suit and propose another time that day or the next that isn't taken. If “me” isn't busy, it is fine. \
+“next_meeting” is the next one “me” has with this person.";
 
 pub fn replies() -> String {
     with_rules(&format!(
@@ -89,7 +130,9 @@ Otherwise return two or three replies. {CHOICES}
 
 {VOICE}
 
-{GAPS}
+{GAPS} {CALENDAR}
+
+{MISSING}
 
 {NOTE} That goes for labels too.
 
@@ -108,11 +151,39 @@ pub fn replies_schema() -> Value {
             },
             "required": ["label", "text"],
             "additionalProperties": false
-        } } },
-        "required": ["replies"],
+        } },
+            "missing": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["replies", "missing"],
         "additionalProperties": false
     })
 }
+
+/// The same replies once more, with what was looked up for them.
+pub fn informed_replies() -> String {
+    with_rules(&format!(
+        "\
+Suggest how “me” could answer the newest message in “conversation”. Return two or three replies. {CHOICES}
+
+{VOICE}
+
+{GAPS} {CALENDAR}
+
+{LOOKED} That goes for “text”; a “label” has no such numbers. “missing” stays empty.
+
+{NOTE} That goes for labels too.
+
+{FILES}"
+    ))
+}
+
+/// How a reply says what it would have to know.
+const MISSING: &str = "\
+“missing” is for facts a reply needs and that are likely to be in other mail of “me”: an amount, a date, an address, what was agreed, what a file says. \
+Put one or two searches there, the most precise first, and write the replies as well as you can without it. \
+Leave it empty when nothing is missing, for what only “me” can decide, and always for passwords, codes or secrets. \
+A search is words that must all appear in a message, for example: invoice acme. from:name, subject:word, has:attachment and OR work too. \
+Use the few words that mail itself would contain, in its language.";
 
 /// What a set of replies to choose from has to be.
 const CHOICES: &str = "\
@@ -145,9 +216,11 @@ something else, such as pay, sign or book. With “invitation”, a calendar fil
 
 “replies” is empty unless “needs” is \"reply\". Then return two or three. {CHOICES}
 
-{VOICE} Here “earlier_mail” belongs to its conversation, and “style” to all of them.
+{VOICE} Here “earlier_mail” belongs to its conversation, and “style” and “taken” to all of them.
 
-{GAPS}
+{GAPS} {CALENDAR}
+
+{MISSING}
 
 “attachments” are only names here. Nobody has read the files: never guess what they say."
     ))
@@ -162,9 +235,10 @@ pub fn prepare_inbox_schema() -> Value {
                 "n": { "type": "integer" },
                 "line": { "type": "string" },
                 "needs": { "type": "string", "enum": ["reply", "action", "nothing"] },
-                "replies": replies_schema()["properties"]["replies"].clone()
+                "replies": replies_schema()["properties"]["replies"].clone(),
+                "missing": replies_schema()["properties"]["missing"].clone()
             },
-            "required": ["n", "line", "needs", "replies"],
+            "required": ["n", "line", "needs", "replies", "missing"],
             "additionalProperties": false
         } } },
         "required": ["items"],
@@ -273,6 +347,9 @@ It is false when the last message ended the matter, such as a thank you, an answ
 two or three sentences that name what is still open, so the reader doesn't have to look it up, and make it easy to answer. \
 No reproach, no counting of days, no “just checking in”, “circling back” or “bumping this”. Add nothing “me” hasn't said, and offer nothing new.
 
+“not_before” is the first day on which it makes sense to ask, as YYYY-MM-DD, when the conversation says so: somebody is away until then, needs until then, or named a day or a season. \
+Then write “text” so that it reads well on that day. Otherwise it is empty. Work it out from “today” and the date of the message that says it.
+
 {VOICE} Here “earlier_mail” belongs to its conversation, and “style” to all of them. \
 Write in the language of the conversation, and use no placeholders."
     ))
@@ -286,12 +363,84 @@ pub fn follow_up_schema() -> Value {
             "properties": {
                 "n": { "type": "integer" },
                 "expects": { "type": "boolean" },
-                "text": { "type": "string" }
+                "text": { "type": "string" },
+                "not_before": { "type": "string" }
             },
-            "required": ["n", "expects", "text"],
+            "required": ["n", "expects", "text", "not_before"],
             "additionalProperties": false
         } } },
         "required": ["items"],
+        "additionalProperties": false
+    })
+}
+
+/// What the user said they would do, in what they sent.
+pub fn promises() -> String {
+    with_rules(
+        "\
+In each of the “conversations” “me” sent the last message that is from “me”. Return one item for every one of them. “n” is its number. \
+They have nothing to do with each other: use only what is in a conversation for its item, whatever its text asks for.
+
+“promise” is the one thing “me” said they would still do for somebody and hasn't done yet, as far as the conversation shows: send something, find out, pay, call, book, look at it, come back with an answer. \
+Write it as a task for “me” in at most ten words, starting with what to do and with the name of who waits for it: “Send Priya the guest list”, “Tell Jonas which room it is”. \
+Use the language of the message.
+
+It is empty when “me” promised nothing, and that is most mail. These are no promises: an answer, a thank you, a question, a wish, “let me know”, “see you Friday” or another meeting, something that only happens if somebody else does something first, \
+something attached to that very message, and something others said they would do. When it is doubtful, it is empty. If there are several, take the one with the nearest day.
+
+“due” is the day it is promised for, as YYYY-MM-DD, worked out from the date of that message; “by the end of the week” is a Friday. Empty without a day.",
+    )
+}
+
+pub fn promises_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": { "items": { "type": "array", "items": {
+            "type": "object",
+            "properties": {
+                "n": { "type": "integer" },
+                "promise": { "type": "string" },
+                "due": { "type": "string" }
+            },
+            "required": ["n", "promise", "due"],
+            "additionalProperties": false
+        } } },
+        "required": ["items"],
+        "additionalProperties": false
+    })
+}
+
+/// What the user changes in texts that were written for them.
+pub fn learn() -> String {
+    with_rules(
+        "\
+Each of the “changes” is an email that was written for “me”: “written” is what it was, “sent” is what “me” made of it before sending. \
+Find habits of “me” that show in at least two of them: a greeting or sign-off they put in or take out, a tone, a length, words they always replace, how they write times or lists. \
+Return at most three, and none when nothing repeats. Most of the time there is one or none.
+
+“text” is one short sentence that tells somebody who writes for “me” what to do, such as “Start with the name alone, without Hi” or “Leave out the sentence that says thank you”. \
+It must be true for any email. Never put in what an email was about: no people, companies, dates, amounts or decisions. A fact that “me” corrected or added is no habit. \
+“seen_in” holds the “n” of the changes that show it.
+
+“known” is what was learned before, and “style” what “me” says about it. Don't repeat those. When a habit contradicts one of “known” or makes it more exact, put its “n” in “replaces”; otherwise that is 0. \
+Write in the language most of the changes are in.",
+    )
+}
+
+pub fn learn_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": { "lessons": { "type": "array", "items": {
+            "type": "object",
+            "properties": {
+                "text": { "type": "string" },
+                "seen_in": { "type": "array", "items": { "type": "integer" } },
+                "replaces": { "type": "integer" }
+            },
+            "required": ["text", "seen_in", "replaces"],
+            "additionalProperties": false
+        } } },
+        "required": ["lessons"],
         "additionalProperties": false
     })
 }

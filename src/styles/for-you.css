@@ -204,6 +204,22 @@
   align-items: center;
   padding: 8px 14px 4px 22px;
 }
+.sift-for-you-tidy > li:has(> span) {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 5px 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.sift-for-you-tidy > li > .sift-link {
+  flex-shrink: 0;
+  font-size: 12.5px;
+}
+.sift-for-you-what time[data-late] {
+  color: var(--danger-text);
+}
 /* Before an AI is connected. */
 .sift-for-you .sift-for-you-start {
   padding: 22px 22px 32px;
@@ -254,6 +270,13 @@
   font-size: 12.5px;
   line-height: 1.4;
   color: var(--fg-3);
+}
+.sift-hand-over > label em {
+  margin-left: 8px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 500;
+  color: var(--accent-text);
 }
 .sift-hand-over fieldset {
   display: flex;

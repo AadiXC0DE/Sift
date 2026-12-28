@@ -115,7 +115,7 @@ async fn an_older_mailbox_shows_images_and_never_stays_never() {
                 .await
                 .unwrap();
             db.write(|c| {
-                c.execute_batch("DROP TABLE follow_ups; UPDATE schema_version SET version=27;")?;
+                c.execute_batch("DROP TABLE facts; DROP TABLE facts_read; DROP TABLE faces; DROP TABLE promises; DROP TABLE changed_drafts; DROP TABLE lessons; DROP TABLE follow_ups; UPDATE schema_version SET version=27;")?;
                 Ok(())
             })
             .await

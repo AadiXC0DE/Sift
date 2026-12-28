@@ -1,6 +1,7 @@
 pub mod actions;
 pub mod ai;
 pub mod app_state;
+pub mod at_hand;
 pub mod attachments;
 pub mod background;
 pub mod badge;
@@ -13,8 +14,10 @@ pub mod db;
 pub mod demo;
 pub mod dto;
 pub mod errors;
+pub mod faces;
 pub mod follow_ups;
 pub mod labels;
+pub mod lessons;
 pub mod logging;
 pub mod mailto;
 pub mod mcp;
@@ -24,6 +27,7 @@ pub mod outgoing;
 pub mod people;
 pub mod portable;
 pub mod prepared;
+pub mod promises;
 pub mod provider;
 pub mod reminders;
 pub mod render;
@@ -228,6 +232,10 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             tauri::async_runtime::spawn(crate::prepared::run(app.app_handle().clone()));
             tauri::async_runtime::spawn(crate::sorting::run(app.app_handle().clone()));
             tauri::async_runtime::spawn(crate::follow_ups::run(app.app_handle().clone()));
+            tauri::async_runtime::spawn(crate::promises::run(app.app_handle().clone()));
+            tauri::async_runtime::spawn(crate::lessons::run(app.app_handle().clone()));
+            tauri::async_runtime::spawn(crate::faces::run(app.app_handle().clone()));
+            tauri::async_runtime::spawn(crate::at_hand::arrival::run(app.app_handle().clone()));
             // Bounded retention for finished work (P6.6). It never touches
             // pending, failed, uncertain or scheduled operations.
             let prune_app = app.app_handle().clone();
@@ -344,6 +352,10 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::ai::ai_connect,
             commands::ai::ai_disconnect,
             commands::ai::ai_models,
+            commands::ai::ai_draft_sent,
+            commands::ai::lessons_list,
+            commands::ai::lessons_put,
+            commands::ai::lessons_seen,
             commands::ai::ai_update,
             commands::ai::ai_run,
             commands::ai::ai_cancel,
@@ -491,6 +503,12 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::sorting::sorting_save,
             commands::sorting::sorting_move,
             commands::sorting::sorting_undo,
+            commands::faces::faces_known,
+            commands::at_hand::at_hand_codes,
+            commands::at_hand::at_hand_of_thread,
+            commands::at_hand::at_hand_coming,
+            commands::at_hand::at_hand_old_codes,
+            commands::at_hand::at_hand_hide,
         ])
         .build(tauri::generate_context!())?
         .run(|app, event| {

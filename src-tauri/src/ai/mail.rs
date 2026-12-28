@@ -251,6 +251,21 @@ pub async fn sent_to(
     .map_err(db_error)
 }
 
+/// Whether the user ever wrote to somebody.
+pub async fn wrote_to(db: &Db, account: &str, email: &str) -> Result<bool, SiftError> {
+    let (account, email) = (account.to_string(), email.trim().to_lowercase());
+    db.read(move |c| {
+        Ok(c.query_row(
+            "SELECT EXISTS (SELECT 1 FROM messages m, json_each(m.to_json) t WHERE m.account_id=?1
+               AND m.is_sent_by_me=1 AND m.is_draft=0 AND lower(json_extract(t.value,'$.e'))=?2)",
+            params![account, email],
+            |r| r.get(0),
+        )?)
+    })
+    .await
+    .map_err(db_error)
+}
+
 /// The user's own latest messages, for describing how they write. Very short
 /// ones say nothing about that.
 pub async fn recently_sent(

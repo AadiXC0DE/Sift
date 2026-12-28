@@ -375,6 +375,19 @@ pub async fn free_time(
     length: Option<u32>,
     user: Tz,
 ) -> Result<Option<Vec<slots::FreeDay>>, SiftError> {
+    let Some(busy) = busy_time(db, user).await? else {
+        return Ok(None);
+    };
+    let mut hours = store::hours(db).await?;
+    if let Some(length) = length {
+        hours.length = length.clamp(5, 8 * 60);
+    }
+    Ok(Some(slots::find(&busy, &hours, crate::db::now_ms(), user)))
+}
+
+/// When the user is taken in the coming weeks, without saying by what. None
+/// without a calendar, and an error when one of them is out of date.
+pub async fn busy_time(db: &Db, user: Tz) -> Result<Option<Vec<(i64, i64)>>, SiftError> {
     let calendars = all(db).await?;
     if calendars.is_empty() {
         return Ok(None);
@@ -392,17 +405,12 @@ pub async fn free_time(
             false,
         ));
     }
-    let mut hours = store::hours(db).await?;
-    if let Some(length) = length {
-        hours.length = length.clamp(5, 8 * 60);
-    }
     let me: HashSet<String> = my_addresses(db).await?.into_iter().collect();
     let now = crate::db::now_ms();
-    let busy: Vec<(i64, i64)> = calendars
+    let busy = calendars
         .iter()
-        .flat_map(|(_, c)| c.busy(now, slots::horizon(now), user, &me))
-        .collect();
-    Ok(Some(slots::find(&busy, &hours, now, user)))
+        .flat_map(|(_, c)| c.busy(now, slots::horizon(now), user, &me));
+    Ok(Some(busy.collect()))
 }
 
 /// The calendar that comes with the demo mailbox.

@@ -115,7 +115,7 @@ export function ThreadView({
   onReply: (
     mode: string,
     context: ComposeContext,
-    start?: Pick<ComposeRequest, 'write' | 'suggested' | 'chosen'>,
+    start?: Pick<ComposeRequest, 'write' | 'suggested' | 'chosen' | 'facts'>,
   ) => void;
   /** A modal overlay (compose, palette, settings) covers the reader. */
   obscured?: boolean;
@@ -431,13 +431,17 @@ export function ThreadView({
   const answersNewest = detail != null && focusMsg === detail.messages.length - 1;
   const reply = (mode: 'reply' | 'reply_all', start?: { write: string }) => {
     if (!replyContext) return;
-    const suggested = start || !answersNewest ? undefined : readyReplies[0]?.text;
-    onReply(mode, replyContext, { suggested, ...start });
+    const ready = start || !answersNewest ? undefined : readyReplies[0];
+    onReply(mode, replyContext, { suggested: ready?.text, facts: ready?.facts, ...start });
   };
   const choose = (n: number) => {
-    const chosen = readyReplies[n]?.text;
+    const chosen = readyReplies[n];
     if (chosen && detail) {
-      onReply('reply', { ...replyContext!, messageId: detail.messages.at(-1)?.id }, { chosen });
+      onReply(
+        'reply',
+        { ...replyContext!, messageId: detail.messages.at(-1)?.id },
+        { chosen: chosen.text, facts: chosen.facts },
+      );
     }
   };
   const summaryOpen =

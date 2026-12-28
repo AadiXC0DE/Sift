@@ -113,6 +113,13 @@ pub async fn person(db: &Db, email: &str, user: Tz) -> Result<Person, SiftError>
     })
 }
 
+/// The next meeting with somebody.
+pub async fn meeting_with(db: &Db, email: &str, user: Tz) -> Result<Option<Meeting>, SiftError> {
+    let address = plain(email);
+    let people = db.read(move |c| addresses(c, &address));
+    next_meeting(db, &people.await.map_err(db_error)?, user).await
+}
+
 fn db_error(e: anyhow::Error) -> SiftError {
     SiftError::app("db", e.to_string(), false)
 }

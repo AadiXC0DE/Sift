@@ -8,6 +8,9 @@ use serde_json::Value;
 pub struct ReplyIdea {
     pub label: String,
     pub text: String,
+    /// What in it is from other mail.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub facts: Vec<Fact>,
 }
 
 /// The message being written, as far as the user has got.
@@ -21,6 +24,14 @@ pub(super) struct Writing<'a> {
 }
 
 impl Runner<'_> {
+    /// How the user writes: what they say about it, and what Sift learned from
+    /// what they change.
+    pub(super) async fn voice(&self) -> Result<String, SiftError> {
+        let learned = crate::lessons::texts(&self.state.db).await?;
+        let style = self.config.style.trim();
+        Ok(format!("{style}\n{learned}").trim().to_string())
+    }
+
     /// Everything a model needs to write as the user would.
     pub(super) async fn writing(&self, about: Writing<'_>) -> Result<Value, SiftError> {
         let state = self.state;
@@ -29,7 +40,7 @@ impl Runner<'_> {
             "me": self.me(about.account_id).await?,
             "to": about.to,
             "subject": about.subject,
-            "style": self.config.style,
+            "style": self.voice().await?,
             "today": mail::local_date(crate::db::now_ms()),
         });
         if let Some(thread) = about.thread_id {
@@ -37,6 +48,10 @@ impl Runner<'_> {
             let mail = mail::conversation(state, about.owner, thread).await?;
             if mail.is_empty() {
                 return Err(SiftError::NotFound("conversation".into()));
+            }
+            let newest = mail.last().map(|m| m.text.clone()).unwrap_or_default();
+            if let Some(taken) = calendar::taken(state, &newest).await {
+                data["taken"] = taken;
             }
             let (mut messages, omitted) = mail::fit(mail, self.budget());
             self.read_files(&mut messages, files::From::Stored).await?;
@@ -50,6 +65,9 @@ impl Runner<'_> {
             data["earlier_mail"] = earlier.iter().map(|m| clip(&m.text, 1_500)).collect();
             if let Some(note) = self.note_about(person).await? {
                 data["note_about_recipient"] = note;
+            }
+            if let Some(meeting) = calendar::next_meeting(state, person).await {
+                data["next_meeting"] = meeting;
             }
         }
         Ok(data)
@@ -89,27 +107,71 @@ impl Runner<'_> {
             })
             .await?;
         let private = people::Private::of(&data);
-        #[derive(Deserialize)]
-        struct Replies {
-            replies: Vec<ReplyIdea>,
+        let request = Request {
+            instructions: prompt::replies(),
+            data,
+            schema: Some(prompt::replies_schema()),
+            quick: true,
+        };
+        let first: Replies = parse_json(&self.request(&request, false).await?)?;
+        let mut replies = usable(first.replies);
+        if !replies.is_empty() && !first.missing.is_empty() {
+            let informed = self
+                .informed(
+                    account_id,
+                    thread_id,
+                    newest.address(),
+                    request.data,
+                    first.missing,
+                )
+                .await?;
+            if !informed.is_empty() {
+                replies = informed;
+            }
         }
-        let answer = self
-            .request(
-                &Request {
-                    instructions: prompt::replies(),
-                    data,
-                    schema: Some(prompt::replies_schema()),
-                    quick: true,
-                },
-                false,
-            )
-            .await?;
-        let mut replies = usable(parse_json::<Replies>(&answer)?.replies);
         replies.retain(|r| !private.is_in(&r.label) && !private.is_in(&r.text));
         Ok(Output {
             replies,
             ..Default::default()
         })
+    }
+
+    /// The same replies with facts from other mail, or none when there is
+    /// nothing to add. Nobody asked for this, so it is only done for somebody
+    /// the user has written to before.
+    pub(super) async fn informed(
+        &self,
+        account_id: &str,
+        thread_id: &str,
+        sender: &str,
+        mut data: Value,
+        missing: Vec<String>,
+    ) -> Result<Vec<ReplyIdea>, SiftError> {
+        let searches = look_up::usable_searches(missing);
+        let db = &self.state.db;
+        if searches.is_empty() || !mail::wrote_to(db, account_id, sender).await? {
+            return Ok(vec![]);
+        }
+        let found = self
+            .look_up(account_id, &searches, Some(thread_id), files::From::Stored)
+            .await?;
+        if found.is_empty() {
+            return Ok(vec![]);
+        }
+        data["looked_for"] = json!(searches);
+        data["found"] = json!(found.as_data());
+        let request = Request {
+            instructions: prompt::informed_replies(),
+            data,
+            schema: Some(prompt::replies_schema()),
+            quick: true,
+        };
+        let second: Replies = parse_json(&self.request(&request, false).await?)?;
+        let mut replies = usable(second.replies);
+        for reply in &mut replies {
+            (reply.text, reply.facts) = found.place(&reply.text);
+        }
+        Ok(replies)
     }
 
     /// The next few words, while the user is writing. This one is asked for by
@@ -130,7 +192,7 @@ impl Runner<'_> {
             "me": self.me(about.account_id).await?,
             "to": about.to,
             "subject": about.subject,
-            "style": self.config.style,
+            "style": self.voice().await?,
             "today": mail::local_date(crate::db::now_ms()),
             "before": tail(before, WRITTEN_CHARS),
             "line": line,
@@ -185,6 +247,13 @@ impl Runner<'_> {
             ..Default::default()
         })
     }
+}
+
+#[derive(Deserialize)]
+struct Replies {
+    replies: Vec<ReplyIdea>,
+    #[serde(default)]
+    missing: Vec<String>,
 }
 
 /// Of a message being written, of the ones before it, and how many of those.
@@ -256,6 +325,8 @@ pub(super) fn usable(ideas: Vec<ReplyIdea>) -> Vec<ReplyIdea> {
         .map(|idea| ReplyIdea {
             label: idea.label.trim().trim_end_matches('.').to_string(),
             text: idea.text.trim().to_string(),
+            // Only Sift says where something is from.
+            facts: vec![],
         })
         .filter(|i| !i.label.is_empty() && !i.text.is_empty() && i.label.chars().count() <= 48)
         .filter(|i| seen.insert(i.label.to_lowercase()))
@@ -304,6 +375,7 @@ mod tests {
         let idea = |label: &str, text: &str| ReplyIdea {
             label: label.into(),
             text: text.into(),
+            facts: vec![],
         };
         let long = "x".repeat(49);
         let all = usable(vec![

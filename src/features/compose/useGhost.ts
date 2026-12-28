@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { Editor } from '@tiptap/react';
+import type { AiFact } from '../ai/ipc';
 import { useAiRun } from '../ai/useAiRun';
 import {
   acceptGhost,
@@ -35,6 +36,7 @@ export function useGhost({
   whileWriting,
   context,
   onWritten,
+  onFacts,
 }: {
   editor: Editor | null;
   enabled: boolean;
@@ -42,12 +44,14 @@ export function useGhost({
   /** Offer the next words at a pause, without being asked. */
   whileWriting: boolean;
   context: () => DraftContext;
-  /** Text went into the message. */
-  onWritten: (text: string) => void;
+  /** Text went into the message. `whole` when all of it is from the AI. */
+  onWritten: (text: string, whole: boolean) => void;
+  /** What is on offer has these facts from other mail. */
+  onFacts: (facts: AiFact[]) => void;
 }) {
   const run = useAiRun();
-  const latest = useRef({ enabled, replying, context, onWritten });
-  latest.current = { enabled, replying, context, onWritten };
+  const latest = useRef({ enabled, replying, context, onWritten, onFacts });
+  latest.current = { enabled, replying, context, onWritten, onFacts };
   const asking = useRef(false);
   /** Escape was the answer to an offer, so Tab leaves this message now. */
   const declined = useRef(false);
@@ -89,9 +93,10 @@ export function useGhost({
         (text) => offer(text, true),
       ).then((output) => {
         if (output?.text) offer(output.text, false);
+        if (output?.facts?.length) latest.current.onFacts(output.facts);
         else if (asking.current && !editor.isDestroyed) hideGhost(editor);
         asking.current = false;
-        if (wish && output?.text) latest.current.onWritten(acceptGhost(editor));
+        if (wish && output?.text) latest.current.onWritten(acceptGhost(editor), whole);
       });
       return true;
     },
@@ -168,7 +173,7 @@ export function useGhost({
       const offered = acceptWord(editor);
       if (!offered) return atEnd(editor.state) && typed(editor.state.doc) !== '' && ask();
       // All of it: what the user still has to fill in can be further on.
-      onWritten(offered);
+      onWritten(offered, false);
       return true;
     }
     if (e.key === 'Tab' && !e.shiftKey && !command) {
@@ -176,7 +181,8 @@ export function useGhost({
       if (ghostText(editor)) {
         // Taken, so they are worth offering.
         passedOver.current = -1;
-        onWritten(acceptGhost(editor));
+        const whole = !typed(editor.state.doc);
+        onWritten(acceptGhost(editor), whole);
         return true;
       }
       return !declined.current && !typed(editor.state.doc) && ask();
@@ -184,5 +190,8 @@ export function useGhost({
     return false;
   };
 
-  return { ask, dismiss, onKey, error: run.error, asking: run.state === 'running' };
+  const asks = run.state === 'running';
+  // Until the first words are there.
+  const searches = asks && !run.text ? run.searches : [];
+  return { ask, dismiss, onKey, error: run.error, asking: asks, searches };
 }

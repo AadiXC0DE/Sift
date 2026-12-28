@@ -527,6 +527,14 @@ async fn backfill_loop(
                         horizon_days,
                     ) => {}
                 }
+                tokio::select! {
+                    _ = cancel.cancelled() => return,
+                    read = crate::at_hand::arrival::read_more(&state.db, account_id, &*provider, &state.gate) => {
+                        if let Err(e) = read {
+                            log::warn!("reading more of older messages failed: {e}");
+                        }
+                    }
+                }
                 if !state.is_current(account_id, generation).await {
                     return;
                 }
@@ -632,6 +640,7 @@ async fn partial_tick(
             changed_threads,
             new_inbox,
         }) => {
+            crate::at_hand::arrival::read_codes_now(&state.db, provider, &new_inbox).await;
             on_partial_synced(state, host, account_id, &changed_threads, &new_inbox).await;
         }
         Ok(PartialOutcome::NeedsFull) => {
@@ -677,6 +686,7 @@ pub(crate) async fn on_partial_synced(
     if !changed_threads.is_empty() {
         state.prepared.mail_arrived();
         state.sorting.mail_arrived();
+        state.promises.mail_arrived();
     }
     notify_new(&state.db, host, new_inbox).await;
     // The same query the sidebar uses (P8.4): the OS badge and the UI
@@ -902,6 +912,8 @@ async fn notify_new(db: &Db, host: &RuntimeHost, items: &[crate::provider::NewMa
                 .await
                 .unwrap_or(false)
         };
+        let message = crate::dto::MessageRef::new(item.account_id.clone(), item.message_id.clone());
+        let code = db.facts_code_of(&message).await.unwrap_or(None);
         notices.push(crate::notify::Notice {
             account_id: item.account_id.clone(),
             thread_id: item.thread_id.clone(),
@@ -910,6 +922,7 @@ async fn notify_new(db: &Db, host: &RuntimeHost, items: &[crate::provider::NewMa
             subject: item.subject.clone(),
             in_inbox,
             is_vip,
+            code,
         });
     }
     let results = crate::notify::deliver_new_mail(db, host, &notices).await;
