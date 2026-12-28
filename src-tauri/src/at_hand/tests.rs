@@ -929,11 +929,11 @@ fn the_brief_names_one_thing_and_counts_more() {
     );
     assert_eq!(line(&[parcel()], true).unwrap(), "Today: a parcel.");
     assert_eq!(
-        line(&[bill.clone()], false).unwrap(),
+        line(std::slice::from_ref(&bill), false).unwrap(),
         "€84.20 to Halden Energy is due."
     );
     assert_eq!(
-        line(&[flight.clone()], false).unwrap(),
+        line(std::slice::from_ref(&flight), false).unwrap(),
         "Flight to Lisbon at 09:05."
     );
     assert_eq!(

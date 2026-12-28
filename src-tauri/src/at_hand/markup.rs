@@ -398,7 +398,7 @@ mod tests {
             "//<![CDATA[\n{\"@type\":\"Order\",\n\"orderNumber\":\"7\"};\n//]]>",
             "{&quot;@type&quot;:&quot;Order&quot;,&quot;orderNumber&quot;:&quot;7&quot;}",
         ] {
-            assert_eq!(ld(text), [wanted.clone()], "{text}");
+            assert_eq!(ld(text), std::slice::from_ref(&wanted), "{text}");
         }
         assert_eq!(
             ld("{\"@type\":\"Order\",\"name\":\"a\nb\"}")[0]["name"],

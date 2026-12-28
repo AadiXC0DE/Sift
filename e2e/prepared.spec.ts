@@ -35,7 +35,7 @@ test('nothing changes until it is turned on, and turning it off takes everything
   await page.keyboard.press('Escape');
 
   await expect(page.getByRole('button', { name: 'Catch up' })).toHaveCount(0);
-  await expect(forYou(page)).toHaveText('8');
+  await expect(forYou(page)).toHaveText('7');
   const contract = page.getByRole('option', { name: /Jonas Weber.*Countersign the signed contract/ });
   await expect(contract).toBeVisible();
   await expect(contract).toHaveAttribute('data-unread', 'true');
@@ -61,7 +61,7 @@ test('new mail gets its line by itself', async ({ page }) => {
   });
   await expect(dialog.getByText('7 used today')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(row(page, 'late')).toContainText('Is Friday at three still fine?');
+  await expect(row(page, 'late')).toContainText('The photos from the weekend are online');
 });
 
 test('done, archived and answered mail leaves what waits', async ({ page }) => {
@@ -70,7 +70,7 @@ test('done, archived and answered mail leaves what waits', async ({ page }) => {
   await page.keyboard.press('g');
   await page.keyboard.press('c');
   const items = page.locator('.sift-for-you-item');
-  await expect(items).toHaveCount(8);
+  await expect(items).toHaveCount(10);
   const card = (id: string) => page.getByTestId(`for-you-${id}`);
   // The longest first in each part, and last what the user waits for.
   await expect(items.first()).toContainText('Karin Lindqvist');

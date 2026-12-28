@@ -144,7 +144,7 @@ test('each mail leads with the one thing somebody needs from it', async ({ page 
   await expect(await read(page, 'h-table')).toContainText('7:30 PM');
   const bill = await read(page, 'h-bill');
   await expect(bill).toContainText('€84.20');
-  await expect(bill).toContainText('Due in 3 days');
+  await expect(bill).toContainText('Due in 2 days');
   await expect(bill.getByRole('button'), 'nothing here pays').toHaveText(['Not right?']);
 });
 

@@ -87,7 +87,7 @@ const DEMO: Record<string, Fact> = {
     who: 'Halden Energy',
     amount: '€84.20',
     currency: null,
-    day: day(3),
+    day: day(2),
     number: '90077123',
     paid: false,
   },

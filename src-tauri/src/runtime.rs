@@ -243,6 +243,8 @@ async fn poll_loop(
     cancel: &CancellationToken,
     host: &RuntimeHost,
 ) {
+    // Gmail's list of addresses, once in each run of the app.
+    let mut listed = false;
     loop {
         let settings = state.db.settings_get().await.unwrap_or_default();
         // Focused/background distinction comes from the window; poll at the
@@ -264,6 +266,14 @@ async fn poll_loop(
                         partial_tick(state, account_id, generation, cancel, &*provider, host)
                     })
                     .await;
+                if !listed && state.is_current(account_id, generation).await {
+                    let list = crate::addresses::gmail::refresh(&state.db, &*provider, account_id);
+                    let list = list.await;
+                    listed = list.is_ok();
+                    if list.is_ok_and(|changed| changed) {
+                        addresses_changed(host, account_id);
+                    }
+                }
                 // Remote drafts that were created or edited elsewhere become
                 // editable local drafts (P5.2). Best effort: an unreachable
                 // server must not stop the mailbox from syncing, and an
@@ -640,7 +650,6 @@ async fn partial_tick(
             changed_threads,
             new_inbox,
         }) => {
-            crate::at_hand::arrival::read_codes_now(&state.db, provider, &new_inbox).await;
             on_partial_synced(state, host, account_id, &changed_threads, &new_inbox).await;
         }
         Ok(PartialOutcome::NeedsFull) => {
@@ -655,6 +664,15 @@ async fn partial_tick(
             );
         }
     }
+}
+
+/// The addresses of an account, or what is known about them, are not what the
+/// user interface has.
+fn addresses_changed(host: &RuntimeHost, account_id: &str) {
+    (host.emit)(
+        "addresses:changed",
+        serde_json::json!({ "account_id": account_id }),
+    );
 }
 
 /// The provider answered. When it did not before, the user interface hears of
@@ -688,10 +706,20 @@ pub(crate) async fn on_partial_synced(
         state.sorting.mail_arrived();
         state.promises.mail_arrived();
     }
+    // The list has the mail already; the notification waits for its code.
+    let provider = state.providers.read().await.get(account_id).cloned();
+    if let Some(provider) = provider {
+        crate::at_hand::arrival::read_codes_now(&state.db, &*provider, new_inbox).await;
+    }
     notify_new(&state.db, host, new_inbox).await;
     // The same query the sidebar uses (P8.4): the OS badge and the UI
     // count are computed from one definition, so they cannot disagree.
     refresh_badge(state, host).await;
+    match crate::addresses::sent::check(&state.db, account_id).await {
+        Ok(true) => addresses_changed(host, account_id),
+        Ok(false) => {}
+        Err(e) => log::warn!("the copies in Sent could not be compared: {e}"),
+    }
     // A snoozed thread that received an incoming message is live
     // again: wake it by the same policy as a due timer (P6.5).
     let touched: Vec<String> = changed_threads

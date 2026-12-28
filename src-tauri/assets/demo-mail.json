@@ -349,7 +349,7 @@
       "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
       "subject": "Your electricity bill",
       "labels": ["INBOX"],
-      "html": "<p>Hi Nora,</p><p>Here is your bill for last month. You used 412 kWh, a little less than the month before.</p><table><tr><td>Invoice number</td><td>90077123</td></tr><tr><td>Amount due</td><td>€84.20</td></tr><tr><td>Due date</td><td>[[+3 long]]</td></tr></table><p>Halden Energy</p>"
+      "html": "<p>Hi Nora,</p><p>Here is your bill for last month. You used 412 kWh, a little less than the month before.</p><table><tr><td>Invoice number</td><td>90077123</td></tr><tr><td>Amount due</td><td>€84.20</td></tr><tr><td>Due date</td><td>[[+2 long]]</td></tr></table><p>Halden Energy</p>"
     },
     {
       "id": "h-oldcode-1", "thread": "h-oldcode-1", "account": "home", "hoursAgo": 75,
