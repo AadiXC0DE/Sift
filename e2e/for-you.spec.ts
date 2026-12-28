@@ -136,7 +136,7 @@ test('by keyboard: down the list, yes, done, and back', async ({ page }) => {
   await expect(card(page, 'h-mum')).toHaveAttribute('data-current', 'true');
   await page.keyboard.press('Control+Enter');
   await expect(card(page, 'h-mum')).toHaveCount(0);
-  await expect(card(page, 'w-review')).toHaveAttribute('data-current', 'true');
+  await expect(card(page, 'w-costs')).toHaveAttribute('data-current', 'true');
   expect(await sent(page)).toHaveLength(1);
 });
 
