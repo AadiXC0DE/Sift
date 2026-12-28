@@ -32,6 +32,9 @@ pub struct Tab {
     /// Instead of a search: who or what belongs in it, in the user's own words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
+    /// New mail in it comes without a notification.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet: bool,
 }
 
 pub async fn load(db: &Db) -> anyhow::Result<Vec<Tab>> {
@@ -118,6 +121,7 @@ pub(crate) fn check(tabs: Vec<Tab>) -> Result<Vec<Tab>, SiftError> {
                 name,
                 query,
                 words,
+                quiet: tab.quiet,
             })
         })
         .collect()
@@ -220,6 +224,33 @@ pub fn placed(tabs: &[Tab], otherwise: &str) -> Condition {
     out
 }
 
+/// The tab a conversation is in, if it is in one.
+pub async fn of_thread<'a>(
+    db: &Db,
+    tabs: &'a [Tab],
+    account: &str,
+    thread: &str,
+) -> Result<Option<&'a Tab>, SiftError> {
+    if tabs.is_empty() {
+        return Ok(None);
+    }
+    let place = placed(tabs, "NULL");
+    let sql = format!(
+        "SELECT {} FROM threads t WHERE t.account_id=? AND t.id=?",
+        place.sql
+    );
+    let mut values = place.values;
+    values.extend([account, thread].map(|id| Value::Text(id.into())));
+    let at: Option<u32> = db
+        .read(move |c| {
+            let row = c.query_row(&sql, rusqlite::params_from_iter(values), |r| r.get(0));
+            Ok(row.optional()?.flatten())
+        })
+        .await
+        .map_err(|e| SiftError::app("db", e.to_string(), false))?;
+    Ok(at.and_then(|at| tabs.get(at as usize)))
+}
+
 /// How many conversations in the inbox a search for a tab would match, while
 /// it is being written.
 pub async fn count(db: &Db, account_ids: &[String], query: &str) -> Result<i64, SiftError> {
@@ -254,7 +285,7 @@ mod tests {
             id: id.into(),
             name: name.into(),
             query: query.into(),
-            words: None,
+            ..Default::default()
         }
     }
 

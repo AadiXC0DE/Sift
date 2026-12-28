@@ -9,11 +9,13 @@ use sift::ai::providers::chatgpt::Session;
 use sift::app_state::AppState;
 use sift::db::Db;
 use sift::dto::{ThreadsQuery, View};
+use sift::notify::{arrived, NotificationRequest};
 use sift::provider::imap::{conn::ImapPool, provider::GmailImapProvider};
-use sift::provider::{Cursor, DbSink, Provider};
+use sift::provider::{Cursor, DbSink, NewMail, PartialOutcome, Provider};
+use sift::runtime::RuntimeHost;
 use sift::sorting;
-use sift::tabs::{Tab, REST};
-use std::sync::Arc;
+use sift::tabs::{self, Tab, REST};
+use std::sync::{Arc, Mutex};
 use support::fake_imap::FakeGmail;
 use wiremock::{matchers::any, Mock, MockServer, ResponseTemplate};
 
@@ -87,12 +89,15 @@ impl Ctx {
             .unwrap();
     }
 
-    async fn poll(&self) {
+    async fn poll(&self) -> Vec<NewMail> {
         let db = &self.state.db;
         let account = db.accounts_get(&self.account).await.unwrap().unwrap();
         let cursor = Cursor::parse(&account.history_id.unwrap_or_default());
         let sink = DbSink::new(db.clone());
-        self.provider.partial_sync(&cursor, &sink).await.unwrap();
+        match self.provider.partial_sync(&cursor, &sink).await.unwrap() {
+            PartialOutcome::Synced { new_inbox, .. } => new_inbox,
+            PartialOutcome::NeedsFull => panic!("the cursor was good"),
+        }
     }
 
     /// Save a tab in words. It began just before the newest mail arrives.
@@ -201,4 +206,153 @@ async fn synced_mail_is_sorted_once_and_stays_sorted_through_later_syncs() {
     ctx.gmail.renumber("all");
     ctx.import().await;
     assert!(ctx.listed("Investors").await.is_empty());
+}
+
+/// Records what would have been shown.
+#[derive(Default, Clone)]
+struct Banners(Arc<Mutex<Vec<NotificationRequest>>>);
+
+impl Banners {
+    fn host(&self) -> RuntimeHost {
+        let shown = self.0.clone();
+        RuntimeHost {
+            emit: Arc::new(|_, _| {}),
+            notify_os: Arc::new(move |request| {
+                shown.lock().unwrap().push(request);
+                true
+            }),
+            focused: Arc::new(|| false),
+            notifications_available: Arc::new(|| true),
+            badge: Arc::new(|_| {}),
+        }
+    }
+
+    /// The first line of each banner since the last look, in order.
+    fn take(&self) -> Vec<String> {
+        let shown = std::mem::take(&mut *self.0.lock().unwrap());
+        shown.into_iter().map(|r| r.title).collect()
+    }
+}
+
+impl Ctx {
+    async fn quiet(&self, tab: &str) {
+        let mut tabs = tabs::load(&self.state.db).await.unwrap();
+        tabs.iter_mut().find(|t| t.id == tab).unwrap().quiet = true;
+        tabs::save(&self.state.db, tabs).await.unwrap();
+    }
+
+    fn arrives(&self, from: &str, subject: &str) -> u64 {
+        let inbox = vec!["INBOX".to_string()];
+        self.gmail.deliver("all", from, subject, inbox, true)
+    }
+}
+
+#[tokio::test]
+async fn mail_in_a_quiet_tab_is_not_announced_also_after_a_restart() {
+    let ctx = Ctx::new(json!({ "items": [] })).await;
+    let search = |id: &str, query: &str, quiet: bool| Tab {
+        id: id.into(),
+        name: id.into(),
+        query: query.into(),
+        quiet,
+        ..Default::default()
+    };
+    let tabs = vec![
+        search("Bills", "subject:invoice", true),
+        search("Family", "from:maya", false),
+    ];
+    tabs::save(&ctx.state.db, tabs.clone()).await.unwrap();
+    // Closed and opened again.
+    let again = Db::open(ctx._dir.path()).unwrap();
+    assert_eq!(tabs::load(&again).await.unwrap(), tabs);
+    let state = AppState::new(again, ctx._dir.path().to_path_buf());
+
+    let banners = Banners::default();
+    ctx.arrives("Power", "Your invoice for June");
+    ctx.arrives("Maya", "Dinner on Friday");
+    ctx.arrives("Zoe", "Hello");
+    let new = ctx.poll().await;
+    assert_eq!(new.len(), 3);
+    arrived::new_mail(&state, &banners.host(), &new).await;
+    let mut shown = banners.take();
+    shown.sort();
+    assert_eq!(shown, ["Maya", "Zoe"]);
+
+    // Its own switch, and not the order of the tabs, decides.
+    ctx.quiet("Family").await;
+    ctx.arrives("Maya", "And bring bread");
+    let new = ctx.poll().await;
+    arrived::new_mail(&state, &banners.host(), &new).await;
+    assert!(banners.take().is_empty());
+}
+
+#[tokio::test]
+async fn a_quiet_tab_in_words_never_announces_its_mail_first() {
+    let answer = json!({ "items": [
+        { "n": 1, "tab": "t1", "reason": "asks for your deck" },
+        { "n": 2, "tab": null, "reason": "" },
+    ] });
+    let ctx = Ctx::new(answer).await;
+    ctx.sorts_into("Investors", "Who wants to invest").await;
+    ctx.quiet("Investors").await;
+    let (banners, state) = (Banners::default(), &ctx.state);
+
+    ctx.arrives("Zoe", "Your deck, please");
+    ctx.arrives("Maya", "Dinner on Friday");
+    let new = ctx.poll().await;
+    arrived::new_mail(state, &banners.host(), &new).await;
+    assert!(banners.take().is_empty(), "nobody knows yet");
+    arrived::sorted(state, &banners.host()).await;
+    assert!(banners.take().is_empty(), "still not");
+    ctx.sort().await;
+    arrived::sorted(state, &banners.host()).await;
+    assert_eq!(ctx.listed("Investors").await, ["Your deck, please"]);
+    assert_eq!(banners.take(), ["Maya"]);
+    arrived::sorted(state, &banners.host()).await;
+    assert!(banners.take().is_empty(), "once");
+
+    // Read on the phone before the answer came: no news any more.
+    let id = ctx.arrives("Ada", "Lunch?");
+    let new = ctx.poll().await;
+    arrived::new_mail(state, &banners.host(), &new).await;
+    ctx.gmail.set_flag(id, "\\Seen", true);
+    ctx.poll().await;
+    ctx.sort().await;
+    arrived::sorted(state, &banners.host()).await;
+    assert!(banners.take().is_empty());
+
+    // When the AI can't answer, the mail stays in the inbox and is announced.
+    ctx.arrives("Bo", "Still on for Monday?");
+    let new = ctx.poll().await;
+    arrived::new_mail(state, &banners.host(), &new).await;
+    ctx.ai.reset().await;
+    ctx.sort().await;
+    arrived::sorted(state, &banners.host()).await;
+    assert_eq!(banners.take(), ["Bo"]);
+}
+
+#[tokio::test]
+async fn a_loud_tab_in_words_and_a_search_in_front_wait_for_nobody() {
+    let ctx = Ctx::new(json!({ "items": [] })).await;
+    ctx.sorts_into("Investors", "Who wants to invest").await;
+    let banners = Banners::default();
+    ctx.arrives("Zoe", "Your deck, please");
+    let new = ctx.poll().await;
+    arrived::new_mail(&ctx.state, &banners.host(), &new).await;
+    assert_eq!(banners.take(), ["Zoe"], "no tab is quiet");
+
+    ctx.quiet("Investors").await;
+    let mut tabs = tabs::load(&ctx.state.db).await.unwrap();
+    let family = Tab {
+        id: "f".into(),
+        name: "Family".into(),
+        query: "from:maya".into(),
+        ..Default::default()
+    };
+    tabs.insert(0, family);
+    tabs::save(&ctx.state.db, tabs).await.unwrap();
+    ctx.arrives("Maya", "Dinner on Friday");
+    let new = ctx.poll().await;
+    arrived::new_mail(&ctx.state, &banners.host(), &new).await;
+    assert_eq!(banners.take(), ["Maya"], "the AI is never asked about it");
 }

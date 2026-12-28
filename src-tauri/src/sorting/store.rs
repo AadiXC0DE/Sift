@@ -133,6 +133,27 @@ pub(super) async fn next(
     tabs: &[Tab],
     limit: usize,
 ) -> Result<Vec<Conversation>, SiftError> {
+    unsorted(db, accounts, tabs, limit, None).await
+}
+
+/// Whether one conversation is among them.
+pub(super) async fn is_next(
+    db: &Db,
+    account: (i64, String),
+    tabs: &[Tab],
+    thread: &str,
+) -> Result<bool, SiftError> {
+    let found = unsorted(db, vec![account], tabs, 1, Some(thread)).await?;
+    Ok(!found.is_empty())
+}
+
+async fn unsorted(
+    db: &Db,
+    accounts: Vec<(i64, String)>,
+    tabs: &[Tab],
+    limit: usize,
+    only: Option<&str>,
+) -> Result<Vec<Conversation>, SiftError> {
     let own = in_words(tabs);
     let Some(first) = own.first().filter(|_| !accounts.is_empty()) else {
         return Ok(vec![]);
@@ -144,6 +165,8 @@ pub(super) async fn next(
         .flat_map(|(since, id)| [Value::Text(id), Value::Integer(since)]);
     let mut values: Vec<Value> = values.collect();
     values.append(&mut left.values);
+    values.extend(only.map(|id| Value::Text(id.into())));
+    let only = only.map_or("", |_| " AND t.id=?");
     // An account that was added later brings old mail with it.
     let sql = format!(
         "WITH since (account_id, at) AS (VALUES {since})
@@ -155,7 +178,7 @@ pub(super) async fn next(
            AND NOT EXISTS (SELECT 1 FROM sorted d WHERE d.account_id=t.account_id AND d.thread_id=t.id
              AND d.message_id=m.id AND (d.tries=0 OR d.tries>={MAX_TRIES}))
            AND (SELECT count(*) FROM sort_examples e WHERE e.account_id=t.account_id AND e.thread_id=t.id
-             AND e.belongs=0)<{}{}
+             AND e.belongs=0)<{}{}{only}
          ORDER BY m.internal_date DESC LIMIT {limit}",
         Db::inbox_condition(),
         own.len(),

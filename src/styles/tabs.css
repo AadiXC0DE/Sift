@@ -26,8 +26,19 @@
   align-items: center;
   border-bottom: 1px solid var(--border);
 }
-.sift-tabs-own li:first-child {
-  border-top: 1px solid var(--border);
+/* What the switches are for, over their column. */
+.sift-tabs-own li[aria-hidden] {
+  justify-content: flex-end;
+  padding: 0 62px 6px 0;
+  font-size: 12px;
+}
+.sift-tabs-own li[aria-hidden] > span {
+  width: 48px;
+  text-align: center;
+}
+.sift-tabs-own li > label {
+  justify-content: center;
+  width: 48px;
 }
 .sift-tabs-own li > button:first-child {
   display: flex;

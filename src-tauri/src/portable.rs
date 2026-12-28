@@ -332,9 +332,9 @@ mod tests {
             .unwrap();
         let hi = serde_json::to_string(&[snippet("hi", "Hello")]).unwrap();
         old.setting_set_raw("snippets", &hi).await.unwrap();
-        tabs::save(&old, vec![tab("t1", "Clients", "from:acme.com")])
-            .await
-            .unwrap();
+        let mut clients = tab("t1", "Clients", "from:acme.com");
+        clients.quiet = true;
+        tabs::save(&old, vec![clients]).await.unwrap();
         let file = export(&old).await.unwrap();
         for private in ["ada@", "acc-secret", "codex", "keepRunning"] {
             assert!(!file.contains(private), "{private}");
@@ -359,6 +359,7 @@ mod tests {
             names.iter().map(|t| &t.name).collect::<Vec<_>>(),
             ["Bills", "Clients"]
         );
+        assert!(!names[0].quiet && names[1].quiet);
         // Twice is the same as once.
         import(&new, &file).await.unwrap();
         assert_eq!(tabs::load(&new).await.unwrap(), names);

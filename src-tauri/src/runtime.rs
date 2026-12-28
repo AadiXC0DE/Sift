@@ -711,7 +711,7 @@ pub(crate) async fn on_partial_synced(
     if let Some(provider) = provider {
         crate::at_hand::arrival::read_codes_now(&state.db, &*provider, new_inbox).await;
     }
-    notify_new(&state.db, host, new_inbox).await;
+    crate::notify::arrived::new_mail(state, host, new_inbox).await;
     // The same query the sidebar uses (P8.4): the OS badge and the UI
     // count are computed from one definition, so they cannot disagree.
     refresh_badge(state, host).await;
@@ -911,65 +911,6 @@ async fn emit_store(host: &RuntimeHost, account_id: &str, changed: &[(String, St
         "store:labels",
         serde_json::json!({ "account_id": account_id }),
     );
-}
-
-/// Announce newly arrived Inbox mail (P8.4).
-///
-/// Rust raises the notification; the frontend only receives the state event, so
-/// there is exactly one banner per message and no second sender to duplicate
-/// it. Delivery is recorded durably before anything is shown, so a replayed
-/// sync or a restart stays quiet.
-async fn notify_new(db: &Db, host: &RuntimeHost, items: &[crate::provider::NewMail]) {
-    if items.is_empty() {
-        return;
-    }
-    let settings = db.settings_get().await.unwrap_or_default();
-    let policy = crate::notify::Policy::from_settings(&settings);
-    let mut notices: Vec<crate::notify::Notice> = Vec::with_capacity(items.len());
-    for item in items {
-        // The filter decides on the state Sift stored, not on the transport's
-        // summary: the same Inbox membership and sender the list shows.
-        let (from_email, in_inbox) = db
-            .notify_context(&item.account_id, &item.message_id)
-            .await
-            .unwrap_or_default();
-        let is_vip = if policy.account_is_muted(&item.account_id) {
-            false
-        } else {
-            db.vip_is_vip(&item.account_id, &from_email)
-                .await
-                .unwrap_or(false)
-        };
-        let message = crate::dto::MessageRef::new(item.account_id.clone(), item.message_id.clone());
-        let code = db.facts_code_of(&message).await.unwrap_or(None);
-        notices.push(crate::notify::Notice {
-            account_id: item.account_id.clone(),
-            thread_id: item.thread_id.clone(),
-            message_id: item.message_id.clone(),
-            from: item.from.clone(),
-            subject: item.subject.clone(),
-            in_inbox,
-            is_vip,
-            code,
-        });
-    }
-    let results = crate::notify::deliver_new_mail(db, host, &notices).await;
-    for (notice, delivery) in notices.iter().zip(results.iter()) {
-        if *delivery != crate::notify::Delivery::Suppressed {
-            (host.emit)(
-                "notify:new-mail",
-                serde_json::json!({
-                    "accountId": notice.account_id,
-                    "threadId": notice.thread_id,
-                    "messageId": notice.message_id,
-                    "from": notice.from,
-                    "subject": notice.subject,
-                    "hidden": policy.hide_subject,
-                    "shown": *delivery == crate::notify::Delivery::Shown,
-                }),
-            );
-        }
-    }
 }
 
 /// Set the dock badge from the same query the sidebar's Inbox count uses

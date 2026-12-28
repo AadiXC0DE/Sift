@@ -13,6 +13,8 @@
 //! [`Notice::title_body`] answers "what does the banner say", including the
 //! hidden-subject mode that keeps mailbox content off a lock screen.
 
+pub mod arrived;
+
 use crate::db::Db;
 use crate::dto::Settings;
 

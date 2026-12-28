@@ -32,7 +32,7 @@ export function TabEditor({
   const [saving, setSaving] = useState(false);
   const trial = useTrial();
   const count = useCount(accountIds, by === 'search' ? query : '');
-  const inWords = { id, name, query: '', words: words.trim() };
+  const inWords = { id, name, query: '', words: words.trim(), quiet: tab.quiet };
 
   const commit = async (change: Promise<void>) => {
     setSaving(true);
@@ -49,7 +49,7 @@ export function TabEditor({
       const saved = sorting.save(inWords, trial.known).then((tabs) => useTabs.setState({ tabs }));
       return commit(saved);
     }
-    const next = { id, name, query };
+    const next = { id, name, query, quiet: tab.quiet };
     return commit(save(tab.id ? tabs.map((t) => (t.id === id ? next : t)) : [...tabs, next]));
   };
   // A tab that is there already can be renamed or deleted without an AI.

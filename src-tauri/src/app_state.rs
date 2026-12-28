@@ -97,6 +97,8 @@ pub struct AppState {
     pub rules: crate::ai::background::Control,
     pub promises: crate::ai::background::Control,
     pub lessons: crate::ai::background::Control,
+    /// New mail that is announced once its tab is known.
+    pub waiting: crate::notify::arrived::Waiting,
 }
 
 impl AppState {
@@ -133,6 +135,7 @@ impl AppState {
             rules: Default::default(),
             promises: Default::default(),
             lessons: Default::default(),
+            waiting: Default::default(),
         }
     }
 
