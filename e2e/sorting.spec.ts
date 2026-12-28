@@ -114,10 +114,16 @@ test('an open conversation says why it is in its tab, and both ways out can be u
   await expect(page.getByRole('menuitem', { name: 'To pay' })).toBeFocused();
   await page.screenshot({ path: 'test-results/sorting/menu.png' });
   await page.keyboard.press('Enter');
-  await expect(line).toContainText('In To pay: you put it there');
+  // It leaves this tab, so the next conversation opens here too.
   await expect(row(page, 'h-mum')).toHaveCount(0);
+  await tab(page, /^To pay/).click();
+  await row(page, 'h-mum').click();
+  await expect(line).toContainText('In To pay: you put it there');
   await page.keyboard.press('z');
-  await expect(row(page, 'h-mum')).toBeVisible();
+  await expect(row(page, 'h-mum')).toHaveCount(0);
+  await tab(page, /^People/).click();
+  await row(page, 'h-mum').click();
+  await expect(page.getByRole('heading', { name: 'Sunday lunch?' })).toBeVisible();
   await expect(line).toHaveCount(0);
 });
 
