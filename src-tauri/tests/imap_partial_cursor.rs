@@ -306,6 +306,9 @@ impl SyncSink for FlakySink {
     async fn store_attachment(&self, a: sift::db::attachments::AttPut) -> anyhow::Result<()> {
         self.inner.store_attachment(a).await
     }
+    async fn store_facts(&self, r: &sift::dto::MessageRef, source: sift::at_hand::store::Source) {
+        self.inner.store_facts(r, source).await
+    }
     async fn set_history_id(&self, account: &str, hid: &str) -> anyhow::Result<()> {
         self.inner.set_history_id(account, hid).await
     }

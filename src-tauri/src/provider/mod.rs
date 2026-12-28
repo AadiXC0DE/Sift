@@ -147,6 +147,8 @@ pub struct SendAs {
     pub email: String,
     pub display_name: Option<String>,
     pub is_primary: bool,
+    /// The user has shown Gmail that it is theirs.
+    pub verified: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -588,7 +590,8 @@ pub async fn store_parsed(
         .await?;
     }
     // Before the body: whoever sees that has the cards that belong to it.
-    sink.store_facts(r, crate::at_hand::arrival::source_of(parsed)).await;
+    sink.store_facts(r, crate::at_hand::arrival::source_of(parsed))
+        .await;
     sink.store_body(crate::db::bodies::BodyPut {
         account_id: r.account_id.clone(),
         message_id: message_id.to_string(),

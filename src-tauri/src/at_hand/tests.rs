@@ -702,7 +702,7 @@ async fn what_is_not_right_is_hidden_and_stays_hidden() {
         .write(|c| Ok(c.execute("UPDATE facts_read SET version=0", [])?))
         .await
         .unwrap();
-    store::read_older(&ctx.db, (i64::MAX, String::new()), 10)
+    store::read_older(&ctx.db, &ctx.account, (i64::MAX, String::new()), 10)
         .await
         .unwrap();
     assert!(ctx.cards("t").await.is_empty());
@@ -727,7 +727,7 @@ async fn mail_from_before_is_read_once_and_markup_is_kept_for_better_rules() {
         .write(|c| Ok(c.execute_batch("DELETE FROM facts; UPDATE facts_read SET version=0;")?))
         .await
         .unwrap();
-    let first = store::read_older(&ctx.db, (i64::MAX, String::new()), 1)
+    let first = store::read_older(&ctx.db, &ctx.account, (i64::MAX, String::new()), 1)
         .await
         .unwrap();
     assert_eq!(
@@ -736,17 +736,19 @@ async fn mail_from_before_is_read_once_and_markup_is_kept_for_better_rules() {
         "from the markup that was kept"
     );
     assert!(ctx.cards("u").await.is_empty(), "one at a time");
-    let second = store::read_older(&ctx.db, first.unwrap(), 1).await.unwrap();
+    let second = store::read_older(&ctx.db, &ctx.account, first.unwrap(), 1)
+        .await
+        .unwrap();
     assert_eq!(ctx.cards("u").await.len(), 1);
     assert_eq!(
-        store::read_older(&ctx.db, second.unwrap(), 1)
+        store::read_older(&ctx.db, &ctx.account, second.unwrap(), 1)
             .await
             .unwrap(),
         None
     );
     // Started again, there is nothing left to do.
     assert_eq!(
-        store::read_older(&ctx.db, (i64::MAX, String::new()), 9)
+        store::read_older(&ctx.db, &ctx.account, (i64::MAX, String::new()), 9)
             .await
             .unwrap(),
         None
@@ -772,7 +774,7 @@ async fn turned_off_nothing_is_kept_or_read() {
         .settings_set(serde_json::json!({ "atHand": true }))
         .await
         .unwrap();
-    store::read_older(&ctx.db, (i64::MAX, String::new()), 9)
+    store::read_older(&ctx.db, &ctx.account, (i64::MAX, String::new()), 9)
         .await
         .unwrap();
     assert_eq!(ctx.count("facts").await, 2);

@@ -264,7 +264,9 @@ Content-Disposition: attachment; filename=\"pass.pkpass\"
     )
     .await;
     let start = (i64::MAX, String::new());
-    store::read_older(&ctx.db, start, 500).await.unwrap();
+    store::read_older(&ctx.db, &ctx.account, start, 500)
+        .await
+        .unwrap();
     assert!(ctx.card(&flight).await.is_none());
     arrival::read_more(&ctx.db, &ctx.account, &ctx.provider, &gate)
         .await

@@ -519,43 +519,49 @@ fn one_parcel_each(all: Vec<Row>) -> Vec<Row> {
     all.into_iter().filter(|r| kept(r)).collect()
 }
 
-/// Read the next messages that these rules haven't seen, newest first.
-/// `before` is where the last call ended. `None` when there are none left.
+/// Read the next messages of an account that these rules haven't seen, newest
+/// first. `before` is where the last call ended. `None` when none are left.
 pub async fn read_older(
     db: &Db,
+    account_id: &str,
     before: (i64, String),
     most: i64,
 ) -> Result<Option<(i64, String)>> {
     let since = now_ms() - BACK_DAYS * DAY;
+    let account = account_id.to_string();
     let batch = db
         .read(move |c| {
+            // One account at a time follows its index, without sorting.
             let sql = format!(
-                "SELECT m.account_id, m.id, m.internal_date, b.html_z, b.text_z FROM messages m
-                 JOIN bodies b ON b.account_id=m.account_id AND b.message_id=m.id
+                "SELECT m.id, m.internal_date FROM messages m
                  LEFT JOIN facts_read r ON r.account_id=m.account_id AND r.message_id=m.id
-                 WHERE m.internal_date>?1 AND (m.internal_date, m.id)<(?2, ?3) AND COALESCE(r.version,0)<?4 AND {COUNTS}
-                 ORDER BY m.internal_date DESC, m.id DESC LIMIT ?5"
+                 WHERE m.account_id=?1 AND m.internal_date BETWEEN ?2 AND ?3
+                   AND (m.internal_date, m.id)<(?3, ?4) AND m.body_state='fetched'
+                   AND COALESCE(r.version,0)<?5 AND {COUNTS}
+                 ORDER BY m.internal_date DESC, m.id DESC LIMIT ?6"
             );
             let mut s = c.prepare(&sql)?;
-            let rows = s.query_map(params![since, before.0, before.1, VERSION, most], |r| {
-                let message = MessageRef::new(r.get::<_, String>(0)?, r.get::<_, String>(1)?);
-                let (html, text): (Option<Vec<u8>>, Option<Vec<u8>>) = (r.get(3)?, r.get(4)?);
-                Ok((message, r.get::<_, i64>(2)?, html, text))
+            let values = params![account, since, before.0, before.1, VERSION, most];
+            let rows = s.query_map(values, |r| {
+                let id: String = r.get(0)?;
+                Ok((MessageRef::new(account.clone(), id), r.get::<_, i64>(1)?))
             })?;
             Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
         })
         .await?;
-    let Some(last) = batch.last().map(|(m, at, ..)| (*at, m.message_id.clone())) else {
+    let Some(last) = batch.last().map(|(m, at)| (*at, m.message_id.clone())) else {
         return Ok(None);
     };
-    for (message, _, html, text) in batch {
-        let (html, text) = (html.map(|h| uz(&h)), text.map(|t| uz(&t)));
-        let passes = passes_here(db, &message).await?;
-        let words = crate::render::text::body_text(html.as_deref(), text.as_deref());
+    for (message, _) in batch {
+        let Some((html, text, ..)) = db.bodies_get(&message).await? else {
+            continue;
+        };
         let source = Source {
-            html: None,
-            text: Some(words),
-            ..passes
+            text: Some(crate::render::text::body_text(
+                html.as_deref(),
+                text.as_deref(),
+            )),
+            ..passes_here(db, &message).await?
         };
         try_take(db, &message, source).await?;
     }
@@ -583,17 +589,20 @@ async fn passes_here(db: &Db, message: &MessageRef) -> Result<Source> {
 /// message remembers which rules read it.
 pub(super) async fn read_all_older(db: &Db, busy: &AtomicUsize) -> Result<(), SiftError> {
     use std::time::Duration;
-    let mut before = (i64::MAX, String::new());
-    while enabled(db).await {
-        if busy.load(Ordering::SeqCst) > 0 {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            continue;
+    for account in db.accounts_list().await.map_err(db_error)? {
+        let mut before = (i64::MAX, String::new());
+        while enabled(db).await {
+            if busy.load(Ordering::SeqCst) > 0 {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                continue;
+            }
+            let next = read_older(db, &account.id, before, 20).await;
+            match next.map_err(db_error)? {
+                Some(next) => before = next,
+                None => break,
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
         }
-        match read_older(db, before, 20).await.map_err(db_error)? {
-            Some(next) => before = next,
-            None => break,
-        }
-        tokio::time::sleep(Duration::from_millis(300)).await;
     }
     Ok(())
 }
