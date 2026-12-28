@@ -25,8 +25,7 @@ test('own actions: several steps on one key, one undo, and the next conversation
   await page.screenshot({ path: 'test-results/own-actions/list.png' });
   await dialog.getByRole('button', { name: 'Close' }).click();
 
-  const rows = page.locator('[role=option]');
-  await rows.nth(1).click();
+  await page.getByTestId('row-w-contract').click();
   const title = page.locator('.sift-reader-head h1');
   const first = await title.textContent();
   await page.getByRole('button', { name: 'More actions', exact: true }).click();
