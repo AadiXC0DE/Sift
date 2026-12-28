@@ -42,6 +42,8 @@ import { ThreadDrafts } from '../drafts/ThreadDrafts';
 import { OnTheWayMessage, OnTheWayReader } from '../on-the-way/OnTheWayMessage';
 import { isOnTheWay, useOnTheWay } from '../on-the-way/onTheWay';
 import { InvitationCard } from '../calendar/InvitationCard';
+import { Cards } from '../at-hand/Cards';
+import { useCards } from '../at-hand/store';
 import { canBeDone, markDone } from '../prepared/done';
 import { InTab, useMoveToTab } from '../tabs/InTab';
 import { DidByRules } from '../rules/DidByRules';
@@ -176,6 +178,8 @@ export function ThreadView({
     loaded && openThread && loaded.accountId === openThread.accountId && loaded.id === openThread.threadId
       ? loaded
       : null;
+
+  const cards = useCards(detail);
 
   const readTimer = useRef<number | null>(null);
   const onOpenMarkedRef = useRef<string | null>(null);
@@ -814,6 +818,7 @@ export function ThreadView({
               {open && (
                 <div className="sift-message-body">
                   <MessageMetaBar accountId={detail.accountId} m={m} />
+                  <Cards accountId={detail.accountId} messageId={m.id} cards={cards} />
                   {/* With the body come the parts an invitation is in. */}
                   {body?.state === 'ready' && (
                     <InvitationCard accountId={detail.accountId} messageId={m.id} />

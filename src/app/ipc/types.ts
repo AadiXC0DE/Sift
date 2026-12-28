@@ -1,6 +1,7 @@
 // DTO mirror of src-tauri/src/dto.rs - check-dto-sync.ts enforces field parity.
 import type { ReplyIdea } from '../../features/ai/ipc';
 
+import type { Card } from '../../features/at-hand/ipc';
 import type { StepKind } from '../../features/actions/steps';
 import type { LogEntry } from '../../features/rules/ipc';
 import type { Theme } from '../../features/themes/theme';
@@ -325,6 +326,8 @@ export interface ThreadDetail {
   prepared?: { replies: ReplyIdea[]; waiting: boolean };
   /** The tab in words it is in, and why. */
   inTab?: { tabId: string; name: string; reason: string; byUser: boolean };
+  /** Codes, parcels, trips, bookings and bills, each on its message. */
+  atHand?: Card[];
   /** What the user's rules did here, each with its reason. */
   rules?: LogEntry[];
   /** Replies a rule had written, under the name of the rule. */
@@ -650,6 +653,8 @@ export interface Settings {
   updatesLastCheckVersion: string;
   /** P11.1: why the last check failed, empty when it did not. */
   updatesLastCheckError: string;
+  /** Codes, parcels, trips, bookings and bills are looked for in mail. */
+  atHand: boolean;
 }
 export const defaultSettings: Settings = {
   theme: 'system',
@@ -697,6 +702,7 @@ export const defaultSettings: Settings = {
   updatesLastCheckState: '',
   updatesLastCheckVersion: '',
   updatesLastCheckError: '',
+  atHand: true,
 };
 
 /** What Sift does without its window. */

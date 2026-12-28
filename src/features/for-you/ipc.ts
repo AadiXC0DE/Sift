@@ -11,6 +11,8 @@ export interface Ready {
   replies: ReplyIdea[];
   /** What the user said they would do; `due` is a day, `YYYY-MM-DD`. */
   promise?: { text: string; due: string | null; saidAt: number };
+  /** How many of the replies, from the first on, a rule had written. Its name is their label. */
+  byRules?: number;
 }
 
 export const forYou = {

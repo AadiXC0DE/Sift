@@ -8,6 +8,7 @@ import { askMail } from '../search/answerStore';
 import { aiName, useAi } from '../ai/aiStore';
 import { useAiRun } from '../ai/useAiRun';
 import { useAccounts } from '../../stores/accountsStore';
+import { describeRule } from '../rules/wish';
 import { WishPlan } from './WishPlan';
 import { perform, write, type Change } from './wish';
 import { Kbd } from '../../ui/Kbd';
@@ -58,6 +59,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
     if (plan.kind === 'answer') run(() => askMail(query));
     else if (plan.kind === 'find') run(() => searchFor(plan.search));
     else if (plan.kind === 'write') run(() => write(plan, accountIds));
+    else if (plan.kind === 'rule') run(() => describeRule(query));
     // “This” is in front of the user, and one key takes it back.
     else if (plan.open) run(() => perform(plan));
     else setChange(plan);

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { ThreadDetail } from '../../app/ipc/types';
 import { Kbd } from '../../ui/Kbd';
@@ -36,7 +36,9 @@ export function useReadyReplies(thread: ThreadDetail | null | undefined, away: b
   // reply is worth another look, this time with what the attached files say.
   const prepared = on ? thread?.prepared : undefined;
   const ready = prepared && (prepared.replies.length || !prepared.waiting) ? prepared.replies : asked;
-  const wanted = on && mayRead && !away && !ready && !!thread && worthAnswering(thread);
+  // What a rule had written comes first, and nobody has to think of others.
+  const byRules = thread?.ruleReplies;
+  const wanted = on && mayRead && !away && !ready && !byRules && !!thread && worthAnswering(thread);
   const accountId = thread?.accountId;
   const threadId = thread?.id;
   useEffect(() => {
@@ -62,7 +64,16 @@ export function useReadyReplies(thread: ThreadDetail | null | undefined, away: b
       void ai.cancel(id).catch(() => {});
     };
   }, [wanted, accountId, threadId, key]);
-  return ready ?? NO_REPLIES;
+  return useMemo(
+    () =>
+      byRules
+        ? [...byRules.map((r) => ({ ...r, label: `From your rule “${r.label}”` })), ...(ready ?? [])].slice(
+            0,
+            3,
+          )
+        : (ready ?? NO_REPLIES),
+    [byRules, ready],
+  );
 }
 
 /** What to answer, in a few words each. Choosing one opens it, written. */

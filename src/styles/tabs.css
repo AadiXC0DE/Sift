@@ -156,3 +156,6 @@
 .sift-in-tab .sift-link:hover {
   color: var(--fg);
 }
+.sift-in-tab > span .sift-link {
+  margin-left: 4px;
+}

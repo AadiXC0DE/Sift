@@ -295,8 +295,8 @@ test('P8.4 notifications follow the configured policy and route back to the righ
   await expect(page.getByTestId('msg-notify-3-m1')).toBeVisible();
 });
 
-/** P8.3: a rule is off by default and running it over a mailbox shows the count first. */
-test('P8.3 a new rule is disabled, and running it on existing mail shows the count before applying', async ({
+/** P8.3: a rule can be kept for later, and running it over a mailbox shows the count first. */
+test('P8.3 a rule saved for later is off, and running it on mail that is here shows how much that is', async ({
   page,
   app,
 }) => {
@@ -305,30 +305,28 @@ test('P8.3 a new rule is disabled, and running it on existing mail shows the cou
 
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Rules' }).click();
-  await page.getByRole('button', { name: 'New rule' }).first().click();
-  await page.getByLabel('Rule name').fill('Invoices');
-  // The default condition is "sender contains", which matches none of the
-  // seeded senders; pick the field whose subjects actually contain "invoice",
-  // so the preview has a real count to show. Changing the field clears the
-  // value, so it is chosen first.
-  await page.getByLabel('Condition field').selectOption('subject');
-  await page.getByLabel('Condition value').first().fill('invoice');
-  await page.getByRole('button', { name: 'Add action' }).click();
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'New rule' }).click();
+  await page.getByRole('combobox', { name: 'Condition 1' }).selectOption('subject/contains');
+  await page.getByLabel('with a subject that has').fill('invoice');
+  await page.getByRole('combobox', { name: 'Action 1' }).selectOption('archive');
+  await page.getByRole('button', { name: 'Save for later' }).click();
 
-  await expect(page.getByText('Invoices')).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Invoice is on' })).not.toBeChecked();
   const rules = await page.evaluate(() => window.__siftFixture!.control.rules());
   expect(rules).toHaveLength(1);
   expect(rules[0].enabled).toBe(false);
 
   // Applying over an existing mailbox is preview-then-apply, never a blind run.
-  await page.getByRole('button', { name: /Run on existing mail/ }).click();
-  await expect
-    .poll(async () => await page.evaluate(() => window.__siftFixture!.control.callCount('rules_preview')))
-    .toBeGreaterThan(0);
-  await expect(page.getByText(/\d+ existing messages match\./)).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Apply to / })).toBeVisible();
-  expect(await page.evaluate(() => window.__siftFixture!.control.callCount('rules_apply_existing'))).toBe(0);
+  await page.getByRole('button', { name: 'More for Invoice' }).click();
+  await page.getByRole('menuitem', { name: /^Run on mail that is here/ }).click();
+  await expect(page.getByText(/^It fits \d+ messages, such as:$/)).toBeVisible();
+  const run = page.getByRole('button', { name: /^Run on \d+ messages$/ });
+  await expect(run).toBeVisible();
+  const applied = () => page.evaluate(() => window.__siftFixture!.control.callCount('rules_apply_existing'));
+  expect(await applied()).toBe(0);
+  await run.click();
+  await expect(page.getByText(/^Done, for \d+ messages?\./)).toBeVisible();
+  expect(await applied()).toBe(1);
 });
 
 /** P9.3: Cmd+F is a reader-local find, and Escape closes only find. */

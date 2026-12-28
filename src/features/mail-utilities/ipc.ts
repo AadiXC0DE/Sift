@@ -34,9 +34,19 @@ export interface ReminderRow {
   unread: boolean;
 }
 
-export type RuleField = 'sender' | 'recipient' | 'subject' | 'hasAttachment';
-export type RuleOp = 'contains' | 'is' | 'domain' | 'isTrue';
-export type RuleActionKind = 'addLabel' | 'archive' | 'markRead' | 'star' | 'junk';
+/** `about` is in the user's own words, and an AI decides it. */
+export type RuleField = 'sender' | 'recipient' | 'subject' | 'hasAttachment' | 'about';
+export type RuleOp = 'contains' | 'is' | 'domain' | 'isTrue' | 'means';
+export type RuleActionKind =
+  | 'addLabel'
+  | 'archive'
+  | 'markRead'
+  | 'star'
+  | 'junk'
+  | 'snooze'
+  | 'remind'
+  | 'notify'
+  | 'draftReply';
 
 export interface RuleCondition {
   field: RuleField;
@@ -46,7 +56,9 @@ export interface RuleCondition {
 
 export interface RuleAction {
   kind: RuleActionKind;
-  labelId: string | null;
+  labelId?: string | null;
+  /** Until when to snooze, after how many days to remind, or what the reply should say. */
+  value?: string | null;
 }
 
 export interface MailRule {
@@ -75,6 +87,7 @@ export interface MailRuleInput {
 }
 
 export interface RulePreviewRow {
+  messageId?: string;
   threadId: string;
   subject: string;
   fromName: string | null;

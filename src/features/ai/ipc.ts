@@ -31,6 +31,8 @@ export interface AiStatus {
   learn: boolean;
   /** The user has yet to say what this AI may do by itself. */
   needsSetup: boolean;
+  /** Whose AI may read new mail for the rules that need one. */
+  rulesWith?: AiProvider | null;
   prepared: {
     /** Messages prepared today. */
     used: number;
@@ -144,12 +146,12 @@ export interface CatchUpItem {
   needs: 'reply' | 'action' | 'followUp' | 'nothing';
 }
 
-/** A mail rule to look at and save; `label` is a name, not an id. */
+/** A mail rule to look at and save; `label` is a name, not an id, and may be a new one. */
 export interface RuleIdea {
   name: string;
   match: 'all' | 'any';
   conditions: RuleCondition[];
-  actions: { kind: RuleActionKind; label: string }[];
+  actions: { kind: RuleActionKind; label: string; value: string }[];
 }
 
 export type AiEvent =
@@ -183,6 +185,8 @@ export type AiPlan =
     }
   | { kind: 'write'; open: boolean; to: string; subject: string; say: string }
   | { kind: 'find'; search: string }
+  /** It is about mail that is still to come. */
+  | { kind: 'rule' }
   | { kind: 'answer' };
 
 export interface AiOutput {

@@ -9,6 +9,7 @@ import type {
   AiOutput,
   AiStatus,
   AiTask,
+  Lesson,
 } from '../../src/features/ai/ipc';
 import { preparedToday } from './prepared';
 import type { Channel } from './tauri-core';
@@ -31,14 +32,23 @@ let status: AiStatus = {
   prepareLimit: 100,
   complete: params.has('ready') || params.has('complete'),
   followUps: params.has('ready'),
-  needsSetup: false,
+  needsSetup: params.has('more'),
   prepared: preparedToday(),
   chatgptAccounts: [],
+  promises: params.has('ready'),
+  learn: params.has('ready'),
   onThisComputer: false,
 };
 let failure: { code: string; message: string; retryable: boolean } | null = null;
 const cancelled = new Set<string>();
 const tasks: AiTask[] = [];
+
+const learned: Lesson[] = params.has('learned')
+  ? [
+      { id: 2, text: 'Start with the name alone, without “Hi”', seen: false },
+      { id: 1, text: 'Leave out the sentence that says thank you', seen: true },
+    ]
+  : [];
 
 const QUIET = { onmessage: () => {} } as unknown as Channel<AiEvent>;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -125,6 +135,7 @@ function plan(wish: string, rows: ThreadRow[]): AiPlan {
   if (/^tell/.test(wish)) {
     return { kind: 'write', open: false, to: 'jonas', subject: 'Friday', say: 'Friday works' };
   }
+  if (/^when/i.test(wish)) return { kind: 'rule' };
   if (/^photos/.test(wish)) return { kind: 'find', search: 'has:attachment' };
   if (/^(what|who)/.test(wish)) return { kind: 'answer' };
   const steps: AiStep[] = [{ what: /delete/.test(wish) ? 'trash' : 'archive', label: '', until: null }];
@@ -164,7 +175,11 @@ const REPLIES = [
   },
 ];
 
-export const aiStatus = (): AiStatus => ({ ...status, prepared: preparedToday() });
+export const aiStatus = (): AiStatus => ({
+  ...status,
+  prepared: preparedToday(),
+  rulesWith: JSON.parse(localStorage.getItem('fixture:rules') ?? '{}').with ?? null,
+});
 
 export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: AiStatus) => void) {
   let allowed = false;
@@ -224,6 +239,16 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
       if ('prepareInbox' in (args.preferences as object) || status.prepareInbox) onPreferences(before);
       return aiStatus();
     },
+    ai_draft_sent: () => null,
+    lessons_list: () => [...learned],
+    lessons_put: (args: Record<string, unknown>) => {
+      const text = (args.text as string).trim();
+      const at = learned.findIndex((l) => l.id === args.id);
+      if (at >= 0) learned.splice(at, 1, ...(text ? [{ ...learned[at], text, seen: true }] : []));
+      else if (text) learned.unshift({ id: Date.now(), text, seen: true });
+      return [...learned];
+    },
+    lessons_seen: () => void learned.forEach((l) => (l.seen = true)),
     ai_cancel: (args: Record<string, unknown>) => void cancelled.add(args.id as string),
     ai_run: async (args: Record<string, unknown>): Promise<AiOutput> => {
       const id = args.id as string;
@@ -240,6 +265,32 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
         case 'summary':
           return { text: await write(id, demo ? DEMO_SUMMARY : SUMMARY, onEvent) };
         case 'draft':
+          if (/print|cost/i.test(task.subject + task.wish)) {
+            const invoice = threads().find((t) => t.id === 'w-invoice') ?? threads()[0];
+            const from = {
+              n: 1,
+              accountId: invoice.accountId,
+              threadId: invoice.id,
+              messageId: `${invoice.id}-1`,
+              from: 'Print Works',
+              subject: 'Invoice 2071 is due on Friday',
+              at: invoice.lastMessageAt,
+            };
+            onEvent.onmessage({ kind: 'searching', searches: ['from:printworks invoice'] });
+            await pause(500);
+            const said = 'Invoice 2071 for €1,840.00 is due on Friday.';
+            return {
+              text: await write(
+                id,
+                'Hi Samuel,\n\nIt was €1,840 this time, due on 23 January.\n\nNora',
+                onEvent,
+              ),
+              facts: [
+                { text: '€1,840', sure: true, said, source: from },
+                { text: '23 January', sure: false, said, source: from },
+              ],
+            };
+          }
           return {
             text: await write(id, 'Hi,\n\nFriday works for me. I can be there at [time].\n\nThanks', onEvent),
           };
@@ -265,9 +316,23 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
           if (/important/.test(task.wish)) {
             throw {
               code: 'ai_failed',
-              message:
-                'Rules can look at the sender, the recipient, the subject and attachments. Try naming one of those.',
+              message: 'It isn’t clear which mail that is. Say who it is from or what it is about.',
               retryable: false,
+            };
+          }
+          if (/client/.test(task.wish)) {
+            const [, label = 'Invoices'] = /label it (\w+)/i.exec(task.wish) ?? [];
+            return {
+              text: '',
+              rule: {
+                name: 'Client invoices',
+                match: 'all',
+                conditions: [{ field: 'about', op: 'means', value: 'a client who asks for an invoice' }],
+                actions: [
+                  { kind: 'addLabel', label, value: '' },
+                  { kind: 'draftReply', label: '', value: 'It goes out on Friday' },
+                ],
+              },
             };
           }
           return {
@@ -277,8 +342,8 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
               match: 'all',
               conditions: [{ field: 'subject', op: 'contains', value: 'receipt' }],
               actions: [
-                { kind: 'addLabel', label: task.labels[0] ?? '' },
-                { kind: 'archive', label: '' },
+                { kind: 'addLabel', label: task.labels[0] ?? '', value: '' },
+                { kind: 'archive', label: '', value: '' },
               ],
             },
           };

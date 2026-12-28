@@ -1,0 +1,467 @@
+/* Settings → Rules: the list. */
+.sift-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 13px;
+}
+.sift-rules > header {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+.sift-rules > header p {
+  flex: 1;
+}
+.sift-rules > header .sift-btn {
+  flex-shrink: 0;
+}
+.sift-rules p {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--fg-3);
+}
+.sift-rules p[role='alert'],
+.sift-rules small[role='alert'] {
+  color: var(--danger-text);
+}
+.sift-rules h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg-3);
+}
+.sift-rules ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.sift-rules li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+.sift-rules li:first-child {
+  border-top: 1px solid var(--border);
+}
+.sift-rules li > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 11px 0;
+}
+.sift-rules li small,
+.sift-rules li .sift-link {
+  font-size: 12px;
+}
+.sift-rules li small {
+  color: var(--fg-3);
+}
+/* The name and the sentence. */
+.sift-rule-what,
+.sift-rule-examples li > button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-self: stretch;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+}
+.sift-rule-what b,
+.sift-rule-examples b {
+  font-weight: 500;
+}
+.sift-rule-what span,
+.sift-rule-examples span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.45;
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+.sift-rule-what:hover span,
+.sift-rule-examples li > button:hover span {
+  color: var(--fg);
+}
+.sift-rule-examples li > button {
+  flex: 1;
+  padding: 10px 0;
+}
+
+/* The form. It reads from left to right: and | from anybody at | acme.com. */
+.sift-rule {
+  container-type: inline-size;
+  gap: 20px;
+}
+.sift-rule > section[role='group'] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sift-rule:focus {
+  outline: none;
+}
+.sift-rule h3 {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: 32px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sift-rule h3 .sift-rule-phrase {
+  max-width: 280px;
+  font-weight: 400;
+}
+.sift-rule-line {
+  display: grid;
+  grid-template-columns: 40px 200px minmax(0, 1fr) 28px;
+  column-gap: 6px;
+  align-items: start;
+}
+.sift-rule-line > .sift-iconbtn {
+  margin-top: 2px;
+}
+.sift-rule-and,
+.sift-rule-fixed {
+  line-height: 32px;
+  color: var(--fg-3);
+}
+.sift-rule-fixed {
+  padding-left: 8px;
+  color: var(--fg);
+}
+/* A choice inside the sentence: no box until it is looked at. */
+.sift-rule-phrase {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.sift-rule-line > .sift-rule-phrase {
+  justify-self: start;
+}
+/* As wide as what is chosen, so the arrow is next to it. Without `field-sizing`
+   it is as wide as the longest choice. */
+.sift-rule-phrase select {
+  field-sizing: content;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 24px 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: inherit;
+  color: var(--fg);
+  white-space: nowrap;
+  cursor: pointer;
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+}
+.sift-rule-phrase select:hover {
+  background: var(--bg-row-hover);
+}
+.sift-rule-phrase[data-boxed] {
+  display: flex;
+}
+.sift-rule-phrase[data-boxed] select {
+  field-sizing: fixed;
+  width: 100%;
+  padding-left: 10px;
+  border-color: var(--border-strong);
+}
+.sift-rule-phrase[data-boxed] select:hover {
+  background: transparent;
+  border-color: var(--n5);
+}
+.sift-rule-phrase option {
+  color: var(--fg);
+  background: var(--bg-elevated);
+}
+.sift-rule-phrase svg {
+  position: absolute;
+  right: 7px;
+  color: var(--fg-3);
+  pointer-events: none;
+}
+.sift-rule-and .sift-rule-phrase {
+  max-width: none;
+  margin-left: -8px;
+}
+.sift-rule-and .sift-rule-phrase select {
+  padding-right: 19px;
+  color: var(--fg-3);
+}
+.sift-rule-and .sift-rule-phrase svg {
+  right: 5px;
+}
+.sift-rule-line textarea.sift-field {
+  display: block;
+  min-height: 32px;
+  padding: 6px 10px;
+  overflow: hidden;
+  line-height: 18px;
+  resize: none;
+}
+.sift-rule-line > small {
+  grid-column: 3 / -1;
+  padding-top: 5px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fg-3);
+}
+.sift-rule-aside {
+  line-height: 32px;
+  color: var(--fg-3);
+}
+.sift-rule .sift-rule-days {
+  flex-direction: row;
+  gap: 8px;
+  align-items: center;
+}
+.sift-rule-days input {
+  width: 64px;
+}
+.sift-rule-new {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  align-items: center;
+}
+.sift-rule-new .sift-field {
+  flex: 1;
+  min-width: 120px;
+}
+.sift-rule-new small {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-rule-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding-left: 46px;
+}
+.sift-rule-add button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--fg-2);
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r-sm);
+}
+.sift-rule-add button:hover {
+  color: var(--fg);
+  background: var(--bg-row-hover);
+}
+.sift-rule section[role='group'] .sift-ai-connect {
+  padding: 6px 0 0 54px;
+}
+.sift-rule .sift-rule-name {
+  flex-direction: row;
+  gap: 12px;
+  align-items: center;
+}
+.sift-rule-name > span {
+  flex-shrink: 0;
+  width: 42px;
+}
+.sift-rule-name .sift-field {
+  max-width: 300px;
+}
+.sift-rule > footer {
+  display: flex;
+  gap: 8px;
+}
+.sift-rule > footer > span {
+  flex: 1;
+}
+
+/* What it would have done. */
+.sift-rule-try {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.sift-rule-try h4 {
+  margin: 4px 0 -4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg-3);
+}
+.sift-rule-try li time {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-rule-try small[data-change] {
+  color: var(--accent-text);
+}
+.sift-rule-say {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  width: 112px;
+}
+.sift-rule-say button {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--fg-2);
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r-sm);
+}
+.sift-rule-say button:hover {
+  color: var(--fg);
+  background: var(--bg-row-hover);
+}
+.sift-rule-say button[aria-pressed='true'] {
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+/* A narrow window, or a large scale: what belongs to a phrase goes below it. */
+@container (max-width: 470px) {
+  .sift-rule-line {
+    grid-template-columns: 34px minmax(0, 1fr) 28px;
+    row-gap: 2px;
+  }
+  .sift-rule-line > div {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+  .sift-rule-line > div:empty {
+    display: none;
+  }
+  .sift-rule-line > small {
+    grid-column: 2 / -1;
+  }
+}
+
+/* What one rule did. */
+.sift-rule-log {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px;
+}
+.sift-rule-log > header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 28px;
+}
+.sift-rule-log > header .sift-link {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+}
+.sift-rule-log h3 {
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sift-rule-log p {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--fg-3);
+}
+.sift-rule-log p[role='alert'] {
+  color: var(--danger-text);
+}
+.sift-rule-log ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.sift-rule-log li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 62px;
+  gap: 12px;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+.sift-rule-log li:first-child {
+  border-top: 1px solid var(--border);
+}
+.sift-rule-log li > button:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 0;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+}
+.sift-rule-log li > button:first-child > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-rule-log li b {
+  margin-right: 6px;
+  font-weight: 500;
+}
+.sift-rule-log li small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--fg-2);
+}
+.sift-rule-log li small + small {
+  color: var(--fg-3);
+}
+.sift-rule-log li > time,
+.sift-rule-log li > span {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-rule-log li > span {
+  text-align: right;
+}
+.sift-rule-log li[data-undone] > button:first-child > * {
+  color: var(--fg-3);
+}
+.sift-rule-log li > button:first-child:hover > span {
+  text-decoration: underline;
+}
+.sift-rule-run ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.sift-rule-run li {
+  padding: 7px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.sift-rule-run li b {
+  margin-right: 6px;
+  font-weight: 500;
+}
+.sift-rule-run p[role='status'] {
+  color: var(--fg);
+}

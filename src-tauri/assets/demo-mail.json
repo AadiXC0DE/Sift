@@ -198,6 +198,38 @@
       "html": "<p>Hi Jonas,</p><p>Good talking to you today. As agreed: six weeks, starting in March, with a review every second Thursday.</p><p>Send me the contract whenever it suits you.</p><p>Nora</p>"
     },
     {
+      "id": "w-costs-1", "thread": "w-costs", "account": "work", "hoursAgo": 9.5,
+      "from": ["Samuel Osei", "samuel@harborstudio.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Print costs",
+      "labels": ["INBOX", "UNREAD"],
+      "html": "<p>Hi Nora,</p><p>For the budget: what did Print Works charge us this time, and when is that due?</p><p>Samuel</p>"
+    },
+    {
+      "id": "w-billing-1", "thread": "w-billing", "account": "work", "hoursAgo": 57,
+      "from": ["Julia Stern", "julia@tern.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Booking screens, order 4471",
+      "labels": ["INBOX", "L-tern"],
+      "html": "<p>Hi Nora,</p><p>We are closing the quarter and I am still missing something from you: could you send me the invoice for the booking screens? Please put our order number 4471 on it.</p><p>Thank you!</p><p>Julia Stern<br>Accounts, Tern</p>"
+    },
+    {
+      "id": "w-bio-1", "thread": "w-bio", "account": "work", "hoursAgo": 26,
+      "from": ["Leila Haddad", "leila@haddad.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "A few lines about the studio",
+      "labels": ["INBOX"],
+      "html": "<p>Hi Nora,</p><p>The magazine would like three lines about the studio next to my photos. Could you write them?</p><p>Leila</p>"
+    },
+    {
+      "id": "w-bio-2", "thread": "w-bio", "account": "work", "hoursAgo": 25,
+      "from": ["Nora Lindqvist", "nora@harborstudio.example"],
+      "to": [["Leila Haddad", "leila@haddad.example"]],
+      "subject": "Re: A few lines about the studio",
+      "labels": ["SENT"],
+      "html": "<p>Hi Leila,</p><p>How nice! I will write them tomorrow and send them to you.</p><p>Nora</p>"
+    },
+    {
       "id": "w-shelves-1", "thread": "w-shelves", "account": "work", "hoursAgo": 122,
       "from": ["Nora Lindqvist", "nora@harborstudio.example"],
       "to": [["Elin Berg", "elin@bergjoinery.example"]],
@@ -278,6 +310,62 @@
       "subject": "Everything must go",
       "labels": ["TRASH"],
       "html": "<p>Up to half off.</p>"
+    },
+    {
+      "id": "h-code-1", "thread": "h-code", "account": "home", "hoursAgo": 0.02,
+      "from": ["Nordhamn Bank", "no-reply@nordhamn.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "Your sign-in code",
+      "labels": ["INBOX", "UNREAD"],
+      "html": "<p>Hi Nora,</p><p>Your sign-in code is</p><h1>482 913</h1><p>It works for 10 minutes. If you didn’t ask for it, you can ignore this message.</p><p>Nordhamn Bank</p>"
+    },
+    {
+      "id": "h-parcel-1", "thread": "h-parcel", "account": "home", "hoursAgo": 15,
+      "from": ["Hearth & Loom", "orders@hearthloom.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "Your tablecloth is on its way",
+      "labels": ["INBOX"],
+      "html": "<script type=\"application/ld+json\">{\"@context\":\"http://schema.org\",\"@type\":\"ParcelDelivery\",\"trackingNumber\":\"1Z999AA10123456784\",\"carrier\":{\"@type\":\"Organization\",\"name\":\"UPS\"},\"expectedArrivalFrom\":\"[[+1 iso]]T13:00\",\"expectedArrivalUntil\":\"[[+1 iso]]T15:00\",\"itemShipped\":{\"@type\":\"Product\",\"name\":\"Linen tablecloth, sage\"},\"partOfOrder\":{\"@type\":\"Order\",\"orderNumber\":\"48213\",\"orderStatus\":\"http://schema.org/OrderInTransit\",\"merchant\":{\"@type\":\"Organization\",\"name\":\"Hearth & Loom\"}}}</script><p>Hi Nora,</p><p>Your linen tablecloth left our workshop this morning. UPS brings it on [[+1 day]], between 13:00 and 15:00.</p><p>If nobody is at home, the driver leaves it with a neighbour.</p><p>Hearth & Loom</p>"
+    },
+    {
+      "id": "h-flight-1", "thread": "h-flight", "account": "home", "hoursAgo": 17,
+      "from": ["Aerolane", "tickets@aerolane.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "Your flights to Lisbon",
+      "labels": ["INBOX", "L-travel"],
+      "html": "<script type=\"application/ld+json\">[{\"@context\":\"http://schema.org\",\"@type\":\"FlightReservation\",\"reservationNumber\":\"K7PWQX\",\"reservedTicket\":{\"@type\":\"Ticket\",\"ticketedSeat\":{\"@type\":\"Seat\",\"seatNumber\":\"14C\"}},\"reservationFor\":{\"@type\":\"Flight\",\"flightNumber\":\"1166\",\"airline\":{\"@type\":\"Airline\",\"name\":\"Aerolane\",\"iataCode\":\"AE\"},\"departureAirport\":{\"@type\":\"Airport\",\"iataCode\":\"ARN\"},\"departureTime\":\"[[+5 iso]]T09:05\",\"arrivalAirport\":{\"@type\":\"Airport\",\"iataCode\":\"LIS\"},\"arrivalTime\":\"[[+5 iso]]T12:25\"}},{\"@context\":\"http://schema.org\",\"@type\":\"FlightReservation\",\"reservationNumber\":\"K7PWQX\",\"reservedTicket\":{\"@type\":\"Ticket\",\"ticketedSeat\":{\"@type\":\"Seat\",\"seatNumber\":\"12A\"}},\"reservationFor\":{\"@type\":\"Flight\",\"flightNumber\":\"1167\",\"airline\":{\"@type\":\"Airline\",\"name\":\"Aerolane\",\"iataCode\":\"AE\"},\"departureAirport\":{\"@type\":\"Airport\",\"iataCode\":\"LIS\"},\"departureTime\":\"[[+9 iso]]T13:15\",\"arrivalAirport\":{\"@type\":\"Airport\",\"iataCode\":\"ARN\"},\"arrivalTime\":\"[[+9 iso]]T18:35\"}}]</script><p>Dear Nora Lindqvist,</p><p>Thank you for booking with Aerolane. Your reference is K7PWQX.</p><p>[[+5 day]]: Stockholm Arlanda 09:05 to Lisbon 12:25, seat 14C<br>[[+9 day]]: Lisbon 13:15 to Stockholm Arlanda 18:35, seat 12A</p><p>Check-in opens 24 hours before each flight.</p>"
+    },
+    {
+      "id": "h-table-1", "thread": "h-table", "account": "home", "hoursAgo": 20,
+      "from": ["Tavolo", "reservations@tavolo.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "Your table at Osteria Lume",
+      "labels": ["INBOX"],
+      "html": "<script type=\"application/ld+json\">{\"@context\":\"http://schema.org\",\"@type\":\"FoodEstablishmentReservation\",\"reservationNumber\":\"TV-9921\",\"partySize\":2,\"startTime\":\"[[+2 iso]]T19:30\",\"reservationFor\":{\"@type\":\"FoodEstablishment\",\"name\":\"Osteria Lume\",\"address\":{\"@type\":\"PostalAddress\",\"streetAddress\":\"Bondegatan 14\",\"addressLocality\":\"Stockholm\"}}}</script><p>Hi Nora,</p><p>Your table for two at Osteria Lume is booked for [[+2 day]] at 19:30.</p><p>Plans change? You can cancel until noon that day.</p>"
+    },
+    {
+      "id": "h-bill-1", "thread": "h-bill", "account": "home", "hoursAgo": 33,
+      "from": ["Halden Energy", "invoice@haldenenergy.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "Your electricity bill",
+      "labels": ["INBOX"],
+      "html": "<p>Hi Nora,</p><p>Here is your bill for last month. You used 412 kWh, a little less than the month before.</p><table><tr><td>Invoice number</td><td>90077123</td></tr><tr><td>Amount due</td><td>€84.20</td></tr><tr><td>Due date</td><td>[[+3 long]]</td></tr></table><p>Halden Energy</p>"
+    },
+    {
+      "id": "h-oldcode-1", "thread": "h-oldcode-1", "account": "home", "hoursAgo": 75,
+      "from": ["Quillo", "login@quillo.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "Your login code",
+      "labels": ["INBOX"],
+      "html": "<p>Your login code is</p><h1>920617</h1><p>It works for 15 minutes.</p>"
+    },
+    {
+      "id": "h-oldcode-2", "thread": "h-oldcode-2", "account": "home", "hoursAgo": 130,
+      "from": ["Fernway", "accounts@fernway.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "551204 is your verification code",
+      "labels": ["INBOX"],
+      "html": "<p>Enter this verification code to finish signing in:</p><h1>551204</h1><p>It works for 30 minutes.</p>"
     }
   ]
 }

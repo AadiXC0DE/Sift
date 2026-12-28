@@ -151,7 +151,7 @@ export interface FixtureRule {
   enabled: boolean;
   match: 'all' | 'any';
   conditions: { field: string; op: string; value: string }[];
-  actions: { kind: string; labelId: string | null }[];
+  actions: { kind: string; labelId?: string | null; value?: string | null }[];
   sortOrder: number;
   revision: number;
   lastError: string | null;
