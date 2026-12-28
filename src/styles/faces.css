@@ -20,9 +20,12 @@
 .sift-face[data-look='pale'] {
   background: #fff;
 }
-.sift-face[data-look='dark'],
-:root[data-theme='dark'] .sift-face[data-look='any'] {
+.sift-face[data-look='dark'] {
   background: #2a2a29;
+}
+:root[data-theme='dark'] .sift-face[data-look='any'],
+:root[data-theme='dark'] .sift-face[data-look='dark'] {
+  background: var(--n3);
 }
 .sift-face[data-look='full'],
 .sift-face[data-look='deep'] {

@@ -34,10 +34,7 @@ const LOGOS = {
   ],
   'typeweekly.example': [
     'pale',
-    fill(
-      '#fbf6ec',
-      `<path d="M69 21H43a18 18 0 0 0 0 36h4v20h7.5V28.5H61V77h7.5V28.5H69Z" fill="#d23b2a"/>`,
-    ),
+    fill('#fbf6ec', `<path d="M69 21H43a18 18 0 0 0 0 36h4v20h7.5V28.5H61V77h7.5V28.5H69Z" fill="#d23b2a"/>`),
   ],
   'deploy.example': [
     'deep',
@@ -137,6 +134,39 @@ const LOGOS = {
       `<path d="M48 14v14" stroke="#23201a" stroke-width="6"/><path d="M20 58a28 28 0 0 1 56 0Z" fill="#23201a"/>
        <path d="M36 66a12 12 0 0 0 24 0Z" fill="#fff"/>`,
     ),
+  ],
+  // The tail of a plane, going up.
+  'aerolane.example': [
+    'full',
+    fill(
+      '#1b2f6e',
+      `<path d="M20 70 58 24h16L62 70H48l5-22-17 22Z" fill="#fff"/><path d="M66 54h12l-4 16H62Z" fill="#ff8a5c"/>`,
+    ),
+  ],
+  'hearthloom.example': [
+    'pale',
+    fill(
+      '#f7ece2',
+      `<path d="M22 76V46a26 26 0 0 1 52 0v30H60V48a12 12 0 0 0-24 0v28Z" fill="#b4532a"/>
+       <path d="M48 56c7 7 8 11 8 14a8 8 0 0 1-16 0c0-3 1-7 8-14Z" fill="#e8963c"/>`,
+    ),
+  ],
+  // A set table, from above.
+  'tavolo.example': [
+    'light',
+    `<circle cx="48" cy="48" r="22" fill="none" stroke="#5c1a33" stroke-width="7"/><circle cx="48" cy="48" r="8" fill="#5c1a33"/>
+     <path d="M14 24v48M82 24v48" stroke="#5c1a33" stroke-width="7" stroke-linecap="round"/>`,
+  ],
+  'quillo.example': [
+    'full',
+    fill(
+      '#6a4be0',
+      `<path d="M73 22C43 23 27 40 29 66c26 0 43-14 44-44Z" fill="#fff"/>${line('#6a4be0', 4.5, 'M58 38 24 73')}${line('#fff', 5, 'M29 67l-8 9')}`,
+    ),
+  ],
+  'nordhamn.example': [
+    'any',
+    `<path d="M20 74V26l56 48V22" fill="none" stroke="#1e9a8a" stroke-width="13" stroke-linejoin="bevel"/>`,
   ],
 };
 
