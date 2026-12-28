@@ -24,7 +24,8 @@ Your mail knows a lot about your life: codes, parcels, trips, bills, what was ag
 
 ### New: writing
 
-- **Every address you own.** Add your other addresses to an account, each with a name and a signature. Replies go out from the address that was written to.
+- **Every address you own.** Add your other addresses to an account, each with a name and a signature, and choose one in From. Replies go out from the address that was written to. If Gmail doesn't know an address and changes it, Sift tells you what to do and sends nothing more from it until it is right.
+- **A signature editor**, in Settings, Accounts.
 - **Drafts with files from your phone** appear in Sift, with their files.
 
 ### Changed
@@ -33,6 +34,7 @@ Your mail knows a lot about your life: codes, parcels, trips, bills, what was ag
 - Use any font that is installed on your computer.
 - Rules read as a sentence, can snooze, remind you and tell you, and come along when you export your setup.
 - “For you” clears away old codes.
+- Reply all never includes your own other addresses, and invitations are answered as the address that was invited.
 - When another app moved a conversation before Sift could, Sift says so.
 - After this update Sift asks once about the two new things your AI can do by itself.
 

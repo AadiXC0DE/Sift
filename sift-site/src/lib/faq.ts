@@ -71,7 +71,7 @@ export const faqs: Question[] = [
   },
   {
     q: 'How do I take my settings to another computer?',
-    a: 'In Settings, Advanced, export your setup: settings, themes, tabs, actions, shortcuts and snippets in one file you can read. It holds no mail, accounts or passwords. Import it on the other computer.',
+    a: 'In Settings, Advanced, export your setup: settings, themes, tabs, actions, shortcuts and snippets in one file you can read. It holds no mail and no passwords. Import it on the other computer.',
   },
   {
     q: 'Which calendars work?',
