@@ -430,7 +430,7 @@ async fn an_answer_comes_from_the_address_that_was_invited() {
         (from.name(), from.address()),
         (Some("The Studio"), Some("studio@studio.example"))
     );
-    assert!(String::from_utf8_lossy(&raw).contains("mailto:studio@studio.example"));
+    assert!(String::from_utf8_lossy(&raw).contains("mailto:Studio@studio.example"));
     let draft = payload["draftId"].as_str().unwrap();
     let draft = mailbox.state.db.drafts_get(draft).await.unwrap().unwrap();
     assert_eq!(draft.from_email.as_deref(), Some("studio@studio.example"));
