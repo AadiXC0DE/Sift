@@ -2150,6 +2150,8 @@ export interface FixtureControl {
     failDraftSaves: (times: number) => void;
     /** A draft with files comes from the phone; downloading them fails `times` times. */
     phoneDraft: (times: number) => void;
+    /** The sync finds that another app moved this many conversations first. */
+    movedElsewhere: (count: number) => void;
     /**
      * Reject the next `times` body fetches of one message, so the reader's
      * provider-error path is reachable (P9.2). Defaults to the first account,
@@ -2242,6 +2244,7 @@ export function installControl(): void {
       failDraftSaves: (times) => {
         failDraftSaves = Math.max(0, Math.floor(times));
       },
+      movedElsewhere: (count) => emit('outbox:moved', { account_id: ACCOUNT_A, count }),
       phoneDraft: (times) => {
         failDraftFiles = times;
         const accountId = database().accounts[0].id;

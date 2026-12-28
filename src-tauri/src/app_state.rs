@@ -99,6 +99,8 @@ pub struct AppState {
     pub lessons: crate::ai::background::Control,
     /// New mail that is announced once its tab is known.
     pub waiting: crate::notify::arrived::Waiting,
+    /// Which of the user's changes were looked for in Gmail again.
+    pub compared: crate::outbox::moved::Compared,
 }
 
 impl AppState {
@@ -136,6 +138,7 @@ impl AppState {
             promises: Default::default(),
             lessons: Default::default(),
             waiting: Default::default(),
+            compared: Default::default(),
         }
     }
 

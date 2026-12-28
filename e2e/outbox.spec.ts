@@ -126,3 +126,19 @@ test('P6.6 a 10,000-operation queue stays one page and never shows payload conte
   expect(text).not.toContain('raw-mime');
   expect(text.toLowerCase()).not.toContain('content-transfer-encoding');
 });
+
+/** Issue 21: the conversation is somewhere else than the user put it, and why. */
+test('a conversation that another app moved first is one quiet line', async ({ page, app }) => {
+  await app.gotoApp();
+  await app.ready();
+  await page.evaluate(() => window.__siftFixture!.control.movedElsewhere(1));
+  const line = page.locator('[data-sonner-toast]', {
+    hasText: 'Somebody else moved this conversation first.',
+  });
+  await expect(line).toBeVisible();
+  await expect(line.getByRole('button')).toHaveCount(0);
+  await expect(line).not.toHaveAttribute('data-type', 'error');
+  await page.screenshot({ path: 'test-results/outbox/moved.png' });
+  await page.evaluate(() => window.__siftFixture!.control.movedElsewhere(3));
+  await expect(page.getByText('Somebody else moved 3 of these conversations first.')).toBeVisible();
+});

@@ -86,6 +86,9 @@ pub fn label_sets(action: &ActionKind) -> LabelSets {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PriorMessage {
     pub id: String,
+    /// Its conversation, also when the message is gone by the time it matters.
+    #[serde(default)]
+    pub thread: String,
     pub labels: Vec<String>,
     pub unread: bool,
     pub starred: bool,
@@ -276,13 +279,14 @@ pub(crate) fn read_prior(
     account_id: &str,
     message_id: &str,
 ) -> anyhow::Result<PriorMessage> {
-    let (labels_json, unread, starred): (String, i64, i64) = conn.query_row(
-        "SELECT label_ids, is_unread, is_starred FROM messages WHERE account_id=? AND id=?",
+    let (labels_json, unread, starred, thread): (String, i64, i64, String) = conn.query_row(
+        "SELECT label_ids, is_unread, is_starred, thread_id FROM messages WHERE account_id=? AND id=?",
         rusqlite::params![account_id, message_id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
     )?;
     Ok(PriorMessage {
         id: message_id.to_string(),
+        thread,
         labels: serde_json::from_str(&labels_json).unwrap_or_default(),
         unread: unread != 0,
         starred: starred != 0,
@@ -774,6 +778,7 @@ async fn compensations(
             // compensation is itself accurately undoable.
             groups.entry((add, remove)).or_default().push(PriorMessage {
                 id: msg.id.clone(),
+                thread: msg.thread.clone(),
                 labels: current,
                 unread: false,
                 starred: false,

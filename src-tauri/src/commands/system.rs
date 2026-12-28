@@ -75,6 +75,7 @@ async fn manual_refresh(
 ) {
     use crate::provider::{Cursor, PartialOutcome};
     let aid2 = aid.clone();
+    let began = crate::db::now_ms();
     let raw: Option<String> = db
         .accounts_get(&aid)
         .await
@@ -146,8 +147,15 @@ async fn manual_refresh(
             // like an automatic one.
             let state = app.state::<AppState>();
             let host = crate::runtime::RuntimeHost::for_app(&app);
-            crate::runtime::on_partial_synced(&state, &host, &aid2, &changed_threads, &new_inbox)
-                .await;
+            crate::runtime::on_partial_synced(
+                &state,
+                &host,
+                &aid2,
+                &changed_threads,
+                &new_inbox,
+                began,
+            )
+            .await;
             let _ = app.emit(
                 "sync:state",
                 serde_json::json!({ "account_id": aid2, "phase": "done", "done": 0, "total": 0, "total_known": false, "last_error": null }),

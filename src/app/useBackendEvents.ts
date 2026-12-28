@@ -84,6 +84,15 @@ export function useBackendEvents(): void {
       // A scheduled send is an outbox row, so it changes with the same event.
       void useScheduled.getState().refresh();
     });
+    // Archived here, but trashed on the phone a moment before. Not a mistake,
+    // and nothing to do about it.
+    subscribe<{ count: number }>(unsubs, 'outbox:moved', ({ count }) =>
+      toast(
+        count === 1
+          ? 'Somebody else moved this conversation first.'
+          : `Somebody else moved ${count} of these conversations first.`,
+      ),
+    );
     // Reminders also move when a sync brings in a reply.
     subscribe(unsubs, 'store:threads', () => void useReminders.getState().refresh());
     subscribe<ConnectivityState>(unsubs, 'connectivity:state', (s) => useSync.getState().setConnectivity(s));

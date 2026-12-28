@@ -6,7 +6,8 @@
 mod support;
 
 use sift::db::Db;
-use sift::dto::{Draft, MessageRef, ThreadsQuery, View};
+use sift::dto::{ActionKind, Draft, GestureTarget, MessageRef, ThreadsQuery, View};
+use sift::outbox::moved::Compared;
 use sift::provider::imap::{conn::ImapPool, provider::GmailImapProvider};
 use sift::provider::{Cursor, DbSink, NewMail, PartialOutcome, Provider};
 use std::time::Duration;
@@ -1293,4 +1294,89 @@ async fn files_another_draft_needs_are_known_by_their_folder() {
     assert!(!shared().await.unwrap());
     ctx.db.drafts_upsert(&draft("d2"), None).await.unwrap();
     assert!(shared().await.unwrap());
+}
+
+// -- somebody else was first -----------------------------------------------------------------
+
+impl Ctx {
+    /// The user does something with these conversations.
+    async fn gesture(&self, ids: &[u64], action: ActionKind) {
+        let mut targets = vec![];
+        for id in ids {
+            let message = MessageRef::new(&self.account, hex(*id));
+            targets.push(GestureTarget {
+                account_id: self.account.clone(),
+                thread_id: self.db.message_thread(&message).await.unwrap().unwrap(),
+            });
+        }
+        let id = uuid::Uuid::now_v7().to_string();
+        let (_, failed) = sift::actions::apply_gesture(&self.db, &id, &targets, &action)
+            .await
+            .unwrap();
+        assert!(failed.is_empty());
+    }
+
+    /// The outbox runs, then the sync that follows it: how many were moved?
+    async fn moved(&self, compared: &Compared) -> usize {
+        self.drain().await;
+        // The clock counts in milliseconds.
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        let began = sift::db::now_ms();
+        self.tick().await;
+        let moved = compared.moved(&self.db, &self.account, began).await;
+        moved.unwrap()
+    }
+
+    fn put_in_trash_elsewhere(&self, id: u64) {
+        let mut st = self.fake.state.lock().unwrap();
+        let uid = st.next_uid["trash"];
+        st.next_uid.insert("trash".into(), uid + 1);
+        st.touch(id, |m| {
+            m.folders = [("trash".to_string(), uid)].into();
+            m.labels.retain(|l| l != "INBOX");
+        });
+    }
+}
+
+#[tokio::test]
+async fn a_change_that_found_nothing_says_that_somebody_was_first() {
+    let ctx = synced().await;
+    let compared = Compared::default();
+    let mail = ctx.some_mails(7);
+    let archive = || ActionKind::Archive;
+
+    // Trashed on the phone a moment before it is archived here.
+    ctx.put_in_trash_elsewhere(mail[0]);
+    ctx.gesture(&[mail[0], mail[1]], archive()).await;
+    assert_eq!(ctx.moved(&compared).await, 1);
+    assert!(ctx.labels(mail[0]).await.contains(&"TRASH".into()));
+    assert_eq!(ctx.moved(&compared).await, 0, "said once");
+
+    // Deleted for good.
+    ctx.fake.state.lock().unwrap().msgs.remove(&mail[2]);
+    ctx.gesture(&[mail[2]], ActionKind::Star { on: true }).await;
+    assert_eq!(ctx.moved(&compared).await, 1);
+    assert!(!ctx.has(mail[2]).await);
+
+    // Nothing to say when it is where the user wanted it, whoever put it there,
+    // and when they moved it on themselves.
+    ctx.put_in_trash_elsewhere(mail[3]);
+    ctx.gesture(&[mail[3]], ActionKind::Trash).await;
+    ctx.fake
+        .state
+        .lock()
+        .unwrap()
+        .touch(mail[4], |m| m.labels.clear());
+    ctx.gesture(&[mail[4]], archive()).await;
+    ctx.gesture(&[mail[5]], archive()).await;
+    ctx.drain().await;
+    ctx.gesture(&[mail[5]], ActionKind::Trash).await;
+    assert_eq!(ctx.moved(&compared).await, 0);
+
+    // Reading is no change anybody waits for.
+    ctx.change(mail[6], &["UNREAD"], &[]).await;
+    ctx.tick().await;
+    ctx.put_in_trash_elsewhere(mail[6]);
+    ctx.gesture(&[mail[6]], ActionKind::Read { on: true }).await;
+    assert_eq!(ctx.moved(&compared).await, 0);
 }

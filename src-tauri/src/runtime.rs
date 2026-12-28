@@ -636,6 +636,7 @@ async fn partial_tick(
     host: &RuntimeHost,
 ) {
     use crate::provider::PartialOutcome;
+    let began = crate::db::now_ms();
     let cursor = read_cursor(&state.db, account_id).await;
     let sink = db_sink(&state.db);
     let outcome = tokio::select! {
@@ -650,7 +651,7 @@ async fn partial_tick(
             changed_threads,
             new_inbox,
         }) => {
-            on_partial_synced(state, host, account_id, &changed_threads, &new_inbox).await;
+            on_partial_synced(state, host, account_id, &changed_threads, &new_inbox, began).await;
         }
         Ok(PartialOutcome::NeedsFull) => {
             reached(state, account_id).await;
@@ -691,13 +692,14 @@ async fn reached(state: &AppState, account_id: &str) {
 /// recovery) owes the UI: list refresh, new-mail notification, dock badge and
 /// snooze wake. Shared so a manual Sync and a recovery tick behave exactly
 /// like the poll loop instead of each reimplementing — and silently dropping —
-/// half of it.
+/// half of it. `began` is when that tick asked the server.
 pub(crate) async fn on_partial_synced(
     state: &AppState,
     host: &RuntimeHost,
     account_id: &str,
     changed_threads: &[(String, String)],
     new_inbox: &[crate::provider::NewMail],
+    began: i64,
 ) {
     reached(state, account_id).await;
     emit_store(host, account_id, changed_threads).await;
@@ -719,6 +721,14 @@ pub(crate) async fn on_partial_synced(
         Ok(true) => addresses_changed(host, account_id),
         Ok(false) => {}
         Err(e) => log::warn!("the copies in Sent could not be compared: {e}"),
+    }
+    match state.compared.moved(&state.db, account_id, began).await {
+        Ok(0) => {}
+        Ok(count) => (host.emit)(
+            crate::outbox::moved::EVENT,
+            serde_json::json!({ "account_id": account_id, "count": count }),
+        ),
+        Err(e) => log::warn!("changes could not be compared with Gmail: {e}"),
     }
     // A snoozed thread that received an incoming message is live
     // again: wake it by the same policy as a due timer (P6.5).
@@ -817,6 +827,7 @@ async fn recover_full(
     host: &RuntimeHost,
 ) {
     use crate::provider::{Cursor, ProviderKind};
+    let began = crate::db::now_ms();
     let sink = db_sink(&state.db);
     match provider.kind() {
         ProviderKind::GmailApi => {
@@ -839,7 +850,8 @@ async fn recover_full(
                     changed_threads,
                     new_inbox,
                 }) => {
-                    on_partial_synced(state, host, account_id, &changed_threads, &new_inbox).await;
+                    on_partial_synced(state, host, account_id, &changed_threads, &new_inbox, began)
+                        .await;
                 }
                 Ok(crate::provider::PartialOutcome::NeedsFull) => {}
                 Err(e) => {

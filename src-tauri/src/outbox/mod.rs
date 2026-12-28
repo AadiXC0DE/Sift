@@ -17,6 +17,8 @@
 //! operation to `uncertain` and leaves the decision to a reconciliation by
 //! RFC Message-ID and, after that, to the user (P6.1).
 
+pub mod moved;
+
 use crate::db::outbox::Op;
 use crate::db::Db;
 use crate::errors::SiftError;
