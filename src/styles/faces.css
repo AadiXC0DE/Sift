@@ -1,0 +1,73 @@
+/* Logos of organizations: a square with round corners, where people are round.
+   Sift draws every picture into the same 96 pixels, and says what it needs:
+   `full` fills the square, `pale` and `deep` do so with a white or black edge,
+   `any`, `light` and `dark` are marks that need a plate behind them. */
+.sift-face {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: var(--n2);
+  border-radius: 27%;
+}
+.sift-face > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sift-face[data-look='any'],
+.sift-face[data-look='light'],
+.sift-face[data-look='pale'] {
+  background: #fff;
+}
+.sift-face[data-look='dark'],
+:root[data-theme='dark'] .sift-face[data-look='any'] {
+  background: #2a2a29;
+}
+.sift-face[data-look='full'],
+.sift-face[data-look='deep'] {
+  background: none;
+}
+/* A line so that nothing runs into the page: faint, except where the edge is as
+   light or as dark as the page is. */
+.sift-face[data-look]::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.05);
+}
+:root[data-theme='dark'] .sift-face[data-look]::after {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
+}
+.sift-face[data-look='any']::after,
+.sift-face[data-look='light']::after,
+.sift-face[data-look='pale']::after {
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.1);
+}
+:root[data-theme='dark'] .sift-face[data-look='any']::after,
+:root[data-theme='dark'] .sift-face[data-look='dark']::after,
+:root[data-theme='dark'] .sift-face[data-look='deep']::after {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+/* White among dark rows is dimmed a little, plate and picture alike. */
+:root[data-theme='dark'] .sift-face[data-look='light']::after,
+:root[data-theme='dark'] .sift-face[data-look='pale']::after {
+  background: rgb(0 0 0 / 0.08);
+}
+/* One that has just come in lies over the initials it takes the place of. */
+.sift-avatar > .sift-face {
+  position: absolute;
+  inset: 0;
+  animation: sift-face-in 150ms ease-out;
+}
+@keyframes sift-face-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sift-avatar > .sift-face {
+    animation: none;
+  }
+}

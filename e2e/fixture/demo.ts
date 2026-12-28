@@ -5,6 +5,7 @@
 import mail from '../../src-tauri/assets/demo-mail.json';
 import type { Address, AttachmentMeta } from '../../src/app/ipc/types';
 import { demoListMail } from './cleanup';
+import { faceOf } from './faces';
 import { account, FIXED_NOW, label, seedDatabase, type FixtureDb, type FixtureMessage } from './dataset';
 
 const HOUR = 3_600_000;
@@ -91,6 +92,10 @@ export function demoDatabase(): FixtureDb {
       isStarred: own.some((m) => m.isStarred),
       hasAttachments: own.some((m) => m.hasAttachments),
       labelIds: [...new Set(own.flatMap((m) => m.labelIds))],
+      ...faceOf(
+        own.find((m) => !m.isSentByMe)?.from.e ?? '',
+        own.flatMap((m) => m.labelIds),
+      ),
       ...(snooze ? { snoozedUntil: FIXED_NOW + snooze.hours * HOUR } : {}),
       searchText: `${last.subject} ${own.map((m) => `${m.from.n} ${m.text}`).join(' ')}`.toLowerCase(),
       files: (mail.messages as DemoMessage[])

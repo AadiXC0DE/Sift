@@ -8,9 +8,9 @@
 
 /// Under a country's own ending, these are not names of organizations.
 const SECOND_LEVEL: &[&str] = &[
-    "ac", "asn", "asso", "co", "com", "edu", "gen", "go", "gob", "gouv", "gov", "govt", "gv", "id",
-    "ind", "ltd", "me", "mil", "ne", "net", "nhs", "nic", "nom", "or", "org", "plc", "police",
-    "sch", "school",
+    "ac", "asn", "asso", "bank", "co", "com", "edu", "fin", "firm", "gen", "go", "gob", "gouv",
+    "gov", "govt", "gv", "id", "ind", "ltd", "me", "mil", "ne", "net", "nhs", "nic", "nom", "or",
+    "org", "plc", "police", "res", "sch", "school", "web",
 ];
 
 /// Where people have their mail. What comes from here is from a person, so it
@@ -282,6 +282,7 @@ mod tests {
             ("mail.notion.so", "notion.so"),
             ("a.b.c.shop.co.uk", "shop.co.uk"),
             ("news.example.com.br", "example.com.br"),
+            ("alerts.hdfc.bank.in", "hdfc.bank.in"),
             ("City.K12.ca.us", "k12.ca.us"),
             ("DHL.de.", "dhl.de"),
             ("co.com", "co.com"),

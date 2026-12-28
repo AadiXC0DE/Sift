@@ -324,7 +324,7 @@ fn plate_for(r: &Raster) -> Look {
         let contrast = |plate: f32| (b.max(plate) + 0.05) / (b.min(plate) + 0.05);
         all += weight;
         lost_on_white += if contrast(WHITE) < 1.5 { weight } else { 0.0 };
-        lost_on_grey += if contrast(GREY) < 2.0 { weight } else { 0.0 };
+        lost_on_grey += if contrast(GREY) < 2.5 { weight } else { 0.0 };
     }
     let light = lost_on_white < 0.4 * all;
     let dark = lost_on_grey < 0.15 * all;
@@ -635,7 +635,7 @@ pub(crate) mod tests {
 
     const NOTHING: [u8; 4] = [0; 4];
     const BLACK: [u8; 4] = [0, 0, 0, 255];
-    const BLUE: [u8; 4] = [20, 80, 220, 255];
+    const BLUE: [u8; 4] = [40, 120, 240, 255];
 
     fn disc(x: f32, y: f32, r: f32) -> bool {
         (x - 0.5).hypot(y - 0.5) < r

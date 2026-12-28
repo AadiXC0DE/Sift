@@ -15,7 +15,7 @@ export function AccountSwitcher() {
     if (!a) return null;
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px' }}>
-        <Avatar email={a.email} name={a.display_name} image={a.avatar_url} color={accentHex(a.color)} />
+        <Avatar email={a.email} name={a.display_name} image={a.avatar_url} />
         <div style={{ minWidth: 0 }}>
           <div
             style={{
@@ -113,7 +113,6 @@ export function AccountSwitcher() {
                 email={a.email}
                 name={a.display_name}
                 image={a.avatar_url}
-                color={accentHex(a.color)}
                 size={28}
               />
             </button>

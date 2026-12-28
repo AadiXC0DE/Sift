@@ -44,6 +44,7 @@ import { isOnTheWay, useOnTheWay } from '../on-the-way/onTheWay';
 import { InvitationCard } from '../calendar/InvitationCard';
 import { canBeDone, markDone } from '../prepared/done';
 import { InTab, useMoveToTab } from '../tabs/InTab';
+import { DidByRules } from '../rules/DidByRules';
 import { AttachmentStrip } from './AttachmentStrip';
 import { PersonName } from '../people/PersonName';
 import { ABOUT_SENDER, cardId, isMine, usePersonCard } from '../people/personStore';
@@ -737,6 +738,7 @@ export function ThreadView({
           </div>
         )}
         <InTab thread={detail} />
+        <DidByRules thread={detail} />
       </header>
       <div className="sift-reader-body">
         {summaryOpen && aiName && <Summary thread={detail} onClose={() => setSummaryFor('')} />}
@@ -765,8 +767,8 @@ export function ThreadView({
               <div className="sift-message-top">
                 {open && !isMine(m.from.e) ? (
                   <div className="sift-message-head">
-                    <PersonName address={m.from} accountId={detail.accountId} messageId={m.id}>
-                      <Avatar email={m.from.e} name={m.from.n} size={32} />
+                    <PersonName address={m.from} accountId={detail.accountId} messageId={m.id} face={m.face}>
+                      <Avatar email={m.from.e} name={m.from.n} size={32} face={m.face} />
                       <span>{m.from.n ?? m.from.e}</span>
                     </PersonName>
                     <button
@@ -786,7 +788,7 @@ export function ThreadView({
                     aria-expanded={open}
                     data-testid={`msg-${m.id}`}
                   >
-                    <Avatar email={m.from.e} name={m.from.n} size={32} />
+                    <Avatar email={m.from.e} name={m.from.n} size={32} face={m.face} />
                     <span className="sift-message-from" data-unread={m.isUnread || undefined}>
                       <span>{m.from.n ?? m.from.e}</span>
                       {!open && <small>{m.snippet}</small>}

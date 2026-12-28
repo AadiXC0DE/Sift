@@ -1,5 +1,8 @@
 // DTO mirror of src-tauri/src/dto.rs - check-dto-sync.ts enforces field parity.
+import type { ReplyIdea } from '../../features/ai/ipc';
+
 import type { StepKind } from '../../features/actions/steps';
+import type { LogEntry } from '../../features/rules/ipc';
 import type { Theme } from '../../features/themes/theme';
 
 export interface Account {
@@ -177,6 +180,8 @@ export interface ThreadRow {
   /** Who is waited for, when that is known. */
   waiting?: 'you' | 'them';
   serverOnly?: boolean;
+  /** The organization whose logo it may carry. See features/faces. */
+  face?: string;
 }
 export interface ThreadsPage {
   rows: ThreadRow[];
@@ -307,6 +312,8 @@ export interface MessageMeta {
   attachments: AttachmentMeta[];
   bodyState: 'none' | 'fetched' | 'error';
   listUnsubscribe?: ListUnsub;
+  /** The organization whose logo it may carry. */
+  face?: string;
 }
 export interface ThreadDetail {
   accountId: string;
@@ -315,9 +322,13 @@ export interface ThreadDetail {
   labelIds: string[];
   messages: MessageMeta[];
   /** Ready before the conversation was opened, if nothing newer has arrived. */
-  prepared?: { replies: { label: string; text: string }[]; waiting: boolean };
+  prepared?: { replies: ReplyIdea[]; waiting: boolean };
   /** The tab in words it is in, and why. */
   inTab?: { tabId: string; name: string; reason: string; byUser: boolean };
+  /** What the user's rules did here, each with its reason. */
+  rules?: LogEntry[];
+  /** Replies a rule had written, under the name of the rule. */
+  ruleReplies?: ReplyIdea[];
 }
 export interface MessageBody {
   messageId: string;
@@ -589,6 +600,8 @@ export interface Settings {
   density: string;
   readingPane: string;
   avatarsInList: boolean;
+  /** Logos of organizations, each fetched from its own site. */
+  showLogos: boolean;
   snippetLines: number;
   sidebarLabels: string;
   messageFont: string;
@@ -648,6 +661,7 @@ export const defaultSettings: Settings = {
   density: 'default',
   readingPane: 'right',
   avatarsInList: true,
+  showLogos: true,
   snippetLines: 1,
   sidebarLabels: 'collapse',
   messageFont: 'system',

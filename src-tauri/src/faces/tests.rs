@@ -303,6 +303,49 @@ async fn a_newcomer_loses_the_picture_when_the_older_one_is_found() {
     assert_eq!(change.found[0].domain, "paypal.com");
 }
 
+/// Whatever order they are asked in.
+#[tokio::test]
+async fn a_relative_gets_the_picture_back_from_a_newcomer() {
+    let all = [("paypal.com", 100), ("paypa1.com", 500), ("paypal.de", 700)];
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let b = Mailbox::new().await;
+        b.db.write(move |c| {
+            let picture = || picture::draw(&sign(180, [0, 60, 160])).unwrap();
+            let mut waiting: Vec<_> = order.iter().map(|i| all[*i]).collect();
+            for _ in 0..3 {
+                for (domain, since) in std::mem::take(&mut waiting) {
+                    let sender = Sender {
+                        domain: domain.into(),
+                        since,
+                    };
+                    store::keep(c, &sender, &Outcome::Found(picture()), 1000)?;
+                }
+                for (domain, since) in all {
+                    let asked: i64 =
+                        c.query_row("SELECT tried_at FROM faces WHERE domain=?", [domain], |r| {
+                            r.get(0)
+                        })?;
+                    if asked == 0 {
+                        waiting.push((domain, since));
+                    }
+                }
+            }
+            assert!(waiting.is_empty(), "{order:?}");
+            Ok(())
+        })
+        .await
+        .unwrap();
+        assert_eq!(b.known().await, ["paypal.com", "paypal.de"], "{order:?}");
+    }
+}
+
 #[tokio::test]
 async fn one_fake_message_takes_the_logo_from_its_conversation() {
     let b = Mailbox::new().await;

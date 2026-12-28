@@ -205,21 +205,25 @@ pub fn keep(c: &Connection, sender: &Sender, outcome: &Outcome, now: i64) -> Res
         return Ok(Change::default());
     };
     let mut change = Change::default();
-    let mut theirs = true;
-    for (domain, since) in lookalikes(c, &sender.domain, &picture.likeness)? {
-        // The same picture at two organizations is the sign of a host that
-        // gives every site one, or of somebody who dresses up as the other.
-        // Whoever has written for longer keeps it.
-        if since <= sender.since {
-            theirs = false;
-        } else {
-            // It is asked again soon: it may belong to whoever this was taken
-            // from by a third.
-            c.execute(
-                "UPDATE faces SET png=NULL, tried_at=0 WHERE domain=?",
-                [&domain],
-            )?;
-            change.gone.push(domain);
+    // The same picture at two organizations is the sign of a host that gives
+    // every site one, or of somebody who dresses up as the other. Whoever has
+    // written for longer keeps it.
+    let others = lookalikes(c, &sender.domain, &picture.likeness)?;
+    let theirs = !(others.iter()).any(|o| o.shown && !o.is_kin && o.since <= sender.since);
+    if theirs {
+        for other in others.iter().filter(|o| o.shown && !o.is_kin) {
+            c.execute("UPDATE faces SET png=NULL WHERE domain=?", [&other.domain])?;
+            change.gone.push(other.domain.clone());
+        }
+        // Whoever was refused because of one that has just lost it, such as
+        // paypal.de, is asked again.
+        if !change.gone.is_empty() {
+            for other in others.iter().filter(|o| !o.shown) {
+                c.execute(
+                    "UPDATE faces SET tried_at=0 WHERE domain=?",
+                    [&other.domain],
+                )?;
+            }
         }
     }
     let png = theirs.then_some(&picture.png);
@@ -256,16 +260,31 @@ pub fn keep(c: &Connection, sender: &Sender, outcome: &Outcome, now: i64) -> Res
     Ok(change)
 }
 
-/// Others with the same picture. amazon.de and amazon.com may share one.
-fn lookalikes(c: &Connection, domain: &str, likeness: &[u8]) -> Result<Vec<(String, i64)>> {
-    let mut s =
-        c.prepare("SELECT domain, since, likeness FROM faces WHERE png IS NOT NULL AND domain<>?")?;
+/// Another organization with the same picture.
+struct Lookalike {
+    domain: String,
+    since: i64,
+    shown: bool,
+    /// amazon.de and amazon.com may share one.
+    is_kin: bool,
+}
+
+fn lookalikes(c: &Connection, domain: &str, likeness: &[u8]) -> Result<Vec<Lookalike>> {
+    let mut s = c.prepare(
+        "SELECT domain, since, png IS NOT NULL, likeness FROM faces
+         WHERE likeness IS NOT NULL AND domain<>?",
+    )?;
     let mut rows = s.query([domain])?;
     let mut found = vec![];
     while let Some(r) = rows.next()? {
         let other: String = r.get(0)?;
-        if label(&other) != label(domain) && same(r.get_ref(2)?.as_blob()?, likeness) {
-            found.push((other, r.get(1)?));
+        if same(r.get_ref(3)?.as_blob()?, likeness) {
+            found.push(Lookalike {
+                is_kin: label(&other) == label(domain),
+                domain: other,
+                since: r.get(1)?,
+                shown: r.get(2)?,
+            });
         }
     }
     Ok(found)

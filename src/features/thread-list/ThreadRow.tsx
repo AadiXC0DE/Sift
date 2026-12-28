@@ -8,6 +8,7 @@ import { labelKey, useLabels } from '../../stores/labelsStore';
 import { accentHex } from '../../lib/colors';
 import { useSettings } from '../../stores/settingsStore';
 import { decodeRfc2047 } from '../../lib/rfc2047';
+import { isMine } from '../people/personStore';
 import { rowHeightForDensity } from './rowHeight';
 import { rowKey } from './threadWindow';
 import { withShortcut } from '../../keymap/format';
@@ -142,9 +143,8 @@ export const ThreadRowView = memo(function ThreadRowView({
   const sent = row.waiting === 'them' || (row.labelIds.includes('SENT') && !row.labelIds.includes('INBOX'));
   const recipients = sent && accountLabel ? recipientsLabel(row.participants, [accountLabel]) : null;
   const headline = recipients ?? participantsLabel(row.participants, 1);
-  const pictured =
-    (recipients && row.participants.find((p) => p.e.toLowerCase() !== accountLabel?.toLowerCase())) ||
-    row.participants[0];
+  // The other side: a picture of the reader says nothing about the conversation.
+  const pictured = row.participants.find((p) => !isMine(p.e)) ?? row.participants[0];
   const people = (
     <span className="sift-row-from" title={`${headline}: ${decodeRfc2047(row.subject)}`}>
       {headline}
@@ -220,7 +220,9 @@ export const ThreadRowView = memo(function ThreadRowView({
         className="sift-row-dot"
         style={unread && showStripe ? { background: accentHex(accountColor ?? 'blue') } : undefined}
       />
-      {avatars && !compact && <Avatar email={pictured?.e ?? '?'} name={pictured?.n} size={30} />}
+      {avatars && !compact && (
+        <Avatar email={pictured?.e ?? '?'} name={pictured?.n} size={30} face={row.face} />
+      )}
       {compact ? (
         <>
           {people}

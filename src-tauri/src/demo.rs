@@ -61,11 +61,12 @@ struct DemoMessage {
     id: String,
     thread: String,
     account: String,
-    hours_ago: i64,
+    hours_ago: f64,
     from: (String, String),
     to: Vec<(String, String)>,
     subject: String,
     labels: Vec<String>,
+    /// With days counted from today, such as `[[+5 iso]]`.
     html: String,
     /// A newsletter: it can be unsubscribed from.
     #[serde(default)]
@@ -172,7 +173,33 @@ pub(crate) async fn seed(db: &Db) -> Result<bool> {
     Ok(true)
 }
 
+/// Put in the days that are counted from today: `[[+5 iso]]` is a date for
+/// programs, `[[+5 day]]` “Sunday 3 January” and `[[+5 long]]` adds the year.
+fn dated(html: &str, today: chrono::NaiveDate) -> String {
+    let mut parts = html.split("[[");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let (token, rest) = part.split_once("]]").unwrap_or(("", part));
+        let (days, form) = token.split_once(' ').unwrap_or_default();
+        let day = today + chrono::Duration::days(days.parse().unwrap_or_default());
+        let form = match form {
+            "iso" => "%Y-%m-%d",
+            "long" => "%-d %B %Y",
+            _ => "%A %-d %B",
+        };
+        out.push_str(&day.format(form).to_string());
+        out.push_str(rest);
+    }
+    out
+}
+
+/// What a sender adds for programs is no part of the first words.
+fn without_markup(html: &str) -> &str {
+    html.split_once("</script>").map_or(html, |(_, rest)| rest)
+}
+
 async fn seed_message(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Result<()> {
+    let html = dated(&m.html, chrono::Local::now().date_naive());
     let has = |label: &str| m.labels.iter().any(|l| l == label);
     let to: Vec<_> =
         m.to.iter()
@@ -182,12 +209,15 @@ async fn seed_message(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Resu
         id: m.id.clone(),
         account_id: account.into(),
         thread_id: m.thread.clone(),
-        internal_date: now - m.hours_ago * HOUR,
+        internal_date: now - (m.hours_ago * HOUR as f64) as i64,
         from_name: Some(m.from.0.clone()),
         from_email: Some(m.from.1.clone()),
         to_json: serde_json::to_string(&to)?,
         subject: m.subject.clone(),
-        snippet: html_to_text(&m.html).chars().take(140).collect(),
+        snippet: html_to_text(without_markup(&html))
+            .chars()
+            .take(140)
+            .collect(),
         rfc_message_id: Some(format!("<{}@demo.sift>", m.id)),
         list_unsubscribe: m.list.then(|| {
             format!(
@@ -209,7 +239,7 @@ async fn seed_message(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Resu
     })
     .await?;
     // Through the real sanitizer, like any other mail.
-    let clean = sanitize(&format!("{account}/{}", m.id), &m.html);
+    let clean = sanitize(&format!("{account}/{}", m.id), &html);
     db.bodies_put(BodyPut {
         account_id: account.into(),
         message_id: m.id.clone(),
@@ -222,6 +252,12 @@ async fn seed_message(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Resu
         unsubscribe: Default::default(),
     })
     .await?;
+    let source = crate::at_hand::store::Source {
+        text: Some(crate::render::text::html_to_lines(&html)),
+        html: Some(html),
+        ..Default::default()
+    };
+    crate::at_hand::store::take(db, &MessageRef::new(account, m.id.clone()), source).await;
     for (i, a) in m.attachments.iter().enumerate() {
         db.attachments_put(AttPut {
             id: format!("{}-a{i}", m.id),

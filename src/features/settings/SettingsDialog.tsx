@@ -12,6 +12,7 @@ import { Button } from '../../ui/Button';
 import { formatShortcut } from '../../keymap/format';
 import { ShortcutList } from '../../keymap/ShortcutList';
 import { platformWords } from '../../lib/platform';
+import { LogosRow } from '../faces/LogosRow';
 import { SCALES } from '../../lib/scale';
 import { SETTINGS_TABS, useUi } from '../../stores/uiStore';
 import { AiSettings } from '../ai/AiSettings';
@@ -478,6 +479,7 @@ export function SettingsDialog({
               <Row label="Avatars in list">
                 <Switch checked={settings.avatarsInList} onChange={(v) => void set({ avatarsInList: v })} />
               </Row>
+              <LogosRow />
               <Row label="Dark mode for messages">
                 <Segmented
                   value={settings.darkModeEmails as never}

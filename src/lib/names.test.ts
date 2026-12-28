@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { participantsLabel, recipientsLabel } from './names';
+import { avatarHue, initials, participantsLabel, recipientsLabel } from './names';
 
 describe('P4-T02 participants', () => {
   it('Ada, Ben, me 3', () => {
@@ -42,5 +42,42 @@ describe('P3.6 sent rows name the recipients', () => {
   it('returns null for a conversation that holds nobody but the reader', () => {
     expect(recipientsLabel([{ n: 'Ada', e: 'ada@x' }], ['ada@x'])).toBeNull();
     expect(recipientsLabel([], ['ada@x'])).toBeNull();
+  });
+});
+
+describe('initials', () => {
+  it.each([
+    ['Anna Maria Weber', 'AW'],
+    ['Weber, Anna', 'AW'],
+    ['Anna Weber (via Docs)', 'AW'],
+    ['"Anna Weber"', 'AW'],
+    ['Dr. Berg’s practice', 'BP'],
+    ['The Slow Letter', 'SL'],
+    ['Deploy', 'D'],
+    ['  ö. ünal ', 'ÖÜ'],
+    ['王小明', '王'],
+    ['🎉 Party Time 🎉', 'PT'],
+    ['The', 'T'],
+  ])('%s is %s', (name, letters) => {
+    expect(initials('x@y.example', name)).toBe(letters);
+  });
+
+  it('takes them from the address when there is no name', () => {
+    expect(initials('jonas.weber@post.example')).toBe('JW');
+    expect(initials('mei+list@tern.example', '')).toBe('M');
+    expect(initials('no-reply@railtickets.example')).toBe('R');
+    expect(initials('mei@tern.example', 'mei@tern.example')).toBe('M');
+    expect(initials('?')).toBe('?');
+  });
+});
+
+describe('the colour of a person', () => {
+  it('is the same however the address is written', () => {
+    expect(avatarHue('Anna@Post.example')).toBe(avatarHue('anna@post.example'));
+  });
+
+  it('is spread over all of them', () => {
+    const found = new Set(Array.from({ length: 200 }, (_, i) => avatarHue(`person${i}@post.example`)));
+    expect(found.size).toBe(12);
   });
 });

@@ -67,6 +67,13 @@ div.sift-message-head > .sift-message-fold {
   margin: 0;
   color: var(--fg-2);
 }
+/* The name stands above what is said about it, the picture above the labels. */
+.sift-person header {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
 .sift-person header p {
   display: flex;
   gap: 2px;

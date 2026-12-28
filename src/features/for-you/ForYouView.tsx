@@ -43,6 +43,8 @@ const GROUPS: { kind: Ready['kind']; title: string }[] = [
  */
 export function ForYouView({ accountIds, onClose }: { accountIds: string[]; onClose: () => void }) {
   const status = useAi((s) => s.status);
+  // A rule can have a reply ready while nothing else is turned on.
+  const waiting = useForYou((s) => s.items.length > 0);
   return (
     <div className="sift-ai-view sift-for-you">
       <header>
@@ -53,7 +55,7 @@ export function ForYouView({ accountIds, onClose }: { accountIds: string[]; onCl
       </header>
       {!status?.provider ? (
         <Start />
-      ) : helps(status) ? (
+      ) : helps(status) || waiting ? (
         <List accountIds={accountIds} />
       ) : (
         <TurnOn name={aiName(status.provider)} />
@@ -148,7 +150,11 @@ function List({ accountIds }: { accountIds: string[] }) {
     focusNext: () => step(1),
     focusPrev: () => step(-1),
     open: () => edit(current),
-    archive: () => void runMailCommand('archive', 'list'),
+    // What a rule had archived already is done with.
+    archive: () =>
+      void (current && !current.row.labelIds.includes('INBOX')
+        ? markDone('list')
+        : runMailCommand('archive', 'list')),
     done: () => void markDone('list'),
     trash: () => void runMailCommand('trash', 'list'),
     star: () => void runMailCommand('star', 'list'),
@@ -257,7 +263,7 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
       data-testid={`for-you-${row.id}`}
     >
       <button className="sift-for-you-what" aria-expanded={current} onClick={onShow}>
-        <Avatar email={picture?.e ?? '?'} name={picture?.n} size={28} />
+        <Avatar email={picture?.e ?? '?'} name={picture?.n} size={28} face={row.face} />
         <span>
           <b>{who}</b>
           {due ? (
@@ -276,7 +282,7 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
             <div role="radiogroup" aria-label="Ways to answer">
               {replies.map((r, i) => (
                 <button key={r.label} role="radio" aria-checked={i === chosen} onClick={() => setChosen(i)}>
-                  {r.label}
+                  {i < (item.byRules ?? 0) ? `Your rule “${r.label}”` : r.label}
                 </button>
               ))}
             </div>
@@ -303,6 +309,9 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
             </blockquote>
           )}
           {!!reply?.facts?.length && <FactLine facts={reply.facts} />}
+          {replies.length === 1 && !!item.byRules && reply && (
+            <p className="sift-for-you-rule">Written because of your rule “{reply.label}”</p>
+          )}
           <footer>
             {reply && (
               <Button

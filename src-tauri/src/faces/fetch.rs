@@ -21,7 +21,7 @@ const ONE_REQUEST: Duration = Duration::from_secs(10);
 const ONE_SITE: Duration = Duration::from_secs(30);
 const REDIRECTS: usize = 5;
 /// Icons of one site that are tried.
-const TRIES: usize = 6;
+const TRIES: usize = 8;
 /// A picture of this size is good enough to stop looking.
 const GOOD: usize = 64;
 
@@ -120,7 +120,7 @@ async fn look(web: &dyn Web, organization: &str) -> Outcome {
         let Ok(start) = Url::parse(&format!("https://{host}/")) else {
             return Outcome::Nothing;
         };
-        let (page, answer) = match follow(web, start, PAGE_BYTES).await {
+        let (page, answer) = match follow(web, start.clone(), PAGE_BYTES).await {
             Ok(found) => found,
             // Not every site is there without “www”.
             Err(Lost::Silent) => continue,
@@ -135,7 +135,7 @@ async fn look(web: &dyn Web, organization: &str) -> Outcome {
             200..=299 => String::from_utf8_lossy(&answer.bytes).into_owned(),
             _ => String::new(),
         };
-        return match best(web, icons(&html, &page)).await {
+        return match best(web, icons(&html, &page, &start)).await {
             Some(picture) => Outcome::Found(picture),
             None => Outcome::Nothing,
         };
@@ -200,7 +200,10 @@ async fn best(web: &dyn Web, icons: Vec<Url>) -> Option<Picture> {
 
 /// The icons a page names and those that sites have without saying so, the
 /// most promising first.
-fn icons(html: &str, page: &Url) -> Vec<Url> {
+///
+/// `start` is where the visit began: one country's site may refuse what the
+/// other hands out.
+fn icons(html: &str, page: &Url, start: &Url) -> Vec<Url> {
     let mut found: Vec<(u32, Url)> = vec![];
     let mut base = page.clone();
     for tag in tags(html) {
@@ -247,9 +250,8 @@ fn icons(html: &str, page: &Url) -> Vec<Url> {
         found.push((rank, url));
     }
     for (rank, path) in [(4, "/apple-touch-icon.png"), (7, "/favicon.ico")] {
-        if let Ok(url) = page.join(path) {
-            found.push((rank, url));
-        }
+        let sites = [page, start].into_iter();
+        found.extend(sites.filter_map(|site| Some((rank, site.join(path).ok()?))));
     }
     found.sort_by_key(|(rank, _)| *rank);
     let mut seen = HashSet::new();
@@ -460,6 +462,15 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn the_first_site_may_have_what_the_next_one_refuses() {
+        let web = Recorded::default()
+            .moved("https://shop.com/", "https://www.shop.in/")
+            .refused("https://www.shop.in/")
+            .file("https://shop.com/favicon.ico", sign(48, [9, 90, 9]));
+        assert!(matches!(logo(&web, "shop.com").await, Outcome::Found(_)));
+    }
+
+    #[tokio::test]
     async fn icons_may_be_somewhere_else_and_the_base_counts() {
         let web = Recorded::default()
             .moved("https://notion.so/", "https://www.notion.com/")
@@ -540,7 +551,11 @@ pub(crate) mod tests {
             tags(html);
         }
         let page = Url::parse("https://a.com/x/").unwrap();
-        let first = &icons("<link =\"\" ü=ä href='b.png' rel=icon sizes=any>", &page)[1];
+        let first = &icons(
+            "<link =\"\" ü=ä href='b.png' rel=icon sizes=any>",
+            &page,
+            &page,
+        )[1];
         assert_eq!(first.as_str(), "https://a.com/x/b.png");
     }
 }

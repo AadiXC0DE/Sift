@@ -17,7 +17,10 @@
  *   duplicates.
  */
 import { aiCommands, aiControl, aiStatus } from './ai';
+import { faceOf, facesCommands, facesControl } from './faces';
 import { preparedControl, preparedInbox } from './prepared';
+import type { Ready } from '../../src/features/for-you/ipc';
+import { rulesInbox } from './rules';
 import { sortingControl, sortingInbox } from './sorting';
 import { calendarCommands, calendarControl } from './calendar';
 import { cleanupCommands } from './cleanup';
@@ -470,6 +473,20 @@ const sorting = sortingInbox(
   aiStatus,
 );
 
+const rules = rulesInbox(
+  database,
+  (rule, t) => ruleMatches(rule, t),
+  (t, labels) => {
+    t.labelIds = labels;
+    t.isStarred = labels.includes('STARRED');
+    if (!labels.includes('UNREAD')) t.unreadCount = 0;
+    for (const m of messagesOf(t.accountId, t.id)) m.labelIds = labels;
+    afterMutation([t.accountId], [t.id]);
+  },
+  aiStatus,
+  () => persist(),
+);
+
 function threadRows(): FixtureThread[] {
   return database().threads;
 }
@@ -529,6 +546,7 @@ function toThreadRow(t: FixtureThread): ThreadRow {
     labelIds: t.labelIds,
   };
   if (t.snoozedUntil !== undefined) row.snoozedUntil = t.snoozedUntil;
+  if (t.face !== undefined) row.face = t.face;
   if (t.serverOnly !== undefined) row.serverOnly = t.serverOnly;
   return row;
 }
@@ -591,6 +609,7 @@ function stripMessage(m: FixtureMessage): MessageMeta {
     isDraft: m.isDraft,
     isSentByMe: m.isSentByMe,
     labelIds: m.labelIds,
+    ...faceOf(m.from.e, m.labelIds),
     hasAttachments: m.hasAttachments,
     attachments: m.attachments,
     bodyState: m.bodyState,
@@ -744,6 +763,7 @@ function threadDetail(accountId: string, threadId: string): ThreadDetail {
     messages: messagesOf(accountId, threadId).map(stripMessage),
     ...prepared.detail(t),
     ...sorting.detail(t, tabOf(t)),
+    ...rules.detail(t),
   };
 }
 
@@ -981,6 +1001,15 @@ const handlers: Record<string, (args: Args) => unknown> = {
   ...aiCommands(threadRows, prepared.changed),
   ...prepared.commands,
   ...sorting.commands,
+  ...rules.commands,
+  for_you: (args) => {
+    const { items, reading } = prepared.commands.for_you(args);
+    return { items: rules.forYou(items as Ready[], toThreadRow), reading };
+  },
+  prepared_done: (args) => {
+    rules.done(args.targets as { accountId: string; threadId: string }[]);
+    return prepared.commands.prepared_done(args);
+  },
   ...calendarCommands({
     enqueue: (accountId, subject, to) => {
       const localId = `answer-${database().nextOpId}`;
@@ -1023,6 +1052,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
     state: (opId) => database().outbox.find((o) => o.op_id === opId)?.state,
   }),
   ...cleanupCommands(database),
+  ...facesCommands(database),
   ...peopleCommands(database, (range) => handlers.calendar_agenda(range) as AgendaEvent[]),
   accounts_list: () => database().accounts,
   accounts_add_google: (args) => {
@@ -1838,7 +1868,10 @@ const handlers: Record<string, (args: Args) => unknown> = {
   reminders_list: (args) => reminderRows((args.accountIds as string[]) ?? [], Boolean(args.includeCompleted)),
 
   // --- P8.3 Rules -----------------------------------------------------------
-  rules_list: (args) => database().rules.filter((r) => r.accountId === args.accountId),
+  rules_list: (args) =>
+    database()
+      .rules.filter((r) => r.accountId === args.accountId)
+      .sort((a, b) => a.sortOrder - b.sortOrder),
   rules_upsert: (args) => {
     const incoming = args.rule as Omit<FixtureRule, 'id' | 'revision' | 'lastError'> & { id?: string };
     const expected = args.expectedRevision;
@@ -1858,13 +1891,14 @@ const handlers: Record<string, (args: Args) => unknown> = {
       match: incoming.match,
       conditions: incoming.conditions,
       actions: incoming.actions,
-      sortOrder: Number(incoming.sortOrder ?? 0),
+      sortOrder: existing?.sortOrder ?? database().rules.length,
       revision: (existing?.revision ?? 0) + 1,
       lastError: null,
     };
     if (existing) Object.assign(existing, saved);
     else database().rules.push(saved);
     persist();
+    rules.saved(args);
     return saved;
   },
   rules_delete: (args) => {
@@ -2121,6 +2155,8 @@ export interface FixtureControl {
     calendar: typeof calendarControl;
     prepared: typeof preparedControl;
     sorting: typeof sortingControl;
+    rulesInWords: (typeof rules)['control'];
+    faces: ReturnType<typeof facesControl>;
     mutateThread: (accountId: string, threadId: string, patch: Partial<FixtureThread>) => void;
     injectNewMail: (accountId: string, id: string, subject: string, html?: string) => void;
     /** Gmail files its copy of a sent message, in its conversation or a new one. */
@@ -2259,6 +2295,8 @@ export function installControl(): void {
       calendar: calendarControl,
       prepared: preparedControl,
       sorting: sortingControl,
+      rulesInWords: rules.control,
+      faces: facesControl(emit),
       mutateThread: (accountId, threadId, patch) => {
         const t = findThread(accountId, threadId);
         if (!t) throw new Error('thread_not_found');
@@ -2371,6 +2409,7 @@ export function installControl(): void {
         afterMutation([accountId], [id]);
         prepared.arrived();
         sorting.arrived(t);
+        rules.arrived(t);
         // The runtime notifies after the metadata commit, exactly once per
         // message unless a burst was grouped (P8.4).
         notifyThread(accountId, t);
