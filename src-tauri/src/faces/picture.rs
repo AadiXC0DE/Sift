@@ -457,9 +457,8 @@ pub fn same(a: &[u8], b: &[u8]) -> bool {
     if a.len() != CELLS * CELLS * 3 || a.len() != b.len() {
         return false;
     }
-    let differ = a
-        .chunks_exact(3)
-        .zip(b.chunks_exact(3))
+    let cells = |likeness| <[u8]>::as_chunks::<3>(likeness).0;
+    let differ = (cells(a).iter().zip(cells(b)))
         .filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 56))
         .count();
     differ <= CELLS * CELLS / 60
@@ -519,13 +518,9 @@ fn decode_png(file: &[u8]) -> Option<Raster> {
     let frame = reader.next_frame(&mut bytes).ok()?;
     let bytes = &bytes[..frame.buffer_size()];
     let px: Vec<[u8; 4]> = match frame.color_type {
-        png::ColorType::Rgba => bytes
-            .chunks_exact(4)
-            .map(|p| [p[0], p[1], p[2], p[3]])
-            .collect(),
-        png::ColorType::GrayscaleAlpha => bytes
-            .chunks_exact(2)
-            .map(|p| [p[0], p[0], p[0], p[1]])
+        png::ColorType::Rgba => bytes.as_chunks::<4>().0.to_vec(),
+        png::ColorType::GrayscaleAlpha => (bytes.as_chunks::<2>().0.iter())
+            .map(|[v, a]| [*v, *v, *v, *a])
             .collect(),
         _ => return None,
     };

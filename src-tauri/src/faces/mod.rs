@@ -133,7 +133,7 @@ async fn round(db: &Db, web: &dyn Web, tell: &(dyn Fn(&Change) + Sync)) -> anyho
 
 /// Everything that can be shown, for the interface to keep.
 pub async fn known(db: &Db) -> anyhow::Result<Vec<Face>> {
-    db.read(|c| store::known(c)).await
+    db.read(store::known).await
 }
 
 /// Say on rows whose logo they may carry. A list without logos is better than

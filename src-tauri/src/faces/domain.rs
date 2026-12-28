@@ -236,7 +236,7 @@ pub fn organization(domain: &str) -> Option<String> {
             && !l.starts_with("xn--")
             && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
     };
-    if !labels.iter().all(|l| ordinary(&l)) {
+    if !labels.iter().all(ordinary) {
         return None;
     }
     let ending = labels.last()?;
