@@ -290,19 +290,21 @@ fn lookalikes(c: &Connection, domain: &str, likeness: &[u8]) -> Result<Vec<Looka
     Ok(found)
 }
 
-/// Throw away what no mail is here for any more: the list of these names would
-/// say who used to write.
-pub fn tidy(c: &Connection) -> Result<usize> {
+/// What no mail is here for any more. The list of these names would say who
+/// used to write.
+pub fn unused(c: &Connection) -> Result<Vec<String>> {
     let here: HashSet<String> = senders(c)?.into_iter().map(|(d, _)| d).collect();
-    let stored: Vec<String> = c
-        .prepare("SELECT domain FROM faces")?
-        .query_map([], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    let mut gone = 0;
-    for domain in stored.iter().filter(|d| !here.contains(*d)) {
-        gone += c.execute("DELETE FROM faces WHERE domain=?", [domain])?;
+    let mut s = c.prepare("SELECT domain FROM faces")?;
+    let stored = s.query_map([], |r| r.get(0))?;
+    let stored: Vec<String> = stored.collect::<rusqlite::Result<_>>()?;
+    Ok(stored.into_iter().filter(|d| !here.contains(d)).collect())
+}
+
+pub fn forget(c: &Connection, domains: &[String]) -> Result<()> {
+    for domain in domains {
+        c.execute("DELETE FROM faces WHERE domain=?", [domain])?;
     }
-    Ok(gone)
+    Ok(())
 }
 
 /// Say on each row whose logo it may carry.
@@ -318,10 +320,13 @@ pub fn mark_rows(c: &Connection, rows: &mut [&mut ThreadRow]) -> Result<()> {
     let mut s = c.prepare_cached(&format!(
         "SELECT from_email, from_name, auth_results, list_unsubscribe IS NOT NULL FROM messages
          WHERE account_id=? AND thread_id=? AND is_sent_by_me=0 AND is_draft=0
+           AND label_ids NOT LIKE '%\"TRASH\"%'
          ORDER BY internal_date DESC LIMIT {OF_THREAD}"
     ))?;
     for row in rows {
-        if row.label_ids.iter().any(|l| l == "SPAM" || l == "TRASH") {
+        // One message in Trash is not the whole conversation, but one in Spam
+        // says enough about it.
+        if row.label_ids.iter().any(|l| l == "SPAM") {
             continue;
         }
         let who = (row.participants.iter()).find(|p| !own.contains(&p.e.trim().to_lowercase()));

@@ -59,6 +59,33 @@ all but name: it is kept in the keychain, used only over https, and cut out of t
 copy in the database and of every error. Repeating events are worked out in wall
 clock time (`recur.rs`) and turned into moments by `zone.rs`.
 
+## Logos
+
+`src-tauri/src/faces/` finds the logo of an organization that writes to the user
+on that organization's own site: `apple-touch-icon`, then the other icons its
+front page names, then the usual two files. No avatar service is asked, because
+it would learn who writes to whom. One minute after the start, two sites at a
+time, each once and again after 30 days, and only while remote images load.
+
+- **Whose.** `domain.rs` cuts an address down to its organization. The rules for
+  endings such as `co.uk` are a short list there, not the public suffix list.
+  Providers of private mail and shared senders never have a logo. Only the
+  organization's name is asked for, never a subdomain, which could be made up for
+  one person.
+- **When.** `trust.rs` reads the topmost `Authentication-Results`, which Gmail
+  writes above everything the sender sent. A row or message says `face` only when
+  that confirms the domain and the organization itself speaks. The site is asked
+  once there are two such messages and a day between the first and now.
+- **What.** `picture.rs` decodes PNG and ICO in Rust and draws them again into 96
+  pixels: transparent margins are cut, marks come out equally heavy, cut-off
+  corners are filled. `Look` says which plate goes behind it. SVG is not read,
+  so neither are BIMI records, which only hold SVG.
+- **Look-alikes.** Of two organizations with the same picture, the one that has
+  written for longer keeps it.
+
+All logos go to the interface in one answer at the start, so a list has them in
+its first paint; new ones come with `faces:changed`.
+
 ## What the user makes themselves
 
 All of it is data that Sift checks, never code.

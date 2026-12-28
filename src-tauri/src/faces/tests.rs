@@ -381,6 +381,9 @@ async fn people_spam_and_unchecked_mail_keep_initials() {
     b.mail(1, SHOP, "", |m| m.label_ids = vec!["SPAM".into()])
         .await;
     assert_eq!(b.rows(View::Spam).await, [None]);
+    b.mail(1, SHOP, "", |m| m.label_ids = vec!["TRASH".into()])
+        .await;
+    assert_eq!(b.rows(View::Trash).await, [None]);
 }
 
 #[tokio::test]
@@ -430,4 +433,40 @@ async fn real_sites() {
         serde_json::to_string(&list).unwrap(),
     )
     .unwrap();
+}
+
+/// What the demo and its screenshots show.
+#[tokio::test]
+async fn the_demo_has_logos_for_its_companies_and_none_for_people() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path()).unwrap();
+    crate::demo::seed(&db).await.unwrap();
+    let accounts = db.accounts_list().await.unwrap();
+    let query = ThreadsQuery {
+        account_ids: accounts.into_iter().map(|a| a.id).collect(),
+        view: View::AllMail,
+        cursor: None,
+        limit: 100,
+        unread_only: false,
+        has_attachment: false,
+        split: None,
+    };
+    let mut rows = db.threads_query(query).await.unwrap().rows;
+    mark(&db, &mut rows).await;
+    let known: Vec<String> = known(&db)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|f| f.domain)
+        .collect();
+    let of = |name: &str| {
+        let row = (rows.iter()).find(|r| r.participants[0].n.as_deref() == Some(name));
+        row.unwrap_or_else(|| panic!("{name}")).face.clone()
+    };
+    for company in ["Rail Europe Desk", "Print Works", "Dr. Berg’s practice"] {
+        assert!(known.contains(&of(company).unwrap()), "{company}");
+    }
+    for person in ["Jonas Weber", "Mei Tanaka", "Karin Lindqvist"] {
+        assert_eq!(of(person).filter(|d| known.contains(d)), None, "{person}");
+    }
 }

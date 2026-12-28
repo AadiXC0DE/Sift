@@ -95,11 +95,15 @@ async fn is_busy(state: &AppState) -> bool {
 async fn round(db: &Db, web: &dyn Web, tell: &(dyn Fn(&Change) + Sync)) -> anyhow::Result<bool> {
     // A site is only asked by somebody who lets mail load its pictures too.
     let settings = db.settings_get().await?;
-    let allowed = settings.remote_content_mode == "allow" && !settings.remote_content_choice_pending;
+    let allowed =
+        settings.remote_content_mode == "allow" && !settings.remote_content_choice_pending;
     if !settings.show_logos || !allowed {
         return Ok(false);
     }
-    db.write(|c| store::tidy(c)).await?;
+    let unused = db.read(store::unused).await?;
+    if !unused.is_empty() {
+        db.write(move |c| store::forget(c, &unused)).await?;
+    }
     let due = db.read(|c| store::due(c, now_ms(), ONE_ROUND)).await?;
     let more = due.len() == ONE_ROUND;
     let mut answers = futures::stream::iter(due)
@@ -184,8 +188,7 @@ pub async fn settings_changed(db: &Db, patch: &serde_json::Value) -> anyhow::Res
 
 /// When an account is removed: nothing may say who wrote to it.
 pub(crate) fn forget_unused(c: &rusqlite::Connection) -> anyhow::Result<()> {
-    store::tidy(c)?;
-    Ok(())
+    store::forget(c, &store::unused(c)?)
 }
 
 #[cfg(test)]
