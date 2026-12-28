@@ -96,6 +96,31 @@ its first paint; new ones come with `faces:changed`.
 - **Times** are kept on the clock of their place, with the moment where the zone is known. A card shows the clock of the place, and the calendar the reader's.
 - **One thing, one card.** Mail about the same number or reference is merged, the newest first (`merged`).
 
+## Addresses
+
+`src-tauri/src/addresses/` holds the addresses an account writes from, each with
+a name and a signature. The main one stays in `accounts`. An address without a
+name or a signature uses those of the main one.
+
+- **Who is “me”.** The view `own_addresses` has every address of every account,
+  and `src/features/addresses/senders.ts` knows them in the interface. Code that
+  asks whether something is from or to the user asks one of the two, never
+  `accounts.email`.
+- **Where they come from.** With “Sign in with Google” from Gmail's own list,
+  which `gmail.modify` can read. With an app password nobody says, so the user
+  adds them, and Sift suggests those that mail was sent from in the last year.
+- **Answers.** `reply.rs` takes the first own address in To and Cc, then one in
+  `Delivered-To`, `X-Original-To`, `X-Forwarded-To` or `X-Forwarded-For`, which
+  are stored with new mail, and else the address for new mail. The composer, “For
+  you” and the MCP server all ask it. Only the user changes it afterwards.
+- **What Gmail does with it.** Its SMTP server takes a message from an address it
+  doesn't know and puts the main one in its place. `sent.rs` compares the copy in
+  Sent, by Message-ID. When they differ, the user hears it once, and nothing more
+  leaves from that address until they choose “Try again”.
+- **Taken out.** A draft keeps the address and its text and isn't sent until
+  another one is chosen. A scheduled message leaves from the address it was shown
+  with; the question before removing says so.
+
 ## What the user makes themselves
 
 All of it is data that Sift checks, never code.
@@ -104,7 +129,7 @@ All of it is data that Sift checks, never code.
 - **Actions** (`src/features/own-actions/`, `src/features/actions/steps.ts`). Steps run as one gesture with one undo, the same way a sentence in the command palette does. The list of steps is closed: nothing in it sends, deletes for good or opens anything. An action or a step that Sift doesn't know is left out when the settings are read.
 - **Rules** (`rules.rs`, `rules/`, `src/features/rules/`). When mail arrives, then label, star, archive and so on. New mail is noted in `rule_queue` in the transaction that stores it, and looked at a moment later. What a rule does is one entry in the outbox under an undo group of its own, so its log can take it back the way a gesture is undone. A condition in words is one more condition, decided by the user's AI: see [AI in Sift](ai.md).
 - **Themes** (`src/features/themes/`). Four colors. `tokens()` works out the others in OKLab and moves each until it has enough contrast on every surface it is used on. Colors are parsed, so nothing somebody pasted reaches a stylesheet. Message frames can't see the app's variables and get theirs from `MailFrame`.
-- **The setup as a file** (`portable.rs`). Everything above with settings, shortcuts and snippets. What belongs to a computer or an account stays behind. A file is checked completely before the first change.
+- **The setup as a file** (`portable.rs`). Everything above with settings, shortcuts and snippets, and the addresses with their signatures, which wait for their account when it isn’t connected yet. What belongs to a computer stays behind. A file is checked completely before the first change.
 
 ## Without the window
 
