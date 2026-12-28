@@ -20,6 +20,7 @@
 
 /* Cards above a message --------------------------------------------------- */
 .sift-hand {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -241,6 +242,25 @@
 }
 .sift-hand-wrong:hover {
   color: var(--fg);
+}
+
+/* Beside a wide list: how long it takes gives way to where it goes. */
+@container (max-width: 430px) {
+  .sift-hand-way {
+    grid-template-columns: auto minmax(20px, 1fr) auto;
+    gap: 10px;
+  }
+  .sift-hand-way > i > span {
+    display: none;
+  }
+  .sift-hand-card li {
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    gap: 0 10px;
+  }
+  .sift-hand-card li > span:nth-child(3) {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
 }
 
 /* The code of a ticket: dark on white in every theme, or no scanner reads it. */

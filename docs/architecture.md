@@ -86,6 +86,16 @@ time, each once and again after 30 days, and only while remote images load.
 All logos go to the interface in one answer at the start, so a list has them in
 its first paint; new ones come with `faces:changed`.
 
+## At hand
+
+`src-tauri/src/at_hand/` finds what somebody opens a mail for: a sign-in code, a parcel, a trip, a booking, a bill. It works on this computer, without AI, and sends nothing. The only extra downloads are from the user's own Gmail: a message that seems to bring a code is fetched before its notification, and up to five older ones at a time are read again when their markup or pass isn't here.
+
+- **What is read.** First the schema.org markup a sender put into the HTML (`markup.rs`, `schema.rs`), before cleaning removes it. Then attached passes (`pass.rs`). Then the text, by rules for codes, carriers' numbers with a check digit, and bills. The markup is kept beside the facts, so that better rules can read it again: raise `VERSION`.
+- **Wrong is worse than nothing.** Two different codes are none, a day that could be two days is none, and a time that contradicts the text is left out. `corpus/` holds mails with and without a fact in twelve languages. Add one for every mistake; `cargo test --lib at_hand::tests::the_corpus -- --nocapture` prints precision and recall.
+- **When.** With the body, on the way every transport stores it (`provider::store_parsed`). Mail of the last 120 days that is here already is read once, slowly. Spam, Trash and the user's own mail say nothing.
+- **Times** are kept on the clock of their place, with the moment where the zone is known. A card shows the clock of the place, and the calendar the reader's.
+- **One thing, one card.** Mail about the same number or reference is merged, the newest first (`merged`).
+
 ## What the user makes themselves
 
 All of it is data that Sift checks, never code.

@@ -956,6 +956,9 @@ async fn the_demo_mailbox_has_one_of_each() {
     let to = now_ms() + 12 * 86_400_000;
     let coming = cards::coming(&db, &ids, now_ms(), to, zone).await.unwrap();
     let count = |kind| coming.iter().filter(|c| c.fact.kind() == kind).count();
-    assert_eq!((count("trip"), count("parcel"), count("booking")), (2, 1, 1));
+    assert_eq!(
+        (count("trip"), count("parcel"), count("booking")),
+        (2, 1, 1)
+    );
     assert!(count("bill") >= 1);
 }

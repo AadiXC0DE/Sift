@@ -27,7 +27,10 @@ interface DemoMessage {
 
 const person = ([n, e]: string[]): Address => ({ n, e });
 const plain = (html: string): string =>
-  (new DOMParser().parseFromString(html.replace(/<\/(p|li|td)>/g, ' $&'), 'text/html').body.textContent ?? '')
+  (
+    new DOMParser().parseFromString(html.replace(/<\/(p|li|td|h1)>/g, ' $&'), 'text/html').body.textContent ??
+    ''
+  )
     .replace(/\s+/g, ' ')
     .trim();
 

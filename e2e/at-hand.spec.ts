@@ -31,7 +31,11 @@ const put = (page: Page, thread: string, facts: Fact[]) =>
 const read = async (page: Page, thread: string) => {
   // The code is with the people in the demo, and the rest with the programs.
   const tab = thread === 'h-code' ? /^People/ : /^Notifications/;
-  await page.getByRole('button', { name: tab }).or(page.getByRole('tab', { name: tab })).first().click();
+  await page
+    .getByRole('button', { name: tab })
+    .or(page.getByRole('tab', { name: tab }))
+    .first()
+    .click();
   await page.locator(`[data-testid="row-${thread}"]`).click();
   return page.locator('.sift-hand-card');
 };

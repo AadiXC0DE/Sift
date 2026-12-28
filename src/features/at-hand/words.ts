@@ -1,5 +1,5 @@
 /** What the cards and the calendar say, as text. */
-import { clock, dateOf, dayKey, startOfDay } from '../calendar/days';
+import { clock, clockRange, dateOf, dayKey, startOfDay } from '../calendar/days';
 import type { AgendaEvent } from '../calendar/ipc';
 import type { Bill, Booking, Code, Coming, Leg, Moment, Parcel, Trip } from './ipc';
 
@@ -91,7 +91,8 @@ export function parcelHeadline(p: Parcel, now: number): string {
 export function parcelWhen(p: Parcel, now: number): string {
   const done = p.state === 'delivered' || p.state === 'cancelled' || p.state === 'pickup';
   if (!p.day || done) return '';
-  const hours = p.window?.map((t) => clockThere({ local: `${p.day}T${t}`, at: null })).join('–');
+  const [from, to] = (p.window ?? []).map((t) => new Date(`${p.day}T${t}`).getTime());
+  const hours = from == null ? '' : clockRange(from, to);
   const near = daysAhead(p.day, now) < 7;
   const day = near ? longDay(p.day, now) : dateOf(p.day).toLocaleDateString(undefined, { weekday: 'long' });
   return [day, hours].filter(Boolean).join(', ');

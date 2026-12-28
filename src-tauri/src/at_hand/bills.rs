@@ -138,7 +138,9 @@ fn day(line: &Line, below: Option<&str>, today: NaiveDate) -> Option<NaiveDate> 
         }
         // “Due on Friday” and “due tomorrow”
         let next: String = after.trim_start().chars().take(14).collect();
-        let first = next.split([' ', '.', ',']).find(|w| !w.is_empty() && *w != "on");
+        let first = next
+            .split([' ', '.', ','])
+            .find(|w| !w.is_empty() && *w != "on");
         if let Some(date) = first.and_then(|w| day_word(w, today)) {
             return Some(date);
         }

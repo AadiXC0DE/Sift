@@ -126,9 +126,10 @@ pub async fn run(app: AppHandle) {
     let tell = async {
         loop {
             CHANGED.notified().await;
-            // Mail comes in groups.
-            tokio::time::sleep(Duration::from_millis(150)).await;
+            // At once: an open message shows its card together with its text.
             let _ = app.emit("facts:changed", ());
+            // The rest of a group of mail is told together.
+            tokio::time::sleep(Duration::from_millis(150)).await;
         }
     };
     let read = async {
