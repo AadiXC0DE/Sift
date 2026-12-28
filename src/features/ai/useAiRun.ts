@@ -49,7 +49,7 @@ export function useAiRun(): AiRun & {
         } else if (event.kind === 'searching') {
           searches = event.searches;
           setRun((r) => ({ ...r, searches }));
-        } else setRun((r) => ({ ...r, sources: event.sources }));
+        } else if (event.kind === 'sources') setRun((r) => ({ ...r, sources: event.sources }));
       };
       try {
         const output = await ai.run(id, task, onEvent);

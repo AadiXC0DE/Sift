@@ -35,6 +35,8 @@ mod look_up;
 pub use look_up::Fact;
 mod promises;
 pub use promises::promises;
+mod ledger;
+pub use ledger::Ledger;
 mod learn;
 pub use learn::learn;
 
@@ -151,9 +153,20 @@ pub struct Exchange {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Event {
-    Text { delta: String },
-    Searching { searches: Vec<String> },
-    Sources { sources: Vec<Source> },
+    Text {
+        delta: String,
+    },
+    Searching {
+        searches: Vec<String>,
+    },
+    Sources {
+        sources: Vec<Source>,
+    },
+    /// How far a question that reads many messages has got.
+    Reading {
+        done: usize,
+        total: usize,
+    },
 }
 
 /// A message, or a file in one, that an answer may point to as `[n]`.
@@ -230,6 +243,9 @@ pub struct Output {
     /// For a text to send: what in it is from other mail.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub facts: Vec<Fact>,
+    /// For a question about many messages: the list it became.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ledger: Option<Ledger>,
     /// For an answer: the conversations it came from, as the list shows them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rows: Vec<ThreadRow>,
@@ -501,6 +517,10 @@ impl Runner<'_> {
         #[derive(Deserialize)]
         struct Searches {
             searches: Vec<String>,
+            #[serde(default)]
+            every: bool,
+            #[serde(default)]
+            amounts: bool,
         }
         let plan = self
             .request(
@@ -518,12 +538,18 @@ impl Runner<'_> {
                 false,
             )
             .await?;
-        let mut searches: Vec<String> = parse_json::<Searches>(&plan)?.searches;
+        let plan: Searches = parse_json(&plan)?;
+        let mut searches = plan.searches;
         searches.retain(|s| !s.trim().is_empty() && !query::parse(s).is_fatal());
         searches.truncate(3);
         (self.on_event)(Event::Searching {
             searches: searches.clone(),
         });
+        if plan.every {
+            return self
+                .ledger(&accounts, question, &searches, plan.amounts)
+                .await;
+        }
 
         let mut found = self.search(&accounts, &searches).await?;
         if found.is_empty() {
@@ -811,16 +837,20 @@ fn usable_rule(mut rule: RuleIdea, labels: &[String], wish: &str) -> Option<Rule
                 !a.label.is_empty()
             }
             "snooze" => crate::rules::when::parse(&value).is_some(),
-            "remind" => value.parse().is_ok_and(|days: i64| (1..=60).contains(&days)),
+            "remind" => value
+                .parse()
+                .is_ok_and(|days: i64| (1..=60).contains(&days)),
             "draftReply" => !value.is_empty(),
             "junk" => in_words == 0,
-            _ => true,
+            "archive" | "markRead" | "star" | "notify" => true,
+            _ => false,
         };
         a.value = value;
         usable && seen.insert((a.kind.clone(), a.label.clone()))
     });
     if rule.actions.iter().any(|a| a.kind == "snooze") {
-        rule.actions.retain(|a| a.kind != "archive" && a.kind != "junk");
+        rule.actions
+            .retain(|a| a.kind != "archive" && a.kind != "junk");
     }
     (!rule.conditions.is_empty()).then_some(rule)
 }
@@ -962,6 +992,7 @@ mod tests {
     mod act;
     mod calendar;
     mod follow_up;
+    mod ledger;
     mod look_up;
     mod people;
     mod prepare_inbox;

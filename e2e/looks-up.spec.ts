@@ -114,3 +114,27 @@ test('what was learned can be read, changed and added to in Settings', async ({ 
     { id: null, text: 'Never use exclamation marks' },
   ]);
 });
+
+test('a big question becomes a list, and leaving a line out changes the sum', async ({ page, context }) => {
+  await open(page);
+  await page.keyboard.press('/');
+  await page.keyboard.type('How much did we pay Print Works in the last year?');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('progressbar', { name: 'Messages read' })).toBeVisible();
+  const answer = page.getByRole('region', { name: 'Answer' });
+  await expect(answer.getByRole('listitem')).toHaveCount(5);
+  await expect(answer).toContainText('2,637.50');
+  await expect(answer).toContainText('Only an offer, nobody accepted it');
+  await expect(answer).toContainText('in 41 messages, added up by Sift');
+
+  await answer.getByRole('button', { name: 'Leave out Credit for damaged posters' }).click();
+  await expect(answer).toContainText('2,677.50');
+  await answer.getByRole('button', { name: 'Count Brochure, 2,000 copies' }).click();
+  await expect(answer).toContainText('6,577.50');
+
+  await answer.getByRole('button', { name: /^Posters, invoice 2071/ }).click();
+  await expect(page.getByRole('heading', { name: 'Invoice 2071 is due on Friday' })).toBeVisible();
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  await answer.getByRole('button', { name: 'Copy for a spreadsheet' }).click();
+  await expect(page.getByText('Copied. Paste it into a spreadsheet.')).toBeVisible();
+});

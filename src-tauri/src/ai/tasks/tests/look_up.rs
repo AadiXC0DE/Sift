@@ -336,9 +336,8 @@ async fn judge_looking_up_promises_and_habits() {
         .state
         .db
         .read(|c| {
-            let mut s = c.prepare(
-                "SELECT account_id, thread_id, id FROM messages WHERE is_sent_by_me=1",
-            )?;
+            let mut s =
+                c.prepare("SELECT account_id, thread_id, id FROM messages WHERE is_sent_by_me=1")?;
             let rows = s.query_map([], |r| {
                 Ok(crate::ai::background::Conversation {
                     account_id: r.get(0)?,

@@ -10,6 +10,8 @@ import type {
   AiStatus,
   AiTask,
   Lesson,
+  AiSource,
+  Ledger,
 } from '../../src/features/ai/ipc';
 import { preparedToday } from './prepared';
 import type { Channel } from './tauri-core';
@@ -174,6 +176,66 @@ const REPLIES = [
     text: "Hi Jonas,\n\nThanks for sending it. I can't get to it this week. I'll review it and send it back by [date].\n\nNora",
   },
 ];
+
+/** From `judge_big_questions`. */
+function ledger(all: ThreadRow[]): Ledger {
+  const invoice = all.find((t) => t.id === 'w-invoice') ?? all[0];
+  const source = (subject: string, daysAgo: number, t = invoice): AiSource => ({
+    n: 1,
+    accountId: t.accountId,
+    threadId: t.id,
+    messageId: `${subject}-${daysAgo}`,
+    from: 'Print Works',
+    subject,
+    at: Date.now() - daysAgo * 86_400_000,
+  });
+  const eur = { who: 'Print Works', currency: 'EUR', sure: true };
+  return {
+    title: 'Paid to Print Works in the last year',
+    sum: true,
+    read: 41,
+    more: false,
+    lines: [
+      {
+        ...eur,
+        what: 'Business cards, invoice 1998',
+        day: '2025-02-24',
+        amount: 21_250,
+        source: source('Payment received', 325),
+        also: [source('Invoice 1998', 337)],
+      },
+      {
+        ...eur,
+        what: 'Brochure, 2,000 copies',
+        day: '2025-05-09',
+        amount: 390_000,
+        source: source('Our offer', 251),
+        out: 'Only an offer, nobody accepted it',
+      },
+      {
+        ...eur,
+        what: 'Window lettering, invoice 2044',
+        day: '2025-09-17',
+        amount: 62_500,
+        source: source('Invoice 2044', 120),
+      },
+      {
+        ...eur,
+        what: 'Posters, invoice 2071',
+        day: '2026-01-14',
+        amount: 184_000,
+        source: source('Invoice 2071 is due on Friday', 1),
+      },
+      {
+        ...eur,
+        what: 'Credit for damaged posters',
+        day: '2026-01-14',
+        amount: -4_000,
+        source: source('Credit note', 1),
+      },
+    ],
+  };
+}
 
 export const aiStatus = (): AiStatus => ({
   ...status,
@@ -407,6 +469,18 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
             ),
           };
         case 'ask': {
+          if (/how much|all /i.test(task.question)) {
+            onEvent.onmessage({
+              kind: 'searching',
+              searches: ['printworks invoice OR receipt after:2025-01-01'],
+            });
+            for (const done of [0, 16, 32, 41]) {
+              onEvent.onmessage({ kind: 'reading', done, total: 41 });
+              await pause(250);
+            }
+            const all = threads();
+            return { text: 'Paid to Print Works in the last year: 2637.50 EUR in 4', ledger: ledger(all) };
+          }
           const terminate = demo && /terminate/.test(task.question);
           onEvent.onmessage({
             kind: 'searching',

@@ -157,7 +157,8 @@ export interface RuleIdea {
 export type AiEvent =
   | { kind: 'text'; delta: string }
   | { kind: 'searching'; searches: string[] }
-  | { kind: 'sources'; sources: AiSource[] };
+  | { kind: 'sources'; sources: AiSource[] }
+  | { kind: 'reading'; done: number; total: number };
 
 /** One way to answer: what it does, and the whole message. */
 export interface ReplyIdea {
@@ -189,8 +190,36 @@ export type AiPlan =
   | { kind: 'rule' }
   | { kind: 'answer' };
 
+/** One thing in the list a question about many messages became. */
+export interface LedgerLine {
+  what: string;
+  who: string;
+  /** `YYYY-MM-DD` */
+  day: string;
+  /** In hundredths. */
+  amount?: number;
+  currency?: string;
+  /** The amount stands in the message like that. */
+  sure: boolean;
+  source: AiSource;
+  /** Other messages about the same thing, not counted again. */
+  also?: AiSource[];
+  /** Why it is probably not meant. */
+  out?: string;
+}
+
+export interface Ledger {
+  title: string;
+  lines: LedgerLine[];
+  sum: boolean;
+  /** Messages read for it. */
+  read: number;
+  more: boolean;
+}
+
 export interface AiOutput {
   text: string;
+  ledger?: Ledger;
   plan?: AiPlan;
   /** For an answer: the conversations it came from. */
   rows?: ThreadRow[];

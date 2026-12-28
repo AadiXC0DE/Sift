@@ -83,6 +83,9 @@ pub async fn check_rules(
     }
     let (request, sent) = question(conditions, asked, runner.budget() / 4);
     let answer = runner.request(&request, false).await.map_err(unsent)?;
+    if parse_json::<Value>(&answer).is_err() {
+        eprintln!("RAW {answer}");
+    }
     read(&answer, asked, &sent).map_err(|error| Failed {
         error,
         answered: true,

@@ -203,9 +203,9 @@ impl Found {
                         && !later.any(|w| w.starts_with(char::is_uppercase));
                     // Where it is from is known already, and such words say
                     // little when they are marked.
-                    let needless = facts
-                        .iter()
-                        .any(|f| f.text == fact.text || (plain && fact.sure && f.source.n == fact.source.n));
+                    let needless = facts.iter().any(|f| {
+                        f.text == fact.text || (plain && fact.sure && f.source.n == fact.source.n)
+                    });
                     if !needless {
                         facts.push(fact);
                     }
@@ -335,12 +335,12 @@ fn start_of_statement(text: &str, from: usize) -> usize {
 }
 
 /// A word of a statement, where it stands.
-struct Word<'a> {
+pub(super) struct Word<'a> {
     at: Range<usize>,
-    text: &'a str,
+    pub(super) text: &'a str,
 }
 
-fn words_of(text: &str) -> Vec<Word<'_>> {
+pub(super) fn words_of(text: &str) -> Vec<Word<'_>> {
     let mut words = Vec::new();
     let mut begins = None;
     let all = text.char_indices().chain([(text.len(), ' ')]);
@@ -365,7 +365,7 @@ fn words_of(text: &str) -> Vec<Word<'_>> {
 }
 
 /// A number however it is written: “1.840,00 €” and “€1,840” are the same.
-fn digits(word: &str) -> String {
+pub(super) fn digits(word: &str) -> String {
     let word = word.trim_end_matches(|c: char| !c.is_ascii_digit());
     let cents = word
         .len()
@@ -558,12 +558,16 @@ mod tests {
 
     #[test]
     fn an_address_is_marked_as_a_whole() {
-        let found = found(&["Your stay\nRoom 12, from 14 to 17 May. Rua da Praia 8, 2750 Cascais."]);
+        let found =
+            found(&["Your stay\nRoom 12, from 14 to 17 May. Rua da Praia 8, 2750 Cascais."]);
         let (_, facts) = found.place(
             "I'm at Rua da Praia 8, 2750 Cascais {1}. There from 14 to 17 May {1}, in Room 12 {1}. Bring nothing, from there {1}.",
         );
         let marked: Vec<_> = facts.iter().map(|f| f.text.as_str()).collect();
-        assert_eq!(marked, ["Rua da Praia 8, 2750 Cascais", "14 to 17 May", "Room 12"]);
+        assert_eq!(
+            marked,
+            ["Rua da Praia 8, 2750 Cascais", "14 to 17 May", "Room 12"]
+        );
     }
 
     #[test]

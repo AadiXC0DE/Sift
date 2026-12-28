@@ -4,7 +4,7 @@ import { useAccounts } from '../../stores/accountsStore';
 import { startAnswer, useSearch } from '../../stores/searchStore';
 import { useView } from '../../stores/viewStore';
 import { useAi } from '../ai/aiStore';
-import { ai, type AiSource } from '../ai/ipc';
+import { ai, type AiSource, type Ledger } from '../ai/ipc';
 
 interface Answered {
   question: string;
@@ -21,12 +21,24 @@ interface AnswerState {
   searches: string[];
   /** While running: everything that was read. When done: what is cited. */
   sources: AiSource[];
+  /** For a question that every matching message has a part in. */
+  ledger: Ledger | null;
+  reading: { done: number; total: number } | null;
   error: SiftError | null;
   /** Newest first. Kept while Sift runs, never written to disk. */
   earlier: Answered[];
 }
 
-const NONE = { question: '', state: 'idle' as const, text: '', searches: [], sources: [], error: null };
+const NONE = {
+  question: '',
+  state: 'idle' as const,
+  text: '',
+  searches: [],
+  sources: [],
+  ledger: null,
+  reading: null,
+  error: null,
+};
 
 export const useAnswer = create<AnswerState>(() => ({ ...NONE, earlier: [] }));
 
@@ -74,6 +86,7 @@ export async function askMail(question: string): Promise<void> {
       if (running !== id) return;
       if (event.kind === 'text') useAnswer.setState((s) => ({ text: s.text + event.delta }));
       else if (event.kind === 'searching') useAnswer.setState({ searches: event.searches });
+      else if (event.kind === 'reading') useAnswer.setState({ reading: event });
       else useAnswer.setState({ sources: event.sources });
     });
     if (running !== id) return;
@@ -82,6 +95,7 @@ export async function askMail(question: string): Promise<void> {
       state: 'done',
       text: output.text,
       sources: output.sources ?? [],
+      ledger: output.ledger ?? null,
       earlier: [{ question: asked, answer: output.text, provider, accountIds: allowed }, ...s.earlier].slice(
         0,
         10,

@@ -26,6 +26,14 @@ impl Fake {
             .unwrap()
     }
 
+    /// With a number and the id of a message.
+    pub(super) async fn sql_with(&self, sql: &'static str, number: i64, id: &str) {
+        let id = id.to_string();
+        let run =
+            move |c: &rusqlite::Connection| Ok(c.execute(sql, rusqlite::params![number, id])?);
+        self.state.db.write(move |c| run(c)).await.unwrap();
+    }
+
     pub(super) async fn sql(&self, sql: &'static str) {
         self.state
             .db
