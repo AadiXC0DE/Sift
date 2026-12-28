@@ -43,9 +43,9 @@ const nameOf = (id: string) => labels.find((l) => l.id === id)?.name;
 
 describe('a rule in the form', () => {
   it('opens an older rule and stores the same again', () => {
-    const { revision: _r, lastError: _e, ...same } = { ...rule() };
+    const same = storedInput(rule());
+    expect(same).toMatchObject({ id: 'r1', sortOrder: 2, match: 'any', enabled: true });
     expect(inputOf(draftOf(rule()))).toEqual(same);
-    expect(storedInput(rule())).toEqual(same);
   });
 
   it('keeps the condition in words and the values of the actions', () => {

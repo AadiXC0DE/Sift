@@ -38,15 +38,7 @@ export interface ReminderRow {
 export type RuleField = 'sender' | 'recipient' | 'subject' | 'hasAttachment' | 'about';
 export type RuleOp = 'contains' | 'is' | 'domain' | 'isTrue' | 'means';
 export type RuleActionKind =
-  | 'addLabel'
-  | 'archive'
-  | 'markRead'
-  | 'star'
-  | 'junk'
-  | 'snooze'
-  | 'remind'
-  | 'notify'
-  | 'draftReply';
+  'addLabel' | 'archive' | 'markRead' | 'star' | 'junk' | 'snooze' | 'remind' | 'notify' | 'draftReply';
 
 export interface RuleCondition {
   field: RuleField;

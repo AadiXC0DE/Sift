@@ -83,6 +83,8 @@ const fact = (text: string, sure = true): AiFact => ({
   said: 'Invoice 2071 for €1,840.00 is due on Friday.',
   source: { n: 1, ...INVOICE },
 });
+/** Julia is what a rule is for, so it stands in no other list. */
+DEMO['w-billing'] = { needs: 'nothing', line: 'Still needs the invoice for the booking screens' };
 DEMO['w-costs'] = {
   needs: 'reply',
   line: 'What did Print Works charge, and when is it due?',

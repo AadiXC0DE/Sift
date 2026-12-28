@@ -497,7 +497,7 @@ pub async fn delete(db: &Db, account_id: &str, rule_id: &str) -> Result<(), Sift
 }
 
 async fn settle(db: &Db) -> Result<(), SiftError> {
-    db.write(|c| words::settle(c)).await.map_err(db_error)
+    db.write(words::settle).await.map_err(db_error)
 }
 
 /// The loop for what needs an AI. Runs as long as the app does.

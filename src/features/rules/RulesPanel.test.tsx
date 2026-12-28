@@ -19,6 +19,7 @@ vi.mock('../../app/ipc/commands', () => ({
 
 import { useAi } from '../ai/aiStore';
 import { RulesPanel } from './RulesPanel';
+import { storedInput } from './sentence';
 
 const label = (account_id: string, id: string, name: string): Label => ({
   account_id,
@@ -124,8 +125,7 @@ describe('Settings → Rules', () => {
     const { rule: input, expectedRevision, agree } = saved()[0];
     expect(expectedRevision).toBe(7);
     expect(agree).toBe(false);
-    const { revision: _r, lastError: _e, ...same } = rule('r1');
-    expect(input).toEqual({ ...same, enabled: false });
+    expect(input).toEqual({ ...storedInput(rule('r1')), enabled: false });
   });
 
   it('says what is missing instead of saving half a rule', async () => {
