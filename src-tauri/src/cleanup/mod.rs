@@ -173,8 +173,8 @@ struct Scan {
 
 impl Scan {
     /// The group a message belongs to, created when it is the first one.
-    fn group(&mut self, mail: &Mail<'_>, own_domain: &str) -> Option<usize> {
-        let source = classify::source(&mail.headers, own_domain)?;
+    fn group(&mut self, mail: &Mail<'_>, own: &HashSet<String>) -> Option<usize> {
+        let source = classify::source(&mail.headers, own)?;
         let index = *self
             .by_key
             .entry(source.key.clone())
@@ -218,7 +218,7 @@ fn scan_inbox(
     c: &Connection,
     scan: &mut Scan,
     account: &str,
-    own_domain: &str,
+    own: &HashSet<String>,
     since: i64,
 ) -> anyhow::Result<()> {
     let mut threads = InboxThreads::new();
@@ -229,7 +229,7 @@ fn scan_inbox(
     let mut rows = s.query(params![account])?;
     while let Some(row) = rows.next()? {
         let mail = Mail::read(row)?;
-        let group = scan.group(&mail, own_domain);
+        let group = scan.group(&mail, own);
         if let Some(index) = group {
             scan.count(index, &mail, since);
         }
@@ -257,7 +257,7 @@ fn scan_window(
     c: &Connection,
     scan: &mut Scan,
     account: &str,
-    own_domain: &str,
+    own: &HashSet<String>,
     since: i64,
 ) -> anyhow::Result<()> {
     let mut s = c.prepare(&format!(
@@ -268,7 +268,7 @@ fn scan_window(
     let mut rows = s.query(params![account, since])?;
     while let Some(row) = rows.next()? {
         let mail = Mail::read(row)?;
-        if let Some(index) = scan.group(&mail, own_domain) {
+        if let Some(index) = scan.group(&mail, own) {
             scan.count(index, &mail, since);
         }
     }
@@ -305,15 +305,17 @@ fn addresses(c: &Connection, sql: &str, account: &str) -> anyhow::Result<HashSet
         .collect::<Result<_, _>>()?)
 }
 
-fn own_domain(c: &Connection, account: &str) -> anyhow::Result<String> {
-    let email: Option<String> = c
-        .query_row(
-            "SELECT email FROM accounts WHERE id=?",
-            params![account],
-            |r| r.get(0),
-        )
-        .optional()?;
-    Ok(crate::unsubscribe::domain_of(&email.unwrap_or_default()))
+/// The organizations the user is part of, by their addresses.
+fn own_domains(c: &Connection, account: &str) -> anyhow::Result<HashSet<String>> {
+    let own = addresses(
+        c,
+        "SELECT email FROM own_addresses WHERE account_id=?",
+        account,
+    )?;
+    Ok(own
+        .iter()
+        .map(|a| crate::unsubscribe::domain_of(a))
+        .collect())
 }
 
 /// What to call a sender: the name it uses most, or its domain when the name
@@ -353,10 +355,10 @@ fn list_account(
     now: i64,
 ) -> anyhow::Result<Vec<Sender>> {
     let since = now - WINDOW;
-    let domain = own_domain(c, account)?;
+    let own = own_domains(c, account)?;
     let mut scan = Scan::default();
-    scan_inbox(c, &mut scan, account, &domain, since)?;
-    scan_window(c, &mut scan, account, &domain, since)?;
+    scan_inbox(c, &mut scan, account, &own, since)?;
+    scan_window(c, &mut scan, account, &own, since)?;
     let written = written_to(c, account)?;
     let vips = addresses(
         c,
@@ -477,7 +479,7 @@ pub async fn inbox(db: &Db, senders: &[SenderRef]) -> Result<Vec<InboxMail>, Sif
         let mut out = vec![];
         for (account, keys) in &wanted {
             let mut scan = Scan::default();
-            scan_inbox(c, &mut scan, account, &own_domain(c, account)?, i64::MAX)?;
+            scan_inbox(c, &mut scan, account, &own_domains(c, account)?, i64::MAX)?;
             for group in scan.groups {
                 let Some(source) = group.source.filter(|s| keys.contains(&s.key)) else {
                     continue;
@@ -510,7 +512,7 @@ async fn sender_of(
 ) -> Result<Option<(Source, String)>, SiftError> {
     let (account, message) = (account_id.to_string(), message_id.to_string());
     db.read(move |c| {
-        let domain = own_domain(c, &account)?;
+        let own = own_domains(c, &account)?;
         let mut s = c.prepare(&format!(
             "SELECT {COLUMNS} FROM messages m WHERE m.account_id=? AND m.id=?"
         ))?;
@@ -519,7 +521,7 @@ async fn sender_of(
             return Ok(None);
         };
         let mail = Mail::read(row)?;
-        let Some(source) = classify::source(&mail.headers, &domain) else {
+        let Some(source) = classify::source(&mail.headers, &own) else {
             return Ok(None);
         };
         let name = mail.headers.from_name.trim();

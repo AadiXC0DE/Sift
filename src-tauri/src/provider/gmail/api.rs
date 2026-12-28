@@ -567,6 +567,11 @@ impl Provider for GmailApiProvider {
                         .get("isPrimary")
                         .and_then(|p| p.as_bool())
                         .unwrap_or(false),
+                    // Said of every address but the main one.
+                    verified: e
+                        .get("verificationStatus")
+                        .and_then(|s| s.as_str())
+                        .is_none_or(|s| s == "accepted"),
                 })
             })
             .collect())

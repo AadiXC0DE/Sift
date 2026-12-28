@@ -227,8 +227,10 @@ pub async fn thread_get(
                 .map(|j| serde_json::from_str(&j).unwrap_or_default())
                 .unwrap_or_default(),
             face: None,
+            reply_from: None,
         });
     }
+    crate::addresses::reply::mark(&state.db, &account_id, &thread_id, &mut messages).await?;
     let messages = crate::faces::mark_messages(&state.db, &account_id, messages).await;
     let prepared = crate::prepared::of_thread(&state.db, &account_id, &thread_id).await?;
     let in_tab = crate::sorting::of_thread(&state.db, &account_id, &thread_id).await?;

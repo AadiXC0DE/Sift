@@ -104,6 +104,7 @@ pub async fn run_reconcile(
                     is_starred: labels.contains(&"STARRED".into()),
                     is_draft: labels.contains(&"DRAFT".into()),
                     is_sent_by_me: labels.contains(&"SENT".into()),
+                    delivered_to: crate::addresses::reply::delivered_to(&hdrs),
                     label_ids: labels.clone(),
                 };
                 let up_id = up.id.clone();

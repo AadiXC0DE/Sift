@@ -182,24 +182,12 @@ struct DraftContext {
     references: Vec<String>,
 }
 
-fn account_email(
-    c: &Connection,
-    account_id: &str,
-) -> Result<Option<(String, String)>, rusqlite::Error> {
-    c.query_row(
-        "SELECT id,email FROM accounts WHERE id=?",
-        params![account_id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )
-    .optional()
-}
-
 /// Resolve which account a save lands in, and the threading fields that follow
 /// from it.
 ///
 /// * The incoming account is the default.
-/// * A `fromEmail` that belongs to a different configured account is an
-///   intentional From switch: the draft moves with it.
+/// * A `fromEmail` that is none of its addresses but one of another account is
+///   an intentional From switch: the draft moves with it.
 /// * A `fromEmail` that matches no account is rejected — From is always an
 ///   authorized identity, never an arbitrary header.
 /// * `in_reply_to_message_id` is resolved inside the target account so the
@@ -211,25 +199,18 @@ fn resolve_context(c: &Connection, incoming: &Draft) -> Result<DraftContext, any
     if account_id.trim().is_empty() {
         anyhow::bail!("draft has no account");
     }
-    let account_email_value: String = match account_email(c, &account_id)? {
-        Some((_, email)) => email,
-        None => anyhow::bail!("draft account not found"),
-    };
+    let exists = "SELECT EXISTS(SELECT 1 FROM accounts WHERE id=?)";
+    if !c.query_row(exists, [&account_id], |r| r.get::<_, bool>(0))? {
+        anyhow::bail!("draft account not found");
+    }
     if let Some(from) = incoming
         .from_email
         .as_deref()
         .map(str::trim)
         .filter(|f| !f.is_empty())
     {
-        if !from.eq_ignore_ascii_case(&account_email_value) {
-            let switched: Option<String> = c
-                .query_row(
-                    "SELECT id FROM accounts WHERE lower(email)=lower(?)",
-                    params![from],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            match switched {
+        if !crate::addresses::belongs(c, &account_id, from)? {
+            match crate::addresses::account_writing_as(c, from)? {
                 // Intentional From switch: the draft follows the identity, and
                 // its threading context is rebuilt for the new account below.
                 Some(id) => account_id = id,
@@ -1425,13 +1406,15 @@ struct MessageContent {
     html: String,
     rfc_message_id: Option<String>,
     thread_id: Option<String>,
+    /// Only when it is one of the user's own.
+    from: Option<String>,
 }
 
 fn message_content(c: &Connection, account_id: &str, message_id: &str) -> Option<MessageContent> {
     let row = c
         .query_row(
             "SELECT m.subject, m.to_json, m.cc_json, m.bcc_json, m.rfc_message_id, m.thread_id, \
-             b.html_z, b.text_z \
+             b.html_z, b.text_z, m.from_email \
              FROM messages m LEFT JOIN bodies b ON b.account_id=m.account_id AND b.message_id=m.id \
              WHERE m.account_id=? AND m.id=?",
             params![account_id, message_id],
@@ -1445,6 +1428,7 @@ fn message_content(c: &Connection, account_id: &str, message_id: &str) -> Option
                     r.get::<_, Option<String>>(5)?,
                     r.get::<_, Option<Vec<u8>>>(6)?,
                     r.get::<_, Option<Vec<u8>>>(7)?,
+                    r.get::<_, Option<String>>(8)?,
                 ))
             },
         )
@@ -1471,6 +1455,7 @@ fn message_content(c: &Connection, account_id: &str, message_id: &str) -> Option
         rfc_message_id: row.4,
         thread_id: row.5,
         html,
+        from: (row.8).filter(|f| crate::addresses::belongs(c, account_id, f).unwrap_or(false)),
     })
 }
 
@@ -1499,6 +1484,7 @@ impl MessageContent {
             cc_json: self.cc,
             bcc_json: self.bcc,
             body_html: self.html,
+            from_email: self.from.or(base.from_email.clone()),
             thread_id: self.thread_id.or(base.thread_id.clone()),
             rfc_message_id: self.rfc_message_id.or(base.rfc_message_id.clone()),
             remote_draft_id: Some(remote_draft_id.to_string()),

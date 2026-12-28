@@ -149,6 +149,7 @@ pub async fn run_full_sync(
                         is_starred: labels.contains(&"STARRED".to_string()),
                         is_draft: labels.contains(&"DRAFT".to_string()),
                         is_sent_by_me: labels.contains(&"SENT".to_string()),
+                        delivered_to: crate::addresses::reply::delivered_to(&hdrs),
                         label_ids: labels,
                     };
                     let _ = sink.upsert_message(up).await;

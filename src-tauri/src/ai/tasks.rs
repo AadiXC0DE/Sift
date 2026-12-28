@@ -436,10 +436,16 @@ impl Runner<'_> {
             .await
             .map_err(|e| SiftError::app("db", e.to_string(), false))?
             .ok_or_else(|| SiftError::NotFound("account".into()))?;
-        Ok(match account.display_name.filter(|n| !n.is_empty()) {
+        let mut me = match account.display_name.filter(|n| !n.is_empty()) {
             Some(name) => format!("{name} <{}>", account.email),
             None => account.email,
-        })
+        };
+        // Mail to one of these is mail to the user.
+        for (i, other) in account.addresses.iter().enumerate() {
+            me += if i == 0 { ", also " } else { ", " };
+            me += &other.email;
+        }
+        Ok(me)
     }
 
     async fn request(&self, request: &Request, stream: bool) -> Result<String, SiftError> {

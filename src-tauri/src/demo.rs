@@ -40,6 +40,8 @@ struct DemoAccount {
     name: String,
     color: String,
     signature: String,
+    #[serde(default)]
+    addresses: Vec<crate::addresses::Change>,
 }
 
 #[derive(Deserialize)]
@@ -117,6 +119,9 @@ pub(crate) async fn seed(db: &Db) -> Result<bool> {
             Some(order as i64),
         )
         .await?;
+        for change in &a.addresses {
+            crate::addresses::save(db, &account.id, change.clone()).await?;
+        }
         // Demo accounts never sync, so they must not look like a first download.
         db.accounts_set_state(&account.id, "partial").await?;
         for (order, id) in SYSTEM_LABELS.iter().enumerate() {

@@ -12,6 +12,7 @@
 //! `CAPABILITY`, tagged completions with response codes (`APPENDUID`,
 //! `HIGHESTMODSEQ`, `UIDVALIDITY`, `UIDNEXT`, …), and `{n}` literals
 //! (including `BODY[x]<origin>` partials). Anything else parses as `Other`.
+use crate::addresses::reply::{adds_up, joined};
 use std::collections::HashMap;
 
 // ---------------------------------------------------------------------------
@@ -1150,7 +1151,8 @@ pub fn parse_header_fields(bytes: &[u8]) -> HashMap<String, String> {
                 continue;
             }
             current = Some(name.clone());
-            map.insert(name, v.trim().to_string());
+            let earlier = map.remove(&name).filter(|_| adds_up(&name));
+            map.insert(name, joined(earlier, v.trim().to_string()));
         }
     }
     map

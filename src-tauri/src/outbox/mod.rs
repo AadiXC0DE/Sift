@@ -19,7 +19,6 @@
 
 use crate::db::outbox::Op;
 use crate::db::Db;
-use crate::dto::Draft;
 use crate::errors::SiftError;
 use crate::provider::{ApplyOutcome, OutboxOp, Provider, SendRequest};
 
@@ -143,13 +142,7 @@ pub async fn apply_draft_sync(
         .await
         .map_err(db_error)?
         .ok_or_else(|| SiftError::NotFound("account".into()))?;
-    let identity = crate::outgoing::Identity {
-        email: draft
-            .from_email
-            .clone()
-            .unwrap_or_else(|| account.email.clone()),
-        display_name: account.display_name.clone(),
-    };
+    let identity = account.identity(draft.from_email.as_deref());
     let rfc_message_id = match draft.rfc_message_id.as_deref().map(str::trim) {
         Some(id) if !id.is_empty() => id.to_string(),
         _ => {
@@ -498,6 +491,11 @@ async fn execute_send(
         // was never submitted and never will be.
         Err(e) => return Outcome::failed(&e),
     };
+    // It may have waited for days, and Gmail would change the address without
+    // a word.
+    if let Err(e) = crate::addresses::check(db, account_id, &req.from).await {
+        return Outcome::failed(&e);
+    }
     match provider.send(&req).await {
         Ok(info) => Outcome::Done {
             already: false,
@@ -714,25 +712,6 @@ pub fn archive_operation_key(draft_id: &str, revision: i64) -> String {
 /// asked for it first.
 pub fn label_operation_key(account_id: &str, name: &str) -> String {
     format!("label-create:{account_id}:{name}")
-}
-
-/// A draft's send identity, resolved from its account.
-pub async fn draft_identity(
-    db: &Db,
-    draft: &Draft,
-) -> Result<crate::outgoing::Identity, SiftError> {
-    let account = db
-        .accounts_get(&draft.account_id)
-        .await
-        .map_err(db_error)?
-        .ok_or_else(|| SiftError::NotFound("account".into()))?;
-    Ok(crate::outgoing::Identity {
-        email: draft
-            .from_email
-            .clone()
-            .unwrap_or_else(|| account.email.clone()),
-        display_name: account.display_name.clone(),
-    })
 }
 
 #[cfg(test)]

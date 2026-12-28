@@ -1,10 +1,11 @@
 //! The user's setup as one file they can read, keep and take along: settings,
-//! themes, actions, shortcuts, snippets, inbox tabs and rules.
+//! themes, actions, shortcuts, snippets, inbox tabs, rules, and the addresses
+//! they write from with their signatures.
 //!
-//! It holds no mail, no accounts, no addresses and no sign-ins, so it can be
-//! shared or kept in a repository of dotfiles. What belongs to one computer or
-//! to one account stays behind.
+//! It holds no mail and no sign-ins. What belongs to one computer stays behind.
+//! An account is named only when it has a signature or a second address.
 
+use crate::addresses::setup as addresses;
 use crate::db::Db;
 use crate::dto::{MailRule, RuleAction, RuleCondition, Snippet};
 use crate::errors::SiftError;
@@ -42,6 +43,8 @@ struct Setup {
     tabs: Vec<Tab>,
     #[serde(default)]
     rules: Vec<Rule>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    addresses: Vec<addresses::Writer>,
 }
 
 /// A rule without what belongs to an account: which one it was is only a
@@ -215,6 +218,7 @@ pub async fn export(db: &Db) -> Result<String, SiftError> {
         snippets: stored(db, "snippets").await?.unwrap_or_default(),
         tabs: tabs::load(db).await.map_err(db_error)?,
         rules: rules_of_all(db).await?,
+        addresses: addresses::export(db).await?,
     };
     serde_json::to_string_pretty(&setup)
         .map(|text| text + "\n")
@@ -261,6 +265,7 @@ pub async fn import(db: &Db, text: &str) -> Result<(), SiftError> {
     for rule in &setup.rules {
         rule.check()?;
     }
+    let writers = addresses::check(setup.addresses)?;
 
     tabs::save(db, all).await?;
     db.setting_set_raw(
@@ -277,6 +282,7 @@ pub async fn import(db: &Db, text: &str) -> Result<(), SiftError> {
     db.settings_set(Value::Object(settings))
         .await
         .map_err(db_error)?;
+    addresses::import(db, writers).await?;
     add_rules(db, setup.rules).await
 }
 

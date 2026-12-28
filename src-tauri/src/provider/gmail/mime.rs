@@ -1,3 +1,4 @@
+use crate::addresses::reply::{adds_up, joined};
 use crate::provider::gmail::types::{Message, MessagePart};
 use base64::{engine::general_purpose::URL_SAFE, Engine};
 
@@ -140,7 +141,8 @@ pub fn header_fields(
     for h in headers.unwrap_or_default() {
         let name = h.name.to_lowercase();
         if name != "authentication-results" || !fields.contains_key(&name) {
-            fields.insert(name, h.value);
+            let earlier = fields.remove(&name).filter(|_| adds_up(&name));
+            fields.insert(name, joined(earlier, h.value));
         }
     }
     fields

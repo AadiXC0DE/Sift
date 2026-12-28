@@ -71,6 +71,8 @@ async fn upsert_account_row(
     let email = normalize_email(email);
     let id = match db.accounts_find_by_email(&email).await.map_err(db_error)? {
         Some(existing) => {
+            // The name the user chose stays.
+            let name = name.filter(|_| existing.display_name.is_none());
             db.accounts_update_meta(&existing.id, None, name, avatar, None)
                 .await
                 .map_err(db_error)?;
@@ -90,6 +92,7 @@ async fn upsert_account_row(
             db.accounts_set_auth_kind(&created.id, auth_kind)
                 .await
                 .map_err(db_error)?;
+            crate::addresses::setup::connected(db, &created).await?;
             created.id
         }
     };

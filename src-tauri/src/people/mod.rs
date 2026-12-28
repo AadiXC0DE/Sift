@@ -310,10 +310,10 @@ fn others(c: &Connection, email: &str) -> Result<Vec<String>> {
     let Some(name) = full_name(c, email)? else {
         return Ok(vec![]);
     };
-    let mine: HashSet<String> = c
-        .prepare_cached("SELECT email FROM accounts")?
-        .query_map([], |r| Ok(plain(&r.get::<_, String>(0)?)))?
-        .collect::<rusqlite::Result<_>>()?;
+    let mine: HashSet<String> = crate::addresses::all_own(c)?
+        .iter()
+        .map(|a| plain(a))
+        .collect();
     let since = |address: &str| -> Result<i64> {
         let first = from(c, address, true)?.into_iter().next();
         Ok(first.map_or(i64::MAX, |m| m.place.at))

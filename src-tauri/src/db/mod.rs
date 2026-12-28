@@ -147,6 +147,10 @@ static MIGRATIONS: &[(&str, &str)] = &[
         "0033_rules_that_understand",
         include_str!("migrations/0033_rules_that_understand.sql"),
     ),
+    (
+        "0034_addresses",
+        include_str!("migrations/0034_addresses.sql"),
+    ),
 ];
 
 #[derive(Clone)]
@@ -1000,7 +1004,7 @@ mod tests {
         check(&conn);
         // Once more over its own result.
         conn.execute_batch(
-            "DROP TABLE facts; DROP TABLE facts_read; DROP TABLE faces; DROP TABLE promises; DROP TABLE changed_drafts; DROP TABLE lessons; DROP TABLE rule_asks; DROP TABLE rule_examples; DROP TABLE rule_log; DROP TABLE rule_replies; DROP TABLE body_retries; DROP TABLE sorted; DROP TABLE sort_examples; DROP TABLE follow_ups;
+            "DROP VIEW own_addresses; DROP TABLE addresses; ALTER TABLE messages DROP COLUMN delivered_to; DROP TABLE facts; DROP TABLE facts_read; DROP TABLE faces; DROP TABLE promises; DROP TABLE changed_drafts; DROP TABLE lessons; DROP TABLE rule_asks; DROP TABLE rule_examples; DROP TABLE rule_log; DROP TABLE rule_replies; DROP TABLE body_retries; DROP TABLE sorted; DROP TABLE sort_examples; DROP TABLE follow_ups;
              UPDATE schema_version SET version=24;",
         )
         .unwrap();

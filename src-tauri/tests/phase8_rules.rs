@@ -85,6 +85,7 @@ async fn ingest_with(
         is_draft: false,
         is_sent_by_me: false,
         label_ids: labels.to_vec(),
+        delivered_to: None,
     })
     .await
     .unwrap();

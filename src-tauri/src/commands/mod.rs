@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod actions;
+pub mod addresses;
 pub mod ai;
 pub mod at_hand;
 pub mod attachments;

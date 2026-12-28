@@ -115,7 +115,7 @@ async fn an_older_mailbox_shows_images_and_never_stays_never() {
                 .await
                 .unwrap();
             db.write(|c| {
-                c.execute_batch("DROP TABLE facts; DROP TABLE facts_read; DROP TABLE faces; DROP TABLE promises; DROP TABLE changed_drafts; DROP TABLE lessons; DROP TABLE rule_asks; DROP TABLE rule_examples; DROP TABLE rule_log; DROP TABLE rule_replies; DROP TABLE follow_ups; UPDATE schema_version SET version=27;")?;
+                c.execute_batch("DROP VIEW own_addresses; DROP TABLE addresses; ALTER TABLE messages DROP COLUMN delivered_to; DROP TABLE facts; DROP TABLE facts_read; DROP TABLE faces; DROP TABLE promises; DROP TABLE changed_drafts; DROP TABLE lessons; DROP TABLE rule_asks; DROP TABLE rule_examples; DROP TABLE rule_log; DROP TABLE rule_replies; DROP TABLE follow_ups; UPDATE schema_version SET version=27;")?;
                 Ok(())
             })
             .await

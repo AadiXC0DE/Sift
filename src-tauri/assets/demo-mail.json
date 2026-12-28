@@ -5,7 +5,14 @@
       "email": "nora@harborstudio.example",
       "name": "Nora Lindqvist",
       "color": "blue",
-      "signature": "<p>Nora Lindqvist<br>Harbor Studio</p>"
+      "signature": "<p>Nora Lindqvist<br>Harbor Studio</p>",
+      "addresses": [
+        {
+          "email": "hello@harborstudio.example",
+          "name": "Harbor Studio",
+          "signatureHtml": "<p>Harbor Studio<br>Quayside 4, Stockholm</p>"
+        }
+      ]
     },
     {
       "id": "home",
@@ -208,7 +215,7 @@
     {
       "id": "w-billing-1", "thread": "w-billing", "account": "work", "hoursAgo": 57,
       "from": ["Julia Stern", "julia@tern.example"],
-      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "to": [["Harbor Studio", "hello@harborstudio.example"]],
       "subject": "Booking screens, order 4471",
       "labels": ["INBOX", "L-tern"],
       "html": "<p>Hi Nora,</p><p>We are closing the quarter and I am still missing something from you: could you send me the invoice for the booking screens? Please put our order number 4471 on it.</p><p>Thank you!</p><p>Julia Stern<br>Accounts, Tern</p>"

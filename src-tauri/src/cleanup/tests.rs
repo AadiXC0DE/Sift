@@ -505,8 +505,8 @@ async fn measure_a_large_mailbox() {
         };
         for _ in 0..2 {
             let mut scan = Scan::default();
-            time("inbox part", &mut || { scan_inbox(c, &mut scan, &account, "harbor.example", NOW - WINDOW).unwrap(); scan.groups.len() });
-            time("window part", &mut || { scan_window(c, &mut scan, &account, "harbor.example", NOW - WINDOW).unwrap(); scan.groups.len() });
+            time("inbox part", &mut || { scan_inbox(c, &mut scan, &account, &HashSet::from(["harbor.example".to_string()]), NOW - WINDOW).unwrap(); scan.groups.len() });
+            time("window part", &mut || { scan_window(c, &mut scan, &account, &HashSet::from(["harbor.example".to_string()]), NOW - WINDOW).unwrap(); scan.groups.len() });
             time("written to", &mut || written_to(c, &account).unwrap().len());
             time("SQL only", &mut || c.query_row(
                 "SELECT sum(length(m.to_json)+length(m.list_unsubscribe)+length(m.label_ids)) FROM messages m WHERE m.account_id=?1 AND m.internal_date>=?2",

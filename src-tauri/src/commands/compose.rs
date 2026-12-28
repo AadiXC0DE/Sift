@@ -29,33 +29,6 @@ fn drafts_changed(state: &AppState, account_id: &str, local_id: &str) {
     );
 }
 
-/// Sending identity for a draft: the account's own address unless the user
-/// picked one of its verified aliases.
-async fn identity_for(state: &AppState, draft: &Draft) -> Result<outgoing::Identity, SiftError> {
-    let account = state
-        .db
-        .accounts_get(&draft.account_id)
-        .await
-        .map_err(db_error)?
-        .ok_or_else(|| SiftError::NotFound("account".into()))?;
-    let selected = draft
-        .from_email
-        .as_deref()
-        .map(str::trim)
-        .filter(|f| !f.is_empty());
-    match selected {
-        Some(from) if !from.eq_ignore_ascii_case(&account.email) => Err(SiftError::app(
-            "from_not_authorized",
-            format!("{from} is not a sending identity of {}", account.email),
-            false,
-        )),
-        _ => Ok(outgoing::Identity {
-            email: account.email.clone(),
-            display_name: account.display_name.clone(),
-        }),
-    }
-}
-
 #[tauri::command]
 pub async fn drafts_get(state: State<'_, AppState>, local_id: String) -> Result<Draft, SiftError> {
     state
@@ -278,7 +251,7 @@ async fn queue_send(
             false,
         ));
     }
-    let identity = identity_for(state, &draft).await?;
+    let identity = crate::addresses::identity_for(&state.db, &draft).await?;
     let data_dir = state.data_dir.clone();
     let snapshot = draft.clone();
     // Reading attachment files, encoding MIME and writing the raw file are all

@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod addresses;
 pub mod ai;
 pub mod app_state;
 pub mod at_hand;
@@ -518,6 +519,13 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::at_hand::at_hand_coming,
             commands::at_hand::at_hand_old_codes,
             commands::at_hand::at_hand_hide,
+            commands::addresses::addresses_save,
+            commands::addresses::addresses_remove,
+            commands::addresses::addresses_scheduled,
+            commands::addresses::addresses_suggest,
+            commands::addresses::addresses_refresh,
+            commands::addresses::addresses_try_again,
+            commands::addresses::addresses_told,
         ])
         .build(tauri::generate_context!())?
         .run(|app, event| {

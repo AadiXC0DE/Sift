@@ -73,7 +73,8 @@ pub async fn run_partial_sync(
                                 is_unread: labels.contains(&"UNREAD".into()),
                                 is_starred: labels.contains(&"STARRED".into()),
                                 is_draft: labels.contains(&"DRAFT".into()),
-                                is_sent_by_me: false,
+                                is_sent_by_me: labels.contains(&"SENT".into()),
+                                delivered_to: crate::addresses::reply::delivered_to(&hdrs),
                                 label_ids: labels.clone(),
                             };
                             let tid = a.message.thread_id.clone();

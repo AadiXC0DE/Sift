@@ -19,6 +19,9 @@ pub struct Account {
     /// The scope the provider actually granted, when it reports one (P6.4).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub granted_scope: Option<String>,
+    /// The others it writes from. See `addresses`.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub addresses: Vec<crate::addresses::OwnAddress>,
 }
 
 impl Account {
@@ -664,6 +667,9 @@ pub struct MessageMeta {
     /// The organization whose logo this message may carry. See `faces`.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub face: Option<String>,
+    /// Which of several own addresses an answer goes out from.
+    #[serde(rename = "replyFrom", skip_serializing_if = "Option::is_none", default)]
+    pub reply_from: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

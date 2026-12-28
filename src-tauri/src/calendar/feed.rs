@@ -340,12 +340,9 @@ async fn all(db: &Db) -> Result<Vec<(CalendarRow, Arc<Calendar>)>, SiftError> {
 }
 
 async fn my_addresses(db: &Db) -> Result<Vec<String>, SiftError> {
-    let accounts = db.accounts_list().await;
-    Ok(accounts
-        .map_err(|e| SiftError::app("db", e.to_string(), false))?
-        .into_iter()
-        .map(|a| a.email)
-        .collect())
+    let own = db.read(crate::addresses::all_own).await;
+    let own = own.map_err(|e| SiftError::app("db", e.to_string(), false))?;
+    Ok(own.into_iter().collect())
 }
 
 /// What happens between two moments, in every calendar.
