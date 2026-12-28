@@ -24,6 +24,7 @@ import { NotificationSettings } from '../notifications/NotificationSettings';
 import { VipPanel } from '../notifications/VipPanel';
 import { ActionsPanel } from '../own-actions/ActionsPanel';
 import { InboxPanel } from '../tabs/InboxPanel';
+import { FontRow } from '../themes/FontRow';
 import { ThemePicker } from '../themes/ThemePicker';
 import { SnippetsPanel } from '../snippets/SnippetsPanel';
 import { RulesPanel } from '../rules/RulesPanel';
@@ -434,17 +435,7 @@ export function SettingsDialog({
                   ))}
                 </div>
               </Row>
-              <Row label="Font">
-                <Segmented
-                  value={settings.uiFont as never}
-                  onChange={(v) => void set({ uiFont: v })}
-                  options={[
-                    { value: 'system', label: 'System' },
-                    { value: 'inter', label: 'Inter' },
-                    { value: 'geist', label: 'Geist' },
-                  ]}
-                />
-              </Row>
+              <FontRow />
               <Row label="Density">
                 <Segmented
                   value={settings.density as never}
