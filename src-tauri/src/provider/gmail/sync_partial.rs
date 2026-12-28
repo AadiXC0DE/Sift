@@ -33,14 +33,9 @@ pub async fn run_partial_sync(
                     match client.get_message_meta(&a.message.id).await {
                         Ok(m) => {
                             let labels = m.label_ids.clone().unwrap_or_default();
-                            let hdrs: std::collections::HashMap<String, String> = m
-                                .payload
-                                .as_ref()
-                                .and_then(|p| p.headers.clone())
-                                .unwrap_or_default()
-                                .into_iter()
-                                .map(|h| (h.name.to_lowercase(), h.value))
-                                .collect();
+                            let hdrs = super::mime::header_fields(
+                                m.payload.as_ref().and_then(|p| p.headers.clone()),
+                            );
                             let headers = crate::sync::headers::Headers::read(&hdrs);
                             let internal_date = m
                                 .internal_date

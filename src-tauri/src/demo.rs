@@ -149,6 +149,7 @@ pub(crate) async fn seed(db: &Db) -> Result<bool> {
     }
     crate::cleanup::demo::seed(db, &ids, now).await?;
     crate::calendar::demo::seed(db).await?;
+    crate::faces::demo::seed(db).await?;
     for s in &demo.snoozed {
         let Some(account) = demo.messages.iter().find(|m| m.thread == s.thread) else {
             continue;
@@ -196,6 +197,7 @@ async fn seed_message(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Resu
         }),
         list_unsubscribe_post: m.list,
         list_unsubscribe_post_value: m.list.then(|| "List-Unsubscribe=One-Click".into()),
+        auth_results: (!has("SPAM")).then(|| crate::faces::demo::confirmed(&m.from.1)),
         size_estimate: Some(4096),
         has_attachments: !m.attachments.is_empty(),
         is_unread: has("UNREAD"),

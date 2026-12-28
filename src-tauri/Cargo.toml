@@ -68,6 +68,8 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 # Text of attached PDF, Word and Excel files. See `attachments/text`.
 lopdf = { version = "0.48", default-features = false }
 quick-xml = "0.42"
+# Draws the logos of `faces` again, small. Already used by tauri.
+png = "0.18"
 [dev-dependencies]
 imap-proto = "0.17"
 wiremock = "0.6"

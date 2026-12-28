@@ -17,11 +17,15 @@ pub async fn settings_set(
     state: State<'_, AppState>,
     patch: serde_json::Value,
 ) -> Result<Settings, SiftError> {
-    state
-        .db
-        .settings_set(patch)
+    let failed = |e: anyhow::Error| SiftError::app("db", e.to_string(), false);
+    let settings = state.db.settings_set(patch.clone()).await.map_err(failed)?;
+    crate::faces::settings_changed(&state.db, &patch)
         .await
-        .map_err(|e| SiftError::app("db", e.to_string(), false))
+        .map_err(failed)?;
+    if patch.get(crate::at_hand::SETTING).is_some() {
+        crate::at_hand::store::follow_setting(&state.db).await?;
+    }
+    Ok(settings)
 }
 
 #[tauri::command]
@@ -111,6 +115,7 @@ pub async fn setup_import(
     let text = String::from_utf8_lossy(&bytes);
     // Windows Notepad may put a mark before the text.
     crate::portable::import(&state.db, text.trim_start_matches('\u{feff}')).await?;
+    crate::at_hand::store::follow_setting(&state.db).await?;
     Ok(true)
 }
 

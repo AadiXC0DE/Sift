@@ -123,6 +123,7 @@ impl Db {
             c.execute("DELETE FROM fts_rows WHERE account_id=?", params![id])?;
             crate::cleanup::forget_account(c, &id)?;
             c.execute("DELETE FROM accounts WHERE id=?", params![id])?;
+            crate::faces::forget_unused(c)?;
             Ok(draft_ids)
         })
         .await

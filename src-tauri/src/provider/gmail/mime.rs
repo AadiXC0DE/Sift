@@ -130,6 +130,22 @@ pub fn references_json(raw: &str) -> String {
     serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into())
 }
 
+/// Header fields by their name in lower case. Of several
+/// `Authentication-Results` the topmost counts: Gmail puts its own above
+/// whatever the sender wrote.
+pub fn header_fields(
+    headers: Option<Vec<super::types::Header>>,
+) -> std::collections::HashMap<String, String> {
+    let mut fields = std::collections::HashMap::new();
+    for h in headers.unwrap_or_default() {
+        let name = h.name.to_lowercase();
+        if name != "authentication-results" || !fields.contains_key(&name) {
+            fields.insert(name, h.value);
+        }
+    }
+    fields
+}
+
 pub fn parse_full(msg: &Message) -> ParsedMessage {
     let mut pm = ParsedMessage::default();
     let empty = MessagePart {
@@ -144,9 +160,7 @@ pub fn parse_full(msg: &Message) -> ParsedMessage {
     let mut all = vec![];
     walk(root, &mut all);
     // headers from root
-    for h in root.headers.clone().unwrap_or_default() {
-        pm.headers.insert(h.name.to_lowercase(), h.value.clone());
-    }
+    pm.headers = header_fields(root.headers.clone());
     let get = |n: &str| {
         pm.headers
             .get(&n.to_lowercase())

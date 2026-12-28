@@ -36,6 +36,7 @@ pub(crate) fn thread_row_from(r: &rusqlite::Row<'_>) -> rusqlite::Result<ThreadR
             .unwrap_or(false)
             .then_some(crate::dto::Waiting::You),
         server_only: false,
+        face: None,
     })
 }
 

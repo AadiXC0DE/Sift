@@ -278,6 +278,9 @@ pub struct ThreadRow {
     pub waiting: Option<Waiting>,
     #[serde(default, rename = "serverOnly")]
     pub server_only: bool,
+    /// The organization whose logo this conversation may carry. See `faces`.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub face: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -658,6 +661,9 @@ pub struct MessageMeta {
     pub body_state: String,
     #[serde(rename = "listUnsubscribe", skip_serializing_if = "Option::is_none")]
     pub list_unsubscribe: Option<ListUnsub>,
+    /// The organization whose logo this message may carry. See `faces`.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub face: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -675,6 +681,9 @@ pub struct ThreadDetail {
     /// Only for a tab that is described in words.
     #[serde(rename = "inTab", skip_serializing_if = "Option::is_none", default)]
     pub in_tab: Option<InTab>,
+    /// Codes, parcels, trips, bookings and bills, each on its message.
+    #[serde(rename = "atHand", skip_serializing_if = "Vec::is_empty", default)]
+    pub at_hand: Vec<crate::at_hand::cards::Card>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1230,6 +1239,9 @@ pub struct Settings {
     pub reading_pane: String,
     #[serde(rename = "avatarsInList")]
     pub avatars_in_list: bool,
+    /// Logos of organizations, each fetched from its own site.
+    #[serde(rename = "showLogos", default = "settings_true")]
+    pub show_logos: bool,
     #[serde(rename = "snippetLines")]
     pub snippet_lines: i64,
     #[serde(rename = "sidebarLabels")]
@@ -1325,6 +1337,9 @@ pub struct Settings {
     /// P11.1: the exact reason the last check failed, empty when it did not.
     #[serde(rename = "updatesLastCheckError", default)]
     pub updates_last_check_error: String,
+    /// Codes, parcels, trips, bookings and bills are looked for in mail.
+    #[serde(rename = "atHand", default = "settings_true")]
+    pub at_hand: bool,
 }
 
 /// A `bool` setting that defaults to on. `#[serde(default)]` alone would make
@@ -1353,6 +1368,7 @@ impl Default for Settings {
             density: "default".into(),
             reading_pane: "right".into(),
             avatars_in_list: true,
+            show_logos: true,
             snippet_lines: 1,
             sidebar_labels: "collapse".into(),
             message_font: "system".into(),
@@ -1388,6 +1404,7 @@ impl Default for Settings {
             updates_last_check_state: String::new(),
             updates_last_check_version: String::new(),
             updates_last_check_error: String::new(),
+            at_hand: true,
         }
     }
 }

@@ -62,6 +62,7 @@ pub async fn seed(db: &Db, accounts: &HashMap<&str, String>, now: i64) -> anyhow
                 thread_id: format!("t-{id}"),
                 internal_date: ago(l.newest_days_ago + i as f64 * l.every_days),
                 from_name: Some(name),
+                auth_results: Some(crate::faces::demo::confirmed(&email)),
                 from_email: Some(email),
                 to_json: to.clone(),
                 subject: l.subjects[i % l.subjects.len()].clone(),

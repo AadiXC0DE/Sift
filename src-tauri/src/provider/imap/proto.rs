@@ -1130,6 +1130,9 @@ fn skip_exts(c: &mut Cur, n: usize) -> Result<(), ParseError> {
 
 /// Split raw header block bytes into a lowercase-name → value map, folding
 /// continuation lines. Used for `BODY[HEADER.FIELDS (...)]` literals.
+///
+/// Of several `Authentication-Results` the topmost counts: Gmail puts its own
+/// above whatever the sender wrote.
 pub fn parse_header_fields(bytes: &[u8]) -> HashMap<String, String> {
     let mut map = HashMap::new();
     let mut current: Option<String> = None;
@@ -1141,8 +1144,13 @@ pub fn parse_header_fields(bytes: &[u8]) -> HashMap<String, String> {
                 });
             }
         } else if let Some((k, v)) = line.split_once(':') {
-            current = Some(k.trim().to_lowercase());
-            map.insert(k.trim().to_lowercase(), v.trim().to_string());
+            let name = k.trim().to_lowercase();
+            if name == "authentication-results" && map.contains_key(&name) {
+                current = None;
+                continue;
+            }
+            current = Some(name.clone());
+            map.insert(name, v.trim().to_string());
         }
     }
     map

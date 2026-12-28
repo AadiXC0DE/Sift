@@ -102,13 +102,7 @@ impl Provider for GmailApiProvider {
                 Err(SiftError::NotFound(_)) => continue,
                 Err(e) => return Err(e),
             };
-            let fields = message
-                .payload
-                .and_then(|p| p.headers)
-                .unwrap_or_default()
-                .into_iter()
-                .map(|h| (h.name.to_lowercase(), h.value))
-                .collect();
+            let fields = super::mime::header_fields(message.payload.and_then(|p| p.headers));
             found.push((id.clone(), crate::sync::headers::Headers::read(&fields)));
         }
         Ok(found)

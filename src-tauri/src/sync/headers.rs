@@ -3,7 +3,8 @@
 //! Before 2.1 Sift kept no recipients and got names and subjects in other
 //! character sets than UTF-8 wrong. Mail that is stored already is not
 //! fetched again by a sync, so migration 0024 made a list of what to repair,
-//! and this works through it in the background, the newest first.
+//! and this works through it in the background, the newest first. 0031 added
+//! mail without a word about its sender.
 
 use crate::db::Db;
 use crate::provider::gmail::mime::{addresses_json, decode_rfc2047, parse_addrs, references_json};
@@ -28,6 +29,8 @@ pub struct Headers {
     pub bcc_json: String,
     pub references_json: String,
     pub subject: String,
+    /// What Gmail found out about the sender. See `faces/trust.rs`.
+    pub auth_results: Option<String>,
 }
 
 impl Headers {
@@ -50,6 +53,7 @@ impl Headers {
             bcc_json: addresses_json(get("bcc")),
             references_json: references_json(get("references")),
             subject: decode_rfc2047(get("subject")),
+            auth_results: fields.get("authentication-results").cloned(),
         }
     }
 }
@@ -105,11 +109,22 @@ async fn put(
     db.write_tx(move |tx| {
         let mut threads = BTreeSet::new();
         for (id, h) in &found {
+            if let Some(results) = &h.auth_results {
+                tx.execute(
+                    "UPDATE messages SET auth_results=?3 WHERE account_id=?1 AND id=?2",
+                    params![account, id, results],
+                )?;
+            }
+            // Most are as they should be, and need no second look at their
+            // conversation.
             let changed = tx.execute(
                 "UPDATE messages SET to_json=?3, cc_json=?4, bcc_json=?5, references_json=?6,
                    subject=CASE WHEN ?7='' THEN subject ELSE ?7 END,
                    from_name=COALESCE(?8, from_name), from_email=COALESCE(?9, from_email)
-                 WHERE account_id=?1 AND id=?2",
+                 WHERE account_id=?1 AND id=?2
+                   AND (to_json, cc_json, bcc_json, references_json, subject, from_name, from_email)
+                     IS NOT (?3, ?4, ?5, ?6, CASE WHEN ?7='' THEN subject ELSE ?7 END,
+                       COALESCE(?8, from_name), COALESCE(?9, from_email))",
                 params![
                     account,
                     id,
