@@ -5,6 +5,12 @@
 //! the vocabulary in [`crate::db::rules`] is the whole feature, and a rule that
 //! names anything else is refused before it is stored.
 //!
+//! One condition can be in the user's own words. Sift checks the others first,
+//! and `words` asks the user's AI about what is left. `act` does what a rule
+//! says, for both kinds, and `log` lists it and takes it back. `replies` has
+//! the replies a rule says to have ready, and `trial` tries a rule on recent
+//! mail.
+//!
 //! Two properties matter more than the matching itself:
 //!
 //! * **Once per revision per message.** Every application writes a row in
@@ -22,11 +28,29 @@
 //! outside the first-page path, in bounded batches that yield to foreground
 //! work.
 
+mod act;
+pub mod log;
+pub mod replies;
+pub mod trial;
+pub mod when;
+pub mod words;
+
+use crate::ai::config::AiConfig;
+use crate::app_state::AppState;
 use crate::db::rules::{diff_for, RuleMessage};
 use crate::db::Db;
 use crate::dto::{MailRule, RuleAction, RuleCondition, RulePreview, RulePreviewRow};
 use crate::errors::SiftError;
+use crate::notify::Notice;
+use act::{Done, Run};
 use rusqlite::params;
+use tauri::{AppHandle, Manager};
+use trial::Tried;
+
+const DAY: i64 = 86_400_000;
+
+/// Sent to the interface when a rule did something, or can't go on.
+pub const CHANGED: &str = "rules:changed";
 
 /// How many metadata rows one evaluation batch reads. The bound is what keeps
 /// a first sync of a huge mailbox from monopolising the write lane.
@@ -47,14 +71,57 @@ fn db_error(e: anyhow::Error) -> SiftError {
 }
 
 /// Does one message match a rule's conditions? Pure, so it is tested directly.
+/// A rule in words never does by this alone: see [`passes`].
 pub fn matches(rule: &MailRule, msg: &RuleMessage) -> bool {
-    if rule.conditions.is_empty() {
-        return false;
+    rule.about().is_none() && passes(rule, msg)
+}
+
+/// Does a message meet the conditions Sift checks itself? With none but the
+/// one in words, every message does.
+fn passes(rule: &MailRule, msg: &RuleMessage) -> bool {
+    let mut exact = rule
+        .conditions
+        .iter()
+        .filter(|c| c.field != "about")
+        .peekable();
+    if exact.peek().is_none() {
+        return rule.about().is_some();
     }
-    let one = |c: &RuleCondition| condition_matches(c, msg);
     match rule.match_mode.as_str() {
-        "any" => rule.conditions.iter().any(one),
-        _ => rule.conditions.iter().all(one),
+        "any" => exact.any(|c| condition_matches(c, msg)),
+        _ => exact.all(|c| condition_matches(c, msg)),
+    }
+}
+
+/// Which of the exact conditions a message meets, as the log says it.
+fn why(rule: &MailRule, msg: &RuleMessage) -> String {
+    let met = rule.conditions.iter().filter(|c| condition_matches(c, msg));
+    let met: Vec<String> = met
+        .map(|c| {
+            let value = c.value.trim();
+            match (c.field.as_str(), c.op.as_str()) {
+                ("sender", "contains") => format!("“{value}” in the sender"),
+                ("sender", _) => format!("from {value}"),
+                ("recipient", "contains") => format!("“{value}” in the recipients"),
+                ("recipient", _) => format!("sent to {value}"),
+                ("subject", _) => format!("“{value}” in the subject"),
+                _ => "with a file".to_string(),
+            }
+        })
+        .collect();
+    met.join(", ")
+}
+
+/// The opposite, for a condition that isn't met.
+fn without(c: &RuleCondition) -> String {
+    let value = c.value.trim();
+    match (c.field.as_str(), c.op.as_str()) {
+        ("sender", "contains") => format!("no “{value}” in the sender"),
+        ("sender", _) => format!("not from {value}"),
+        ("recipient", "contains") => format!("no “{value}” in the recipients"),
+        ("recipient", _) => format!("not sent to {value}"),
+        ("subject", _) => format!("no “{value}” in the subject"),
+        _ => "no file attached".to_string(),
     }
 }
 
@@ -143,26 +210,6 @@ pub fn block_rule_id(account_id: &str, email: &str) -> String {
     format!("block-{}", digest(&[account_id, email]))
 }
 
-/// One rule's actions turned into the payload the action service and the
-/// outbox already understand.
-fn payload_for(
-    account_id: &str,
-    rule: &MailRule,
-    ids: &[String],
-    add: &[String],
-    remove: &[String],
-) -> String {
-    serde_json::json!({
-        "ids": ids,
-        "add": add,
-        "remove": remove,
-        "ruleId": rule.id,
-        "ruleRevision": rule.revision,
-        "accountId": account_id,
-    })
-    .to_string()
-}
-
 /// The result of one evaluation pass.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -172,66 +219,27 @@ pub struct ApplyReport {
     pub skipped: i64,
     /// True when the batch budget ran out and the caller should yield.
     pub yielded: bool,
+    /// What the user wants to be told about.
+    #[serde(skip)]
+    pub notices: Vec<Notice>,
+    /// Conversations that look different now.
+    #[serde(skip)]
+    pub threads: Vec<String>,
+    /// There is something for the AI to do.
+    #[serde(skip)]
+    pub wakes_ai: bool,
 }
 
-/// Apply every matching rule to one message, inside the caller's transaction.
-///
-/// Returns how many rules actually changed something.
-fn apply_rules_conn(
-    tx: &rusqlite::Transaction<'_>,
-    account_id: &str,
-    msg: &RuleMessage,
-    rules: &[MailRule],
-    now: i64,
-) -> anyhow::Result<i64> {
-    let mut applied = 0;
-    for rule in rules {
-        if !matches(rule, msg) {
-            continue;
-        }
-        // Claim the application first: the claim IS the idempotency, and it is
-        // in the same transaction as the change it authorises.
-        let claimed = tx.execute(
-            "INSERT OR IGNORE INTO rule_applications (rule_id,revision,account_id,message_id,applied_at) \
-             VALUES (?,?,?,?,?)",
-            params![rule.id, rule.revision, account_id, msg.id, now],
-        )?;
-        if claimed == 0 {
-            continue;
-        }
-        let diff = diff_for(&rule.actions, &msg.label_ids);
-        if diff.add.is_empty() && diff.remove.is_empty() {
-            // Matched but already in the requested state: the application is
-            // recorded and no operation is queued, so a repeated sync is
-            // silent rather than a stream of no-op operations.
-            applied += 1;
-            continue;
-        }
-        crate::actions::apply_message_diff(
-            tx,
-            account_id,
-            &msg.thread_id,
-            &msg.id,
-            &diff.add,
-            &diff.remove,
-        )?;
-        let ids = vec![msg.id.clone()];
-        let key = rule_operation_key(account_id, &rule.id, rule.revision, &ids);
-        let payload = payload_for(account_id, rule, &ids, &diff.add, &diff.remove);
-        let op = crate::db::outbox::NewOp {
-            account_id: account_id.to_string(),
-            kind: "rule_apply".into(),
-            payload,
-            undo_group: Some(format!("rule:{}:{}", rule.id, rule.revision)),
-            not_before: 0,
-            operation_key: Some(key),
-            summary_action: Some(format!("Rule: {}", rule.name)),
-            ..Default::default()
-        };
-        crate::db::outbox::insert_op(tx, &op)?;
-        applied += 1;
-    }
-    Ok(applied)
+/// What holds for a pass over the mail of one account.
+async fn run_of(db: &Db, account_id: &str) -> Result<Run, SiftError> {
+    let settings = db.settings_get().await.map_err(db_error)?;
+    let config = AiConfig::load(db).await?;
+    Ok(Run {
+        now: crate::db::now_ms(),
+        wake_unread: settings.wake_snoozed_unread,
+        ai: config.runs_rules() && config.check_account(account_id).is_ok(),
+        existing: false,
+    })
 }
 
 /// Drain newly ingested messages for one account.
@@ -281,12 +289,16 @@ pub async fn process_queue(
         out
     };
     let ids: Vec<String> = entries.iter().map(|e| e.message_id.clone()).collect();
-    let report = db
+    let run = run_of(db, account_id).await?;
+    let (done, asks) = db
         .write_tx(move |tx| {
-            let now = crate::db::now_ms();
-            let mut applied = 0;
+            let mut done = Done::default();
+            let mut asks = 0;
             for msg in &msgs {
-                applied += apply_rules_conn(tx, &account, msg, &rules, now)?;
+                for rule in rules.iter().filter(|r| matches(r, msg)) {
+                    act::act(tx, rule, msg, None, &run, &mut done)?;
+                }
+                asks += words::queue(tx, &rules, msg, &run)?;
             }
             for id in &ids {
                 tx.execute(
@@ -294,15 +306,18 @@ pub async fn process_queue(
                     params![account, id],
                 )?;
             }
-            Ok(applied)
+            Ok((done, asks))
         })
         .await
         .map_err(db_error)?;
     Ok(ApplyReport {
         messages: entries.len() as i64,
-        applied: report,
+        applied: done.applied,
         skipped: 0,
         yielded: crate::db::now_ms() - started >= BATCH_BUDGET_MS,
+        notices: done.notices,
+        threads: done.threads,
+        wakes_ai: asks > 0 || done.replies,
     })
 }
 
@@ -375,62 +390,134 @@ async fn thread_sender(
 ///
 /// Bounded, idempotent and separate from ingest: the preview already told the
 /// user how many messages are involved, and running it twice applies the same
-/// revision once per message.
+/// revision once per message. Older mail only gets what changes labels: nobody
+/// wants a hundred reminders and notifications.
 pub async fn apply_existing(
     db: &Db,
     account_id: &str,
     rule: &MailRule,
 ) -> Result<ApplyReport, SiftError> {
+    if rule.about().is_some() {
+        return Err(SiftError::app(
+            "rule_invalid",
+            "A rule in words only looks at new mail.",
+            false,
+        ));
+    }
     let ids = db
         .rule_candidate_ids(account_id, APPLY_EXISTING_LIMIT)
         .await
         .map_err(db_error)?;
-    let account = account_id.to_string();
-    let rule = rule.clone();
+    let run = Run {
+        existing: true,
+        ..run_of(db, account_id).await?
+    };
     let mut report = ApplyReport::default();
     let mut batch: Vec<RuleMessage> = vec![];
     for id in ids {
-        let Some(msg) = db.rule_message(&account, &id).await.map_err(db_error)? else {
+        let Some(msg) = db.rule_message(account_id, &id).await.map_err(db_error)? else {
             continue;
         };
-        if matches(&rule, &msg) {
+        if matches(rule, &msg) {
             batch.push(msg);
         }
         if batch.len() as i64 >= BATCH_MESSAGES {
-            let applied = flush(db, &account, &rule, &mut batch).await?;
+            report.applied += flush(db, rule, &run, &mut batch).await?;
             report.messages += BATCH_MESSAGES;
-            report.applied += applied;
         }
     }
-    report.applied += flush(db, &account, &rule, &mut batch).await?;
+    report.applied += flush(db, rule, &run, &mut batch).await?;
     report.messages += report.applied;
     Ok(report)
 }
 
 async fn flush(
     db: &Db,
-    account_id: &str,
     rule: &MailRule,
+    run: &Run,
     batch: &mut Vec<RuleMessage>,
 ) -> Result<i64, SiftError> {
     if batch.is_empty() {
         return Ok(0);
     }
     let msgs = std::mem::take(batch);
-    let account = account_id.to_string();
-    let rules = vec![rule.clone()];
-    let applied = db
+    let (rule, run) = (rule.clone(), run.clone());
+    let done = db
         .write_tx(move |tx| {
-            let now = crate::db::now_ms();
-            let mut applied = 0;
+            let mut done = Done::default();
             for msg in &msgs {
-                applied += apply_rules_conn(tx, &account, msg, &rules, now)?;
+                act::act(tx, &rule, msg, None, &run, &mut done)?;
             }
-            Ok(applied)
+            Ok(done)
         })
         .await
         .map_err(db_error)?;
-    Ok(applied)
+    Ok(done.applied)
+}
+
+/// Store a rule. `agree` comes from the form that said what an AI would get:
+/// by turning the rule on there, the user agrees to that. `tried` is what they
+/// said about single messages.
+pub async fn save(
+    db: &Db,
+    rule: MailRule,
+    expected_revision: Option<i64>,
+    tried: Vec<Tried>,
+    agree: bool,
+) -> Result<MailRule, SiftError> {
+    crate::db::rules::validate(&rule).map_err(|m| SiftError::app("rule_invalid", m, false))?;
+    let mut rule = rule;
+    if rule.id.trim().is_empty() {
+        rule.id = format!("rule-{}", uuid::Uuid::now_v7());
+    }
+    let agree = agree && rule.enabled && rule.needs_ai();
+    if agree {
+        words::check(db, &rule).await?;
+    }
+    let saved = db.rule_upsert(rule, expected_revision).await;
+    let saved = saved.map_err(|e| match e.downcast::<SiftError>() {
+        Ok(sift) => sift,
+        Err(other) => db_error(other),
+    })?;
+    words::say(db, &saved, tried).await?;
+    if agree {
+        words::agree(db).await?;
+    }
+    settle(db).await?;
+    Ok(saved)
+}
+
+/// Delete a rule. Its applications, its log and what the user said about it go
+/// with it; what it did to mail stays.
+pub async fn delete(db: &Db, account_id: &str, rule_id: &str) -> Result<(), SiftError> {
+    db.rule_delete(account_id, rule_id)
+        .await
+        .map_err(db_error)?;
+    settle(db).await
+}
+
+async fn settle(db: &Db) -> Result<(), SiftError> {
+    db.write(|c| words::settle(c)).await.map_err(db_error)
+}
+
+/// The loop for what needs an AI. Runs as long as the app does.
+pub async fn run(app: AppHandle) {
+    let state = app.state::<AppState>();
+    let ai = app.state::<crate::commands::ai::AiState>();
+    if let Err(e) = log::prune(&state.db).await {
+        ::log::warn!("clearing the log of the rules: {e}");
+    }
+    let next = || -> futures::future::BoxFuture<_> {
+        Box::pin(async {
+            let (step, notices) = words::step(&state, ai.session()).await?;
+            if !notices.is_empty() {
+                let host = crate::runtime::RuntimeHost::for_app(&app);
+                crate::notify::deliver_by_rule(&state.db, &host, notices).await;
+            }
+            Ok(step)
+        })
+    };
+    state.rules.run(&app, CHANGED, next).await;
 }
 
 /// Create or update the "Block sender in Sift" rule.
@@ -487,7 +574,7 @@ pub async fn disable_failed_rule(db: &Db, op: &crate::db::outbox::Op, error: &st
         .and_then(|v| v.as_str())
         .unwrap_or(&op.account_id);
     if let Err(e) = db.rule_disable(account, rule_id, error).await {
-        log::warn!("could not disable failed rule {rule_id}: {e}");
+        ::log::warn!("could not disable failed rule {rule_id}: {e}");
     }
 }
 
@@ -509,6 +596,7 @@ mod tests {
             subject: subject.into(),
             has_attachments: attachments,
             label_ids: vec!["INBOX".into()],
+            ..Default::default()
         }
     }
 
@@ -576,6 +664,32 @@ mod tests {
         assert!(matches(&r, &msg("a@b", "Receipt", "me@x", true)));
         assert!(matches(&r, &msg("a@b", "Invoice", "me@x", false)));
         assert!(!matches(&r, &msg("a@b", "Receipt", "me@x", false)));
+    }
+
+    #[test]
+    fn words_come_after_the_exact_conditions_and_never_count_alone() {
+        let about = RuleCondition::new("about", "means", "wants an invoice");
+        let from = RuleCondition::new("sender", "domain", "acme.com");
+        let subject = RuleCondition::new("subject", "contains", "may");
+        let star = || vec![RuleAction::new("star", None)];
+        let acme = msg("ada@acme.com", "Hi", "me@x", false);
+        let other = msg("ada@globex.com", "Hi", "me@x", false);
+
+        let r = rule("all", vec![from.clone(), about.clone()], star());
+        assert!(passes(&r, &acme) && !passes(&r, &other));
+        assert!(!matches(&r, &acme), "the AI has to say so");
+        let r = rule("any", vec![from, about.clone(), subject], star());
+        assert!(passes(&r, &acme) && !passes(&r, &other));
+        let r = rule("all", vec![about], star());
+        assert!(passes(&r, &other) && !matches(&r, &other));
+    }
+
+    #[test]
+    fn a_rule_from_the_form_has_no_id_yet() {
+        let from_form = r#"{"id":null,"accountId":"a","name":"x","enabled":true,"match":"all",
+            "conditions":[],"actions":[{"kind":"archive","labelId":null}],"sortOrder":0}"#;
+        let rule: MailRule = serde_json::from_str(from_form).unwrap();
+        assert_eq!(rule.id, "");
     }
 
     #[test]

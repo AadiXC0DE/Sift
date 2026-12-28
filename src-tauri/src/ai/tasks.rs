@@ -25,6 +25,8 @@ pub use replies::ReplyIdea;
 use replies::Writing;
 mod prepare_inbox;
 pub use prepare_inbox::prepare_inbox;
+mod rules;
+pub use rules::{check_rules, reply_for_rule, Asked, Condition, Fit, Verdict};
 mod sort_mail;
 pub use sort_mail::{sort_mail, usable_reason, Described, Sorted};
 mod follow_up;
@@ -212,7 +214,11 @@ pub struct ConditionIdea {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActionIdea {
     pub kind: String,
+    /// The name of a label. One that isn't there yet was in the sentence.
     pub label: String,
+    /// See `RuleAction::value`.
+    #[serde(default)]
+    pub value: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -657,9 +663,9 @@ impl Runner<'_> {
                 false,
             )
             .await?;
-        let rule = usable_rule(parse_json(&answer)?, labels).ok_or_else(|| {
+        let rule = usable_rule(parse_json(&answer)?, labels, wish).ok_or_else(|| {
             failed(
-                "Rules can look at the sender, the recipient, the subject and attachments. Try naming one of those.",
+                "It isn’t clear which mail that is. Say who it is from or what it is about.",
                 false,
             )
         })?;
@@ -776,17 +782,46 @@ fn catch_up_items(answer: Lines, newest: &[mail::Mail]) -> Vec<CatchUpItem> {
 }
 
 /// Keep only what the rule editor can show. None when nothing useful is left.
-fn usable_rule(mut rule: RuleIdea, labels: &[String]) -> Option<RuleIdea> {
+fn usable_rule(mut rule: RuleIdea, labels: &[String], wish: &str) -> Option<RuleIdea> {
+    let mut in_words = 0;
     rule.conditions
         .retain(|c| match (c.field.as_str(), c.op.as_str()) {
             ("sender", "contains" | "is" | "domain")
             | ("recipient", "contains" | "is")
             | ("subject", "contains") => !c.value.trim().is_empty(),
             ("hasAttachment", "isTrue") => true,
+            ("about", "means") => {
+                in_words += 1;
+                in_words == 1 && !c.value.trim().is_empty()
+            }
             _ => false,
         });
-    rule.actions
-        .retain(|a| a.kind != "addLabel" || labels.contains(&a.label));
+    let wish = wish.to_lowercase();
+    let mut seen = HashSet::new();
+    rule.actions.retain_mut(|a| {
+        let value = a.value.trim().to_string();
+        let usable = match a.kind.as_str() {
+            "addLabel" => {
+                let name = a.label.trim().to_string();
+                let same = |l: &&String| l.to_lowercase() == name.to_lowercase();
+                // A new label only when the user named it.
+                let named = !name.is_empty() && wish.contains(&name.to_lowercase());
+                let known = labels.iter().find(same).cloned();
+                a.label = known.or(named.then_some(name)).unwrap_or_default();
+                !a.label.is_empty()
+            }
+            "snooze" => crate::rules::when::parse(&value).is_some(),
+            "remind" => value.parse().is_ok_and(|days: i64| (1..=60).contains(&days)),
+            "draftReply" => !value.is_empty(),
+            "junk" => in_words == 0,
+            _ => true,
+        };
+        a.value = value;
+        usable && seen.insert((a.kind.clone(), a.label.clone()))
+    });
+    if rule.actions.iter().any(|a| a.kind == "snooze") {
+        rule.actions.retain(|a| a.kind != "archive" && a.kind != "junk");
+    }
     (!rule.conditions.is_empty()).then_some(rule)
 }
 
@@ -931,6 +966,7 @@ mod tests {
     mod people;
     mod prepare_inbox;
     mod replies;
+    mod rules;
     mod sort_mail;
 
     use wiremock::{Mock, MockServer, Request as Seen, ResponseTemplate};
@@ -1108,7 +1144,8 @@ mod tests {
             {"field":"subject","op":"contains","value":"invoice"},
             {"field":"subject","op":"domain","value":"x.com"},
             {"field":"sender","op":"is","value":" "}],
-            "actions":[{"kind":"addLabel","label":"Invoices"},{"kind":"addLabel","label":"Made up"},{"kind":"archive","label":""}]}"#;
+            "actions":[{"kind":"addLabel","label":"invoices"},{"kind":"addLabel","label":"Made up"},{"kind":"archive","label":""},
+              {"kind":"snooze","label":"","value":"some day"},{"kind":"remind","label":"","value":"3"},{"kind":"forward","label":"","value":"x@y"}]}"#;
         let fake = fake(&[
             answer,
             r#"{"name":"x","match":"all","conditions":[],"actions":[]}"#,
@@ -1126,7 +1163,19 @@ mod tests {
             .rule
             .unwrap();
         assert_eq!(rule.conditions.len(), 1);
-        assert_eq!(rule.actions.len(), 2);
+        let actions: Vec<_> = rule
+            .actions
+            .iter()
+            .map(|a| (a.kind.as_str(), a.label.as_str(), a.value.as_str()))
+            .collect();
+        assert_eq!(
+            actions,
+            [
+                ("addLabel", "Invoices", ""),
+                ("archive", "", ""),
+                ("remind", "", "3")
+            ]
+        );
         assert!(fake.run(wish("hide boring mail")).await.0.is_err());
         let sent = fake.sent().await[0].1.to_string();
         assert!(

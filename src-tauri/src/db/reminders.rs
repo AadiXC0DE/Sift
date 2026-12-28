@@ -77,6 +77,46 @@ pub(crate) fn upsert_conn(
     Ok(())
 }
 
+/// Remind about somebody's message unless it is answered first, by the user or
+/// by anybody else in the conversation. `until_reply` is 2 for that: the one
+/// who asked may well write again without an answer.
+pub(crate) fn until_answered_conn(
+    c: &Connection,
+    account_id: &str,
+    thread_id: &str,
+    remind_at: i64,
+    now: i64,
+) -> Result<()> {
+    upsert_conn(c, account_id, thread_id, remind_at, true, now)?;
+    c.execute(
+        "UPDATE reminders SET until_reply=2 WHERE account_id=? AND thread_id=?",
+        params![account_id, thread_id],
+    )?;
+    Ok(())
+}
+
+/// `writer` wrote into a conversation, or the user did. Such a reminder is
+/// done, unless it was the one who is waiting for the answer.
+pub(crate) fn complete_on_answer_conn(
+    c: &Connection,
+    account_id: &str,
+    thread_id: &str,
+    writer: Option<&str>,
+    written_at: i64,
+    now: i64,
+) -> Result<()> {
+    c.execute(
+        "UPDATE reminders SET completed_at=?5 WHERE account_id=?1 AND thread_id=?2 \
+         AND until_reply=2 AND completed_at IS NULL AND created_at < ?4 \
+         AND (?3 IS NULL OR lower(?3) IS NOT (SELECT lower(m.from_email) FROM messages m \
+           WHERE m.account_id=?1 AND m.thread_id=?2 AND m.is_sent_by_me=0 AND m.is_draft=0 \
+             AND m.internal_date <= reminders.created_at \
+           ORDER BY m.internal_date DESC, m.id DESC LIMIT 1))",
+        params![account_id, thread_id, writer, written_at, now],
+    )?;
+    Ok(())
+}
+
 /// Somebody else wrote into a conversation: a follow-up that was only waiting
 /// for an answer is done. Mail older than the follow-up is history, not a
 /// reply, and an ordinary reminder is never touched.

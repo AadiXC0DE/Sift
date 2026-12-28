@@ -70,6 +70,8 @@ pub enum Plan {
     Find {
         search: String,
     },
+    /// Make a rule of the sentence: it is about mail that is still to come.
+    Rule,
     Answer,
 }
 
@@ -142,6 +144,7 @@ impl Runner<'_> {
             "find" if !meaning.search.trim().is_empty() => Plan::Find {
                 search: meaning.search.trim().into(),
             },
+            "rule" => Plan::Rule,
             _ => Plan::Answer,
         };
         Ok(Output {

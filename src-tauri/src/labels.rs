@@ -309,6 +309,14 @@ pub async fn rename(
             crate::db::threads::recompute_thread_conn(tx, &account, thread_id)?;
         }
 
+        // So must the rules that add it.
+        for m in moves.iter().filter(|m| m.new_id != m.old_id) {
+            tx.execute(
+                "UPDATE mail_rules SET actions_json=replace(actions_json, json_quote(?2), json_quote(?3)) \
+                 WHERE account_id=?1",
+                rusqlite::params![account, m.old_id, m.new_id],
+            )?;
+        }
         // Pending work must address the new identity, in this transaction.
         for m in &moves {
             rewrite_pending_references(tx, &account, &m.old_id, &m.new_id, &m.old_name, &m.new_name)?;

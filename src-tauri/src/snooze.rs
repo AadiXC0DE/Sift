@@ -225,7 +225,7 @@ pub async fn snooze_set(
     Ok((outcome, failures))
 }
 
-fn snooze_set_account(
+pub(crate) fn snooze_set_account(
     tx: &rusqlite::Transaction<'_>,
     account_id: &str,
     targets: &[GestureTarget],

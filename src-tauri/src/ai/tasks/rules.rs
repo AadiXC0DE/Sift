@@ -98,7 +98,10 @@ fn data_of(m: &mail::Mail, chars: usize) -> Value {
 /// examples may take.
 fn question(conditions: &[Condition], asked: &[Asked], mut room: usize) -> (Request, Vec<String>) {
     // The user may use words that are also in a message.
-    let described: String = conditions.iter().map(|c| format!("{}\n", c.words)).collect();
+    let described: String = conditions
+        .iter()
+        .map(|c| format!("{}\n", c.words))
+        .collect();
     let mut sent = Vec::new();
     let mut mail = Vec::new();
     // Short ids are copied without mistakes.
@@ -203,7 +206,9 @@ pub async fn reply_for_rule(
     };
     let (account, thread) = (&about.account_id, &about.thread_id);
     config.check_account(account).map_err(unsent)?;
-    let last = mail::latest(state, account, thread, 1).await.map_err(unsent)?;
+    let last = mail::latest(state, account, thread, 1)
+        .await
+        .map_err(unsent)?;
     let Some(newest) = last.last().filter(|m| m.id == about.message_id && !m.mine) else {
         return Ok(None);
     };
@@ -291,7 +296,10 @@ mod tests {
             { "n": 2, "rule": "r1", "fit": "yes", "reason": "code 483920" },
         ]));
         let all = read(&answer, &asked, &sent).unwrap();
-        assert_eq!([all[0].reason.as_str(), &all[1].reason], ["", "code 483920"]);
+        assert_eq!(
+            [all[0].reason.as_str(), &all[1].reason],
+            ["", "code 483920"]
+        );
         assert_eq!(all[0].fit, Fit::Yes, "it is still about this message");
     }
 
@@ -306,13 +314,25 @@ mod tests {
         let (request, sent) = question(&conditions, &[asked("a", &[1])], 400);
         let mail = &request.data["mail"][0];
         assert_eq!(mail["rules"], json!(["r2"]));
-        assert_eq!(mail["text"].as_str().unwrap().matches('x').count(), MAIL_CHARS);
+        assert_eq!(
+            mail["text"].as_str().unwrap().matches('x').count(),
+            MAIL_CHARS
+        );
         let keys: Vec<_> = mail.as_object().unwrap().keys().collect();
         assert_eq!(keys, ["from", "n", "rules", "subject", "text"]);
         // One example fits in the room there is.
-        assert_eq!(request.data["rules"][0]["fits"].as_array().unwrap().len(), 1);
-        assert_eq!(request.data["rules"][1]["fits"].as_array().unwrap().len(), 0);
+        assert_eq!(
+            request.data["rules"][0]["fits"].as_array().unwrap().len(),
+            1
+        );
+        assert_eq!(
+            request.data["rules"][1]["fits"].as_array().unwrap().len(),
+            0
+        );
         assert_eq!(sent.len(), 2);
-        assert!(!request.instructions.contains("complaint"), "words are data");
+        assert!(
+            !request.instructions.contains("complaint"),
+            "words are data"
+        );
     }
 }

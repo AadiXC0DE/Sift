@@ -90,6 +90,10 @@ pub struct AiConfig {
     /// itself is asked once, right after connecting.
     pub set_up_with: Option<Provider>,
     pub set_up_at: String,
+    /// Whose AI may look at new mail for the rules in words, and at which
+    /// address. Like `sort_with`: another one has to be agreed to again.
+    pub rules_with: Option<Provider>,
+    pub rules_at: String,
     /// Which of the things it can do there were then. See `OFFERS`.
     pub set_up_offers: u32,
 }
@@ -123,6 +127,8 @@ impl Default for AiConfig {
             fast_model: String::new(),
             set_up_with: None,
             set_up_at: String::new(),
+            rules_with: None,
+            rules_at: String::new(),
             set_up_offers: 0,
         }
     }
@@ -217,6 +223,20 @@ impl AiConfig {
         }
         self.sort_with = self.provider;
         self.sort_at = self.base_url.clone();
+    }
+
+    /// Whether the AI that is connected now may look at new mail for the rules
+    /// that need one.
+    pub fn runs_rules(&self) -> bool {
+        self.provider.is_some()
+            && self.provider == self.rules_with
+            && self.base_url == self.rules_at
+    }
+
+    /// The user agreed to that.
+    pub fn agree_to_rules(&mut self) {
+        self.rules_with = self.provider;
+        self.rules_at = self.base_url.clone();
     }
 
     /// From when on the mail of an account is sorted.

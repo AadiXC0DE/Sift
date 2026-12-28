@@ -450,8 +450,7 @@ fn p8_3_the_action_and_condition_vocabulary_is_closed() {
             cc_json: "[]".into(),
             bcc_json: "[]".into(),
             subject: "password".into(),
-            has_attachments: false,
-            label_ids: vec![],
+            ..Default::default()
         }
     ));
     for unsupported in ["forward", "reply", "script", "delete", "openUrl"] {

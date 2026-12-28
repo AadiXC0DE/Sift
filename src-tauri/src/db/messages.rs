@@ -144,6 +144,17 @@ pub(crate) fn messages_upsert_conn(c: &rusqlite::Connection, m: &MsgUpsert) -> R
                 super::now_ms(),
             )?;
         }
+        if !m.is_draft {
+            let writer = m.from_email.as_deref().filter(|_| !m.is_sent_by_me);
+            crate::db::reminders::complete_on_answer_conn(
+                c,
+                &m.account_id,
+                &m.thread_id,
+                writer,
+                m.internal_date,
+                super::now_ms(),
+            )?;
+        }
         crate::db::rules::queue_new_message_conn(c, &m.account_id, &m.id, super::now_ms())?;
     }
     Ok(())

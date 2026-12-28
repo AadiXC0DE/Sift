@@ -11,6 +11,7 @@ use crate::follow_ups;
 use crate::lessons::{self, Lesson};
 use crate::prepared;
 use crate::promises;
+use crate::rules;
 use crate::sorting;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -209,6 +210,11 @@ pub async fn ai_connect(
     }
     config.save(&state.db).await?;
     // A request that is running is for what was connected before.
+    state.rules.stop_request();
+    if config.runs_rules() {
+        rules::words::resume(&state.db).await?;
+        state.rules.start_now();
+    }
     state.sorting.stop_request();
     if config.sorts() {
         sorting::resume(&state.db).await?;
@@ -307,6 +313,7 @@ pub async fn ai_disconnect(
     state.follow_ups.stop_request();
     state.promises.stop_request();
     state.lessons.stop_request();
+    state.rules.stop_request();
     Ok(Disconnected {
         status: status(&state, config).await?,
         confirmed,
@@ -501,6 +508,9 @@ pub async fn ai_update(
         promises::forget(&state.db, Some(config.excluded_accounts.clone())).await?;
         state.promises.stop_request();
         state.promises.start_now();
+        rules::words::forget(&state.db, config.excluded_accounts.clone()).await?;
+        state.rules.stop_request();
+        state.rules.start_now();
         sorting::forget(&state.db, config.excluded_accounts.clone()).await?;
         state.sorting.stop_request();
         state.sorting.start_now();

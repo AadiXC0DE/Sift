@@ -1,12 +1,12 @@
 //! The user's setup as one file they can read, keep and take along: settings,
-//! themes, actions, shortcuts, snippets and inbox tabs.
+//! themes, actions, shortcuts, snippets, inbox tabs and rules.
 //!
 //! It holds no mail, no accounts, no addresses and no sign-ins, so it can be
 //! shared or kept in a repository of dotfiles. What belongs to one computer or
 //! to one account stays behind.
 
 use crate::db::Db;
-use crate::dto::Snippet;
+use crate::dto::{MailRule, RuleAction, RuleCondition, Snippet};
 use crate::errors::SiftError;
 use crate::tabs::{self, Tab};
 use serde::{Deserialize, Serialize};
@@ -40,6 +40,149 @@ struct Setup {
     snippets: Vec<Snippet>,
     #[serde(default)]
     tabs: Vec<Tab>,
+    #[serde(default)]
+    rules: Vec<Rule>,
+}
+
+/// A rule without what belongs to an account: which one it was is only a
+/// number, and labels go by their names.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Rule {
+    /// The place of its account in the list of accounts, from 0.
+    #[serde(default)]
+    account: usize,
+    name: String,
+    #[serde(rename = "match")]
+    match_mode: String,
+    conditions: Vec<RuleCondition>,
+    actions: Vec<Action>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Action {
+    kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    value: Option<String>,
+}
+
+/// What a label is before one of that name was found.
+const NO_LABEL: &str = "-";
+
+impl Rule {
+    fn new(account: usize, rule: MailRule, labels: &[(String, String)]) -> Self {
+        let name = |id: &str| labels.iter().find(|(own, _)| own == id);
+        let action = |a: RuleAction| Action {
+            label: a.label_id.and_then(|id| name(&id)).map(|(_, n)| n.clone()),
+            kind: a.kind,
+            value: a.value,
+        };
+        Self {
+            account,
+            name: rule.name,
+            match_mode: rule.match_mode,
+            conditions: rule.conditions,
+            actions: rule.actions.into_iter().map(action).collect(),
+        }
+    }
+
+    /// As it is stored for one account. Always off: what a file says must not
+    /// start to move mail, or to send it to an AI, by being read.
+    fn stored(&self, account_id: &str, labels: &[(String, String)]) -> MailRule {
+        let id = |name: &str| {
+            let same = |(_, own): &&(String, String)| own.to_lowercase() == name.to_lowercase();
+            labels.iter().find(same).map(|(id, _)| id.clone())
+        };
+        let action = |a: &Action| RuleAction {
+            kind: a.kind.clone(),
+            label_id: a.label.as_deref().and_then(id),
+            value: a.value.clone(),
+        };
+        MailRule {
+            account_id: account_id.into(),
+            name: self.name.clone(),
+            match_mode: self.match_mode.clone(),
+            conditions: self.conditions.clone(),
+            actions: self.actions.iter().map(action).collect(),
+            ..Default::default()
+        }
+    }
+
+    /// Checked as if every label were there.
+    fn check(&self) -> Result<(), SiftError> {
+        let any: Vec<(String, String)> = self
+            .actions
+            .iter()
+            .filter_map(|a| a.label.clone())
+            .map(|name| (NO_LABEL.into(), name))
+            .collect();
+        crate::db::rules::validate(&self.stored("", &any))
+            .map_err(|e| unreadable(format!("The rule “{}” can’t be used. {e}", self.name)))
+    }
+}
+
+/// The labels of an account, by id and name.
+async fn labels_of(db: &Db, account_id: &str) -> Result<Vec<(String, String)>, SiftError> {
+    let labels = db.labels_list(account_id).await.map_err(db_error)?;
+    Ok(labels.into_iter().map(|l| (l.id, l.name)).collect())
+}
+
+/// The rules the user wrote. Those that a button made for one sender, to block
+/// them or to archive what they send, are about people and stay behind.
+async fn rules_of_all(db: &Db) -> Result<Vec<Rule>, SiftError> {
+    let mut all = Vec::new();
+    let accounts = db.accounts_list().await.map_err(db_error)?;
+    for (place, account) in accounts.iter().enumerate() {
+        let labels = labels_of(db, &account.id).await?;
+        for rule in db.rules_list(&account.id).await.map_err(db_error)? {
+            if !rule.id.starts_with("block-") && !rule.id.starts_with("cleanup-") {
+                all.push(Rule::new(place, rule, &labels));
+            }
+        }
+    }
+    Ok(all)
+}
+
+/// Add the rules of a file, each to the account in the same place, or to the
+/// first. One with a name that is there replaces it, unless they are the same.
+async fn add_rules(db: &Db, rules: Vec<Rule>) -> Result<(), SiftError> {
+    let accounts = db.accounts_list().await.map_err(db_error)?;
+    let Some(first) = accounts.first() else {
+        return Ok(());
+    };
+    for rule in rules {
+        let account = accounts.get(rule.account).unwrap_or(first);
+        let labels = labels_of(db, &account.id).await?;
+        let own = db.rules_list(&account.id).await.map_err(db_error)?;
+        let mut new = rule.stored(&account.id, &labels);
+        let same = |r: &&MailRule| r.name.to_lowercase() == new.name.to_lowercase();
+        match own.iter().find(same) {
+            Some(old)
+                if (&old.match_mode, &old.conditions, &old.actions)
+                    == (&new.match_mode, &new.conditions, &new.actions) =>
+            {
+                continue
+            }
+            Some(old) => new.id = old.id.clone(),
+            None => new.id = format!("rule-{}", uuid::Uuid::now_v7()),
+        }
+        let missing = rule
+            .actions
+            .iter()
+            .zip(&new.actions)
+            .find(|(a, b)| a.kind == "addLabel" && b.label_id.is_none());
+        let missing = missing.and_then(|(a, _)| a.label.clone());
+        let (account_id, id) = (new.account_id.clone(), new.id.clone());
+        db.rule_upsert(new, None).await.map_err(db_error)?;
+        if let Some(name) = missing {
+            let why = format!("There is no label “{name}” here. Choose one.");
+            db.rule_disable(&account_id, &id, &why)
+                .await
+                .map_err(db_error)?;
+        }
+    }
+    Ok(())
 }
 
 fn db_error(e: anyhow::Error) -> SiftError {
@@ -71,6 +214,7 @@ pub async fn export(db: &Db) -> Result<String, SiftError> {
         shortcuts: stored(db, "shortcuts").await?,
         snippets: stored(db, "snippets").await?.unwrap_or_default(),
         tabs: tabs::load(db).await.map_err(db_error)?,
+        rules: rules_of_all(db).await?,
     };
     serde_json::to_string_pretty(&setup)
         .map(|text| text + "\n")
@@ -114,6 +258,9 @@ pub async fn import(db: &Db, text: &str) -> Result<(), SiftError> {
     });
     all.extend(setup.tabs);
     let all = tabs::check(all)?;
+    for rule in &setup.rules {
+        rule.check()?;
+    }
 
     tabs::save(db, all).await?;
     db.setting_set_raw(
@@ -130,7 +277,7 @@ pub async fn import(db: &Db, text: &str) -> Result<(), SiftError> {
     db.settings_set(Value::Object(settings))
         .await
         .map_err(db_error)?;
-    Ok(())
+    add_rules(db, setup.rules).await
 }
 
 #[cfg(test)]
@@ -212,6 +359,80 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn rules_come_along_switched_off_and_without_accounts() {
+        use crate::ai::config::{AiConfig, Provider};
+        let label = |account: &str, id: &str, name: &str| crate::dto::Label {
+            account_id: account.into(),
+            id: id.into(),
+            name: name.into(),
+            kind: "user".into(),
+            ..Default::default()
+        };
+        let ai = || AiConfig {
+            provider: Some(Provider::Codex),
+            ..Default::default()
+        };
+        let (old, _a) = open().await;
+        let account = old
+            .new_account("ada@example.com", None, None)
+            .await
+            .unwrap();
+        let a = account.id.as_str();
+        old.labels_upsert(&label(a, "Label_77", "Invoices"))
+            .await
+            .unwrap();
+        ai().save(&old).await.unwrap();
+        let rule = |name: &str, actions: Vec<RuleAction>| MailRule {
+            account_id: a.into(),
+            name: name.into(),
+            enabled: true,
+            match_mode: "all".into(),
+            conditions: vec![RuleCondition::new("about", "means", "asks for an invoice")],
+            actions,
+            ..Default::default()
+        };
+        let reply = RuleAction::with("draftReply", "It goes out on Friday");
+        let invoices = vec![RuleAction::new("addLabel", Some("Label_77")), reply.clone()];
+        let save = |rule: MailRule| crate::rules::save(&old, rule, None, vec![], true);
+        save(rule("Invoices", invoices)).await.unwrap();
+        save(rule("Later", vec![RuleAction::with("snooze", "monday")]))
+            .await
+            .unwrap();
+        crate::rules::block_sender(&old, a, "rob@example.org", None)
+            .await
+            .unwrap();
+        let file = export(&old).await.unwrap();
+        for private in ["ada@", "rob@", "Label_77", a, "codex"] {
+            assert!(!file.contains(private), "{private}");
+        }
+
+        let (new, _b) = open().await;
+        let b = new
+            .new_account("bo@example.com", None, None)
+            .await
+            .unwrap()
+            .id;
+        ai().save(&new).await.unwrap();
+        import(&new, &file).await.unwrap();
+        let rules = new.rules_list(&b).await.unwrap();
+        let names: Vec<_> = rules.iter().map(|r| (r.name.as_str(), r.enabled)).collect();
+        assert_eq!(names, [("Invoices", false), ("Later", false)]);
+        assert_eq!(rules[0].about(), Some("asks for an invoice"));
+        assert_eq!(rules[0].actions[1], reply);
+        assert_eq!(rules[0].actions[0].label_id, None);
+        let why = rules[0].last_error.as_deref().unwrap();
+        assert!(why.contains("“Invoices”"), "{why}");
+        assert_eq!(rules[1].last_error, None);
+        assert!(!AiConfig::load(&new).await.unwrap().runs_rules());
+
+        // Where it came from it is the same rule, and stays on.
+        import(&old, &file).await.unwrap();
+        let rules = old.rules_list(a).await.unwrap();
+        assert_eq!(rules.len(), 3);
+        assert!(rules.iter().all(|r| r.enabled));
+    }
+
+    #[tokio::test]
     async fn a_file_with_something_wrong_changes_nothing() {
         let (db, _dir) = open().await;
         let good = json!({ "format": FORMAT, "version": 1, "settings": { "theme": "dark" } });
@@ -230,6 +451,11 @@ mod tests {
             ),
             with("snippets", json!([{ "name": "two words", "body": "x" }])),
             with("tabs", json!([{ "id": "1", "name": "", "query": "x" }])),
+            with(
+                "rules",
+                json!([{ "name": "x", "match": "all", "actions": [{ "kind": "forward", "value": "a@b.example" }],
+                    "conditions": [{ "field": "subject", "op": "contains", "value": "x" }] }]),
+            ),
         ] {
             assert!(import(&db, &bad).await.is_err(), "{bad}");
         }

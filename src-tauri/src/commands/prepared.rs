@@ -10,6 +10,7 @@ use crate::errors::SiftError;
 use crate::follow_ups;
 use crate::prepared;
 use crate::promises;
+use crate::rules;
 use crate::search::local::rows_of;
 use serde::Serialize;
 use tauri::State;
@@ -42,6 +43,9 @@ pub struct Ready {
     replies: Vec<ReplyIdea>,
     #[serde(skip_serializing_if = "Option::is_none")]
     promise: Option<Said>,
+    /// How many of the replies, from the first on, are there because a rule
+    /// says so. Their label is the name of the rule.
+    by_rules: usize,
 }
 
 /// What the user said they would do.
@@ -100,6 +104,7 @@ async fn list(db: &Db, account_ids: &[String]) -> Result<ForYou, SiftError> {
                         facts: vec![],
                     }],
                     promise: None,
+                    by_rules: 0,
                 });
             }
             continue;
@@ -116,8 +121,10 @@ async fn list(db: &Db, account_ids: &[String]) -> Result<ForYou, SiftError> {
             kind,
             replies,
             promise: None,
+            by_rules: 0,
         });
     }
+    add_rules(db, account_ids, &mut items).await?;
     add_promises(db, account_ids, &mut items).await?;
     crate::faces::mark(db, items.iter_mut().map(|i| &mut i.row)).await;
     let reading = if config.prepares() {
@@ -126,6 +133,40 @@ async fn list(db: &Db, account_ids: &[String]) -> Result<ForYou, SiftError> {
         0
     };
     Ok(ForYou { items, reading })
+}
+
+/// What rules had written. It comes before what the AI thought of itself.
+async fn add_rules(
+    db: &Db,
+    account_ids: &[String],
+    items: &mut Vec<Ready>,
+) -> Result<(), SiftError> {
+    let waiting = rules::replies::waiting(db, account_ids).await?;
+    if waiting.is_empty() {
+        return Ok(());
+    }
+    for (row, own) in waiting {
+        let by_rules = own.len();
+        let mut replies: Vec<ReplyIdea> = own.into_iter().map(|r| r.idea()).collect();
+        let same = |i: &&mut Ready| i.row.account_id == row.account_id && i.row.id == row.id;
+        match items.iter_mut().find(same) {
+            Some(item) => {
+                replies.append(&mut item.replies);
+                item.kind = Kind::Answer;
+                (item.replies, item.by_rules) = (replies, by_rules);
+            }
+            None => items.push(Ready {
+                row,
+                kind: Kind::Answer,
+                replies,
+                promise: None,
+                by_rules,
+            }),
+        }
+    }
+    // Who waits longest comes first.
+    items.sort_by_key(|i| i.row.last_message_at);
+    Ok(())
 }
 
 /// What the user said they would do. Somebody who waits for an answer in the
@@ -165,6 +206,7 @@ async fn add_promises(
                 due: p.due,
                 said_at: p.said_at,
             }),
+            by_rules: 0,
         });
     }
     Ok(())

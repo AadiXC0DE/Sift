@@ -41,6 +41,62 @@ pub struct RuleMessage {
     pub subject: String,
     pub has_attachments: bool,
     pub label_ids: Vec<String>,
+    pub from_name: String,
+    /// When it arrived.
+    pub at: i64,
+    pub is_unread: bool,
+    /// The user sent it.
+    pub is_mine: bool,
+}
+
+/// The columns [`message_from_row`] reads, from `messages m`.
+pub(crate) const MESSAGE_COLUMNS: &str =
+    "m.id, m.account_id, m.thread_id, COALESCE(m.from_email,''), \
+   m.to_json, m.cc_json, m.bcc_json, m.subject, m.has_attachments, m.label_ids, \
+   COALESCE(m.from_name,''), m.internal_date, m.is_unread, m.is_sent_by_me";
+
+pub(crate) fn message_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RuleMessage> {
+    let labels: String = r.get(9)?;
+    Ok(RuleMessage {
+        id: r.get(0)?,
+        account_id: r.get(1)?,
+        thread_id: r.get(2)?,
+        from_email: r.get(3)?,
+        to_json: r.get(4)?,
+        cc_json: r.get(5)?,
+        bcc_json: r.get(6)?,
+        subject: r.get(7)?,
+        has_attachments: r.get(8)?,
+        label_ids: serde_json::from_str(&labels).unwrap_or_default(),
+        from_name: r.get(10)?,
+        at: r.get(11)?,
+        is_unread: r.get(12)?,
+        is_mine: r.get(13)?,
+    })
+}
+
+/// The same as [`Db::rule_message`], inside a write.
+pub(crate) fn message_conn(
+    c: &Connection,
+    account_id: &str,
+    message_id: &str,
+) -> Result<Option<RuleMessage>> {
+    let sql = format!("SELECT {MESSAGE_COLUMNS} FROM messages m WHERE m.account_id=? AND m.id=?");
+    Ok(
+        c.query_row(&sql, params![account_id, message_id], message_from_row)
+            .optional()?,
+    )
+}
+
+/// The same as [`Db::rules_enabled`], inside a write.
+pub(crate) fn enabled_conn(c: &Connection, account_id: &str) -> Result<Vec<MailRule>> {
+    let sql = format!(
+        "SELECT {RULE_COLUMNS} FROM mail_rules WHERE account_id=? AND enabled=1 \
+         ORDER BY sort_order, id"
+    );
+    let mut s = c.prepare(&sql)?;
+    let rows = s.query_map(params![account_id], rule_from_row)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 fn rule_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MailRule> {
@@ -149,7 +205,15 @@ impl Db {
             };
             let conditions = serde_json::to_string(&written.conditions)?;
             let actions = serde_json::to_string(&written.actions)?;
-            let sort_order = existing.map(|(_, s)| s).unwrap_or(written.sort_order);
+            // A new one comes last: the ones before it have their say first.
+            let sort_order = match existing {
+                Some((_, order)) => order,
+                None => tx.query_row(
+                    "SELECT COALESCE(MAX(sort_order)+1,0) FROM mail_rules WHERE account_id=?",
+                    params![written.account_id],
+                    |r| r.get(0),
+                )?,
+            };
             tx.execute(
                 "INSERT INTO mail_rules \
                  (account_id,id,name,enabled,match_mode,conditions_json,actions_json,sort_order,revision,last_error,created_at,updated_at) \
@@ -215,16 +279,25 @@ impl Db {
     /// Enabled rules in application order.
     pub async fn rules_enabled(&self, account_id: &str) -> Result<Vec<MailRule>> {
         let a = account_id.to_string();
-        self.read(move |c| {
-            let sql = format!(
-                "SELECT {RULE_COLUMNS} FROM mail_rules WHERE account_id=? AND enabled=1 \
-                 ORDER BY sort_order, id"
-            );
-            let rows = c
-                .prepare(&sql)?
-                .query_map(params![a], rule_from_row)?
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(rows)
+        self.read(move |c| enabled_conn(c, &a)).await
+    }
+
+    /// Put an account's rules in this order. One that isn't named keeps its
+    /// place behind them.
+    pub async fn rules_order(&self, account_id: &str, ids: Vec<String>) -> Result<()> {
+        let a = account_id.to_string();
+        self.write_tx(move |tx| {
+            tx.execute(
+                "UPDATE mail_rules SET sort_order=sort_order+? WHERE account_id=?",
+                params![ids.len() as i64, a],
+            )?;
+            for (at, id) in ids.iter().enumerate() {
+                tx.execute(
+                    "UPDATE mail_rules SET sort_order=? WHERE account_id=? AND id=?",
+                    params![at as i64, a, id],
+                )?;
+            }
+            Ok(())
         })
         .await
     }
@@ -300,53 +373,8 @@ impl Db {
         account_id: &str,
         message_id: &str,
     ) -> Result<Option<RuleMessage>> {
-        type Row = (
-            String,
-            String,
-            Option<String>,
-            String,
-            String,
-            String,
-            String,
-            i64,
-            String,
-        );
         let (a, m) = (account_id.to_string(), message_id.to_string());
-        self.read(move |c| {
-            let row: Option<Row> = c
-                .query_row(
-                    "SELECT id, account_id, from_email, to_json, cc_json, bcc_json, subject, has_attachments, thread_id \
-                     FROM messages WHERE account_id=? AND id=?",
-                    params![a, m],
-                    |r| {
-                        Ok((
-                            r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?,
-                            r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?,
-                        ))
-                    },
-                )
-                .optional()?;
-            let Some((id, account_id, from_email, to_json, cc_json, bcc_json, subject, has_attachments, thread_id)) = row else {
-                return Ok(None);
-            };
-            let label_ids: Vec<String> = c
-                .prepare("SELECT label_id FROM message_labels WHERE account_id=? AND message_id=? ORDER BY label_id")?
-                .query_map(params![account_id, id], |r| r.get(0))?
-                .collect::<Result<Vec<String>, _>>()?;
-            Ok(Some(RuleMessage {
-                id,
-                account_id,
-                thread_id,
-                from_email: from_email.unwrap_or_default(),
-                to_json,
-                cc_json,
-                bcc_json,
-                subject,
-                has_attachments: has_attachments != 0,
-                label_ids,
-            }))
-        })
-        .await
+        self.read(move |c| message_conn(c, &a, &m)).await
     }
 
     /// Claim the right to apply one revision of a rule to one message.
@@ -424,8 +452,26 @@ impl Db {
 
 /// The condition/action vocabulary, kept here next to the storage so the two
 /// cannot drift. Anything outside it is rejected before a rule is stored.
-pub const CONDITION_FIELDS: [&str; 4] = ["sender", "recipient", "subject", "hasAttachment"];
-pub const ACTION_KINDS: [&str; 5] = ["addLabel", "archive", "markRead", "star", "junk"];
+/// Nothing in it sends, deletes for good, forwards or opens anything.
+pub const CONDITION_FIELDS: [&str; 5] =
+    ["sender", "recipient", "subject", "hasAttachment", "about"];
+pub const ACTION_KINDS: [&str; 9] = [
+    "addLabel",
+    "archive",
+    "markRead",
+    "star",
+    "junk",
+    "snooze",
+    "remind",
+    "notify",
+    "draftReply",
+];
+
+/// How long the words of a condition may be, and those of a reply.
+const ABOUT_CHARS: usize = 300;
+const REPLY_CHARS: usize = 500;
+/// The days after which a rule can remind.
+const REMIND_DAYS: std::ops::RangeInclusive<i64> = 1..=60;
 
 /// Validate one rule. Returns the reason a rule may not be stored.
 pub fn validate(rule: &MailRule) -> std::result::Result<(), String> {
@@ -442,48 +488,96 @@ pub fn validate(rule: &MailRule) -> std::result::Result<(), String> {
         return Err("A rule matches either all or any of its conditions.".into());
     }
     for c in &rule.conditions {
-        if !CONDITION_FIELDS.contains(&c.field.as_str()) {
-            return Err(format!(
-                "\"{}\" is not one of the conditions Sift can check.",
-                c.field
-            ));
-        }
-        let op_ok = match c.field.as_str() {
-            "sender" | "recipient" => matches!(c.op.as_str(), "contains" | "is" | "domain"),
-            "subject" => c.op == "contains",
-            "hasAttachment" => c.op == "isTrue",
-            _ => false,
-        };
-        if !op_ok {
-            return Err(format!(
-                "\"{}\" is not something Sift can check for {}.",
-                c.op, c.field
-            ));
-        }
-        if c.field != "hasAttachment" && c.value.trim().is_empty() {
-            return Err("A condition needs a value to compare against.".into());
-        }
-        if c.field == "subject" && c.value.len() > 512 {
-            return Err("A subject match is limited to 512 characters.".into());
-        }
-        if c.field == "sender" || c.field == "recipient" {
-            if c.value.contains('\n') || c.value.contains('\r') {
-                return Err("An address match cannot contain line breaks.".into());
-            }
-            if c.value.len() > 320 {
-                return Err("An address match is limited to 320 characters.".into());
-            }
-        }
+        validate_condition(c)?;
+    }
+    if rule
+        .conditions
+        .iter()
+        .filter(|c| c.field == "about")
+        .count()
+        > 1
+    {
+        return Err("Say what the mail is about in one place.".into());
     }
     for a in &rule.actions {
-        if !ACTION_KINDS.contains(&a.kind.as_str()) {
-            return Err(format!("\"{}\" is not an action Sift can take.", a.kind));
+        validate_action(a)?;
+    }
+    let does = |kind: &str| rule.actions.iter().any(|a| a.kind == kind);
+    if does("snooze") && (does("archive") || does("junk")) {
+        return Err("Snooze brings the mail back. Leave out the action that puts it away.".into());
+    }
+    // A model can be fooled, and nobody looks in Junk.
+    if rule.about().is_some() && does("junk") {
+        return Err("A rule in words can’t move mail to Junk. Archive it instead.".into());
+    }
+    Ok(())
+}
+
+fn validate_condition(c: &RuleCondition) -> std::result::Result<(), String> {
+    if !CONDITION_FIELDS.contains(&c.field.as_str()) {
+        return Err(format!(
+            "\"{}\" is not one of the conditions Sift can check.",
+            c.field
+        ));
+    }
+    let op_ok = match c.field.as_str() {
+        "sender" | "recipient" => matches!(c.op.as_str(), "contains" | "is" | "domain"),
+        "subject" => c.op == "contains",
+        "hasAttachment" => c.op == "isTrue",
+        "about" => c.op == "means",
+        _ => false,
+    };
+    if !op_ok {
+        return Err(format!(
+            "\"{}\" is not something Sift can check for {}.",
+            c.op, c.field
+        ));
+    }
+    if c.field != "hasAttachment" && c.value.trim().is_empty() {
+        return Err("A condition needs a value to compare against.".into());
+    }
+    if c.field == "about" && c.value.chars().count() > ABOUT_CHARS {
+        return Err(format!(
+            "Say what it is about in at most {ABOUT_CHARS} characters."
+        ));
+    }
+    if c.field == "subject" && c.value.len() > 512 {
+        return Err("A subject match is limited to 512 characters.".into());
+    }
+    if c.field == "sender" || c.field == "recipient" {
+        if c.value.contains('\n') || c.value.contains('\r') {
+            return Err("An address match cannot contain line breaks.".into());
         }
-        if a.kind == "addLabel" && a.label_id.as_deref().unwrap_or("").trim().is_empty() {
-            return Err("Adding a label needs a label.".into());
+        if c.value.len() > 320 {
+            return Err("An address match is limited to 320 characters.".into());
         }
     }
     Ok(())
+}
+
+fn validate_action(a: &RuleAction) -> std::result::Result<(), String> {
+    if !ACTION_KINDS.contains(&a.kind.as_str()) {
+        return Err(format!("\"{}\" is not an action Sift can take.", a.kind));
+    }
+    let value = a.value.as_deref().unwrap_or("").trim();
+    match a.kind.as_str() {
+        "addLabel" if a.label_id.as_deref().unwrap_or("").trim().is_empty() => {
+            Err("Adding a label needs a label.".into())
+        }
+        "snooze" if crate::rules::when::parse(value).is_none() => {
+            Err("Choose until when to snooze.".into())
+        }
+        "remind" if !value.parse().is_ok_and(|days| REMIND_DAYS.contains(&days)) => Err(format!(
+            "Sift can remind you after {} to {} days.",
+            REMIND_DAYS.start(),
+            REMIND_DAYS.end()
+        )),
+        "draftReply" if value.is_empty() => Err("Say what the reply should say.".into()),
+        "draftReply" if value.chars().count() > REPLY_CHARS => Err(format!(
+            "Say what the reply should say in at most {REPLY_CHARS} characters."
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// Where a rule action sends a message, expressed as the label diff the
@@ -530,6 +624,25 @@ pub fn diff_for(actions: &[RuleAction], current: &[String]) -> RuleDiff {
     RuleDiff { add, remove }
 }
 
+impl MailRule {
+    /// The condition in words, which only an AI can decide.
+    pub fn about(&self) -> Option<&str> {
+        let about = self.conditions.iter().find(|c| c.field == "about");
+        about.map(|c| c.value.as_str())
+    }
+
+    /// The reply it has ready, as the user put it.
+    pub fn reply(&self) -> Option<&str> {
+        let reply = self.actions.iter().find(|a| a.kind == "draftReply");
+        reply.and_then(|a| a.value.as_deref())
+    }
+
+    /// Whether it can only work with the AI the user connected.
+    pub fn needs_ai(&self) -> bool {
+        self.about().is_some() || self.reply().is_some()
+    }
+}
+
 impl RuleCondition {
     pub fn new(field: &str, op: &str, value: &str) -> Self {
         Self {
@@ -545,6 +658,14 @@ impl RuleAction {
         Self {
             kind: kind.into(),
             label_id: label_id.map(str::to_string),
+            value: None,
+        }
+    }
+
+    pub fn with(kind: &str, value: &str) -> Self {
+        Self {
+            value: Some(value.into()),
+            ..Self::new(kind, None)
         }
     }
 }
@@ -586,6 +707,44 @@ mod tests {
         let mut any = rule("any");
         any.conditions = vec![];
         assert!(validate(&any).is_err());
+    }
+
+    #[test]
+    fn a_rule_in_words_is_held_to_more() {
+        let in_words = |actions: Vec<RuleAction>| MailRule {
+            conditions: vec![RuleCondition::new("about", "means", "an unpaid bill")],
+            actions,
+            ..rule("all")
+        };
+        let reply = RuleAction::with("draftReply", "It goes out on Friday");
+        for good in [
+            vec![
+                RuleAction::new("archive", None),
+                RuleAction::new("notify", None),
+            ],
+            vec![RuleAction::with("snooze", "monday"), reply.clone()],
+            vec![RuleAction::with("remind", "3")],
+        ] {
+            assert_eq!(validate(&in_words(good)), Ok(()));
+        }
+        for bad in [
+            vec![RuleAction::new("junk", None)],
+            vec![RuleAction::new("draftReply", None)],
+            vec![RuleAction::with("snooze", "some day")],
+            vec![RuleAction::with("remind", "0")],
+            vec![RuleAction::with("remind", "many")],
+            vec![
+                RuleAction::with("snooze", "monday"),
+                RuleAction::new("archive", None),
+            ],
+        ] {
+            assert!(validate(&in_words(bad.clone())).is_err(), "{bad:?}");
+        }
+        let mut twice = in_words(vec![reply]);
+        assert!(twice.needs_ai() && twice.about() == Some("an unpaid bill"));
+        twice.conditions.push(twice.conditions[0].clone());
+        assert!(validate(&twice).is_err());
+        assert!(!rule("all").needs_ai());
     }
 
     #[test]

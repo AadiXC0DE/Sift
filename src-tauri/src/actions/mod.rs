@@ -271,7 +271,7 @@ pub(crate) fn refresh_message_flags(
 }
 
 /// The prior values of one message, read inside the gesture transaction.
-fn read_prior(
+pub(crate) fn read_prior(
     conn: &rusqlite::Connection,
     account_id: &str,
     message_id: &str,
