@@ -31,6 +31,19 @@ const plain = (html: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
+/** The days that are counted from today, as `demo.rs` writes them, without what is only for programs. */
+const dated = (html: string): string =>
+  html
+    .replace(/^<script[^]*?<\/script>/, '')
+    .replace(/\[\[([+-]\d+) (\w+)\]\]/g, (_, days: string, form: string) => {
+      const now = new Date();
+      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + Number(days));
+      const part = (options: Intl.DateTimeFormatOptions) => date.toLocaleDateString('en-GB', options);
+      return form === 'long'
+        ? part({ day: 'numeric', month: 'long', year: 'numeric' })
+        : `${part({ weekday: 'long' })} ${part({ day: 'numeric', month: 'long' })}`;
+    });
+
 export function demoDatabase(): FixtureDb {
   const db = { ...seedDatabase('empty'), scenario: 'demo' as const };
   db.settings = { ...db.settings, splitInbox: true, markAsRead: 'manual' };
@@ -47,7 +60,8 @@ export function demoDatabase(): FixtureDb {
       isInline: false,
       downloaded: true,
     }));
-    const text = plain(m.html);
+    const html = dated(m.html);
+    const text = plain(html);
     return {
       id: m.id,
       threadId: m.thread,
@@ -67,7 +81,7 @@ export function demoDatabase(): FixtureDb {
       hasAttachments: attachments.length > 0,
       attachments,
       bodyState: 'fetched' as const,
-      html: m.html,
+      html,
       text,
       ...(m.list
         ? { listUnsubscribe: { url: `https://${m.from[1].split('@')[1]}/leave`, oneClick: true } }

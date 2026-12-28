@@ -1,7 +1,7 @@
 //! Bills in mail without markup: only when an amount and a day to pay stand
 //! beside the words for them. A bill that was paid is none.
 
-use super::dates::dates;
+use super::dates::{dates, day_word};
 use super::words::{any, find, find_from, first, tidy, Line};
 use super::Bill;
 use chrono::{Duration, NaiveDate};
@@ -44,11 +44,11 @@ const ABOUT: &[&str] = &[
 const SETTLED: &[&str] = &[
     "payment received", "we received your payment", "we've received your payment", "thank you for your payment",
     "has been paid", "was paid", "paid in full", "payment confirmation", "payment successful", "receipt for your payment",
-    "your receipt", "already paid", "nothing to pay", "no payment is needed", "no payment required", "no action is needed",
+    "your receipt", "nothing to pay", "no payment is needed", "no payment required", "no action is needed",
     "will be charged automatically", "automatically charged", "will be debited", "autopay is on", "refund", "credit note",
-    "zahlung erhalten", "zahlungseingang", "bereits bezahlt", "wurde bezahlt", "wird abgebucht", "abgebucht", "eingezogen",
-    "lastschrift", "gutschrift", "paiement recu", "deja paye", "a ete paye", "sera preleve", "prelevement automatique",
-    "pago recibido", "ya pagada", "pagada", "se cargara", "domiciliado", "pagamento recebido", "foi pago", "debito automatico",
+    "zahlung erhalten", "zahlungseingang", "wurde bezahlt", "wird abgebucht", "abgebucht", "eingezogen",
+    "lastschrift", "gutschrift", "paiement recu", "a ete paye", "sera preleve", "prelevement automatique",
+    "pago recibido", "pagada", "se cargara", "domiciliado", "pagamento recebido", "foi pago", "debito automatico",
     "pagamento ricevuto", "e stata pagata", "addebito automatico", "betaling ontvangen", "is betaald", "automatisch afgeschreven",
     "automatische incasso", "betalning mottagen", "ar betald", "autogiro", "betaling modtaget", "otrzymalismy platnosc", "oplacona",
     "भुगतान प्राप्त", "お支払い完了", "支払い済み", "自動引き落とし", "口座振替", "已支付", "已缴清", "自动扣款",
@@ -135,6 +135,12 @@ fn day(line: &Line, below: Option<&str>, today: NaiveDate) -> Option<NaiveDate> 
             let low = below?.to_ascii_lowercase();
             let found = dates(&low, today).into_iter().next()?;
             return (found.start <= 12).then_some(found.date);
+        }
+        // “Due on Friday” and “due tomorrow”
+        let next: String = after.trim_start().chars().take(14).collect();
+        let first = next.split([' ', '.', ',']).find(|w| !w.is_empty() && *w != "on");
+        if let Some(date) = first.and_then(|w| day_word(w, today)) {
+            return Some(date);
         }
         // “Due in 14 days”
         if let Some(days) = in_days(after) {
@@ -323,6 +329,14 @@ mod tests {
             read_one("", "Invoice 2026-1183 for €84.20 is due on 4 January 2027."),
             wanted
         );
+    }
+
+    #[test]
+    fn a_day_by_its_name() {
+        let body = "Invoice 2071 for €1,840.00 is due on Friday. If you have already paid it, please ignore this.";
+        // The mail is from a Tuesday.
+        let wanted = ("€1,840.00".into(), "2027-01-01".into(), Some("2071".into()));
+        assert_eq!(read_one("Invoice", body), Some(wanted));
     }
 
     #[test]

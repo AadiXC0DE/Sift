@@ -42,7 +42,9 @@ import { asQuery, current as currentPlace, places, showPlace, useTabs } from '..
 import { SplitTabs } from './SplitTabs';
 import { markDone } from '../prepared/done';
 import { EmptyTrashButton } from './EmptyTrashButton';
-import type { Label } from '../../app/ipc/types';
+import type { Label, ThreadRow } from '../../app/ipc/types';
+import { RowCode } from '../at-hand/RowCode';
+import { useAtHand } from '../at-hand/store';
 import { useKeymap } from '../../keymap/engine';
 import { Paperclip, Sun } from 'lucide-react';
 import { toast } from 'sonner';
@@ -118,6 +120,8 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   const density = useSettings((s) => s.settings.density);
   const lines = useSettings((s) => s.settings.snippetLines);
   const rowH = rowHeightForDensity(density, lines);
+  const codes = useAtHand((s) => s.codes);
+  const codeOf = (r: ThreadRow) => codes.find((c) => c.accountId === r.accountId && c.threadId === r.id);
   const parentRef = useRef<HTMLDivElement>(null);
   // The listbox element itself (P9.5): it is the single tab stop, so activation
   // and programmatic focus both target it, never an individual row.
@@ -735,6 +739,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
                       showStripe={showStripe}
                       posInSet={vi.index + 1}
                       setSize={rows.length}
+                      code={codeOf(r)?.code}
                       onFocus={() => setFocus(key)}
                       onToggleSelect={(e) => {
                         if (e.shiftKey) useSelection.getState().extendTo(key, keys);
@@ -754,6 +759,26 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
             </div>
           )}
         </div>
+        {renderedItems.map((vi) => {
+          const r = rows[vi.index];
+          const code = r && codeOf(r);
+          return (
+            code && (
+              <div
+                key={rowKey(r)}
+                style={{ position: 'absolute', top: vi.start, left: 0, right: 0, height: rowH }}
+              >
+                <RowCode
+                  code={code}
+                  row={r}
+                  compact={density === 'compact'}
+                  lines={lines}
+                  focused={vi.index === focusedRowIndex}
+                />
+              </div>
+            )
+          );
+        })}
         {actionItem && rows[actionIndex] && (
           <div
             className="sift-row-action-layer"

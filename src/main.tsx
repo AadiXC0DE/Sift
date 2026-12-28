@@ -14,6 +14,7 @@ import './styles/cleanup.css';
 import './styles/people.css';
 import './styles/prepared.css';
 import './styles/faces.css';
+import './styles/at-hand.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

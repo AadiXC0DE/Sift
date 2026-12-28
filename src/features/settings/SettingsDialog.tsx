@@ -367,6 +367,16 @@ export function SettingsDialog({
                   onChange={(v) => void set({ wakeSnoozedUnread: v })}
                 />
               </Row>
+              <Row
+                label="Show codes, parcels, trips and bills"
+                hint="Read from your mail on this computer, without AI. Turned off, Sift forgets them."
+              >
+                <Switch
+                  checked={settings.atHand}
+                  ariaLabel="Show codes, parcels, trips and bills"
+                  onChange={(v) => void set({ atHand: v })}
+                />
+              </Row>
               <BackgroundRows />
               <Button
                 onClick={() => {

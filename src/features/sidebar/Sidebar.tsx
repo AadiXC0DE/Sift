@@ -43,6 +43,7 @@ import type { UtilityPanel } from '../../stores/uiStore';
 import { useScheduled } from '../send-later/scheduledStore';
 import { useReminders } from '../reminders/remindersStore';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
+import { useAtHand } from '../at-hand/store';
 import { useReady } from '../for-you/store';
 
 const views = [
@@ -79,6 +80,8 @@ export function Sidebar({
   const scheduledCount = useScheduled((s) => s.items.length);
   const reminders = useReminders((s) => s.rows);
   const calendarConnected = useCalendar(hasCalendar);
+  // Trips, parcels and bills from mail have days too.
+  const somethingComing = useAtHand((s) => s.coming.length > 0);
   const forYou = useReady().length;
   const dueReminders = reminders.filter((r) => r.state === 'due').length;
   const [labels, setLabels] = useState<Label[]>([]);
@@ -239,7 +242,7 @@ export function Sidebar({
             onClick={() => onOpenUtility('reminders')}
           />
         )}
-        {calendarConnected && (
+        {(calendarConnected || somethingComing) && (
           <NavRow
             icon={<CalendarDays size={16} strokeWidth={1.5} />}
             label="Calendar"

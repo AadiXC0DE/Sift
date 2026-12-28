@@ -23,6 +23,7 @@ import type { Ready } from '../../src/features/for-you/ipc';
 import { rulesInbox } from './rules';
 import { sortingControl, sortingInbox } from './sorting';
 import { calendarCommands, calendarControl } from './calendar';
+import { atHandControl, atHandInbox } from './atHand';
 import { cleanupCommands } from './cleanup';
 import { peopleCommands } from './people';
 import type { AgendaEvent } from '../../src/features/calendar/ipc';
@@ -462,6 +463,7 @@ const isPerson = (t: FixtureThread) =>
   splitOf(t) === 'people' && !messagesOf(t.accountId, t.id).some((m) => m.listUnsubscribe);
 const prepared = preparedInbox(database, isPerson, aiStatus);
 if (new URLSearchParams(window.location.search).has('ready')) prepared.all();
+const atHand = atHandInbox(database);
 const setTabs = (next: InboxTab[]) => {
   tabs = next;
   localStorage.setItem('fixture:tabs', JSON.stringify(tabs));
@@ -763,6 +765,7 @@ function threadDetail(accountId: string, threadId: string): ThreadDetail {
     messages: messagesOf(accountId, threadId).map(stripMessage),
     ...prepared.detail(t),
     ...sorting.detail(t, tabOf(t)),
+    ...atHand.detail(t),
     ...rules.detail(t),
   };
 }
@@ -1001,6 +1004,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
   ...aiCommands(threadRows, prepared.changed),
   ...prepared.commands,
   ...sorting.commands,
+  ...atHand.commands,
   ...rules.commands,
   for_you: (args) => {
     const { items, reading } = prepared.commands.for_you(args);
@@ -1763,6 +1767,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
     const patch = (args.patch ?? {}) as Partial<Settings>;
     db.settings = { ...database().settings, ...patch };
     persist();
+    if ('atHand' in patch) emit('facts:changed', null);
     return db.settings;
   },
   storage_usage: () => usageSnapshot(),
@@ -2155,6 +2160,7 @@ export interface FixtureControl {
     calendar: typeof calendarControl;
     prepared: typeof preparedControl;
     sorting: typeof sortingControl;
+    atHand: typeof atHandControl;
     rulesInWords: (typeof rules)['control'];
     faces: ReturnType<typeof facesControl>;
     mutateThread: (accountId: string, threadId: string, patch: Partial<FixtureThread>) => void;
@@ -2295,6 +2301,7 @@ export function installControl(): void {
       calendar: calendarControl,
       prepared: preparedControl,
       sorting: sortingControl,
+      atHand: atHandControl,
       rulesInWords: rules.control,
       faces: facesControl(emit),
       mutateThread: (accountId, threadId, patch) => {

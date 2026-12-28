@@ -11,6 +11,7 @@ import { decodeRfc2047 } from '../../lib/rfc2047';
 import { isMine } from '../people/personStore';
 import { rowHeightForDensity } from './rowHeight';
 import { rowKey } from './threadWindow';
+import { RowCodeRoom } from '../at-hand/RowCode';
 import { withShortcut } from '../../keymap/format';
 import { useKeymapStore } from '../../keymap/keymapStore';
 import { Archive, BellOff, Clock, Mail, MailOpen, Star, Paperclip, Trash2 } from 'lucide-react';
@@ -38,6 +39,8 @@ interface Props {
   /** Position in the listbox and the size of the list, when known (P9.5). */
   posInSet?: number;
   setSize?: number;
+  /** A code it brought that still works. The list draws the button for it. */
+  code?: string;
   onFocus: () => void;
   onToggleSelect: (e: React.MouseEvent) => void;
   onOpen: () => void;
@@ -121,6 +124,7 @@ export const ThreadRowView = memo(function ThreadRowView({
   hovered,
   posInSet,
   setSize,
+  code,
   onFocus,
   onToggleSelect,
   onOpen,
@@ -226,6 +230,7 @@ export const ThreadRowView = memo(function ThreadRowView({
       {compact ? (
         <>
           {people}
+          {code && <RowCodeRoom code={code} />}
           {text}
           {flags}
           {date}
@@ -243,6 +248,7 @@ export const ThreadRowView = memo(function ThreadRowView({
             ))}
             {overflow > 0 && <span className="sift-row-date">+{overflow}</span>}
             {flags}
+            {code && <RowCodeRoom code={code} />}
           </div>
           {ownLine && (
             <div>

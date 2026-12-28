@@ -941,3 +941,21 @@ fn the_brief_names_one_thing_and_counts_more() {
         "Today: a flight, 2 parcels and a bill to pay."
     );
 }
+
+#[tokio::test]
+async fn the_demo_mailbox_has_one_of_each() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path()).unwrap();
+    crate::demo::seed(&db).await.unwrap();
+    let accounts = db.accounts_list().await.unwrap();
+    let ids: Vec<String> = accounts.into_iter().map(|a| a.id).collect();
+    let codes = cards::codes(&db, &ids).await.unwrap();
+    assert_eq!(codes[0].code, "482913");
+    assert_eq!(cards::old_codes(&db, &ids).await.unwrap().len(), 2);
+    let zone = crate::calendar::system_zone();
+    let to = now_ms() + 12 * 86_400_000;
+    let coming = cards::coming(&db, &ids, now_ms(), to, zone).await.unwrap();
+    let count = |kind| coming.iter().filter(|c| c.fact.kind() == kind).count();
+    assert_eq!((count("trip"), count("parcel"), count("booking")), (2, 1, 1));
+    assert!(count("bill") >= 1);
+}

@@ -7,23 +7,31 @@ import { useUi } from '../../stores/uiStore';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import { useAiConnected } from '../ai/aiStore';
+import { ComingRow } from '../at-hand/ComingRow';
+import { useAtHand } from '../at-hand/store';
+import { inCalendar } from '../at-hand/words';
 import { hasCalendar, useCalendar } from './calendarStore';
 import {
   byDay,
   clock,
   clockRange,
+  dateOf,
   dayHeading,
+  dayKey,
   guestText,
   nowIndex,
   startOfDay,
   timeOn,
   whenText,
 } from './days';
-import { calendar, type AgendaEvent, type Answer } from './ipc';
+import { calendar, type AgendaEvent, type Answer, type Times } from './ipc';
 import { DAYS, rowKey, useOpenEvent } from './openEvent';
 import { Prepare } from './Prepare';
 
-/** Today and the week after it, from the calendars the user added. */
+/**
+ * Today and the week after it, from the calendars the user added, with what
+ * their mail says about these days.
+ */
 export function AgendaView({ accountIds, onClose }: { accountIds: string[]; onClose: () => void }) {
   const status = useCalendar((s) => s.status);
   const version = useCalendar((s) => s.version);
@@ -61,7 +69,20 @@ export function AgendaView({ accountIds, onClose }: { accountIds: string[]; onCl
     }
   };
 
-  const days = useMemo(() => byDay(events ?? [], today, DAYS), [events, today]);
+  const mail = useAtHand((s) => s.coming);
+  // What a calendar already has is not said twice.
+  const coming = useMemo(() => mail.filter((c) => !inCalendar(c, events ?? [])), [mail, events]);
+  const days = useMemo(() => {
+    const ofMail = byDay(coming, today, DAYS);
+    const all = byDay(events ?? [], today, DAYS).map((d, i) => ({ ...d, coming: ofMail[i].events }));
+    // Without a calendar an empty day only means that no mail is about it.
+    return connected ? all : all.filter((d) => d.coming.length > 0);
+  }, [events, coming, today, connected]);
+  const later = useMemo(() => {
+    const end = dayKey(new Date(startOfDay(today, DAYS)));
+    return coming.filter((c) => c.firstDay >= end);
+  }, [coming, today]);
+  const nothing = !connected && coming.length === 0;
   return (
     <div className="sift-ai-view sift-agenda">
       <header>
@@ -75,7 +96,7 @@ export function AgendaView({ accountIds, onClose }: { accountIds: string[]; onCl
           <X size={16} />
         </IconButton>
       </header>
-      {status && !connected && (
+      {status && nothing && (
         <div className="sift-ai-connect">
           <p>
             Add the private address of a calendar from Google, Outlook or iCloud to see your day beside your
@@ -99,14 +120,21 @@ export function AgendaView({ accountIds, onClose }: { accountIds: string[]; onCl
             {c.fetchedAt != null && ' This is the last copy.'}
           </p>
         ))}
-      {connected && events && (
+      {(connected ? events : !nothing) && (
         <div className="sift-ai-scroll">
-          {days.map(({ day, events: own }, i) => {
+          {days.map(({ day, events: own, coming: ofMail }, i) => {
             const { name, date } = dayHeading(day, now);
-            const rows = own.map((e) => (
-              <Row key={`${rowKey(e, day)}`} event={e} day={day} now={now} accountIds={accountIds} />
-            ));
-            if (i === 0) rows.splice(nowIndex(own, now), 0, <NowLine key="now" now={now} />);
+            const all = [...own, ...ofMail].sort(
+              (a, b) => startOn(a, day) - startOn(b, day) || Number(b.allDay) - Number(a.allDay),
+            );
+            const rows = all.map((e) =>
+              'fact' in e ? (
+                <ComingRow key={`${e.messageId}/${e.leg}/${e.ends}`} item={e} day={day} now={now} />
+              ) : (
+                <Row key={`${rowKey(e, day)}`} event={e} day={day} now={now} accountIds={accountIds} />
+              ),
+            );
+            if (connected && i === 0) rows.splice(nowIndex(all, now), 0, <NowLine key="now" now={now} />);
             return (
               <section key={day} aria-label={name}>
                 <h3>
@@ -117,11 +145,40 @@ export function AgendaView({ accountIds, onClose }: { accountIds: string[]; onCl
               </section>
             );
           })}
+          {later.length > 0 && (
+            <section aria-label="Later">
+              <h3>Later</h3>
+              <ul>
+                {later.map((c) => (
+                  <ComingRow
+                    key={`${c.messageId}/${c.leg}/${c.ends}`}
+                    item={c}
+                    day={c.firstDay}
+                    now={now}
+                    dated
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
+          {!connected && (
+            <p className="sift-agenda-more">
+              This is from your mail.{' '}
+              <button className="sift-link" onClick={() => useUi.getState().openSettings('Calendar')}>
+                Add your calendar
+              </button>{' '}
+              to see your meetings here too.
+            </p>
+          )}
         </div>
       )}
     </div>
   );
 }
+
+/** Where something stands in a day: what goes on from the day before is first. */
+const startOn = (e: Times, day: string): number =>
+  e.allDay || e.firstDay < day ? dateOf(day).setHours(0, 0, 0, 0) : e.start;
 
 /** An event over several days has a row on each of them. */
 function NowLine({ now }: { now: number }) {

@@ -1,0 +1,256 @@
+Mail that was written after the rules were done, to see how they do on what
+they weren't made for. With `want` it carries that, and without it nothing.
+
+=== a code with an apostrophe
+from: Wren & Co <hello@wren.example>
+subject: Here's your code
+want: code 882104
+---
+<p>Hey Nora 👋</p><p>Here’s your sign-in code:</p><p><b>882104</b></p><p>It’ll stop working soon, so be quick.</p>
+
+=== a code between dashes
+from: Cobalt Works <it@cobaltworks.example>
+subject: Cobalt single sign-on
+want: code 407115 10m
+---
+Hello Nora Lindqvist,
+
+A sign-in to Cobalt single sign-on needs a second step.
+
+One-time passcode: --- 407115 ---
+
+This passcode is valid for 10 minutes.
+Ticket opened by mistake? Reply with INC0048291.
+
+=== a code with the time in the same line
+from: Vaultline <no-reply@vaultline.example>
+subject: Vaultline two-step verification
+want: code 550912
+---
+Your two-step code 550912 was requested on 29 December 2026 at 14:03 from Malmö.
+
+=== a code with its company behind it
+from: Sprout <login@sprout.example>
+subject: 390-441 – your Sprout confirmation code
+want: code 390441
+---
+<p>Confirm your email address to finish signing up.</p><p>Your confirmation code</p><h1>390-441</h1><p>Sprout Social Garden, 131 S Dearborn, Chicago 60603</p>
+
+=== a German authority
+from: Bürgerportal <noreply@buergerportal.example>
+subject: Einmalpasswort für Ihre Anmeldung
+want: code 71930482 5m
+---
+Sehr geehrte Damen und Herren,
+Ihr Einmalpasswort für die Anmeldung am Bürgerportal lautet:
+71930482
+Es verfällt nach 5 Minuten.
+Az. 2026-118-4471
+
+=== a Portuguese bank
+from: Banco Ipê <seguranca@ipe.example>
+subject: Código de acesso
+want: code 604478 3m
+---
+Nora, 604478 é o seu código de acesso. Ele expira em 3 minutos. Nunca informe por telefone.
+
+=== an Italian shop
+from: Bottega Mia <account@bottegamia.example>
+subject: Accedi al tuo account
+want: code 219907
+---
+<p>Ciao Nora,</p><p>inserisci questo codice monouso per accedere:</p><p>219 907</p><p>Ordine minimo per la spedizione gratuita: 49 €.</p>
+
+=== a Dutch insurer
+from: Zorgvast <inloggen@zorgvast.example>
+subject: Inloggen bij Zorgvast
+want: code 48820
+---
+Beste mevrouw Lindqvist, uw inlogcode is 48820. Deel deze code nooit. Relatienummer 20118834.
+
+=== a Hindi OTP in English letters
+from: SuryaPay <alerts@suryapay.example>
+subject: SuryaPay OTP
+want: code 903318 10m
+---
+प्रिय ग्राहक, आपका ओटीपी 903318 है। यह 10 मिनट के लिए मान्य है। Rs 499.00 का भुगतान।
+
+=== a Japanese game
+from: 星の広場 <support@hoshi.example>
+subject: 【星の広場】認証番号のご案内
+want: code 5581 30m
+---
+下記の認証番号を画面に入力してください。
+認証番号：5581
+（有効時間：30分）
+
+=== a mailing list that signs people in
+from: Letterbox <no-reply@letterbox.example>
+subject: Your Letterbox verification code
+want: code 662017
+---
+<table><tr><td>Letterbox</td></tr><tr><td>662017 is your Letterbox verification code</td></tr><tr><td>Enter it in the tab where you signed up. Didn’t sign up? Ignore this mail.</td></tr><tr><td>Unsubscribe | 111 Sutter Street, 7th Floor, San Francisco, CA 94104</td></tr></table>
+
+=== an airline with two travellers
+from: Fjordair <booking@fjordair.example>
+subject: Travel documents for BGO-LHR
+want: trip flight 4QXN7Z BGO>LHR 2027-01-22T07:15
+---
+<script type="application/ld+json">[{"@context":"http://schema.org","@type":"FlightReservation","reservationNumber":"4QXN7Z","underName":{"@type":"Person","name":"N Lindqvist"},"airplaneSeat":"7A","reservationFor":{"@type":"Flight","flightNumber":"FJ0772","airline":{"@type":"Airline","name":"Fjordair","iataCode":"FJ"},"departureAirport":{"@type":"Airport","name":"Flesland","iataCode":"BGO"},"arrivalAirport":{"@type":"Airport","name":"Heathrow","iataCode":"LHR"},"departureTime":"2027-01-22T07:15:00","arrivalTime":"2027-01-22T08:20:00"}},{"@context":"http://schema.org","@type":"FlightReservation","reservationNumber":"4QXN7Z","underName":{"@type":"Person","name":"E Kvist"},"airplaneSeat":"7B","reservationFor":{"@type":"Flight","flightNumber":"FJ0772","airline":{"@type":"Airline","name":"Fjordair","iataCode":"FJ"},"departureAirport":{"@type":"Airport","name":"Flesland","iataCode":"BGO"},"arrivalAirport":{"@type":"Airport","name":"Heathrow","iataCode":"LHR"},"departureTime":"2027-01-22T07:15:00","arrivalTime":"2027-01-22T08:20:00"}}]</script><p>Total price: NOK 2,398. Pay by 2 January 2027 to keep your seats.</p>
+
+=== a hotel that was cancelled
+from: Staywell <confirm@staywell.example>
+subject: Your booking was cancelled
+want: trip stay 9917200145 "Hotel Marina" 2027-01-10
+---
+<script type="application/ld+json">{"@type":"LodgingReservation","reservationId":"9917200145","reservationStatus":"https://schema.org/ReservationCancelled","reservationFor":{"@type":"Hotel","name":"Hotel Marina"},"checkinTime":"2027-01-10","checkoutTime":"2027-01-12"}</script><p>We’re sorry to see you go.</p>
+
+=== a parcel from Britain
+from: Paper Lantern <hello@paperlantern.example>
+subject: We've posted your lanterns
+want: parcel RR123456785GB "Royal Mail" 2027-01-05 sent
+---
+Hi Nora, your order has been dispatched by Royal Mail. Tracking reference RR123456785GB. It should arrive by Tuesday 5 January. Order 20418, total £42.00, paid by card.
+
+=== a parcel in two days, in German
+from: UPS Benachrichtigung <info@ups-post.example>
+subject: UPS Versandbenachrichtigung
+want: parcel 1Z999AA10123456784 UPS 2026-12-31 -
+---
+Kontrollnummer: 1Z999AA10123456784
+Lieferung geplant: Donnerstag, 31.12.2026
+Absender: MÖBELEI GMBH
+
+=== a gas bill
+from: Elbgas <kundenservice@elbgas.example>
+subject: Ihre Abrechnung 2026 liegt bereit
+want: bill "212,80 €" 2027-01-20 -
+---
+Guten Tag, Ihre Abrechnung liegt bereit.
+Zu zahlender Betrag
+212,80 €
+Zahlbar bis 20. Januar 2027
+Kundennummer 5512 0099
+
+=== a phone bill in India
+from: Bharat Fiber <billing@bharatfiber.example>
+subject: Your Bharat Fiber bill
+want: bill "₹1,178.82" 2027-01-09 BF26120418
+---
+Dear Nora, here is your bill for December.
+Bill number: BF26120418
+Total amount due: ₹1,178.82
+Due date: 09 Jan 2027
+Late fee after the due date: ₹100.00
+
+=== a club that wants its fee
+from: Malmö Rowing Club <kassor@malmorodd.example>
+subject: Membership fee 2027
+want: bill "SEK 1 450" 2027-01-31 MRK-218
+---
+Hi all!
+Invoice MRK-218: the fee of SEK 1 450 is due by 31 January 2027. Bankgiro 5512-0947.
+See you on the water!
+
+=== a table in microdata
+from: Tavolo <reservations@tavolo.example>
+subject: See you on Saturday
+want: booking table "Bistro Kaja" 2027-01-09T18:00
+---
+<div itemscope itemtype="http://schema.org/FoodEstablishmentReservation"><meta itemprop="reservationNumber" content="TVL-1201"><div itemprop="reservationFor" itemscope itemtype="http://schema.org/FoodEstablishment"><b itemprop="name">Bistro Kaja</b><span itemprop="address">Södra Promenaden 9, Malmö</span></div><meta itemprop="startTime" content="2027-01-09T18:00:00+01:00"><span itemprop="partySize">4</span></div>
+
+=== a bank that warns about codes
+from: Halden Bank <security@halden.example>
+subject: Never share your one-time code
+---
+Fraudsters pretend to be us and ask for your one-time code. In November 1204 customers lost money that way. We will never call you from 0771 224488 to ask for a code.
+
+=== a game with a friend code
+from: Star Plaza <news@starplaza.example>
+subject: Emil wants to play
+---
+Emil added you. Log in and enter friend code 4821 9937 5512 to join his team.
+
+=== a delivery with a pickup code
+from: Instalock <hej@instalock.example>
+subject: Your parcel is waiting
+---
+Your parcel is in the locker at ICA Möllan. Pickup code: 482913. Open the app and sign in to unlock the door.
+
+=== a clinic number
+from: Ystad Clinic <kallelse@ystadclinic.example>
+subject: Confirm your appointment
+---
+Please confirm your appointment. Your booking number is 551204. Log in with your electronic ID.
+
+=== a repository
+from: Coder Hub <noreply@coderhub.example>
+subject: [harbor/site] Fix the sign-in code input (#4821)
+---
+@tomas pushed 3 commits. 551204a Fix paste in the sign-in code field. 88120077 lines were left alone.
+
+=== a two-factor setup
+from: Notable <security@notable.example>
+subject: Two-factor authentication is on
+---
+Two-factor authentication was turned on for your account on December 29, 2026. From now on you need a code from your app to sign in. Setup key: JBSW Y3DP EHPK 3PXP
+
+=== a school
+from: Lund School <info@lundschool.example>
+subject: New term starts on 11 January
+---
+The door code for the main entrance changes to 7730 on 11 January. Parents can sign in to see the timetable. Class 4B, room 1182.
+
+=== a train strike
+from: Nordtåg <info@nordtag.example>
+subject: Strike on 14 January
+---
+Trains 529 and 531 will not run on 14 January 2027. If you have booking NTX4410, you can change it for free until 13 January.
+
+=== a phishing mail about a parcel
+from: Post Service <info@post-service.example>
+subject: Your package is on hold
+---
+Your package 4471-9921-55 is on hold. Pay the fee of €1.99 today to have it delivered: http://post-service.example/pay
+
+=== a tax letter
+from: Tax Agency <noreply@tax.example>
+subject: Your tax return for 2026
+---
+Your tax return is due on 2 May 2027. Last year you got 4 812 kr back. Sign in with your ID to confirm it. Your code list for deductions is attached.
+
+=== a subscription that renews
+from: Letterbox <billing@letterbox.example>
+subject: Your plan renews soon
+---
+Your yearly plan renews on 14 January 2027 for $96.00. You don't need to do anything. Invoice history: 12 invoices.
+
+=== a landlord's receipt
+from: Hamnen Fastigheter <hyra@hamnen.example>
+subject: Tack för din betalning
+---
+Vi har tagit emot din betalning på 9 450 kr. Faktura 55120934, förfallodatum 2026-12-31, är betald.
+
+=== an auction
+from: Budgivning <noreply@budgivning.example>
+subject: You were outbid
+---
+Lot 482913, a teak chair, is now at 1 200 kr. The auction ends on 30 December at 20:00. Log in to bid again.
+
+=== a donation
+from: Sea Rescue <thanks@searescue.example>
+subject: Can we count on you?
+---
+A gift of 200 kr pays for an hour at sea. Please give by 31 December 2026. Total raised so far: 482 913 kr.
+
+=== a library book
+from: Lund Library <library@lund.example>
+subject: Your loan is due tomorrow
+---
+"The Tide" is due on 30 December 2026. Renew it online. A late book costs 5 kr a day. Card 20264821.
+
+=== a parking ticket app
+from: ParkEasy <receipt@parkeasy.example>
+subject: Parking ended
+---
+Zone 4821, Hamngatan. 14:02 to 15:10. €3.40 was charged to your card ending 8832. Verification 082734.
