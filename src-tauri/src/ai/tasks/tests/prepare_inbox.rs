@@ -170,7 +170,9 @@ async fn turning_it_on_prepares_what_is_unread_from_people_once() {
     prepared::begin(db, &mut config, true).await.unwrap();
     config.save(db).await.unwrap();
     while fake.step().await != Step::Idle {}
-    let people = "SELECT count(*) FROM threads WHERE in_inbox=1 AND snoozed_until IS NULL AND unread_count>0 AND split='people'";
+    let people = "SELECT count(*) FROM threads WHERE in_inbox=1 AND snoozed_until IS NULL AND unread_count>0 AND split='people'
+        AND NOT EXISTS (SELECT 1 FROM messages m JOIN facts f ON f.account_id=m.account_id AND f.message_id=m.id
+          WHERE m.account_id=threads.account_id AND m.thread_id=threads.id AND f.kind='code')";
     let ready = fake
         .number("SELECT count(*) FROM prepared WHERE state='ready'")
         .await;

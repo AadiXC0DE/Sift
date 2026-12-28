@@ -267,15 +267,19 @@ impl Server {
                 Ok(json!(page
                     .rows
                     .iter()
-                    .map(|r| json!({
-                        "conversation": format!("{}/{}", r.account_id, r.id),
-                        "subject": r.subject,
-                        "people": r.participants.iter().map(shown).collect::<Vec<_>>(),
-                        "date": mail::local_date(r.last_message_at),
-                        "messages": r.message_count,
-                        "unread": r.unread_count > 0,
-                        "preview": r.snippet,
-                    }))
+                    .map(|r| {
+                        let (subject, preview) =
+                            mail::without_code(r.subject.clone(), r.snippet.clone());
+                        json!({
+                            "conversation": format!("{}/{}", r.account_id, r.id),
+                            "subject": subject,
+                            "people": r.participants.iter().map(shown).collect::<Vec<_>>(),
+                            "date": mail::local_date(r.last_message_at),
+                            "messages": r.message_count,
+                            "unread": r.unread_count > 0,
+                            "preview": preview,
+                        })
+                    })
                     .collect::<Vec<_>>()))
             }
             "read_conversation" => {

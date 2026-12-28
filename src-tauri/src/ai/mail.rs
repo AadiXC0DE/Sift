@@ -89,6 +89,11 @@ fn row(r: &Row<'_>) -> rusqlite::Result<Mail> {
     } else {
         r.get(9)?
     };
+    let (subject, text) = if r.get::<_, i64>(8)? == 0 {
+        without_code(subject, text)
+    } else {
+        (subject, text)
+    };
     let email = email.unwrap_or_default();
     let name = name.filter(|n| !n.trim().is_empty());
     Ok(Mail {
@@ -121,6 +126,22 @@ fn row(r: &Row<'_>) -> rusqlite::Result<Mail> {
         files: vec![],
         has_body,
     })
+}
+
+/// What an AI reads instead of a message with a code for signing in.
+pub(super) const HIDDEN: &str =
+    "This message holds a code for signing in. Sift shows it to nobody.";
+
+/// Whoever has such a code gets into an account, so it leaves this computer
+/// with no request, whatever the request is for.
+pub(crate) fn without_code(subject: String, text: String) -> (String, String) {
+    let lines = crate::at_hand::words::lines(&text);
+    if crate::at_hand::codes::read(&subject, &lines).is_none() {
+        return (subject, text);
+    }
+    let words = subject.split_whitespace();
+    let harmless = words.filter(|w| !w.contains(|c: char| c.is_numeric()));
+    (harmless.collect::<Vec<_>>().join(" "), HIDDEN.into())
 }
 
 fn db_error(e: anyhow::Error) -> SiftError {
@@ -451,7 +472,9 @@ pub async fn best_in_thread(
 /// Message `m` was written by a person, as far as can be told. A conversation
 /// counts as one with people when the user ever wrote in it, so a mailing list
 /// they answered once needs a look at the message itself.
+/// A code for signing in is sent by a machine, whatever it calls itself.
 pub(crate) const BY_A_PERSON: &str = "COALESCE(m.list_unsubscribe,'')='' AND NOT EXISTS (
+   SELECT 1 FROM facts f WHERE f.account_id=m.account_id AND f.message_id=m.id AND f.kind='code') AND NOT EXISTS (
    SELECT 1 FROM (SELECT lower(substr(COALESCE(m.from_email,''), 1, instr(COALESCE(m.from_email,'') || '@', '@') - 1)) AS name)
    WHERE name LIKE '%notif%' OR name LIKE '%alert%' OR name LIKE 'mailer-daemon%' OR name LIKE 'postmaster%'
      OR name LIKE '%noreply%' OR name LIKE '%no-reply%' OR name LIKE '%no_reply%'

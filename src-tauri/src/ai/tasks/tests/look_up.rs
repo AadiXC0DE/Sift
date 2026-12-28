@@ -408,3 +408,25 @@ async fn judge_looking_up_promises_and_habits() {
         println!("  {thread}: {day:?} {}", text.replace('\n', " / "));
     }
 }
+
+#[tokio::test]
+async fn a_code_for_signing_in_leaves_with_no_request() {
+    let fake = fake(&["A code."]).await;
+    fake.message(
+        "Code",
+        "your sign-in code is 482913",
+        false,
+        "Your sign-in code is 482 913. It works for ten minutes. Don't share it.",
+    )
+    .await;
+    fake.run(Task::Summary {
+        account_id: fake.accounts[0].clone(),
+        thread_id: "Code".into(),
+    })
+    .await
+    .0
+    .unwrap();
+    let sent = fake.sent().await[0].1.to_string();
+    assert!(sent.contains(mail::HIDDEN), "{sent}");
+    assert!(!sent.contains("482") && !sent.contains("913"), "{sent}");
+}

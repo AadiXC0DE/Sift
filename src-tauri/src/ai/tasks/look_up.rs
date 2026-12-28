@@ -267,7 +267,7 @@ fn is_secret(m: &mail::Mail) -> bool {
     // A long message that mentions a password is not a message with one.
     let short = m.text.chars().count() < 1_500;
     let text = format!("{}\n{}", m.subject, m.text).to_lowercase();
-    short && WORDS.iter().any(|w| text.contains(w))
+    m.text == mail::HIDDEN || short && WORDS.iter().any(|w| text.contains(w))
 }
 
 /// The first number in curly brackets: where it begins, what it is, and what
