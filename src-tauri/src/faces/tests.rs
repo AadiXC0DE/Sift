@@ -95,6 +95,13 @@ impl Mailbox {
         known
     }
 
+    async fn stored(&self) -> i64 {
+        let count = |c: &rusqlite::Connection| {
+            Ok(c.query_row("SELECT count(*) FROM faces", [], |r| r.get(0))?)
+        };
+        self.db.read(count).await.unwrap()
+    }
+
     async fn round(&self, web: &Recorded) -> Vec<Change> {
         let told = Mutex::new(vec![]);
         let tell = |c: &Change| told.lock().unwrap().push(c.clone());
@@ -243,9 +250,7 @@ async fn switching_logos_off_deletes_them() {
     b.db.settings_set(patch.clone()).await.unwrap();
     settings_changed(&b.db, &patch).await.unwrap();
     assert_eq!(b.rows(View::Inbox).await, [None, None]);
-    let left =
-        b.db.read(|c| Ok(c.query_row("SELECT count(*) FROM faces", [], |r| r.get::<_, i64>(0))?));
-    assert_eq!(left.await.unwrap(), 0);
+    assert_eq!(b.stored().await, 0);
     // An answer that was still on its way.
     let late = Sender {
         domain: "shop.com".into(),
@@ -255,6 +260,22 @@ async fn switching_logos_off_deletes_them() {
     let kept =
         b.db.write(move |c| store::keep(c, &late, &Outcome::Found(picture), now_ms()));
     assert_eq!(kept.await.unwrap(), Change::default());
+}
+
+/// A setup from a file changes the settings without the switch.
+#[tokio::test]
+async fn logos_that_were_switched_off_elsewhere_go_with_the_next_round() {
+    let b = Mailbox::new().await;
+    for days in [2, 9] {
+        b.mail(days, SHOP, "", AS_IS).await;
+    }
+    let web = site(Recorded::default(), "shop.com", [200, 30, 40]);
+    b.round(&web).await;
+    assert_eq!(b.stored().await, 1);
+    let off = serde_json::json!({ "showLogos": false });
+    b.db.settings_set(off).await.unwrap();
+    b.round(&web).await;
+    assert_eq!(b.stored().await, 0);
 }
 
 /// Whoever dresses up as somebody else, and a host that gives every site the
@@ -395,9 +416,7 @@ async fn removing_the_account_removes_who_wrote_to_it() {
     b.round(&site(Recorded::default(), "shop.com", [200, 30, 40]))
         .await;
     b.db.accounts_remove(&b.account).await.unwrap();
-    let left =
-        b.db.read(|c| Ok(c.query_row("SELECT count(*) FROM faces", [], |r| r.get::<_, i64>(0))?));
-    assert_eq!(left.await.unwrap(), 0);
+    assert_eq!(b.stored().await, 0);
 }
 
 /// Asks real sites, and leaves what it finds as files to look at:
