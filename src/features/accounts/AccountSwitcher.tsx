@@ -109,12 +109,7 @@ export function AccountSwitcher() {
                 transition: 'box-shadow 120ms var(--ease-out)',
               }}
             >
-              <Avatar
-                email={a.email}
-                name={a.display_name}
-                image={a.avatar_url}
-                size={28}
-              />
+              <Avatar email={a.email} name={a.display_name} image={a.avatar_url} size={28} />
             </button>
           );
         })}
