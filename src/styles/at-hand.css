@@ -65,12 +65,24 @@
   letter-spacing: 0.02em;
 }
 .sift-hand-card .sift-hand-name {
-  font-size: 16px;
+  margin-bottom: 0;
+  font-size: 15px;
 }
 .sift-hand-card[data-over] .sift-hand-main,
 .sift-hand-card[data-over] .sift-hand-name,
 .sift-hand-card[data-over] .sift-hand-way b {
   color: var(--fg-2);
+}
+
+.sift-hand-card h2 > span {
+  margin-left: 8px;
+  font-weight: 600;
+  color: var(--danger-text);
+}
+.sift-hand-card[data-cancelled] .sift-hand-main,
+.sift-hand-card[data-cancelled] .sift-hand-way b {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
 }
 
 /* From where to where. */
@@ -205,6 +217,18 @@
   color: var(--fg-3);
   white-space: nowrap;
 }
+.sift-hand-card {
+  position: relative;
+}
+.sift-hand-card footer[data-alone] {
+  position: absolute;
+  right: 16px;
+  bottom: 8px;
+  margin: 0;
+}
+.sift-hand-card:has(footer[data-alone]) dl {
+  padding-right: 88px;
+}
 .sift-hand-wrong {
   height: 28px;
   padding: 0;
@@ -272,13 +296,18 @@ button.sift-row-code:hover {
   background: var(--n2);
   border-color: var(--n5);
 }
-.sift-row-over {
+/* The same shape as the row below it, with nothing in it but the button. */
+.sift-row-code-layer {
   position: absolute;
-  inset: 0;
+  right: 0;
+  left: 0;
   z-index: 1;
   pointer-events: none;
 }
-.sift-row-over .sift-row-body > div[aria-hidden] {
+.sift-row-code-layer > .sift-row {
+  height: 100%;
+}
+.sift-row-code-layer .sift-row-body > div[aria-hidden] {
   visibility: hidden;
 }
 

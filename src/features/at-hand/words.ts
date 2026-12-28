@@ -87,19 +87,24 @@ export function parcelHeadline(p: Parcel, now: number): string {
   return p.state === 'out' ? 'Out for delivery' : 'On its way';
 }
 
-/** The day in full, with the hours when they are known. */
+/** What the headline leaves out: the date or the weekday, and the hours. */
 export function parcelWhen(p: Parcel, now: number): string {
   const done = p.state === 'delivered' || p.state === 'cancelled' || p.state === 'pickup';
   if (!p.day || done) return '';
   const hours = p.window?.map((t) => clockThere({ local: `${p.day}T${t}`, at: null })).join('–');
-  return [longDay(p.day, now), hours].filter(Boolean).join(', ');
+  const near = daysAhead(p.day, now) < 7;
+  const day = near ? longDay(p.day, now) : dateOf(p.day).toLocaleDateString(undefined, { weekday: 'long' });
+  return [day, hours].filter(Boolean).join(', ');
 }
 
 export function billStanding(b: Bill, now: number): string {
   const ahead = daysAhead(b.day, now);
-  if (ahead < 0) return `Was due ${whichDay(b.day, now)}`;
-  if (ahead > 1 && ahead < 15) return `Due in ${ahead} days`;
-  return `Due ${whichDay(b.day, now)}`;
+  const day = longDay(b.day, now);
+  if (ahead === 0) return 'Due today';
+  if (ahead === 1) return `Due tomorrow, ${day}`;
+  if (ahead === -1) return `Was due yesterday, ${day}`;
+  if (ahead < 0) return `Was due on ${day}`;
+  return ahead < 15 ? `Due in ${ahead} days, on ${day}` : `Due on ${day}`;
 }
 
 export function money(b: Bill): string {

@@ -46,7 +46,9 @@ export function ComingRow({
         data-over={(!item.allDay && item.end <= now) || undefined}
         onClick={() => openMessage(item)}
       >
-        <span className="num">{dated ? shortDay(day) : timeOn(item, day)}</span>
+        <span className="num">
+          {dated ? shortDay(day) : item.fact.kind === 'bill' ? 'Due' : timeOn(item, day)}
+        </span>
         <Icon size={14} strokeWidth={1.75} aria-hidden />
         <b>{title}</b>
         {note && <small>{note}</small>}

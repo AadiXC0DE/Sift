@@ -1,5 +1,3 @@
-import type { ThreadRow } from '../../app/ipc/types';
-import { formatRowDate } from '../../lib/dates';
 import { Swap, useCopied } from './Cards';
 import type { FreshCode } from './ipc';
 import { spaced } from './words';
@@ -12,13 +10,11 @@ import { spaced } from './words';
  */
 export function RowCode({
   code,
-  row,
   compact,
   lines,
   focused,
 }: {
   code: FreshCode;
-  row: ThreadRow;
   compact: boolean;
   lines: number;
   focused: boolean;
@@ -46,28 +42,24 @@ export function RowCode({
   );
   if (compact)
     return (
-      <div className="sift-row sift-row-over" data-density="compact">
+      <div className="sift-row" data-density="compact">
         <span className="sift-row-from" />
         {button}
         <span className="sift-row-text" />
         {status}
       </div>
     );
+  // With letters in every line, so that each is as high as below.
+  const line = <span className="sift-row-text">&nbsp;</span>;
   return (
-    <div className="sift-row sift-row-over">
+    <div className="sift-row">
       <div className="sift-row-body">
-        <div aria-hidden>
-          <span className="sift-row-date num">{formatRowDate(row.lastMessageAt)}</span>
-        </div>
+        <div aria-hidden>{line}</div>
         <div>
-          <span className="sift-row-text" />
+          {line}
           {button}
         </div>
-        {lines > 1 && (
-          <div aria-hidden>
-            <span className="sift-row-text">{'\u00a0'}</span>
-          </div>
-        )}
+        {lines > 1 && <div aria-hidden>{line}</div>}
       </div>
       {status}
     </div>

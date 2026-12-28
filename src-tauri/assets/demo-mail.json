@@ -313,7 +313,7 @@
     },
     {
       "id": "h-code-1", "thread": "h-code", "account": "home", "hoursAgo": 0.02,
-      "from": ["Nordhamn Bank", "no-reply@nordhamn.example"],
+      "from": ["Nordhamn Bank", "hello@nordhamn.example"],
       "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
       "subject": "Your sign-in code",
       "labels": ["INBOX", "UNREAD"],
@@ -361,7 +361,7 @@
     },
     {
       "id": "h-oldcode-2", "thread": "h-oldcode-2", "account": "home", "hoursAgo": 130,
-      "from": ["Fernway", "accounts@fernway.example"],
+      "from": ["Fernway", "hello@fernway.example"],
       "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
       "subject": "551204 is your verification code",
       "labels": ["INBOX"],

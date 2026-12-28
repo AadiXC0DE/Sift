@@ -13,7 +13,9 @@ import {
   type Card,
   type Code,
   type Leg,
+  type Moment,
   type Parcel,
+  type Place,
   type Trip,
 } from './ipc';
 import { copyText, useNow } from './store';
@@ -98,23 +100,36 @@ function Frame({
   kind,
   name,
   over,
+  cancelled,
   onHide,
   children,
   verb,
 }: {
   kind: string;
   name: string;
-  /** It has happened, or won't. */
+  /** It has happened, or won’t. */
   over?: boolean;
+  cancelled?: boolean;
   onHide: () => void;
   children: React.ReactNode;
+  /** What there is to do. */
   verb?: React.ReactNode;
 }) {
   return (
-    <section className="sift-hand-card" data-kind={kind} data-over={over || undefined} aria-label={name}>
-      <h2>{name}</h2>
+    <section
+      className="sift-hand-card"
+      data-kind={kind}
+      data-over={over || undefined}
+      data-cancelled={cancelled || undefined}
+      aria-label={name}
+    >
+      <h2>
+        {name}
+        {cancelled && <span>Cancelled</span>}
+      </h2>
       {children}
-      <footer>
+      {/* Without a verb the way out stands beside the details. */}
+      <footer data-alone={!verb || undefined}>
         {verb}
         <button className="sift-hand-wrong" onClick={onHide}>
           Not right?
@@ -201,14 +216,15 @@ function CodeCard({ fact: c, onHide }: Of<Code>) {
 function ParcelCard({ fact: p, onHide }: Of<Parcel>) {
   const now = useNow(startOfDay(Date.now(), 1));
   const link = p.link;
+  const over = p.state === 'delivered' || p.state === 'cancelled';
   return (
     <Frame
       kind="parcel"
       name={p.shop ? `Parcel from ${p.shop}` : 'Parcel'}
-      over={p.state === 'delivered' || p.state === 'cancelled'}
+      over={over}
       onHide={onHide}
       verb={
-        link && p.state !== 'delivered' && p.state !== 'cancelled' ? (
+        over ? null : link ? (
           <>
             <Button size="sm" variant="primary" onClick={() => void api.app_open_url(link).catch(say)}>
               Track
@@ -245,7 +261,8 @@ function TripCard({ fact: t, onHide }: Of<Trip>) {
   return (
     <Frame
       kind="trip"
-      name={[legName(t, leg), t.cancelled && 'cancelled'].filter(Boolean).join(', ')}
+      name={legName(t, leg)}
+      cancelled={t.cancelled}
       over={over}
       onHide={onHide}
       verb={
@@ -255,7 +272,11 @@ function TripCard({ fact: t, onHide }: Of<Trip>) {
         </>
       }
     >
-      {t.mode === 'stay' ? <Stay leg={leg} now={now} /> : <Journey trip={t} leg={leg} now={now} />}
+      {t.mode === 'stay' || t.mode === 'car' ? (
+        <Between leg={leg} car={t.mode === 'car'} />
+      ) : (
+        <Journey leg={leg} now={now} />
+      )}
       <Details
         rows={[
           ['Seat', leg.seat],
@@ -265,6 +286,7 @@ function TripCard({ fact: t, onHide }: Of<Trip>) {
           ['Platform', leg.platform],
           ['Address', t.mode === 'stay' ? leg.from.address : null],
           ['Car', t.mode === 'car' ? leg.number : null],
+          ['Back to', t.mode === 'car' ? leg.to?.name : null],
           ['Reference', t.reference && <span className="num">{t.reference}</span>],
         ]}
       />
@@ -287,28 +309,22 @@ function TripCard({ fact: t, onHide }: Of<Trip>) {
 }
 
 /** From where to where, with the clock of each place. */
-function Journey({ trip, leg, now }: { trip: Trip; leg: Leg; now: number }) {
+function Journey({ leg, now }: { leg: Leg; now: number }) {
   const start = dayOf(leg.start);
   const end = leg.end && dayOf(leg.end);
-  const car = trip.mode === 'car';
-  const to = leg.to ?? (car ? leg.from : null);
   return (
     <>
-      <p>
-        {car && end && end !== start ? `${longDay(start, now)} to ${longDay(end, now)}` : longDay(start, now)}
-      </p>
+      <p>{longDay(start, now)}</p>
       <div className="sift-hand-way">
-        <End time={clockThere(leg.start)} place={leg.from} label={car ? 'Pick up' : 'From'} />
-        <i aria-hidden>
-          <span>{car ? '' : duration(leg)}</span>
-        </i>
-        {to && (
+        <End label="From" place={leg.from} time={clockThere(leg.start)} />
+        <Way>{duration(leg)}</Way>
+        {leg.to && (
           <End
+            label="To"
+            place={leg.to}
             time={clockThere(leg.end)}
             // It lands on another day.
-            day={!car && end && end !== start ? shortDay(end) : ''}
-            place={to}
-            label={car ? 'Bring back' : 'To'}
+            day={end && end !== start ? shortDay(end) : ''}
           />
         )}
       </div>
@@ -316,7 +332,13 @@ function Journey({ trip, leg, now }: { trip: Trip; leg: Leg; now: number }) {
   );
 }
 
-function End({ time, day, place, label }: { time: string; day?: string; place: Leg['from']; label: string }) {
+const Way = ({ children }: { children: string }) => (
+  <i aria-hidden>
+    <span>{children}</span>
+  </i>
+);
+
+function End({ label, place, time, day }: { label: string; place: Place; time: string; day?: string }) {
   return (
     <div>
       <span className="sr-only">{label} </span>
@@ -330,8 +352,9 @@ function End({ time, day, place, label }: { time: string; day?: string; place: L
   );
 }
 
-function Stay({ leg, now }: { leg: Leg; now: number }) {
-  const part = (label: string, m: Leg['end'], before: string) =>
+/** From one day to another: a room, or a car. */
+function Between({ leg, car }: { leg: Leg; car: boolean }) {
+  const part = (label: string, m: Moment | null, before: string) =>
     m && (
       <div>
         <b>{shortDay(dayOf(m))}</b>
@@ -344,12 +367,10 @@ function Stay({ leg, now }: { leg: Leg; now: number }) {
   return (
     <>
       <p className="sift-hand-name">{leg.from.name}</p>
-      <div className="sift-hand-way" title={longDay(dayOf(leg.start), now)}>
-        {part('Check in', leg.start, 'from')}
-        <i aria-hidden>
-          <span>{nights(leg)}</span>
-        </i>
-        {part('Check out', leg.end, 'until')}
+      <div className="sift-hand-way">
+        {part(car ? 'Pick up' : 'Check in', leg.start, car ? 'at' : 'from')}
+        <Way>{car ? '' : nights(leg)}</Way>
+        {part(car ? 'Bring back' : 'Check out', leg.end, 'by')}
       </div>
     </>
   );
@@ -360,7 +381,8 @@ function BookingCard({ fact: b, onHide }: Of<Booking>) {
   return (
     <Frame
       kind="booking"
-      name={[bookingName(b), b.cancelled && 'cancelled'].filter(Boolean).join(', ')}
+      name={bookingName(b)}
+      cancelled={b.cancelled}
       over={b.cancelled || isOver(b.end ?? b.start, now)}
       onHide={onHide}
       verb={
@@ -370,8 +392,8 @@ function BookingCard({ fact: b, onHide }: Of<Booking>) {
         </>
       }
     >
+      <p className="sift-hand-name">{b.name}</p>
       <p className="sift-hand-main">{bookingWhen(b, now)}</p>
-      <p>{b.name}</p>
       <Details
         rows={[
           ['Where', b.place],
@@ -388,9 +410,7 @@ function BillCard({ fact: b, onHide }: Of<Bill>) {
   return (
     <Frame kind="bill" name={`Bill from ${b.who}`} onHide={onHide}>
       <p className="sift-hand-main num">{money(b)}</p>
-      <p>
-        {billStanding(b, now)}, {longDay(b.day, now)}
-      </p>
+      <p>{billStanding(b, now)}</p>
       <Details rows={[['Invoice', b.number && <span className="num">{b.number}</span>]]} />
     </Frame>
   );

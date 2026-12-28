@@ -764,13 +764,9 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
           const code = r && codeOf(r);
           return (
             code && (
-              <div
-                key={rowKey(r)}
-                style={{ position: 'absolute', top: vi.start, left: 0, right: 0, height: rowH }}
-              >
+              <div key={rowKey(r)} className="sift-row-code-layer" style={{ top: vi.start, height: rowH }}>
                 <RowCode
                   code={code}
-                  row={r}
                   compact={density === 'compact'}
                   lines={lines}
                   focused={vi.index === focusedRowIndex}

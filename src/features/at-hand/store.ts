@@ -54,9 +54,11 @@ export function useFollowAtHand(accountIds: string[]): void {
         .then((off) => (ended ? off() : offs.push(off)))
         .catch(() => {});
     }
+    window.addEventListener('focus', look);
     return () => {
       ended = true;
       clearTimeout(timer);
+      window.removeEventListener('focus', look);
       offs.forEach((off) => off());
     };
   }, [key]);
@@ -119,6 +121,12 @@ export function useCards(detail: Pick<ThreadDetail, 'accountId' | 'id' | 'atHand
 /** The time now, exact at the moments that change what is shown. */
 export function useNow(at: number | null): number {
   const [now, setNow] = useState(() => Date.now());
+  // A computer that slept doesn't notice that a timer is over.
+  useEffect(() => {
+    const look = () => setNow(Date.now());
+    window.addEventListener('focus', look);
+    return () => window.removeEventListener('focus', look);
+  }, []);
   useEffect(() => {
     if (at == null || at <= now) return;
     // A timer can't wait longer than this.
