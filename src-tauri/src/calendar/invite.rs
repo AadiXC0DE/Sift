@@ -704,6 +704,7 @@ pub async fn answer(
                     mime: "text/calendar; method=REPLY; charset=UTF-8".into(),
                     size: file.len() as i64,
                     path: path.to_string_lossy().into_owned(),
+                    gmail: None,
                 }],
                 ..Default::default()
             },

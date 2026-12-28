@@ -13,6 +13,7 @@ import { useGhost } from './useGhost';
 import { TextSelection } from '@tiptap/pm/state';
 import { findText, LiveRange, ownRange } from './ownText';
 import { AiError } from '../ai/AiError';
+import { isWaiting, useDraftFiles } from './useDraftFiles';
 import { OfferTimes } from '../calendar/OfferTimes';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
 import { sendToast, undoSend } from '../on-the-way/onTheWay';
@@ -777,6 +778,10 @@ export function ComposerSheet({
   }, [choosesTime, bodyReady]);
 
   // ---- attachments -------------------------------------------------------
+  const fromGmail = useDraftFiles(localIdRef.current, atts, (next) => {
+    attsRef.current = next(attsRef.current);
+    setAtts(attsRef.current);
+  });
   const stage = async (paths: string[]) => {
     if (!paths.length) return;
     const batch = paths.map((p) => ({ path: p, name: basename(p) }));
@@ -1779,8 +1784,12 @@ export function ComposerSheet({
             aria-label="Attachments"
           >
             {atts.map((a, i) => (
-              <span key={`${a.path}:${i}`} style={chipStyle}>
-                <Paperclip size={12} />
+              <span
+                key={`${a.path}:${i}`}
+                style={isWaiting(a) ? { ...chipStyle, opacity: 0.7 } : chipStyle}
+                aria-busy={(isWaiting(a) && !fromGmail.error) || undefined}
+              >
+                {isWaiting(a) && !fromGmail.error ? <Spinner size={12} /> : <Paperclip size={12} />}
                 {a.name}
                 <span style={{ color: 'var(--fg-3)' }}>{formatBytes(a.size)}</span>
                 <button
@@ -1801,6 +1810,14 @@ export function ComposerSheet({
             ))}
             {atts.length > 1 && (
               <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>{formatBytes(attsSize)} in total</span>
+            )}
+            {fromGmail.error && (
+              <span role="alert" style={{ flexBasis: '100%', fontSize: 12, color: 'var(--fg-2)' }}>
+                Not every file of this draft is here yet. {fromGmail.error}{' '}
+                <button className="sift-link" onClick={fromGmail.retry}>
+                  Try again
+                </button>
+              </span>
             )}
           </div>
         )}

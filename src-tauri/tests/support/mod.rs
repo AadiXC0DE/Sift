@@ -4,3 +4,4 @@
 pub mod fake_imap;
 pub mod fake_smtp;
 pub mod imap_args;
+pub mod real_mail;

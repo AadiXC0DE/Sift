@@ -13,6 +13,7 @@ import type {
   Account,
   Address,
   AttachmentMeta,
+  AttachmentRef,
   Label,
   MessageMeta,
   Settings,
@@ -69,7 +70,7 @@ export interface FixtureDraft {
   bccJson: Address[];
   subject: string;
   bodyHtml: string;
-  attachmentsJson: { name: string; mime: string; size: number; path: string }[];
+  attachmentsJson: AttachmentRef[];
   threadId?: string;
   inReplyToMessageId?: string;
   rfcMessageId?: string;

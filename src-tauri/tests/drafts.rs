@@ -56,6 +56,7 @@ async fn p51_offline_draft_survives_restart_with_every_field() {
                         mime: "application/pdf".into(),
                         size: 14,
                         path: file.to_string_lossy().into_owned(),
+                        gmail: None,
                     }],
                     mode: "new".into(),
                     ..Default::default()

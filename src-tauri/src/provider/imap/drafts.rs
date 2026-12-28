@@ -21,13 +21,14 @@ pub(super) struct Remote {
     pub(super) message_id: String,
     rfc: String,
     pub(super) has_body: bool,
-    has_files: bool,
 }
 
 /// A draft Sift has.
 struct Local {
     local_id: String,
     locator: Option<String>,
+    /// The message in Gmail it has the content of.
+    content_of: Option<String>,
     rfc: String,
     /// Open for editing, and nothing is on its way to Gmail.
     settled: bool,
@@ -69,6 +70,10 @@ pub(super) async fn changed_elsewhere(
             if local.locator.as_deref() != Some(copy.locator.as_str()) {
                 relink(db, local, &copy.locator).await?;
             }
+            // It was followed to this copy, and what is in it isn't here yet.
+            if local.content_of.as_ref().is_some_and(|m| *m != id) {
+                report.push(copy.clone());
+            }
             taken.push(id);
             continue;
         }
@@ -90,9 +95,6 @@ pub(super) async fn changed_elsewhere(
         };
         match next {
             _ if there => {}
-            // Files are not taken over from Gmail, and saving this draft would
-            // drop them there. The two stay apart.
-            Some(next) if next.has_files => {}
             Some(next) => {
                 relink(db, local, &next.locator).await?;
                 taken.push(next.message_id.clone());
@@ -115,9 +117,6 @@ pub(super) async fn changed_elsewhere(
             Some(local) if local.settled && local.locator.is_none() => report.push(remote),
             // An older or newer copy of a draft Sift is busy with.
             Some(_) => {}
-            None if remote.has_files => {
-                log::info!(target: "sift::imap", "a draft with files stays in Gmail only");
-            }
             None => report.push(remote),
         }
     }
@@ -147,8 +146,7 @@ async fn remotes(db: &Db, account_id: &str) -> Result<Vec<Remote>, SiftError> {
     db.read(move |c| {
         let mut s = c.prepare(
             "SELECT f.uidvalidity, u.uid, m.id, COALESCE(m.rfc_message_id,''),
-               EXISTS(SELECT 1 FROM bodies b WHERE b.account_id=m.account_id AND b.message_id=m.id),
-               EXISTS(SELECT 1 FROM attachments a WHERE a.account_id=m.account_id AND a.message_id=m.id AND a.is_inline=0)
+               EXISTS(SELECT 1 FROM bodies b WHERE b.account_id=m.account_id AND b.message_id=m.id)
              FROM imap_uids u
              JOIN imap_folders f ON f.account_id=u.account_id AND f.role=u.role
              JOIN messages m ON m.account_id=u.account_id AND m.id=u.message_id
@@ -161,7 +159,6 @@ async fn remotes(db: &Db, account_id: &str) -> Result<Vec<Remote>, SiftError> {
                 message_id,
                 rfc: bare_message_id(&r.get::<_, String>(3)?).to_string(),
                 has_body: r.get(4)?,
-                has_files: r.get(5)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -181,7 +178,7 @@ async fn locals(db: &Db, account_id: &str) -> Result<Vec<Local>, SiftError> {
     db.read(move |c| {
         let mut s = c.prepare(&format!(
             "SELECT local_id, remote_draft_id, COALESCE(rfc_message_id,''),
-               state='editing' AND NOT {BUSY}, revision<=saved_revision
+               state='editing' AND NOT {BUSY}, revision<=saved_revision, remote_message_id
              FROM drafts WHERE account_id=?"
         ))?;
         let rows = s.query_map([account], |r| {
@@ -191,6 +188,7 @@ async fn locals(db: &Db, account_id: &str) -> Result<Vec<Local>, SiftError> {
                 rfc: bare_message_id(&r.get::<_, String>(2)?).to_string(),
                 settled: r.get(3)?,
                 saved: r.get(4)?,
+                content_of: r.get(5)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -219,14 +217,15 @@ async fn relink(db: &Db, local: &Local, locator: &str) -> Result<(), SiftError> 
 }
 
 /// Drop a draft that is in Gmail no more, unless something in it is only here:
-/// a change since it was saved, or files.
+/// a change since it was saved, or files that were attached here.
 async fn forget(db: &Db, local: &Local) -> Result<(), SiftError> {
     let (id, locator) = (local.local_id.clone(), local.locator.clone());
     db.write(move |c| {
         c.execute(
             &format!(
                 "DELETE FROM drafts WHERE local_id=? AND remote_draft_id=? AND state='editing'
-                   AND revision<=saved_revision AND attachments_json='[]' AND NOT {BUSY}"
+                   AND revision<=saved_revision AND NOT {BUSY}
+                   AND NOT EXISTS(SELECT 1 FROM json_each(attachments_json) f WHERE f.value->>'gmail' IS NULL)"
             ),
             params![id, locator],
         )?;

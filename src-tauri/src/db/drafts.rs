@@ -8,7 +8,7 @@
 //! can never claim a newer revision was saved.
 
 use super::Db;
-use crate::dto::{Draft, DraftPage, RemoteDraft};
+use crate::dto::{AttachmentRef, Draft, DraftPage, MessagePartRef, RemoteDraft};
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -292,6 +292,19 @@ fn cancel_send(tx: &rusqlite::Transaction<'_>, op_id: i64, code: &str) -> Result
     Ok(())
 }
 
+/// A file that arrived while the draft was open: the composer that saves it now
+/// may not have heard of that.
+fn keep_paths(files: &mut [AttachmentRef], stored: &[AttachmentRef]) {
+    for file in files
+        .iter_mut()
+        .filter(|f| f.is_waiting() && f.gmail.is_some())
+    {
+        if let Some(here) = stored.iter().find(|s| s.gmail == file.gmail) {
+            *file = here.clone();
+        }
+    }
+}
+
 impl Db {
     /// Changes when a draft of the account is added, edited or removed.
     pub async fn drafts_mark(&self, account_id: &str) -> Result<(i64, i64)> {
@@ -398,6 +411,7 @@ impl Db {
                         }
                     }
                     let mut row = incoming.clone();
+                    keep_paths(&mut row.attachments_json, &current.attachments_json);
                     row.account_id = ctx.account_id.clone();
                     row.thread_id = ctx.thread_id.clone();
                     row.parent_rfc_message_id = ctx.parent_rfc_message_id.clone();
@@ -1221,18 +1235,75 @@ impl Db {
         .await
     }
 
+    /// Which of these drafts in Gmail are stored without what is written in
+    /// them, and are not a copy that Sift saved itself.
+    pub async fn drafts_without_text(
+        &self,
+        account_id: &str,
+        message_ids: Vec<String>,
+    ) -> Result<Vec<String>> {
+        let account = account_id.to_string();
+        self.read(move |c| {
+            let mut missing = c.prepare(
+                "SELECT EXISTS(SELECT 1 FROM messages m WHERE m.account_id=?1 AND m.id=?2
+                   AND NOT EXISTS(SELECT 1 FROM bodies b WHERE b.account_id=?1 AND b.message_id=?2)
+                   AND NOT EXISTS(SELECT 1 FROM drafts d WHERE d.account_id=?1 AND d.remote_message_id=?2))",
+            )?;
+            let mut out = Vec::new();
+            for id in message_ids {
+                if missing.query_row([&account, &id], |r| r.get(0))? {
+                    out.push(id);
+                }
+            }
+            Ok(out)
+        })
+        .await
+    }
+
+    /// A file of a draft was downloaded. It is the same draft as before.
+    pub async fn drafts_file_arrived(
+        &self,
+        local_id: &str,
+        file: &AttachmentRef,
+        path: &std::path::Path,
+        size: i64,
+    ) -> Result<()> {
+        let (id, file) = (local_id.to_string(), file.clone());
+        let path = path.to_string_lossy().into_owned();
+        self.write(move |c| {
+            let find = "SELECT attachments_json FROM drafts WHERE local_id=?";
+            let stored: Option<String> = c.query_row(find, [&id], |r| r.get(0)).optional()?;
+            let mut files: Vec<AttachmentRef> = stored.map(json_vec).unwrap_or_default();
+            for f in files
+                .iter_mut()
+                .filter(|f| f.is_waiting() && f.gmail == file.gmail)
+            {
+                f.path = path.clone();
+                f.size = size;
+            }
+            c.execute(
+                "UPDATE drafts SET attachments_json=? WHERE local_id=?",
+                params![serde_json::to_string(&files)?, id],
+            )?;
+            Ok(())
+        })
+        .await
+    }
+
     /// Does any *other* draft reference files under this directory? A
     /// "Recovered copy" shares the staged files of the draft it was recovered
     /// from, so discarding one must not delete the other's attachments.
     pub async fn drafts_share_staging_dir(&self, dir: &str, excluding: &str) -> Result<bool> {
-        let (d, e) = (format!("%{dir}%"), excluding.to_string());
+        let (dir, e) = (dir.to_string(), excluding.to_string());
         self.read(move |c| {
-            let n: i64 = c.query_row(
-                "SELECT count(*) FROM drafts WHERE local_id<>? AND attachments_json LIKE ?",
-                params![e, d],
+            // The decoded paths: in the text of the JSON every backslash of a
+            // path on Windows is there twice.
+            Ok(c.query_row(
+                "SELECT EXISTS(SELECT 1 FROM drafts d, json_each(d.attachments_json) f
+                   WHERE d.local_id<>? AND instr(f.value->>'path', ?)>0)",
+                params![e, dir],
                 |r| r.get(0),
-            )?;
-            Ok(n > 0)
+            )?)
         })
         .await
     }
@@ -1325,7 +1396,8 @@ impl Db {
                         };
                         if l.has_unsaved_revision() && !content.same_content(&l) {
                             // Conflict. Keep the local work under a new id.
-                            let recovered = recovered_copy(&l, now);
+                            let mut recovered = recovered_copy(&l, now);
+                            content.replaces(&mut recovered.attachments_json);
                             insert_draft(&tx, &recovered)?;
                             report.recovered.push(recovered.local_id.clone());
                             locals.push(recovered);
@@ -1408,14 +1480,43 @@ struct MessageContent {
     thread_id: Option<String>,
     /// Only when it is one of the user's own.
     from: Option<String>,
+    files: Vec<AttachmentRef>,
 }
 
+/// The files of a message, also pictures in its text: the editor doesn't show
+/// those in place, and as files they are at least not lost.
+fn files_of(c: &Connection, account_id: &str, message_id: &str) -> Result<Vec<AttachmentRef>> {
+    let mut s = c.prepare(
+        "SELECT filename, mime, COALESCE(decoded_size, size), part_id FROM attachments
+         WHERE account_id=? AND message_id=? ORDER BY is_inline, part_id",
+    )?;
+    let rows = s.query_map([account_id, message_id], |r| {
+        let (name, mime): (Option<String>, String) = (r.get(0)?, r.get(1)?);
+        let part_id: String = r.get(3)?;
+        let named = name.filter(|n| !n.trim().is_empty());
+        let unnamed = || crate::attachments::naming::basename(None, &mime, &part_id);
+        Ok(AttachmentRef {
+            name: named.unwrap_or_else(unnamed),
+            size: r.get(2)?,
+            path: String::new(),
+            gmail: Some(MessagePartRef {
+                message_id: message_id.into(),
+                part_id,
+            }),
+            mime,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// `None` until all of it is here: an empty text or a missing file would
+/// replace what was written the next time the draft is saved.
 fn message_content(c: &Connection, account_id: &str, message_id: &str) -> Option<MessageContent> {
     let row = c
         .query_row(
             "SELECT m.subject, m.to_json, m.cc_json, m.bcc_json, m.rfc_message_id, m.thread_id, \
-             b.html_z, b.text_z, m.from_email \
-             FROM messages m LEFT JOIN bodies b ON b.account_id=m.account_id AND b.message_id=m.id \
+             b.html_z, b.text_z, m.from_email, m.has_attachments \
+             FROM messages m JOIN bodies b ON b.account_id=m.account_id AND b.message_id=m.id \
              WHERE m.account_id=? AND m.id=?",
             params![account_id, message_id],
             |r| {
@@ -1429,11 +1530,16 @@ fn message_content(c: &Connection, account_id: &str, message_id: &str) -> Option
                     r.get::<_, Option<Vec<u8>>>(6)?,
                     r.get::<_, Option<Vec<u8>>>(7)?,
                     r.get::<_, Option<String>>(8)?,
+                    r.get::<_, bool>(9)?,
                 ))
             },
         )
         .optional()
         .ok()??;
+    let files = files_of(c, account_id, message_id).ok()?;
+    if row.9 && files.is_empty() {
+        return None;
+    }
     let html = row
         .6
         .as_deref()
@@ -1456,6 +1562,7 @@ fn message_content(c: &Connection, account_id: &str, message_id: &str) -> Option
         thread_id: row.5,
         html,
         from: (row.8).filter(|f| crate::addresses::belongs(c, account_id, f).unwrap_or(false)),
+        files,
     })
 }
 
@@ -1467,6 +1574,18 @@ impl MessageContent {
             && self.to == l.to_json
             && self.cc == l.cc_json
             && self.bcc == l.bcc_json
+            && self.files.len() == l.attachments_json.len()
+            && (self.files.iter().zip(&l.attachments_json)).all(|(a, b)| same_file(a, b))
+    }
+
+    /// Where files that a draft still waits for can be found now: the message
+    /// they were in is gone, and this one took its place.
+    fn replaces(&self, files: &mut [AttachmentRef]) {
+        for file in files.iter_mut().filter(|f| f.is_waiting()) {
+            if let Some(new) = self.files.iter().find(|f| same_file(f, file)) {
+                file.gmail = new.gmail.clone();
+            }
+        }
     }
 
     /// Project the remote content onto a draft row.
@@ -1483,6 +1602,7 @@ impl MessageContent {
             to_json: self.to,
             cc_json: self.cc,
             bcc_json: self.bcc,
+            attachments_json: self.files,
             body_html: self.html,
             from_email: self.from.or(base.from_email.clone()),
             thread_id: self.thread_id.or(base.thread_id.clone()),
@@ -1500,6 +1620,10 @@ impl MessageContent {
             ..base.clone()
         }
     }
+}
+
+fn same_file(a: &AttachmentRef, b: &AttachmentRef) -> bool {
+    (&a.name, a.size) == (&b.name, b.size)
 }
 
 /// The local content of `l`, preserved verbatim as an editable new draft.
@@ -1565,7 +1689,7 @@ fn insert_draft(c: &Connection, d: &Draft) -> Result<()> {
 fn write_draft(c: &Connection, d: &Draft) -> Result<()> {
     let dirty = i64::from(d.revision > d.saved_revision);
     c.execute(
-        "UPDATE drafts SET subject=?,to_json=?,cc_json=?,bcc_json=?,body_html=?,thread_id=?,\
+        "UPDATE drafts SET subject=?,to_json=?,cc_json=?,bcc_json=?,body_html=?,         attachments_json=?,from_email=?,thread_id=?,\
          rfc_message_id=?,remote_draft_id=?,remote_message_id=?,revision=?,saved_revision=?,\
          remote_revision=?,state=?,not_before=?,updated_at=?,dirty=? WHERE local_id=?",
         params![
@@ -1574,6 +1698,8 @@ fn write_draft(c: &Connection, d: &Draft) -> Result<()> {
             serde_json::to_string(&d.cc_json)?,
             serde_json::to_string(&d.bcc_json)?,
             d.body_html,
+            serde_json::to_string(&d.attachments_json)?,
+            d.from_email,
             d.thread_id,
             d.rfc_message_id,
             d.remote_draft_id,

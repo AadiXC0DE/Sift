@@ -23,6 +23,8 @@
 //! * The raw MIME size is measured after encoding and compared against
 //!   [`RAW_MIME_LIMIT_BYTES`]; nothing is queued above it.
 
+pub mod files;
+
 use crate::dto::{Address, AttachmentRef, Draft};
 use crate::errors::SiftError;
 use mail_builder::headers::address::Address as MbAddress;
@@ -215,6 +217,13 @@ pub fn recipients(draft: &Draft) -> Result<RecipientLists, SiftError> {
 /// Read attachment bytes. A missing, unreadable or non-regular source file is
 /// a hard failure: silently sending an empty attachment is corruption.
 pub fn read_attachment(a: &AttachmentRef) -> Result<OutgoingAttachment, SiftError> {
+    if a.is_waiting() {
+        return Err(SiftError::app(
+            "attachment_missing",
+            format!("{} hasn’t been downloaded from Gmail yet.", a.name),
+            true,
+        ));
+    }
     let path = Path::new(&a.path);
     let meta = std::fs::metadata(path).map_err(|e| {
         SiftError::app(
@@ -835,6 +844,7 @@ mod tests {
             mime: "application/pdf".into(),
             size: bytes.len() as i64,
             path: path.to_string_lossy().into_owned(),
+            gmail: None,
         }];
         let (_, raw) = prepare_bytes(&d, &identity(), 1_700_000_000).unwrap();
         let text = String::from_utf8_lossy(&raw);
@@ -872,6 +882,7 @@ mod tests {
             mime: "application/pdf".into(),
             size: 12,
             path: "/definitely/not/here/gone.pdf".into(),
+            gmail: None,
         }];
         let e = prepare_bytes(&d, &identity(), 1_700_000_000).unwrap_err();
         assert_eq!(

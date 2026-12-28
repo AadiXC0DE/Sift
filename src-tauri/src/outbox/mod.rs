@@ -129,12 +129,24 @@ pub async fn apply_draft_sync(
     if local_id.is_empty() {
         return Err(SiftError::app("op", "draft_sync without a draft", false));
     }
-    let Some(mut draft) = db.drafts_get(&local_id).await.map_err(db_error)? else {
+    let Some(draft) = db.drafts_get(&local_id).await.map_err(db_error)? else {
         // The draft was discarded; its remote copy, if any, is gone with it.
         return Ok(ApplyOutcome::Done);
     };
     if draft.revision != revision {
         // Superseded by a newer sync; that op owns the remote copy now.
+        return Ok(ApplyOutcome::AlreadyApplied);
+    }
+    if behind_gmail(&draft) {
+        return Err(SiftError::app(
+            "draft_changed",
+            "This draft was changed in Gmail. Sift reads that first.",
+            true,
+        ));
+    }
+    // The copy in Gmail is about to be replaced: first everything in it.
+    let mut draft = crate::outgoing::files::bring(db, provider, draft).await?;
+    if draft.revision != revision {
         return Ok(ApplyOutcome::AlreadyApplied);
     }
     let account = db
@@ -178,6 +190,17 @@ pub async fn apply_draft_sync(
     Ok(ApplyOutcome::Done)
 }
 
+/// Whether Gmail has a newer version of a draft than the one that was read. The
+/// comparison with Gmail's drafts keeps both, and saving now would lose one.
+fn behind_gmail(draft: &crate::dto::Draft) -> bool {
+    let locator = draft.remote_draft_id.as_deref();
+    let copy = locator.and_then(crate::provider::imap::ops::decode_draft_locator);
+    match (copy, draft.remote_message_id.as_deref()) {
+        (Some((_, _, id)), Some(read)) => !id.is_empty() && id != read,
+        _ => false,
+    }
+}
+
 /// Import remote drafts that are not local yet and reconcile the ones that are
 /// (P5.2).
 ///
@@ -194,6 +217,7 @@ pub async fn sync_remote_drafts(
     if remote.is_empty() {
         return Ok(Default::default());
     }
+    fetch_texts(db, provider, account_id, &remote).await?;
     let report = db
         .drafts_reconcile_remote(account_id, &remote)
         .await
@@ -204,6 +228,34 @@ pub async fn sync_remote_drafts(
         remove_remote_draft(db, provider, account_id, id).await;
     }
     Ok(report)
+}
+
+/// Fetch what is written in drafts that are new here. They are taken over only
+/// with all of their text and the names of their files.
+async fn fetch_texts(
+    db: &Db,
+    provider: &dyn Provider,
+    account_id: &str,
+    remote: &[crate::dto::RemoteDraft],
+) -> Result<(), SiftError> {
+    /// In one go; the next look goes on.
+    const AT_ONCE: usize = 10;
+    let ids: Vec<String> = remote.iter().filter_map(|r| r.message_id.clone()).collect();
+    let missing = db.drafts_without_text(account_id, ids).await;
+    let sink = crate::provider::DbSink::new(db.clone());
+    for id in missing.map_err(db_error)?.into_iter().take(AT_ONCE) {
+        let message = crate::dto::MessageRef::new(account_id, &id);
+        let stored = match provider.fetch_body(&id).await {
+            Ok(parsed) => crate::provider::store_parsed(&sink, &message, &parsed)
+                .await
+                .map_err(db_error),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = stored {
+            log::info!("the text of a draft could not be fetched yet: {e}");
+        }
+    }
+    Ok(())
 }
 
 /// What executing one claimed operation produced, before it is written down.

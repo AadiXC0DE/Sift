@@ -11,6 +11,7 @@ use sift::provider::imap::{conn::ImapPool, provider::GmailImapProvider};
 use sift::provider::{Cursor, DbSink, NewMail, PartialOutcome, Provider};
 use std::time::Duration;
 use support::fake_imap::{FakeGmail, State};
+use support::real_mail::RealMail;
 
 struct Ctx {
     fake: FakeGmail,
@@ -1015,4 +1016,281 @@ async fn an_unsaved_change_outlives_the_draft_in_gmail() {
     ctx.fake.state.lock().unwrap().msgs.remove(&id);
     ctx.sync_drafts().await;
     assert_eq!(ctx.drafts().await[0].body_html, "<p>Mine</p>");
+}
+
+// -- drafts with files from elsewhere --------------------------------------------------------
+
+/// What nobody would think of, and what a careless copy changes.
+fn every_byte() -> Vec<u8> {
+    (0..=255).cycle().take(70_001).collect()
+}
+
+/// A list in the character set and with the line ends of another age.
+const LIST: &[u8] = b"M\xfcller;12\nStra\xdfe;7\r\n\n";
+
+fn in_lines(bytes: &[u8]) -> String {
+    use base64::Engine;
+    let text = base64::engine::general_purpose::STANDARD.encode(bytes);
+    let lines: Vec<&str> = (text.as_bytes().chunks(76))
+        .map(|l| std::str::from_utf8(l).unwrap())
+        .collect();
+    lines.join("\r\n")
+}
+
+/// As the Gmail app writes one.
+fn with_files(subject: &str, id: &str, files: &[(&str, &str, &[u8])]) -> Vec<u8> {
+    let mut raw = format!(
+        "From: Me <user@gmail.com>\r\nTo: bob@example.com\r\nSubject: {subject}\r\nMessage-ID: {id}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"mix\"\r\n\r\n--mix\r\nContent-Type: multipart/alternative; boundary=\"alt\"\r\n\r\n--alt\r\nContent-Type: text/plain; charset=\"UTF-8\"\r\n\r\nHere is the plan.\r\n--alt\r\nContent-Type: text/html; charset=\"UTF-8\"\r\n\r\n<div dir=\"auto\">Here is the plan.</div>\r\n--alt--\r\n"
+    );
+    for (name, mime, bytes) in files {
+        raw.push_str(&format!(
+            "--mix\r\nContent-Type: {mime}; name=\"{name}\"\r\nContent-Disposition: attachment; filename=\"{name}\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{}\r\n",
+            in_lines(bytes)
+        ));
+    }
+    raw.push_str("--mix--\r\n");
+    raw.into_bytes()
+}
+
+impl Ctx {
+    fn plan_on_the_phone(&self) -> u64 {
+        let every = every_byte();
+        let files: [(&str, &str, &[u8]); 3] = [
+            ("plan.pdf", "application/pdf", &every),
+            ("list.csv", "text/csv", LIST),
+            ("empty.txt", "text/plain", b""),
+        ];
+        let raw = with_files("The plan", "<p@phone>", &files);
+        self.fake.save_draft_as(&raw, "The plan", "<p@phone>")
+    }
+
+    /// Save a change as the composer does, and let the outbox bring it to Gmail.
+    async fn save(&self, draft: &Draft) -> Result<bool, sift::errors::SiftError> {
+        let saved = self.db.drafts_upsert(draft, Some(draft.revision)).await;
+        let saved = saved.unwrap();
+        let op = self
+            .db
+            .outbox_enqueue_draft_sync(&self.account, &saved.local_id, saved.revision)
+            .await
+            .unwrap();
+        self.db.outbox_set(op, "pending", 0, 0, None).await.unwrap();
+        sift::outbox::drain_one(&self.db, &self.provider, &self.account, true).await
+    }
+
+    fn drafts_in_gmail(&self) -> Vec<u64> {
+        self.on_server(|st| {
+            let own = |m: &&support::fake_imap::FMsg| m.folders.contains_key("drafts");
+            st.msgs.values().filter(own).map(|m| m.msgid).collect()
+        })
+    }
+
+    async fn bring(&self, draft: Draft) -> Result<Draft, sift::errors::SiftError> {
+        sift::outgoing::files::bring(&self.db, &self.provider, draft).await
+    }
+}
+
+fn names(draft: &Draft) -> Vec<&str> {
+    let all = draft.attachments_json.iter();
+    all.map(|f| f.name.as_str()).collect()
+}
+
+fn plan_files() -> Vec<(String, Vec<u8>)> {
+    vec![
+        ("plan.pdf".into(), every_byte()),
+        ("list.csv".into(), LIST.to_vec()),
+        ("empty.txt".into(), vec![]),
+    ]
+}
+
+#[tokio::test]
+async fn files_attached_on_the_phone_are_in_gmail_after_an_edit_here_byte_for_byte() {
+    let ctx = synced().await;
+    ctx.plan_on_the_phone();
+    ctx.sync_drafts().await;
+    let draft = ctx.drafts().await.remove(0);
+    assert_eq!(names(&draft), ["plan.pdf", "list.csv", "empty.txt"]);
+    assert!(draft.attachments_json.iter().all(|f| f.is_waiting()));
+    assert!(draft.body_html.contains("Here is the plan."));
+
+    // Opened: the files are here, and it is still the same draft.
+    let mut open = ctx.bring(draft.clone()).await.unwrap();
+    assert_eq!(open.revision, draft.revision);
+    for (file, (name, bytes)) in open.attachments_json.iter().zip(plan_files()) {
+        assert_eq!(std::fs::read(&file.path).unwrap(), bytes, "{name}");
+        assert_eq!(file.size, bytes.len() as i64);
+    }
+
+    open.body_html = "<p>Here is the better plan.</p>".into();
+    ctx.save(&open).await.unwrap();
+    let there = ctx.drafts_in_gmail();
+    assert_eq!(there.len(), 1, "one draft, and the new one");
+    let raw = ctx.fake.content(there[0]);
+    assert!(String::from_utf8_lossy(&raw).contains("better plan"));
+    assert_eq!(RealMail::files(&raw), plan_files());
+
+    // It is recognized as the same one, and a second edit loses nothing either.
+    ctx.sync_drafts().await;
+    let mut again = ctx.drafts().await;
+    assert_eq!(again.len(), 1);
+    let mut again = again.remove(0);
+    again.subject = "The better plan".into();
+    ctx.save(&again).await.unwrap();
+    let there = ctx.drafts_in_gmail();
+    assert_eq!(there.len(), 1);
+    assert_eq!(RealMail::files(&ctx.fake.content(there[0])), plan_files());
+}
+
+/// Edited in a hurry or without a connection: nobody waited for the files.
+#[tokio::test]
+async fn a_draft_is_never_saved_without_the_files_it_waits_for() {
+    let ctx = synced().await;
+    let first = ctx.plan_on_the_phone();
+    ctx.sync_drafts().await;
+    let mut draft = ctx.drafts().await.remove(0);
+    let raw = ctx.fake.content(first);
+
+    // Gmail doesn't give one of them. What it has stays as it is.
+    let part = (first, "3".to_string());
+    let list = {
+        let mut st = ctx.fake.state.lock().unwrap();
+        st.behavior.omit_section_data = true;
+        st.section_bytes.get(&part).cloned()
+    };
+    assert!(list.is_some());
+    draft.subject = "Changed".into();
+    assert!(ctx.save(&draft).await.is_err());
+    assert_eq!(ctx.drafts_in_gmail(), [first]);
+    assert_eq!(ctx.fake.content(first), raw);
+
+    // Then it does. The composer still sends what it opened with.
+    ctx.fake.state.lock().unwrap().behavior.omit_section_data = false;
+    let mut draft = ctx.drafts().await.remove(0);
+    assert_eq!(draft.subject, "Changed");
+    ctx.bring(draft.clone()).await.unwrap();
+    draft.body_html = "<p>Changed too</p>".into();
+    ctx.save(&draft).await.unwrap();
+    let there = ctx.drafts_in_gmail();
+    assert_eq!(there.len(), 1);
+    assert_ne!(there[0], first);
+    assert_eq!(RealMail::files(&ctx.fake.content(there[0])), plan_files());
+
+    // A file the user takes out is gone.
+    ctx.sync_drafts().await;
+    let mut draft = ctx.drafts().await.remove(0);
+    draft.attachments_json.remove(1);
+    ctx.save(&draft).await.unwrap();
+    let there = RealMail::files(&ctx.fake.content(ctx.drafts_in_gmail()[0]));
+    let there: Vec<_> = there.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(there, ["plan.pdf", "empty.txt"]);
+}
+
+#[tokio::test]
+async fn files_follow_a_draft_that_goes_on_changing_on_the_phone() {
+    let ctx = synced().await;
+    let first = ctx.plan_on_the_phone();
+    ctx.sync_drafts().await;
+    let draft = ctx.drafts().await.remove(0);
+    ctx.bring(draft).await.unwrap();
+
+    // Another file over there: the draft here has it, and only what is there.
+    let raw = with_files(
+        "The plan",
+        "<p@phone>",
+        &[("map.png", "image/png", b"\x89PNG")],
+    );
+    let second = ctx.fake.save_draft_as(&raw, "The plan", "<p@phone>");
+    ctx.fake.state.lock().unwrap().msgs.remove(&first);
+    // It looks and is interrupted before it has read the new version. A change
+    // made here in that moment doesn't replace what is there.
+    ctx.tick().await;
+    ctx.provider.draft_list().await.unwrap();
+    let mut early = ctx.drafts().await.remove(0);
+    early.subject = "Early".into();
+    assert_eq!(ctx.save(&early).await.unwrap_err().code(), "draft_changed");
+    assert_eq!(ctx.drafts_in_gmail(), [second]);
+    ctx.sync_drafts().await;
+    let mut drafts = ctx.drafts().await;
+    assert_eq!(drafts.len(), 2);
+    let at = drafts.iter().position(|d| d.remote_draft_id.is_none());
+    let recovered = drafts.remove(at.unwrap());
+    assert!(recovered.subject.contains("Early"));
+    assert_eq!(names(&recovered).len(), 3);
+    ctx.db.drafts_delete(&recovered.local_id).await.unwrap();
+    let id = &drafts[0].local_id;
+    let retry = ctx.db.outbox_cancel_draft_sync(&ctx.account, id).await;
+    assert_eq!(retry.unwrap(), 1);
+    let mut draft = ctx.drafts().await.remove(0);
+    assert_eq!(names(&draft), ["map.png"]);
+
+    // Changed in both places before its file came: both versions keep it.
+    draft.body_html = "<p>Mine</p>".into();
+    ctx.db.drafts_upsert(&draft, None).await.unwrap();
+    let raw = with_files(
+        "The new plan",
+        "<p@phone>",
+        &[("map.png", "image/png", b"\x89PNG")],
+    );
+    ctx.fake.save_draft_as(&raw, "The new plan", "<p@phone>");
+    ctx.fake.state.lock().unwrap().msgs.remove(&second);
+    ctx.sync_drafts().await;
+    let drafts = ctx.drafts().await;
+    assert_eq!(drafts.len(), 2);
+    for draft in drafts {
+        let here = ctx.bring(draft).await.unwrap();
+        let path = &here.attachments_json[0].path;
+        assert_eq!(std::fs::read(path).unwrap(), b"\x89PNG", "{}", here.subject);
+    }
+
+    // Sent from the phone, it is a draft no longer. The copy kept here is.
+    let there = ctx.drafts_in_gmail();
+    {
+        let mut st = ctx.fake.state.lock().unwrap();
+        st.msgs.retain(|id, _| !there.contains(id));
+    }
+    ctx.sync_drafts().await;
+    let left = ctx.drafts().await;
+    assert_eq!(left.len(), 1);
+    assert!(left[0].body_html.contains("Mine"));
+}
+
+/// The editor shows no pictures, so one in the text goes on as a file.
+#[tokio::test]
+async fn a_picture_in_the_text_of_a_draft_is_kept_as_a_file() {
+    let ctx = synced().await;
+    let raw = b"From: Me <user@gmail.com>\r\nTo: bob@example.com\r\nSubject: Look\r\nMessage-ID: <l@phone>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"rel\"\r\n\r\n--rel\r\nContent-Type: text/html; charset=\"UTF-8\"\r\n\r\n<p>Look: <img src=\"cid:ii_1\"></p>\r\n--rel\r\nContent-Type: image/png; name=\"view.png\"\r\nContent-ID: <ii_1>\r\nContent-Disposition: inline; filename=\"view.png\"\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw==\r\n--rel--\r\n";
+    ctx.fake.save_draft_as(raw, "Look", "<l@phone>");
+    ctx.sync_drafts().await;
+    let mut draft = ctx.drafts().await.remove(0);
+    assert_eq!(names(&draft), ["view.png"]);
+    draft.body_html = "<p>Look at this</p>".into();
+    ctx.save(&draft).await.unwrap();
+    let files = RealMail::files(&ctx.fake.content(ctx.drafts_in_gmail()[0]));
+    assert_eq!(files, [("view.png".into(), b"\x89PNG".to_vec())]);
+}
+
+/// The copy that a conflict leaves shares its files with the draft it is from.
+#[tokio::test]
+async fn files_another_draft_needs_are_known_by_their_folder() {
+    let ctx = signed_in().await;
+    let dir = sift::outgoing::draft_send_dir(ctx.dir.path(), "d1");
+    let draft = |id: &str| Draft {
+        account_id: ctx.account.clone(),
+        local_id: id.into(),
+        attachments_json: vec![sift::dto::AttachmentRef {
+            name: "a.txt".into(),
+            mime: "text/plain".into(),
+            size: 1,
+            path: dir.join("a.txt").to_string_lossy().into_owned(),
+            gmail: None,
+        }],
+        ..Default::default()
+    };
+    ctx.db.drafts_upsert(&draft("d1"), None).await.unwrap();
+    let shared = || {
+        let dir = dir.to_string_lossy().into_owned();
+        async { ctx.db.drafts_share_staging_dir(&{ dir }, "d1").await }
+    };
+    assert!(!shared().await.unwrap());
+    ctx.db.drafts_upsert(&draft("d2"), None).await.unwrap();
+    assert!(shared().await.unwrap());
 }

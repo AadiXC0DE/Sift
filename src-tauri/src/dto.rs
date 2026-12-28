@@ -1218,7 +1218,26 @@ pub struct AttachmentRef {
     pub name: String,
     pub mime: String,
     pub size: i64,
+    /// Empty until it was downloaded: see `outgoing::files`.
     pub path: String,
+    /// The part of a message in Gmail it comes from, when it was attached
+    /// somewhere else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gmail: Option<MessagePartRef>,
+}
+
+impl AttachmentRef {
+    /// It is in Gmail and not here yet.
+    pub fn is_waiting(&self) -> bool {
+        self.path.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessagePartRef {
+    pub message_id: String,
+    pub part_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

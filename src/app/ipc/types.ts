@@ -149,6 +149,8 @@ export interface InboxTab {
   query: string;
   /** Instead of a search: what belongs in it, for the user's AI to decide. */
   words?: string;
+  /** New mail in it comes without a notification. */
+  quiet?: boolean;
 }
 /** Reusable text the composer inserts with `;name`. */
 export interface Snippet {
@@ -405,7 +407,10 @@ export interface AttachmentRef {
   name: string;
   mime: string;
   size: number;
+  /** Empty until it was downloaded. */
   path: string;
+  /** Where in Gmail it is from, when it was attached on a phone or on the web. */
+  gmail?: { messageId: string; partId: string };
 }
 export type ActionKind =
   | { kind: 'archive' }

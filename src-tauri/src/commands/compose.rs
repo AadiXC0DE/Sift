@@ -53,6 +53,26 @@ pub async fn drafts_list(
         .map_err(db_error)
 }
 
+/// Download the files of a draft that were attached somewhere else, when it is
+/// opened. Returns all of its files.
+#[tauri::command]
+pub async fn drafts_files(
+    state: State<'_, AppState>,
+    local_id: String,
+) -> Result<Vec<crate::dto::AttachmentRef>, SiftError> {
+    let draft = state.db.drafts_get(&local_id).await.map_err(db_error)?;
+    let draft = draft.ok_or_else(|| SiftError::NotFound("draft".into()))?;
+    Ok(with_files(&state, draft).await?.attachments_json)
+}
+
+async fn with_files(state: &AppState, draft: Draft) -> Result<Draft, SiftError> {
+    if !draft.attachments_json.iter().any(|f| f.is_waiting()) {
+        return Ok(draft);
+    }
+    let provider = state.provider_for(&draft.account_id).await?;
+    outgoing::files::bring(&state.db, &*provider, draft).await
+}
+
 /// Save a draft. Local commit is immediate; the remote copy is queued behind a
 /// 2 second idle debounce so a burst of keystrokes produces one Gmail draft.
 ///
@@ -251,6 +271,7 @@ async fn queue_send(
             false,
         ));
     }
+    let draft = with_files(state, draft).await?;
     let identity = crate::addresses::identity_for(&state.db, &draft).await?;
     let data_dir = state.data_dir.clone();
     let snapshot = draft.clone();
@@ -495,6 +516,7 @@ fn stage_paths(
                 name,
                 size: meta.len() as i64,
                 path: dest.to_string_lossy().into_owned(),
+                gmail: None,
             });
         }
         Ok(())
@@ -564,6 +586,7 @@ pub async fn attachments_stage_from_message(
         mime: info.mime,
         size,
         path: dest.to_string_lossy().into_owned(),
+        gmail: None,
     })
 }
 

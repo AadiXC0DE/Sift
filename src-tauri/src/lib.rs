@@ -461,6 +461,7 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::outbox::outbox_retry,
             commands::actions::labels_create,
             commands::compose::drafts_get,
+            commands::compose::drafts_files,
             commands::compose::drafts_list,
             commands::compose::drafts_of_thread,
             commands::compose::on_the_way_list,

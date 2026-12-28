@@ -175,6 +175,7 @@ async fn a_message_leaves_from_the_chosen_address_in_every_place_that_names_it()
             mime: "application/pdf".into(),
             size: 10,
             path: file.to_string_lossy().into_owned(),
+            gmail: None,
         }],
         ..ctx.draft(SHOP, "Offer").await
     };

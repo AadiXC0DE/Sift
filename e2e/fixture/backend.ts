@@ -29,6 +29,7 @@ import { peopleCommands } from './people';
 import { addressCommands, addressControl, replyFrom } from './addresses';
 import type { AgendaEvent } from '../../src/features/calendar/ipc';
 import { demoDatabase } from './demo';
+import { download, phoneDraft } from './phoneDraft';
 import type {
   InboxTab,
   Account,
@@ -108,6 +109,8 @@ const delays: Record<string, (args: Args) => number> = {};
 let failAppPassword = false;
 /** Remaining `drafts_upsert` calls the fixture must reject (P5.1 storage failure). */
 let failDraftSaves = 0;
+/** The same for the files of a draft that was written on a phone. */
+let failDraftFiles = 0;
 /**
  * Remaining `message_body` rejections per `${accountId}:${messageId}` (P9.2):
  * a provider can fail the same message twice before it answers.
@@ -1414,6 +1417,15 @@ const handlers: Record<string, (args: Args) => unknown> = {
     if (!d) throw new Error('draft_not_found');
     return toDraftDto(d);
   },
+  drafts_files: (args) => {
+    if (failDraftFiles > 0) {
+      failDraftFiles -= 1;
+      throw { code: 'imap_offline', message: 'Gmail can’t be reached.', retryable: true };
+    }
+    const files = download(database().drafts.find((d) => d.localId === String(args.localId))!);
+    persist();
+    return files;
+  },
   drafts_list: (args) => {
     const ids = (args.accountIds as string[]) ?? [];
     const limit = Math.min(100, Math.max(1, Number(args.limit ?? 30)));
@@ -2136,6 +2148,8 @@ export interface FixtureControl {
     drafts: () => FixtureDraft[];
     /** Reject the next N draft saves, to exercise the storage-failure path. */
     failDraftSaves: (times: number) => void;
+    /** A draft with files comes from the phone; downloading them fails `times` times. */
+    phoneDraft: (times: number) => void;
     /**
      * Reject the next `times` body fetches of one message, so the reader's
      * provider-error path is reachable (P9.2). Defaults to the first account,
@@ -2227,6 +2241,13 @@ export function installControl(): void {
       drafts: () => database().drafts.map((d) => ({ ...d })),
       failDraftSaves: (times) => {
         failDraftSaves = Math.max(0, Math.floor(times));
+      },
+      phoneDraft: (times) => {
+        failDraftFiles = times;
+        const accountId = database().accounts[0].id;
+        database().drafts.push(phoneDraft(accountId, FIXED_NOW));
+        persist();
+        emit('store:drafts', { account_id: accountId });
       },
       failBody: (messageId, times, accountId) => {
         const account = accountId ?? database().accounts[0]?.id ?? ACCOUNT_A;

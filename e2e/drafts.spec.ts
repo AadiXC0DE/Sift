@@ -97,3 +97,39 @@ test('P5.2 an empty Drafts view is empty, not an error', async ({ page, app }) =
   await expect(page.getByText('No drafts')).toBeVisible();
   await expect(page.getByText(/could not load/i)).toHaveCount(0);
 });
+
+/** Issue 22: files that were attached on a phone come when the draft is opened. */
+test('a draft from the phone brings its files, and says when it can’t', async ({ page, app }) => {
+  await app.gotoApp();
+  await app.ready();
+  await page.evaluate(() => {
+    window.__siftFixture!.control.delay('drafts_files', 600);
+    window.__siftFixture!.control.phoneDraft(1);
+  });
+  await openDraftsView(page);
+  await expect(page.getByLabel('2 attachments')).toBeVisible();
+  await page.getByTestId('draft-row').first().click();
+  const files = page.getByLabel('Attachments', { exact: true });
+  await expect(files.locator('[aria-busy=true]')).toHaveCount(2);
+  await page.screenshot({ path: 'test-results/drafts/phone-loading.png' });
+  await expect(files.getByRole('alert')).toContainText('Gmail can’t be reached.');
+  await page.screenshot({ path: 'test-results/drafts/phone-failed.png' });
+
+  // An edit in between is saved with the files it still waits for.
+  await page.getByLabel('Subject').fill('Photos of the new flat');
+  await expect.poll(async () => (await drafts(page))[0].subject).toBe('Photos of the new flat');
+  expect((await drafts(page))[0].attachmentsJson).toHaveLength(2);
+
+  await files.getByRole('button', { name: 'Try again' }).click();
+  await expect(files.getByRole('alert')).toHaveCount(0);
+  await expect(files.locator('[aria-busy=true]')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/drafts/phone-ready.png' });
+  const calls = await page.evaluate(() => window.__siftFixture!.control.callCount('drafts_upsert'));
+  await page.getByRole('button', { name: 'Close composer' }).click();
+  const after = await page.evaluate(() => window.__siftFixture!.control.callCount('drafts_upsert'));
+  expect(after, 'files that arrive are no edit').toBe(calls);
+  expect((await drafts(page))[0].attachmentsJson.map((f) => f.path)).toEqual([
+    '/drafts/floor-plan.pdf',
+    '/drafts/kitchen.jpg',
+  ]);
+});
