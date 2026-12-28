@@ -18,7 +18,7 @@ it('takes the name of a font only when nothing in it can end the style', () => {
   expect(fontName('游ゴシック')).toBe('游ゴシック');
   expect(fontName('Source-Sans 3')).toBe('Source-Sans 3');
   expect(fontName('GEIST')).toBe('geist');
-  for (const bad of ['', '  ', '3', "a'; color: red", 'a,b', 'a}', 'a\\','url(x)', 'x'.repeat(61)]) {
+  for (const bad of ['', '  ', '3', "a'; color: red", 'a,b', 'a}', 'a\\', 'url(x)', 'x'.repeat(61)]) {
     expect(fontName(bad), bad).toBeNull();
   }
 
@@ -36,7 +36,9 @@ it('takes the name of a font only when nothing in it can end the style', () => {
 it('knows an installed font by its width', () => {
   // The stand-ins have widths of their own; only this one is a font.
   const width = (family: string) =>
-    family.startsWith("'Georgia'") ? 70 : { monospace: 60, serif: 70, 'sans-serif': 80 }[family.split(', ').at(-1)!]!;
+    family.startsWith("'Georgia'")
+      ? 70
+      : { monospace: 60, serif: 70, 'sans-serif': 80 }[family.split(', ').at(-1)!]!;
   expect(isInstalled('Georgia', width)).toBe(true);
   expect(isInstalled('Georgio', width)).toBe(false);
 });
