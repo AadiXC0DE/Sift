@@ -26,6 +26,7 @@ import { calendarCommands, calendarControl } from './calendar';
 import { atHandControl, atHandInbox } from './atHand';
 import { cleanupCommands } from './cleanup';
 import { peopleCommands } from './people';
+import { addressCommands, addressControl, replyFrom } from './addresses';
 import type { AgendaEvent } from '../../src/features/calendar/ipc';
 import { demoDatabase } from './demo';
 import type {
@@ -765,7 +766,13 @@ function threadDetail(accountId: string, threadId: string): ThreadDetail {
     id: t.id,
     subject: t.subject,
     labelIds: [...t.labelIds],
-    messages: messagesOf(accountId, threadId).map(stripMessage),
+    messages: messagesOf(accountId, threadId).map((m) => ({
+      ...stripMessage(m),
+      replyFrom: replyFrom(
+        database().accounts.find((a) => a.id === accountId),
+        m,
+      ),
+    })),
     ...prepared.detail(t),
     ...sorting.detail(t, tabOf(t)),
     ...atHand.detail(t),
@@ -1060,8 +1067,10 @@ const handlers: Record<string, (args: Args) => unknown> = {
   }),
   ...cleanupCommands(database),
   ...facesCommands(database),
+  ...addressCommands(database, () => persist()),
   ...peopleCommands(database, (range) => handlers.calendar_agenda(range) as AgendaEvent[]),
-  accounts_list: () => database().accounts,
+  // New objects each time, as they come from Rust.
+  accounts_list: () => database().accounts.map((a) => ({ ...a })),
   accounts_add_google: (args) => {
     const loginHint = typeof args.loginHint === 'string' ? args.loginHint : 'demo@example.test';
     const existing = database().accounts.find((a) => a.email === loginHint);
@@ -1437,6 +1446,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
         return {
           accountId: o.accountId,
           localId: d.localId,
+          fromEmail: d.fromEmail,
           opId: o.op_id,
           state,
           at: o.notBefore,
@@ -2166,6 +2176,7 @@ export interface FixtureControl {
     atHand: typeof atHandControl;
     rulesInWords: (typeof rules)['control'];
     faces: ReturnType<typeof facesControl>;
+    addresses: ReturnType<typeof addressControl>;
     mutateThread: (accountId: string, threadId: string, patch: Partial<FixtureThread>) => void;
     injectNewMail: (accountId: string, id: string, subject: string, html?: string) => void;
     /** Gmail files its copy of a sent message, in its conversation or a new one. */
@@ -2307,6 +2318,7 @@ export function installControl(): void {
       atHand: atHandControl,
       rulesInWords: rules.control,
       faces: facesControl(emit),
+      addresses: addressControl(database, () => persist()),
       mutateThread: (accountId, threadId, patch) => {
         const t = findThread(accountId, threadId);
         if (!t) throw new Error('thread_not_found');
@@ -2327,7 +2339,7 @@ export function installControl(): void {
           id: `sent-${opId}-m`,
           threadId,
           internalDate: lastMessageAt,
-          from: { e: from.email },
+          from: { e: d.fromEmail ?? from.email },
           to: d.toJson,
           cc: d.ccJson,
           bcc: [],

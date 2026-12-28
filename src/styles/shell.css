@@ -402,6 +402,16 @@
   }
 }
 
+/* The colors of the library for these are those of a light page. */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-description] {
+  color: var(--fg-2);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button] {
+  color: var(--fg);
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
+}
+
 .sift-crash {
   position: fixed;
   top: 50%;

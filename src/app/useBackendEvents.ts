@@ -6,6 +6,7 @@ import { useSync } from '../stores/syncStore';
 import { useUi } from '../stores/uiStore';
 import { useCalendar } from '../features/calendar/calendarStore';
 import { useFaces, type FacesChange } from '../features/faces/store';
+import { tellWhatGmailChanged } from '../features/addresses/news';
 import { utilities } from '../features/mail-utilities/ipc';
 import { useReminders } from '../features/reminders/remindersStore';
 import { useScheduled } from '../features/send-later/scheduledStore';
@@ -92,6 +93,8 @@ export function useBackendEvents(): void {
     void useFaces.getState().load();
     subscribe<FacesChange>(unsubs, 'faces:changed', (change) => useFaces.getState().change(change));
 
+    subscribe(unsubs, 'addresses:changed', () => void useAccounts.getState().refresh());
+
     // `mailto:` links wait in one slot until an account exists to send from.
     subscribe(unsubs, 'deep-link:mailto', () => void takeMailto());
     subscribe<{ message: string }>(unsubs, 'deep-link:rejected', (p) => toast.error(p.message));
@@ -129,6 +132,8 @@ export function useBackendEvents(): void {
       document.removeEventListener('visibilitychange', onFocus);
     };
   }, []);
+
+  useEffect(() => tellWhatGmailChanged(accounts), [accounts]);
 
   // The outbox stream only reports transitions, so a queue that was already
   // stuck before launch is read once per account set.

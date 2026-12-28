@@ -1,0 +1,373 @@
+/* The addresses a user writes from: in Settings, and in the composer. */
+
+/* Settings → Accounts: under each account. */
+.sift-addresses {
+  width: 100%;
+  font-size: 13px;
+}
+.sift-addresses p {
+  margin: 0;
+  line-height: 1.5;
+}
+.sift-addresses ul {
+  padding: 0;
+  margin: 2px 0 0;
+  list-style: none;
+}
+.sift-addresses li {
+  border-top: 1px solid var(--border);
+}
+.sift-addresses > p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.sift-addresses > ul + p,
+.sift-addresses > ul + ul + p {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.sift-addresses .sift-link {
+  font-size: 12.5px;
+}
+/* Quiet: most people have one address and never need these. */
+.sift-addresses > p .sift-link {
+  font-weight: 400;
+  color: var(--fg-2);
+}
+/* The whole line opens it; what can be done with it is said at the end. */
+.sift-address {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 7px 0;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+}
+.sift-address > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-address > span,
+.sift-address b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-address b {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg);
+}
+.sift-address em,
+.sift-address i {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--fg-3);
+}
+.sift-address i {
+  color: var(--accent-text);
+}
+.sift-address:hover i {
+  text-decoration: underline;
+}
+.sift-address-trouble {
+  padding: 0 0 10px;
+  font-size: 12px;
+  color: var(--warning-text);
+}
+.sift-address-trouble .sift-link {
+  margin-right: 12px;
+  font-size: 12px;
+}
+.sift-address-found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 0;
+}
+.sift-address-found > span {
+  flex: 1 1 240px;
+  overflow-wrap: anywhere;
+  color: var(--fg-2);
+}
+.sift-address-found b {
+  font-weight: 500;
+  color: var(--fg);
+}
+.sift-addresses h4 {
+  padding-top: 12px;
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+/* Labels in one column, like the fields of a message. */
+.sift-address-form {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 10px 12px;
+  align-items: start;
+  padding: 12px 0 14px;
+}
+.sift-addresses > .sift-address-form,
+.sift-addresses > .sift-address-gmail {
+  margin-top: 2px;
+  border-top: 1px solid var(--border);
+}
+.sift-addresses > .sift-address-form:last-child,
+.sift-addresses li > .sift-address-form {
+  padding-bottom: 6px;
+}
+.sift-addresses li > .sift-address-form {
+  padding-bottom: 14px;
+}
+.sift-address-form > label,
+.sift-address-form > span {
+  min-height: 32px;
+  line-height: 32px;
+  color: var(--fg-2);
+}
+.sift-address-form > div:not(.sift-confirm) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  justify-content: center;
+  min-height: 32px;
+}
+.sift-address-form > div > label {
+  min-height: 32px;
+}
+.sift-address-form > div > p {
+  color: var(--fg-3);
+}
+.sift-address-form > .sift-address-hint,
+.sift-address-form > p[role='alert'],
+.sift-address-form > footer,
+.sift-address-form > .sift-confirm {
+  grid-column: 1 / -1;
+}
+.sift-address-hint {
+  font-size: 12.5px;
+  color: var(--fg-3);
+}
+.sift-address-form p[role='alert'] {
+  color: var(--danger-text);
+}
+.sift-address-form footer,
+.sift-address-gmail footer {
+  display: flex;
+  gap: 8px;
+}
+.sift-address-form footer > :nth-child(3) {
+  margin-left: auto;
+}
+.sift-address-gmail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0 6px;
+}
+.sift-address-gmail p {
+  color: var(--fg-2);
+}
+
+/* As high before the editor is here as with an empty one. */
+.sift-signature {
+  display: flex;
+  flex-direction: column;
+  min-height: 118px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+}
+.sift-signature:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.sift-signature > div:first-child {
+  flex: 1;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.sift-signature .ProseMirror {
+  min-height: 80px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+.sift-signature .ProseMirror:focus-visible {
+  box-shadow: none;
+}
+.sift-signature .ProseMirror p {
+  margin: 0;
+}
+.sift-signature .ProseMirror a {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.sift-signature .ProseMirror ul,
+.sift-signature .ProseMirror ol {
+  padding-left: 20px;
+  margin: 0;
+}
+.sift-signature .is-editor-empty:first-child::before {
+  float: left;
+  height: 0;
+  color: var(--fg-3);
+  pointer-events: none;
+  content: attr(data-placeholder);
+}
+.sift-signature [role='toolbar'] {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  height: 36px;
+  padding: 0 4px;
+  border-top: 1px solid var(--border);
+}
+.sift-signature .sift-tool[aria-pressed='true'] {
+  color: var(--fg);
+  background: var(--accent-soft);
+}
+.sift-signature input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  margin: 0 2px 0 6px;
+  font-size: 12.5px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+}
+
+/* The composer. */
+.sift-from {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  margin: 0 -6px;
+  font-size: 13.5px;
+  color: var(--fg-2);
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r-sm);
+}
+.sift-from:hover:not([data-disabled]),
+.sift-from[data-popup-open] {
+  background: var(--n2);
+}
+.sift-from[data-disabled] {
+  cursor: default;
+}
+/* The address says who it is, so a long name gives way first. */
+.sift-from-who {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.sift-from-who > * {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-from-who > b {
+  flex-shrink: 4;
+}
+.sift-from b,
+.sift-from-menu b {
+  font-weight: 500;
+  color: var(--fg);
+}
+.sift-from > svg {
+  flex-shrink: 0;
+  color: var(--fg-3);
+}
+.sift-from-menu {
+  /* Above the message it belongs to, like every menu. */
+  z-index: 60;
+}
+.sift-from-menu > div {
+  min-width: min(300px, var(--available-width));
+  max-width: min(520px, var(--available-width));
+  max-height: min(420px, var(--available-height));
+  padding: 4px;
+  overflow-y: auto;
+  background: var(--bg-elevated);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-popover);
+}
+.sift-from-menu > div:focus {
+  outline: none;
+}
+.sift-from-menu [data-grouped] > [role='group'] + [role='group'] {
+  padding-top: 4px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.sift-from-menu [role='option'] {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--fg-2);
+  cursor: default;
+  border-radius: 5px;
+}
+.sift-from-menu [role='option'] > .sift-from-who {
+  grid-column: 2;
+}
+.sift-from-menu [role='option'] > span[aria-hidden] {
+  display: inline-flex;
+  grid-column: 1;
+  color: var(--fg);
+}
+.sift-from-menu [role='option'][data-highlighted] {
+  background: var(--bg-row-hover);
+}
+.sift-from-menu [role='option']:focus-visible {
+  box-shadow: none;
+}
+.sift-from-menu em {
+  grid-column: 3;
+  margin-left: 12px;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--warning-text);
+}
+.sift-from-note {
+  padding: 8px 16px 9px 76px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--warning-text);
+  border-bottom: 1px solid var(--border);
+}
+.sift-from-note .sift-link {
+  margin-right: 10px;
+  font-size: 12.5px;
+}

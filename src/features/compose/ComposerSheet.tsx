@@ -49,7 +49,15 @@ import { useSettings } from '../../stores/settingsStore';
 import { useUi } from '../../stores/uiStore';
 import { useView } from '../../stores/viewStore';
 import { firstInvalid, mergeRecipients, parseAddressList } from './recipients';
-import { SignatureBlock, applySignature, composedBodyHtml, signatureSource } from './signature';
+import { FromRow, type From } from '../addresses/FromRow';
+import { ownAddresses, senderOf } from '../addresses/senders';
+import {
+  SignatureBlock,
+  applySignature,
+  composedBodyHtml,
+  signatureSource,
+  swapSignature,
+} from './signature';
 import { basename, errorReason, stagingFailureMessage, useNativeDropListener } from './attachDrop';
 import { escapeHtml, htmlToPlainText, ownWords } from './plainText';
 import { readLastSender, rememberLastSender, resolveComposeAccount } from './composeAccount';
@@ -131,7 +139,15 @@ export function ComposerSheet({
   const [showCc, setShowCc] = useState(false);
   const [showBcc, setShowBcc] = useState(false);
   const [subject, setSubject] = useState('');
+  /** The account it is written from, and which of its addresses. */
   const [from, setFrom] = useState('');
+  const [fromEmail, setFromEmail] = useState('');
+  const fromEmailRef = useRef('');
+  const writeFrom = useCallback((next: From) => {
+    fromEmailRef.current = next.email;
+    setFrom(next.accountId);
+    setFromEmail(next.email);
+  }, []);
   const [activeMode, setActiveMode] = useState(mode);
   const [atts, setAtts] = useState<AttachmentRef[]>([]);
   const [pending, setPending] = useState<{ path: string; name: string }[]>([]);
@@ -209,62 +225,47 @@ export function ComposerSheet({
   /** True once the body may be typed into: a late fetch cannot land after this. */
   const readyRef = useRef(false);
 
-  const accountEmail = useCallback((id: string) => accounts.find((a) => a.id === id)?.email, [accounts]);
-  /**
-   * Every address this installation owns. The sending account is the verified
-   * identity that matters, and the other configured accounts are the user's
-   * addresses too — a reply-all must never address them.
-   */
-  const identitiesOf = useCallback(
-    (id: string): string[] => {
-      const emails = accounts.map((a) => a.email);
-      const own = accounts.find((x) => x.id === id)?.email;
-      return own && !emails.includes(own) ? [own, ...emails] : emails;
-    },
-    [accounts],
-  );
+  /** A stored draft without an address is from the main one. */
+  const mainEmail = useCallback((id: string) => accounts.find((a) => a.id === id)?.email ?? '', [accounts]);
 
   const queueRef = useRef<DraftSaveQueue | null>(null);
-  const startQueue = useCallback(
-    (initial?: Draft) => {
-      if (queueRef.current) return queueRef.current;
-      queueRef.current = new DraftSaveQueue({
-        localId: localIdRef.current,
-        initial,
-        debounceMs: AUTOSAVE_MS,
-        onStatus: setSaveStatus,
-        build: () => ({
-          ...idFields.current,
-          fromEmail: accountEmail(idFields.current.accountId),
-          mode: modeRef.current,
-          toJson: recipientRef.current.to,
-          ccJson: recipientRef.current.cc,
-          bccJson: recipientRef.current.bcc,
-          subject: subjectRef.current,
-          // Never a half-written draft: what was there before counts until it is done.
-          bodyHtml: heldHtml.current ?? editorRef.current?.getHTML() ?? '',
-          attachmentsJson: attsRef.current,
-        }),
-        save: async (draft) => {
-          try {
-            return await api.drafts_upsert({
-              draft,
-              expectedRevision: queueRef.current?.acknowledgedRevision ?? 0,
-            });
-          } catch (e) {
-            const err = readSiftError(e);
-            if (err.code === 'draft_queued') {
-              if (!leftRef.current) toast.error(err.message);
-              leftRef.current = err.message;
-            }
-            throw e;
+  const startQueue = useCallback((initial?: Draft) => {
+    if (queueRef.current) return queueRef.current;
+    queueRef.current = new DraftSaveQueue({
+      localId: localIdRef.current,
+      initial,
+      debounceMs: AUTOSAVE_MS,
+      onStatus: setSaveStatus,
+      build: () => ({
+        ...idFields.current,
+        fromEmail: fromEmailRef.current || undefined,
+        mode: modeRef.current,
+        toJson: recipientRef.current.to,
+        ccJson: recipientRef.current.cc,
+        bccJson: recipientRef.current.bcc,
+        subject: subjectRef.current,
+        // Never a half-written draft: what was there before counts until it is done.
+        bodyHtml: heldHtml.current ?? editorRef.current?.getHTML() ?? '',
+        attachmentsJson: attsRef.current,
+      }),
+      save: async (draft) => {
+        try {
+          return await api.drafts_upsert({
+            draft,
+            expectedRevision: queueRef.current?.acknowledgedRevision ?? 0,
+          });
+        } catch (e) {
+          const err = readSiftError(e);
+          if (err.code === 'draft_queued') {
+            if (!leftRef.current) toast.error(err.message);
+            leftRef.current = err.message;
           }
-        },
-      });
-      return queueRef.current;
-    },
-    [accountEmail],
-  );
+          throw e;
+        }
+      },
+    });
+    return queueRef.current;
+  }, []);
 
   /** All there is in the message, to tell whether anything was changed. */
   const contentKey = useCallback(
@@ -306,6 +307,7 @@ export function ComposerSheet({
     content: prefill?.body ? textToHtml(prefill.body) : '',
     editable: false,
     editorProps: {
+      attributes: { 'aria-label': 'Message' },
       // Plain-text mode never lets pasted markup carry formatting in.
       transformPastedHTML: (html) => (plainRef.current ? escapeHtml(htmlToPlainText(html)) : html),
       // A click on the empty part below goes on with the text, not after the
@@ -374,18 +376,23 @@ export function ComposerSheet({
         enabledIds,
         lastSender: readLastSender(),
       });
-    if (id) setFrom(id);
-  }, [activeMode, from, accounts, accountScope, enabledIds, prefill]);
+    const sender = senderOf(accounts, id);
+    if (sender) writeFrom(sender);
+  }, [activeMode, from, accounts, accountScope, enabledIds, prefill, writeFrom]);
 
   useEffect(() => {
     idFields.current = { ...idFields.current, accountId: from };
   }, [from]);
 
-  const changeFrom = (id: string) => {
-    setFrom(id);
-    rememberLastSender(id);
-    sigAppliedRef.current = id;
-    if (editor && quoted !== 'loading') applySignature(editor, signatureSource(accounts, id));
+  const changeFrom = (next: From) => {
+    const before = signatureSource(accounts, from, fromEmail);
+    writeFrom(next);
+    idFields.current = { ...idFields.current, accountId: next.accountId };
+    rememberLastSender(next.accountId);
+    sigAppliedRef.current = next.accountId;
+    if (editor && quoted !== 'loading') {
+      swapSignature(editor, before, signatureSource(accounts, next.accountId, next.email));
+    }
     markChanged();
   };
 
@@ -397,8 +404,8 @@ export function ComposerSheet({
     if (!editor || !from || !accounts.length || sigAppliedRef.current === from) return;
     if (!contentReadyRef.current) return;
     sigAppliedRef.current = from;
-    applySignature(editor, signatureSource(accounts, from));
-  }, [editor, from, accounts]);
+    applySignature(editor, signatureSource(accounts, from, fromEmail));
+  }, [editor, from, fromEmail, accounts]);
 
   // ---- reopening a stored draft (P5.2) -----------------------------------
   useEffect(() => {
@@ -419,7 +426,7 @@ export function ComposerSheet({
         setShowBcc((d.bccJson ?? []).length > 0);
         setSubject(d.subject ?? '');
         subjectRef.current = d.subject ?? '';
-        setFrom(d.accountId);
+        writeFrom({ accountId: d.accountId, email: d.fromEmail || mainEmail(d.accountId) });
         setActiveMode(d.mode || mode);
         setScheduled(scheduledFor(d));
         attsRef.current = d.attachmentsJson ?? [];
@@ -497,8 +504,11 @@ export function ComposerSheet({
           return;
         }
         setParent(p);
-        setFrom(detail.accountId);
-        const identities = identitiesOf(detail.accountId);
+        // From the address it came to. Only the user changes that afterwards.
+        const sender =
+          senderOf(accounts, detail.accountId, p.replyFrom) ?? senderOf(accounts, detail.accountId);
+        writeFrom(sender ?? { accountId: detail.accountId, email: '' });
+        const identities = ownAddresses(accounts);
         if (mode === 'forward') {
           setSubject(forwardSubject(p.subject));
           subjectRef.current = forwardSubject(p.subject);
@@ -546,7 +556,7 @@ export function ComposerSheet({
           delay = Math.min(delay * 2, 800);
         }
         if (cancelled) return;
-        const raw = signatureSource(accounts, detail.accountId);
+        const raw = sender?.signature ?? '';
         const available = !!body && body.state === 'ready' && !!(body.html || body.text);
         const block = available
           ? mode === 'forward'
@@ -1015,7 +1025,7 @@ export function ComposerSheet({
       setShowBcc((d.bccJson ?? []).length > 0);
       setSubject(d.subject ?? '');
       subjectRef.current = d.subject ?? '';
-      setFrom(d.accountId);
+      writeFrom({ accountId: d.accountId, email: d.fromEmail || mainEmail(d.accountId) });
       attsRef.current = d.attachmentsJson ?? [];
       setAtts(d.attachmentsJson ?? []);
       idFields.current = {
@@ -1035,7 +1045,7 @@ export function ComposerSheet({
       q.adopt(d);
       setSaveStatus('saved');
     },
-    [startQueue],
+    [startQueue, mainEmail, writeFrom],
   );
 
   /**
@@ -1407,21 +1417,6 @@ export function ComposerSheet({
               void startQueue().retry();
             }}
           />
-          {accounts.length > 1 && (
-            <select
-              value={from}
-              onChange={(e) => changeFrom(e.target.value)}
-              aria-label="From account"
-              disabled={locked}
-              className="sift-select"
-            >
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.email}
-                </option>
-              ))}
-            </select>
-          )}
           <button
             type="button"
             onClick={() => void close()}
@@ -1440,6 +1435,12 @@ export function ComposerSheet({
             onCancel={() => void unschedule()}
           />
         )}
+
+        <FromRow
+          from={{ accountId: from, email: fromEmail }}
+          disabled={locked || quoted === 'loading'}
+          onChange={changeFrom}
+        />
 
         {FIELDS.map((field) =>
           field === 'to' || (field === 'cc' ? showCc : showBcc) ? (

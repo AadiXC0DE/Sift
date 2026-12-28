@@ -6,6 +6,7 @@ import { useAccounts } from '../../stores/accountsStore';
 import { useUi } from '../../stores/uiStore';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
+import { ownAddresses } from '../addresses/senders';
 import { useAiConnected } from '../ai/aiStore';
 import { ComingRow } from '../at-hand/ComingRow';
 import { useAtHand } from '../at-hand/store';
@@ -243,7 +244,7 @@ function Details({ event: e, now, accountIds }: { event: AgendaEvent; now: numbe
   const connected = useAiConnected();
   const preparing = useOpenEvent((s) => s.preparing);
   const canPrepare = connected && (e.people.length > 0 || e.organizer != null);
-  const mine = useAccounts((s) => s.accounts).map((a) => a.email.toLowerCase());
+  const mine = ownAddresses(useAccounts((s) => s.accounts)).map((e) => e.toLowerCase());
   const guests = e.people.filter(
     (p) => p.email !== e.organizer?.email && !mine.includes(p.email.toLowerCase()),
   );

@@ -1,4 +1,5 @@
 import type React from 'react';
+import { ownerOf } from '../features/addresses/senders';
 import { isFrom, useFaces, type Logo } from '../features/faces/store';
 import { accentHex } from '../lib/colors';
 import { avatarHue, initials } from '../lib/names';
@@ -26,9 +27,7 @@ export function Avatar({
   const logo = useFaces((s) => (theirs ? s.known[theirs] : undefined));
   const waiting = useFaces((s) => theirs !== null && !s.loaded);
   // One person has one colour everywhere, and the user's own is their account's.
-  const own = useAccounts(
-    (s) => s.accounts.find((a) => a.email.toLowerCase() === email.toLowerCase())?.color,
-  );
+  const own = useAccounts((s) => ownerOf(s.accounts, email)?.color);
   if (image)
     return (
       <img

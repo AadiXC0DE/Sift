@@ -1,5 +1,6 @@
 // DTO mirror of src-tauri/src/dto.rs - check-dto-sync.ts enforces field parity.
 import type { ReplyIdea } from '../../features/ai/ipc';
+import type { OwnAddress } from '../../features/addresses/ipc';
 
 import type { Card } from '../../features/at-hand/ipc';
 import type { StepKind } from '../../features/actions/steps';
@@ -22,6 +23,8 @@ export interface Account {
   signature_html?: string | null;
   /** Rust `granted_scope`: what Google actually granted; gates permanent deletion. */
   grantedScope?: string | null;
+  /** The others it writes from. */
+  addresses?: OwnAddress[];
 }
 
 /**
@@ -315,6 +318,8 @@ export interface MessageMeta {
   listUnsubscribe?: ListUnsub;
   /** The organization whose logo it may carry. */
   face?: string;
+  /** Which of several own addresses an answer goes out from. */
+  replyFrom?: string;
 }
 export interface ThreadDetail {
   accountId: string;
@@ -524,6 +529,7 @@ export interface Draft {
 export interface OnTheWay {
   accountId: string;
   localId: string;
+  fromEmail?: string | null;
   opId: number;
   /** `waiting` can be undone, `sending` can't, `sent` is with Gmail. */
   state: 'waiting' | 'sending' | 'sent';

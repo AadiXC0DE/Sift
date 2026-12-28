@@ -13,6 +13,7 @@ import { formatShortcut } from '../../keymap/format';
 import { ShortcutList } from '../../keymap/ShortcutList';
 import { platformWords } from '../../lib/platform';
 import { LogosRow } from '../faces/LogosRow';
+import { AccountAddresses } from '../addresses/AccountAddresses';
 import { SCALES } from '../../lib/scale';
 import { SETTINGS_TABS, useUi } from '../../stores/uiStore';
 import { AiSettings } from '../ai/AiSettings';
@@ -42,13 +43,14 @@ function SetupRow() {
       useKeymapStore.getState().load(),
       useTabs.getState().load(),
       useSnippets.getState().load(true),
+      useAccounts.getState().refresh(),
     ]);
     toast.success('Your setup is in place');
   };
   return (
     <Row
       label="Your setup"
-      hint="Settings, themes, tabs, rules, actions, shortcuts and snippets, in one file. No mail, accounts or passwords."
+      hint="Settings, themes, tabs, rules, actions, shortcuts, snippets, and your addresses with their signatures, in one file. No mail or passwords."
     >
       <div style={{ display: 'flex', gap: 8 }}>
         <Button
@@ -263,6 +265,7 @@ function AccountSettingsRow({ account }: { account: Account }) {
           </Button>
         </div>
       )}
+      <AccountAddresses account={account} />
     </div>
   );
 }

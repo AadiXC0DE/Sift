@@ -1,4 +1,6 @@
 import { Node, type Editor } from '@tiptap/react';
+import { DOMParser as Reader } from '@tiptap/pm/model';
+import { senderOf } from '../addresses/senders';
 import { ownRange } from './ownText';
 import type { Account } from '../../app/ipc/types';
 
@@ -17,13 +19,9 @@ export const SignatureBlock = Node.create({
   renderHTML: () => ['div', { [SIGNATURE_ATTR]: '1' }, 0],
 });
 
-/** The account's raw signature HTML, or '' when none is configured. */
-export function signatureSource(
-  accounts: Pick<Account, 'id' | 'signature_html'>[],
-  accountId: string,
-): string {
-  return accounts.find((a) => a.id === accountId)?.signature_html?.trim() ?? '';
-}
+/** The signature of an address, or '' when it has none. */
+export const signatureSource = (accounts: Account[], accountId: string, email?: string): string =>
+  senderOf(accounts, accountId, email)?.signature ?? '';
 
 /** A signature wrapped in the marked block, ready to insert into the body. */
 export function wrapSignature(raw: string): string {
@@ -76,4 +74,26 @@ export function applySignature(editor: Editor, raw: string): void {
     return;
   }
   if (raw) editor.chain().insertContentAt(signatureInsertPos(editor.state.doc), wrapSignature(raw)).run();
+}
+
+/** A signature the way the editor stores it. */
+function read(editor: Editor, raw: string) {
+  const holder = document.createElement('div');
+  holder.innerHTML = wrapSignature(raw);
+  return Reader.fromSchema(editor.schema).parse(holder).firstChild;
+}
+
+/**
+ * Put the signature of another address in place of the one that is there. Words
+ * the user wrote into it are theirs, so it stays as it is then, and one they
+ * took out stays out.
+ */
+export function swapSignature(editor: Editor, before: string, after: string): void {
+  const range = findSignatureRange(editor.state.doc);
+  if (!before) {
+    if (!range) applySignature(editor, after);
+    return;
+  }
+  const there = range && editor.state.doc.nodeAt(range.from);
+  if (there && read(editor, before)?.eq(there)) applySignature(editor, after);
 }

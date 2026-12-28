@@ -15,9 +15,11 @@ import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import { hasBlockingSurface } from '../../ui/overlayStack';
+import { ownAddresses } from '../addresses/senders';
 import { aiName, useAi } from '../ai/aiStore';
 import { findPlaceholders } from '../ai/answer';
 import { ChooseAi } from '../ai/AiSettings';
+import { isIdentity } from '../compose/replyContext';
 import { FactLine } from '../facts/FactLine';
 import { piecesOf, titleOf } from '../facts/facts';
 import { markDone } from '../prepared/done';
@@ -26,7 +28,7 @@ import { rowKey } from '../thread-list/threadWindow';
 import { dueText } from './due';
 import type { Ready } from './ipc';
 import { Learned } from './Learned';
-import { peopleFor, sendReply } from './sendReply';
+import { peopleFor, senderFor, sendReply } from './sendReply';
 import { helps, refOf, useForYou, useReady } from './store';
 import { Tidy } from './Tidy';
 
@@ -196,10 +198,12 @@ function List({ accountIds }: { accountIds: string[] }) {
 
 function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow: () => void }) {
   const { row, replies, kind, promise } = item;
-  const own = useAccounts((s) => s.accounts.find((a) => a.id === row.accountId)?.email);
+  const account = useAccounts((s) => s.accounts.find((a) => a.id === row.accountId));
+  const own = account ? ownAddresses([account]) : [];
   const [chosen, setChosen] = useState(0);
   const [sending, setSending] = useState(false);
   const [people, setPeople] = useState<Address[]>([]);
+  const [from, setFrom] = useState<string>();
   const reply = replies[chosen] ?? replies[0];
   const due = promise?.due ? dueText(promise.due) : null;
   const gaps = reply ? findPlaceholders(reply.text) : [];
@@ -213,7 +217,9 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
       .thread_get(accountId, threadId)
       .then(({ messages }) => {
         const { to, cc } = peopleFor(item, messages);
-        if (live) setPeople([...to, ...cc]);
+        if (!live) return;
+        setPeople([...to, ...cc]);
+        setFrom(senderFor(accountId, messages)?.email);
       })
       .catch(() => {});
     return () => {
@@ -252,10 +258,9 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
   }, [current, reply]);
 
   const who =
-    ((kind === 'followUp' || kind === 'promise') && own ? recipientsLabel(row.participants, [own]) : null) ??
+    (kind === 'followUp' || kind === 'promise' ? recipientsLabel(row.participants, own) : null) ??
     participantsLabel(row.participants, 1);
-  const picture =
-    row.participants.find((p) => p.e.toLowerCase() !== own?.toLowerCase()) ?? row.participants[0];
+  const picture = row.participants.find((p) => !isIdentity(p, own)) ?? row.participants[0];
   return (
     <article
       className="sift-for-you-item"
@@ -289,7 +294,10 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
           )}
           {reply && (
             <blockquote>
-              <small>To {people.map((p) => p.e).join(', ') || '…'}</small>
+              <small>
+                To {people.map((p) => p.e).join(', ') || '…'}
+                {own.length > 1 && from && `, from ${from}`}
+              </small>
               {piecesOf(reply.text, reply.facts ?? []).map((piece, n) =>
                 typeof piece === 'string' ? (
                   piece

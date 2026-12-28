@@ -4,6 +4,7 @@
  */
 import mail from '../../src-tauri/assets/demo-mail.json';
 import type { Address, AttachmentMeta } from '../../src/app/ipc/types';
+import { ownAddress } from './addresses';
 import { demoListMail } from './cleanup';
 import { faceOf } from './faces';
 import { account, FIXED_NOW, label, seedDatabase, type FixtureDb, type FixtureMessage } from './dataset';
@@ -53,6 +54,7 @@ export function demoDatabase(): FixtureDb {
   db.accounts = mail.accounts.map((a, i) => ({
     ...account(a.id, a.email, a.name, a.color, i),
     signature_html: a.signature || null,
+    addresses: (a.addresses ?? []).map(({ email, ...more }) => ownAddress(email, more)),
   }));
   const messages = (mail.messages as DemoMessage[]).map((m): FixtureMessage => {
     const attachments: AttachmentMeta[] = (m.attachments ?? []).map((a, i) => ({

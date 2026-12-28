@@ -6,8 +6,10 @@ import { formatRowDate } from '../../lib/dates';
 import { participantsLabel, recipientsLabel } from '../../lib/names';
 import { labelKey, useLabels } from '../../stores/labelsStore';
 import { accentHex } from '../../lib/colors';
+import { useAccounts } from '../../stores/accountsStore';
 import { useSettings } from '../../stores/settingsStore';
 import { decodeRfc2047 } from '../../lib/rfc2047';
+import { ownAddresses } from '../addresses/senders';
 import { isMine } from '../people/personStore';
 import { rowHeightForDensity } from './rowHeight';
 import { rowKey } from './threadWindow';
@@ -145,7 +147,8 @@ export const ThreadRowView = memo(function ThreadRowView({
   // A conversation the reader sent is headed by its recipients, not by the
   // account that sent it (P3.6).
   const sent = row.waiting === 'them' || (row.labelIds.includes('SENT') && !row.labelIds.includes('INBOX'));
-  const recipients = sent && accountLabel ? recipientsLabel(row.participants, [accountLabel]) : null;
+  const own = () => [accountLabel ?? '', ...ownAddresses(useAccounts.getState().accounts)];
+  const recipients = sent && accountLabel ? recipientsLabel(row.participants, own()) : null;
   const headline = recipients ?? participantsLabel(row.participants, 1);
   // The other side: a picture of the reader says nothing about the conversation.
   const pictured = row.participants.find((p) => !isMine(p.e)) ?? row.participants[0];
