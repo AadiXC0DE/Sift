@@ -313,6 +313,7 @@ fn notice(account: &str, thread: &str, message: &str, from: &str) -> Notice {
         subject: "Hello".into(),
         in_inbox: true,
         is_vip: false,
+        code: None,
     }
 }
 

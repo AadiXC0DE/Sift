@@ -232,6 +232,7 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             tauri::async_runtime::spawn(crate::prepared::run(app.app_handle().clone()));
             tauri::async_runtime::spawn(crate::sorting::run(app.app_handle().clone()));
             tauri::async_runtime::spawn(crate::follow_ups::run(app.app_handle().clone()));
+            tauri::async_runtime::spawn(crate::rules::run(app.app_handle().clone()));
             tauri::async_runtime::spawn(crate::promises::run(app.app_handle().clone()));
             tauri::async_runtime::spawn(crate::lessons::run(app.app_handle().clone()));
             tauri::async_runtime::spawn(crate::faces::run(app.app_handle().clone()));
@@ -421,6 +422,14 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::rules::rules_apply_existing,
             commands::rules::rule_block_sender,
             commands::rules::rules_diagnostics,
+            commands::rules::rules_order,
+            commands::rules::rules_did,
+            commands::rules::rules_log,
+            commands::rules::rules_undo,
+            commands::rules::rules_status,
+            commands::rules::rules_agree,
+            commands::rules::rules_retry,
+            commands::rules::rules_try,
             commands::notifications::notifications_state,
             commands::notifications::notifications_enable,
             commands::notifications::notifications_update,

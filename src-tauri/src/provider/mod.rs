@@ -227,6 +227,8 @@ pub trait SyncSink: Send + Sync {
     async fn defer_body(&self, r: &MessageRef) -> Result<()>;
     async fn store_body(&self, b: BodyPut) -> Result<()>;
     async fn store_attachment(&self, a: AttPut) -> Result<()>;
+    /// Keep what a message says that somebody needs. See `at_hand`.
+    async fn store_facts(&self, r: &MessageRef, source: crate::at_hand::store::Source);
     // -- account state --------------------------------------------------------
     async fn set_history_id(&self, account: &str, hid: &str) -> Result<()>;
     async fn set_sync_state(&self, account: &str, state: &str) -> Result<()>;
@@ -439,6 +441,9 @@ impl SyncSink for DbSink {
     async fn store_attachment(&self, a: AttPut) -> Result<()> {
         self.db.attachments_put(a).await
     }
+    async fn store_facts(&self, r: &MessageRef, source: crate::at_hand::store::Source) {
+        crate::at_hand::store::take(&self.db, r, source).await
+    }
     async fn set_history_id(&self, account: &str, hid: &str) -> Result<()> {
         self.db
             .accounts_set_history(account, hid, crate::db::now_ms())
@@ -582,6 +587,8 @@ pub async fn store_parsed(
         })
         .await?;
     }
+    // Before the body: whoever sees that has the cards that belong to it.
+    sink.store_facts(r, crate::at_hand::arrival::source_of(parsed)).await;
     sink.store_body(crate::db::bodies::BodyPut {
         account_id: r.account_id.clone(),
         message_id: message_id.to_string(),

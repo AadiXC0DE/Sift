@@ -1,0 +1,410 @@
+Mail that looks as if it carried a fact and doesn't. Everything here must
+give nothing at all.
+
+=== a magic link
+from: Quillo <auth@quillo.example>
+subject: Sign in to Quillo
+---
+<p>Click the button below to sign in. The link expires in 10 minutes and can be used once.</p><p><a href="https://quillo.example/auth?code=482913&t=77123456">Sign in to Quillo</a></p><p>If the button doesn't work, copy this address: https://quillo.example/auth?code=482913&t=77123456</p>
+
+=== a link to confirm an address
+from: Fernway <hello@fernway.example>
+subject: Verify your email address
+---
+<p>Thanks for signing up! Please verify your email address by clicking the button.</p><p><a href="https://fernway.example/v/558812">Verify email</a></p><p>Fernway Inc., 548 Market St PMB 72296, San Francisco, CA 94104</p>
+
+=== a promo code
+from: Möbelei <news@moebelei.example>
+subject: Your code for 20 % off
+---
+<h1>20 % off everything</h1><p>Use code WINTER20 at checkout.</p><p>Your personal discount code:</p><p>482913</p><p>Valid until 31 December. Sign in to your account to see your points.</p>
+
+=== a gift card
+from: Bokhandeln <gift@bokhandeln.example>
+subject: You received a gift card
+---
+<p>Emil sent you a gift card worth 500 kr.</p><p>Gift card code</p><p>7X4K-99QD</p><p>PIN: 4821</p><p>Log in to add it to your account.</p>
+
+=== an order number
+from: Hearth & Loom <orders@hearthloom.example>
+subject: Order confirmation 482913
+---
+<p>Thank you for your order!</p><p>Order number</p><p>482913</p><p>We’ll write again when it is on its way. Log in to your account to see your order.</p>
+
+=== a security notice
+from: Halden Bank <security@halden.example>
+subject: Your security code was changed
+---
+The security code for your account was changed on 27 December 2026 at 14:02.
+If this wasn't you, call 0771 22 44 88 at once. Reference: 20261227-5512.
+
+=== a new sign-in
+from: Beacon <no-reply@beacon.example>
+subject: New sign-in to your account
+---
+<p>We noticed a new sign-in to your account.</p><p>Device: Pixel 9<br>IP: 198.51.100.23<br>When: 27 December 2026, 14:22</p><p>If this was you, you don’t need to do anything.</p><p>Beacon Labs, 94107 San Francisco</p>
+
+=== a password reset by link
+from: Marlow <hi@marlow.example>
+subject: Reset your password
+---
+Somebody asked to reset the password of your account. This link works for 60 minutes:
+https://marlow.example/reset/902817264
+Marlow, 2027 Harbor Way, Suite 4400, Oakland 94607
+
+=== a code we sent elsewhere
+from: Pinecone Pay <pay@pinecone.example>
+subject: We texted you a verification code
+---
+We sent a verification code to your phone ending in 4821. Enter it in the app to go on.
+Didn't get it? Wait 60 seconds and ask for a new one.
+
+=== a meeting
+from: Priya Raman <priya@harborstudio.example>
+subject: Kickoff call
+---
+Hi all,
+Join by phone: +46 8 123 456 78
+Meeting ID: 884 2213 7745
+Passcode: 482913
+See you on Tuesday at 10.
+Priya
+
+=== a door code
+from: Staywell <host@staywell.example>
+subject: How to get in
+---
+<p>Welcome to Lisbon! The door code is 4821 and the flat is on floor 3.</p><p>Wi-Fi password: sunny-river-2026</p>
+
+=== a colleague about code
+from: Tomás Rey <tomas@harborstudio.example>
+subject: Code review
+---
+Can you look at the code in PR 48291 before you log in to staging? The error code 500123 comes from line 1182.
+Thanks!
+
+=== a receipt with an authorization code
+from: Lampa Stores <receipt@lampa.example>
+subject: Your receipt
+---
+<p>Thank you for your purchase.</p><p>Total: €48.20<br>Card: **** 8832<br>Authorization code: 082734<br>Terminal ID: 55120934</p>
+
+=== a booking code
+from: Skyline Rail <biljett@skylinerail.example>
+subject: Your booking
+---
+Your booking code is K7PWQX. Log in with this code and your surname to choose a seat.
+
+=== a tax code
+from: HMRC-like Office <noreply@taxoffice.example>
+subject: Your new tax code
+---
+Your tax code is 1257L for the year 2026 to 2027. Sign in to your personal tax account to see why.
+
+=== a student number
+from: Lund Library <library@lund.example>
+subject: Your library card
+---
+Your card number is 20264821 and your PIN is the last 4 digits of your phone number. Log in to see your loans.
+
+=== a newsletter about security
+from: The Weekly Lock <news@weeklylock.example>
+subject: Why one-time codes are going away
+---
+<p>One-time codes had a good run. In 2024, 63 % of phishing kits could read them, says a study of 48,291 cases.</p><p>What comes next are passkeys. Read on in issue 204.</p>
+
+=== a support ticket
+from: Notable Support <support@notable.example>
+subject: [#482913] We received your request
+---
+Hi Nora,
+We received your request about signing in. Your ticket number is 482913.
+We answer within 24 hours.
+
+=== two codes
+from: Ironvault <no-reply@ironvault.example>
+subject: Your backup codes
+---
+Keep these backup codes in a safe place. Each can be used once to sign in:
+4821 9937
+5512 0471
+7730 1852
+2047 7165
+
+=== a year alone
+from: Opal <team@opal.example>
+subject: Your account in review
+---
+<p>Verify what you achieved this year</p><h1>2026</h1><p>You signed in 212 times.</p>
+
+=== a survey
+from: Tram <ride@tram.example>
+subject: How was your ride?
+---
+Your ride with Emil on 27 December cost 128 kr. Rate it from 1 to 5.
+Ride 7741209. Verify your number in the app to get receipts by text.
+
+=== a phone number to verify
+from: Sjöbanken <kundservice@sjobanken.example>
+subject: Verifiera dina uppgifter
+---
+Hej Nora! Logga in och verifiera dina uppgifter senast 31 januari. Frågor? Ring 0771-22 44 88.
+Clearingnummer 8327, kontonummer 482 913 551.
+
+=== a German promotion
+from: Bücherstube <news@buecherstube.example>
+subject: Dein Gutscheincode
+---
+Dein Gutscheincode: 482913. Melde dich an und spare 5 Euro bis zum 31.12.2026.
+
+=== a French order
+from: Marché Vert <bonjour@marchevert.example>
+subject: Votre commande 902817
+---
+Bonjour Nora, votre commande 902817 est bien enregistrée. Connectez-vous pour la suivre. Code postal : 75007.
+
+=== a Spanish coupon
+from: Tienda Sol <ofertas@tiendasol.example>
+subject: Tu código de descuento
+---
+Tu código de descuento es SOL482. Inicia sesión y ahorra 10 € antes del 31/12/2026.
+
+=== a Japanese coupon
+from: 本の森 <info@honnomori.example>
+subject: クーポンコードのお知らせ
+---
+クーポンコード：482913
+ログインしてご利用ください。有効期限は2027年1月31日です。
+
+=== a Chinese order
+from: 云上商城 <service@yunshang.example>
+subject: 您的订单已提交
+---
+您的订单号：20261227482913，登录后可查看详情。客服电话 400-820-8820。
+
+=== a postcode
+from: Paper Lantern <hello@paperlantern.example>
+subject: Please confirm your address
+---
+Please log in and confirm your address:
+Nora Lindqvist
+Hamngatan 12
+411 14
+Göteborg
+
+=== an application number
+from: Migration Office <noreply@migration.example>
+subject: Your application
+---
+Your application number is 48291377. Sign in with your identity card to follow it. Your control number: 551209.
+
+=== a wifi voucher
+from: Hotel Astor <frontdesk@astor.example>
+subject: Wi-Fi for your stay
+---
+Your voucher for the guest network: 5512-0947. Log in at the page that opens by itself. Room 4418.
+
+=== a licence key
+from: Drawly <sales@drawly.example>
+subject: Your Drawly license
+---
+<p>Thank you for buying Drawly.</p><p>License key</p><p>9KQ2-7XMD-P4RT-2WZL</p><p>Sign in to download the app. Invoice DR-20418 is attached.</p>
+
+=== a version
+from: Coder Hub <noreply@coderhub.example>
+subject: Release 4.18.2027 is out
+---
+Build 482913 adds a new login screen and fixes the verification email. SHA 7F3K9A.
+
+=== a poll about codes
+from: Kestrel <hello@kestrel.example>
+subject: Help us make sign-in better
+---
+Last month 482913 people used a sign-in code. Would you rather use a passkey? Answer 3 questions.
+
+=== a code that is only announced
+from: Banque Azur <noreply@azur.example>
+subject: Votre nouveau code secret
+---
+Bonjour, votre code secret vous sera envoyé par courrier sous 5 jours ouvrés à : 12 rue de Lille, 75007 Paris.
+
+=== a reference to give on the phone
+from: Halden Bank <kundservice@halden.example>
+subject: Your call with us
+---
+Please have your reference 482913 ready when you call. We will never ask for your security code.
+
+=== a number to track without a check digit
+from: Swiftly <news@swiftly.example>
+subject: Your parcel
+---
+Your parcel 1Z999AA10123456785 could not be found. Please check the number and try again.
+
+=== UPS writes about prices
+from: UPS News <news@ups-news.example>
+subject: New rates for 2027
+---
+Shipping rates change on January 4, 2027. Call 1-800-742-5877 with questions about account 482913551.
+
+=== twelve digits that pass
+from: Office Depot-like Store <orders@officestore.example>
+subject: Thanks for your order
+---
+Your order 986578788855 is being packed. Free shipping over $50. Expected to ship on January 4.
+
+=== a return label
+from: Hearth & Loom <returns@hearthloom.example>
+subject: Your return label
+---
+Print this return label and drop the parcel at any UPS point. 1Z999AA10123456784
+
+=== an ISBN
+from: Bokhandeln <tips@bokhandeln.example>
+subject: Three books for January
+---
+"The Tide" (ISBN 9781402894626), hardcover, 249 kr. Free delivery until 4 January.
+
+=== a meeting that isn't a trip
+from: Priya Raman <priya@harborstudio.example>
+subject: Flight options for Lisbon
+---
+Hi Nora, I found LH 1166 on 3 January at 09:05 for €184 and TP 539 at 13:20 for €152. Which one do you like?
+
+=== a travel newsletter
+from: SkyHop <deals@skyhop.example>
+subject: Barcelona from €29
+---
+<script type="application/ld+json">{"@context":"http://schema.org","@type":"Offer","price":"29.00","priceCurrency":"EUR","validThrough":"2027-01-04"}</script><p>Fly from Copenhagen to Barcelona from €29 one way. Book by 4 January.</p>
+
+=== a flight without a time
+from: Sketchy Travel <hello@sketchy.example>
+subject: Your trip
+---
+<script type="application/ld+json">{"@type":"FlightReservation","reservationNumber":"{{pnr}}","reservationFor":{"@type":"Flight","departureAirport":{"iataCode":"FRA"},"arrivalAirport":{"iataCode":"LIS"},"departureTime":"{{departure}}"}}</script><p>Hello {{first_name}}</p>
+
+=== a booking years ago
+from: Tavolo <news@tavolo.example>
+subject: Five years ago today
+---
+<script type="application/ld+json">{"@type":"FoodEstablishmentReservation","startTime":"2021-12-27T19:30:00+01:00","reservationFor":{"@type":"FoodEstablishment","name":"Osteria Lume"}}</script><p>Remember this evening?</p>
+
+=== an event somebody may like
+from: Bilett <tips@bilett.example>
+subject: Low Tide comes to Stockholm
+---
+<script type="application/ld+json">{"@type":"Event","name":"Low Tide","startDate":"2027-03-05T20:00:00+01:00","location":{"@type":"Place","name":"Kulturhuset"}}</script><p>Tickets from 420 kr. On sale on 4 January.</p>
+
+=== a broken script
+from: Lumen Lamps <shipping@lumenlamps.example>
+subject: Hello
+---
+<script type="application/ld+json">{"@type":"ParcelDelivery","trackingNumber":</script><p>Hello</p>
+
+=== a parcel with a script as its link
+from: Sketchy Shop <hello@sketchy.example>
+subject: Hello
+---
+<script type="application/ld+json">{"@type":"ParcelDelivery","trackingUrl":"javascript:alert(1)","carrier":{"name":"null"}}</script><p>Hello</p>
+
+=== a paid invoice
+from: Fjord Mobil <billing@fjordmobil.example>
+subject: Payment received
+---
+Thank you for your payment of €29.90 for invoice 4471120. Due date was 10 January 2027. Amount due: €0.00.
+
+=== an invoice that pays itself
+from: Notable <billing@notable.example>
+subject: Your invoice for December
+---
+Invoice number: NB-20418
+Amount due: $12.00
+Due date: January 1, 2027
+Your card ending 8832 will be charged automatically.
+
+=== a direct debit
+from: Stadtwerke Elbe <rechnung@swelbe.example>
+subject: Ihre Rechnung Nr. 90077124
+---
+Rechnungsbetrag: 64,10 EUR
+Fällig am: 15.01.2027
+Der Betrag wird von Ihrem Konto abgebucht.
+
+=== a bill whose day could be two days
+from: Bright Dental <billing@brightdental.example>
+subject: Your invoice
+---
+Invoice 55120
+Amount due: £84.20
+Due date: 03/04/2027
+
+=== a quote
+from: Emil Kvist <emil@studiokvist.example>
+subject: Estimate for the website
+---
+Hi Nora, here is the estimate: total amount €4,800.00. It is valid until 31 January 2027. An invoice comes later, due on delivery.
+
+=== a card statement
+from: Halden Card <card@halden.example>
+subject: Your statement is ready
+---
+Statement balance: $1,204.55
+Minimum payment due: $35.00
+Payment due date: January 24, 2027
+
+=== a sale that ends
+from: Möbelei <news@moebelei.example>
+subject: Last days of the sale
+---
+Sofa Alma, now €499.00 instead of €899.00. The offer ends on 4 January 2027. Pay later with Klarna-like invoice.
+
+=== a deadline without money
+from: Migration Office <noreply@migration.example>
+subject: Documents due
+---
+Your documents are due on 14 January 2027. Bring your passport and proof of payment.
+
+=== rent talk between friends
+from: Emil Kvist <emil@studiokvist.example>
+subject: Re: rent
+---
+I paid €640 on the 1st. Can you send me your half when you can? No rush, next Friday is fine.
+
+=== a contest
+from: Radio Sund <tavling@radiosund.example>
+subject: Du är med i dragningen
+---
+Hej! Din kod i dragningen är 482913. Vinnaren meddelas den 4 januari 2027 klockan 12.
+
+=== a code in what somebody quotes
+from: Nora Lindqvist <nora.lindqvist@post.example>
+subject: Re: Sign in to Fernway
+---
+Is this mail from you? I didn't try to sign in.
+
+On Sun, 27 Dec 2026 at 14:02, Fernway wrote:
+> Your verification code is 482913.
+> It expires in 10 minutes.
+
+=== a survey about parcels
+from: PostNord <enkat@postnord.example>
+subject: How was your delivery?
+---
+Your parcel was delivered. How did we do? Answer 3 questions before 4 January and win 500 kr.
+
+=== a calendar of deliveries
+from: Veggie Box <hej@veggiebox.example>
+subject: Your next box
+---
+Your next box is planned for Tuesday, 5 January. Change it before Thursday. This week: carrots 1 kg, apples 2 kg, 6 eggs.
+
+=== a password that was generated
+from: School Portal <admin@schoolportal.example>
+subject: Your account
+---
+Your user name is nora.l and your temporary password is Tq7-pL2x9. Sign in and choose your own. School code 55120.
+
+=== a hospital
+from: Ystad Clinic <kallelse@ystadclinic.example>
+subject: Your appointment
+---
+You have an appointment on 14 January 2027 at 08:20, room 214. Bring your ID. The patient fee is 250 kr. Call 0411-55 12 09 to change it.

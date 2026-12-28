@@ -232,8 +232,12 @@ pub async fn thread_get(
     let messages = crate::faces::mark_messages(&state.db, &account_id, messages).await;
     let prepared = crate::prepared::of_thread(&state.db, &account_id, &thread_id).await?;
     let in_tab = crate::sorting::of_thread(&state.db, &account_id, &thread_id).await?;
+    let rules = crate::rules::log::of_thread(&state.db, &account_id, &thread_id).await?;
+    let by_rules = crate::rules::replies::of_thread(&state.db, &account_id, &thread_id).await?;
     let at_hand = crate::at_hand::cards::of_thread(&state.db, &account_id, &thread_id).await?;
     Ok(ThreadDetail {
+        rules,
+        rule_replies: by_rules.into_iter().map(|r| r.idea()).collect(),
         prepared,
         in_tab,
         at_hand,

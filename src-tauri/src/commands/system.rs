@@ -146,6 +146,7 @@ async fn manual_refresh(
             // like an automatic one.
             let state = app.state::<AppState>();
             let host = crate::runtime::RuntimeHost::for_app(&app);
+            crate::at_hand::arrival::read_codes_now(&db, &*provider, &new_inbox).await;
             crate::runtime::on_partial_synced(&state, &host, &aid2, &changed_threads, &new_inbox)
                 .await;
             let _ = app.emit(

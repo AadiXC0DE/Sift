@@ -477,11 +477,11 @@ async fn rules_loop(
     account_id: &str,
     _generation: u64,
     cancel: &CancellationToken,
-    _host: &RuntimeHost,
+    host: &RuntimeHost,
 ) {
     loop {
         if !crate::demo::is_demo() {
-            rules_tick(state, account_id).await;
+            rules_tick(state, account_id, host).await;
         }
         if !sleep_or_cancel(cancel, 5).await {
             return;
@@ -980,7 +980,7 @@ pub async fn refresh_badge_for_app(app: &AppHandle) {
 /// Runs outside the ingest path, in bounded batches, and yields to foreground
 /// work: a first sync of a large mailbox cannot be slowed down by a rule, and a
 /// rule can never fail the sync it follows.
-async fn rules_tick(state: &AppState, account_id: &str) {
+async fn rules_tick(state: &AppState, account_id: &str, host: &RuntimeHost) {
     let busy = state
         .foreground_inflight
         .load(std::sync::atomic::Ordering::Relaxed)
@@ -996,6 +996,16 @@ async fn rules_tick(state: &AppState, account_id: &str) {
             if report.applied > 0 {
                 state.kick_outbox(account_id).await;
             }
+            if !report.threads.is_empty() {
+                let changed = report.threads.into_iter();
+                let changed: Vec<_> = changed.map(|t| (account_id.to_string(), t)).collect();
+                emit_store(host, account_id, &changed).await;
+                (host.emit)(crate::rules::CHANGED, serde_json::Value::Null);
+            }
+            if report.wakes_ai {
+                state.rules.mail_arrived();
+            }
+            crate::notify::deliver_by_rule(&state.db, host, report.notices).await;
         }
         Ok(_) => {}
         Err(e) => log::warn!("rules for {account_id}: {e}"),
