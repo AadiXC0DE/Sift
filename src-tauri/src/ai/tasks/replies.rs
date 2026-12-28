@@ -9,8 +9,18 @@ pub struct ReplyIdea {
     pub label: String,
     pub text: String,
     /// What in it is from other mail.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "facts_or_none"
+    )]
     pub facts: Vec<Fact>,
+}
+
+/// A model may make some up in a form of its own; the reply is fine without.
+fn facts_or_none<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<Fact>, D::Error> {
+    let value = Value::deserialize(from)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 /// The message being written, as far as the user has got.

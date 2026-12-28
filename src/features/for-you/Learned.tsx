@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { on } from '../../app/ipc/events';
 import { useUi } from '../../stores/uiStore';
+import { Button } from '../../ui/Button';
 import { lessons, type Lesson } from '../ai/ipc';
 
 /**
@@ -36,30 +37,30 @@ export function Learned() {
             <span>{lesson.text}</span>
             <button
               className="sift-link"
-              aria-label={`Not right: ${lesson.text}`}
+              aria-label={`Forget: ${lesson.text}`}
               onClick={() => {
                 setAll((rest) => rest.filter((l) => l !== lesson));
                 void lessons.put(lesson.id, '').catch(() => {});
               }}
             >
-              Not right
+              Forget
             </button>
           </li>
         ))}
       </ul>
       <div className="sift-for-you-tidy-do">
-        <button
-          className="sift-link"
+        <Button
+          size="sm"
           onClick={() => {
             setAll([]);
             void lessons.seen().catch(() => {});
           }}
         >
-          Good
-        </button>
-        <button className="sift-link" onClick={() => useUi.getState().openSettings('AI')}>
+          Keep
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => useUi.getState().openSettings('AI')}>
           See all
-        </button>
+        </Button>
       </div>
     </section>
   );

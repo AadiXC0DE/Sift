@@ -24,6 +24,12 @@ export const nameOf = (source: AiSource): string =>
   source.file ??
   (decodeRfc2047(source.subject).replace(/^((re|fwd?|aw|sv|wg)\s*:\s*)+/i, '') || '(No subject)');
 
+/** The sentences some facts rest on, each once with everything taken from it. */
+export function passagesOf(facts: AiFact[]): { said: string; facts: AiFact[] }[] {
+  const said = [...new Set(facts.map((f) => f.said))];
+  return said.map((one) => ({ said: one, facts: facts.filter((f) => f.said === one) }));
+}
+
 /** For a tooltip: who said it, when, and in which words. */
 export const titleOf = (fact: AiFact): string =>
   `${fact.sure ? '' : 'Check this. '}${fact.source.from}, ${formatMessageDate(fact.source.at)}: ${fact.said}`;

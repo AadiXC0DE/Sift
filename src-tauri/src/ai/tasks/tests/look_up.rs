@@ -4,6 +4,17 @@ use crate::lessons;
 use crate::promises;
 
 impl Fake {
+    async fn found(&self, search: &str) -> Vec<String> {
+        let runner = Runner {
+            state: &self.state,
+            config: &self.config,
+            session: &Session::default(),
+            on_event: &|_| {},
+        };
+        let found = runner.search(&self.accounts, &[search.into()]).await;
+        found.unwrap().into_iter().map(|m| m.subject).collect()
+    }
+
     /// The user's own message to Ines.
     async fn wrote(&self, thread: &str, id: &str, text: &str) {
         self.message(thread, id, true, text).await;
@@ -299,7 +310,10 @@ async fn judge_looking_up_promises_and_habits() {
             thread_id: "Ask1".into(),
         })
         .await;
-    println!("\n=== ready replies about the worktop");
+    println!(
+        "\n=== ready replies about the worktop; “anders number” finds {:?}",
+        fake.found("anders number").await
+    );
     for r in ready.0.map(|o| o.replies).unwrap_or_default() {
         let facts: Vec<_> = r.facts.iter().map(|f| f.text.as_str()).collect();
         println!("  {}: {} {facts:?}", r.label, r.text.replace('\n', " / "));
@@ -318,6 +332,29 @@ async fn judge_looking_up_promises_and_habits() {
         fake.wrote(&format!("P-{id}"), id, text).await;
     }
     let started = std::time::Instant::now();
+    let mine = fake
+        .state
+        .db
+        .read(|c| {
+            let mut s = c.prepare(
+                "SELECT account_id, thread_id, id FROM messages WHERE is_sent_by_me=1",
+            )?;
+            let rows = s.query_map([], |r| {
+                Ok(crate::ai::background::Conversation {
+                    account_id: r.get(0)?,
+                    thread_id: r.get(1)?,
+                    message_id: r.get(2)?,
+                    settled: false,
+                })
+            })?;
+            Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+        .await
+        .unwrap();
+    let session = Session::default();
+    if let Err(e) = super::super::promises(&fake.state, &fake.config, &session, &mine).await {
+        println!("  promises: {} answered={}", e.error, e.answered);
+    }
     println!(
         "\n=== promises {:?}",
         promises::step(&fake.state, &Session::default()).await

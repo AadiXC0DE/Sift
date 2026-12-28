@@ -26,6 +26,9 @@ const MAX_FOUND: usize = 8;
 const MAX_SAID: usize = 220;
 /// Without a number or a name to go by, a fact is these many words.
 const PLAIN_WORDS: usize = 4;
+/// Numbers or names with at most this many words from one to the next belong
+/// together: “from 14 to 17 May”.
+const APART: usize = 3;
 
 /// Words in a text that come from other mail.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -194,7 +197,16 @@ impl Found {
             if let Some(i) = known {
                 let from = start_of_statement(&text, begins);
                 if let Some(fact) = fact(&text[from..], &self.said[i], &self.sources[i]) {
-                    if !facts.iter().any(|f| f.text == fact.text) {
+                    let mut later = fact.text.split(' ').skip(1).peekable();
+                    let plain = !fact.text.contains(|c: char| c.is_ascii_digit())
+                        && later.peek().is_some()
+                        && !later.any(|w| w.starts_with(char::is_uppercase));
+                    // Where it is from is known already, and such words say
+                    // little when they are marked.
+                    let needless = facts
+                        .iter()
+                        .any(|f| f.text == fact.text || (plain && fact.sure && f.source.n == fact.source.n));
+                    if !needless {
                         facts.push(fact);
                     }
                 }
@@ -388,14 +400,38 @@ fn fact(statement: &str, said: &str, source: &Source) -> Option<Fact> {
     let is_name = |(i, w): (usize, &Word)| {
         i > 0 && w.text.chars().count() > 2 && w.text.starts_with(char::is_uppercase)
     };
-    let mut telling = words
-        .iter()
-        .enumerate()
-        .filter(|(i, w)| is_number(w) || (is_name((*i, w)) && is_there(w)))
-        .map(|(i, _)| i);
-    let (from, to) = match telling.next() {
-        Some(first) => (first, telling.last().unwrap_or(first)),
-        None => (words.len().saturating_sub(PLAIN_WORDS), words.len() - 1),
+    let named_there = |i: usize| is_name((i, &words[i])) && is_there(&words[i]);
+    let telling = |of: &dyn Fn(usize) -> bool| -> Option<(usize, usize)> {
+        // The last ones that stand together: what is before may be from
+        // somewhere else.
+        let to = (0..words.len()).rfind(|i| of(*i))?;
+        let mut from = to;
+        for i in (0..to).rev() {
+            if of(i) && from - i <= APART {
+                from = i;
+            }
+        }
+        Some((from, to))
+    };
+    let (from, to) = match telling(&|i| is_number(&words[i])) {
+        // “Room 12”, “16 January”, “Rua da Praia 8”: the names beside a number
+        // are part of it.
+        Some((mut from, to)) => {
+            let small = |i: usize| words[i].text.chars().count() <= 3 && is_there(&words[i]);
+            loop {
+                match from {
+                    1.. if named_there(from - 1) => from -= 1,
+                    2.. if small(from - 1) && named_there(from - 2) => from -= 2,
+                    _ => break,
+                }
+            }
+            (
+                from,
+                to + usize::from(to + 1 < words.len() && named_there(to + 1)),
+            )
+        }
+        None => telling(&named_there)
+            .unwrap_or((words.len().saturating_sub(PLAIN_WORDS), words.len() - 1)),
     };
     let part = &words[from..=to];
     let numbers_fit = part.iter().filter(|w| is_number(w)).all(&is_there);
@@ -518,6 +554,16 @@ mod tests {
         );
         assert!(facts[0].said.starts_with("The total is 1.840,00 €"));
         assert_eq!(facts[1].said, "We meet at Café Saturnus with Anders Holm.");
+    }
+
+    #[test]
+    fn an_address_is_marked_as_a_whole() {
+        let found = found(&["Your stay\nRoom 12, from 14 to 17 May. Rua da Praia 8, 2750 Cascais."]);
+        let (_, facts) = found.place(
+            "I'm at Rua da Praia 8, 2750 Cascais {1}. There from 14 to 17 May {1}, in Room 12 {1}. Bring nothing, from there {1}.",
+        );
+        let marked: Vec<_> = facts.iter().map(|f| f.text.as_str()).collect();
+        assert_eq!(marked, ["Rua da Praia 8, 2750 Cascais", "14 to 17 May", "Room 12"]);
     }
 
     #[test]

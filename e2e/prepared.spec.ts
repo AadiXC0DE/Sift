@@ -30,12 +30,12 @@ test('nothing changes until it is turned on, and turning it off takes everything
   const dialog = await settings(page);
   await expect(dialog.getByText(/^Sends new mail from people to Claude as it arrives/)).toBeVisible();
   await dialog.getByRole('switch', { name: 'Prepare new mail' }).click();
-  await expect(dialog.getByText('6 used today')).toBeVisible();
+  await expect(dialog.getByText('7 used today')).toBeVisible();
   await dialog.getByRole('combobox', { name: 'Messages a day, at most' }).selectOption('50');
   await page.keyboard.press('Escape');
 
   await expect(page.getByRole('button', { name: 'Catch up' })).toHaveCount(0);
-  await expect(forYou(page)).toHaveText('6');
+  await expect(forYou(page)).toHaveText('8');
   const contract = page.getByRole('option', { name: /Jonas Weber.*Countersign the signed contract/ });
   await expect(contract).toBeVisible();
   await expect(contract).toHaveAttribute('data-unread', 'true');
@@ -54,7 +54,7 @@ test('new mail gets its line by itself', async ({ page }) => {
   await open(page, DEMO);
   const dialog = await settings(page);
   await dialog.getByRole('switch', { name: 'Prepare new mail' }).click();
-  await expect(dialog.getByText('6 used today')).toBeVisible();
+  await expect(dialog.getByText('7 used today')).toBeVisible();
   await page.evaluate(() => {
     window.__siftFixture!.control.advanceClock(1000);
     window.__siftFixture!.control.injectNewMail('work', 'late', 'One more thing');
@@ -66,7 +66,7 @@ test('new mail gets its line by itself', async ({ page }) => {
 
 test('done, archived and answered mail leaves what waits', async ({ page }) => {
   await open(page, `${DEMO}&ready=1`);
-  await expect(forYou(page)).toHaveText('8');
+  await expect(forYou(page)).toHaveText('10');
   await page.keyboard.press('g');
   await page.keyboard.press('c');
   const items = page.locator('.sift-for-you-item');
@@ -98,7 +98,7 @@ test('done, archived and answered mail leaves what waits', async ({ page }) => {
   await expect(message.locator('.sift-ghost')).toHaveCount(0);
   await page.keyboard.press('Meta+Enter');
   await expect(card('w-review')).toHaveCount(0);
-  await expect(forYou(page)).toHaveText('5');
+  await expect(forYou(page)).toHaveText('7');
 
   // The inbox is where it was.
   await page
@@ -124,7 +124,7 @@ test('a failure is quiet in the list, and Settings says why and tries again', as
   await settings(page);
   await dialog.getByRole('button', { name: 'Try again' }).click();
   await expect(dialog.getByText('Paused:')).toHaveCount(0);
-  await expect(dialog.getByText('6 used today')).toBeVisible();
+  await expect(dialog.getByText('7 used today')).toBeVisible();
 });
 
 test('the tabs and the lines fit a narrow window', async ({ page }) => {

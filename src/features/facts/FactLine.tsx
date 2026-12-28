@@ -4,7 +4,7 @@ import { useView } from '../../stores/viewStore';
 import { Popover } from '../../ui/Popover';
 import { Spinner } from '../../ui/Spinner';
 import type { AiFact } from '../ai/ipc';
-import { byOrigin, nameOf, piecesOf, type Origin } from './facts';
+import { byOrigin, nameOf, passagesOf, piecesOf, type Origin } from './facts';
 import '../../styles/facts.css';
 
 /**
@@ -51,20 +51,26 @@ function Source({ origin: { source, facts } }: { origin: Origin }) {
           <time className="num">{formatMessageDate(source.at)}</time>
           <span>{nameOf(source)}</span>
         </header>
-        {facts.map((fact) => (
-          <figure key={fact.text}>
-            <blockquote>
-              {piecesOf(fact.said, [fact]).map((piece, i) =>
-                typeof piece === 'string' ? piece : <mark key={i}>{piece.fact.text}</mark>,
+        {passagesOf(facts).map((passage) => {
+          const missing = passage.facts.filter((f) => !f.sure);
+          return (
+            <figure key={passage.said}>
+              {passage.said && (
+                <blockquote>
+                  {piecesOf(passage.said, passage.facts).map((piece, i) =>
+                    typeof piece === 'string' ? piece : <mark key={i}>{piece.fact.text}</mark>,
+                  )}
+                </blockquote>
               )}
-            </blockquote>
-            {!fact.sure && (
-              <figcaption>
-                The text says “{fact.text}”, which isn’t in this message like that. Check it before you send.
-              </figcaption>
-            )}
-          </figure>
-        ))}
+              {missing.length > 0 && (
+                <figcaption>
+                  The text says {missing.map((f) => `“${f.text}”`).join(' and ')}. This message doesn’t say it
+                  like that, so check it before you send.
+                </figcaption>
+              )}
+            </figure>
+          );
+        })}
         <button
           type="button"
           className="sift-link"

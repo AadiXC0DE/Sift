@@ -93,8 +93,8 @@ export function useGhost({
         (text) => offer(text, true),
       ).then((output) => {
         if (output?.text) offer(output.text, false);
-        if (output?.facts?.length) latest.current.onFacts(output.facts);
         else if (asking.current && !editor.isDestroyed) hideGhost(editor);
+        if (asking.current && output?.facts) latest.current.onFacts(output.facts);
         asking.current = false;
         if (wish && output?.text) latest.current.onWritten(acceptGhost(editor), whole);
       });
