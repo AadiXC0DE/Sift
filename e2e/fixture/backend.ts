@@ -460,7 +460,10 @@ function foundRow(t: FixtureThread, q: string): ThreadRow {
 // ---------------------------------------------------------------------------
 
 const isPerson = (t: FixtureThread) =>
-  splitOf(t) === 'people' && !messagesOf(t.accountId, t.id).some((m) => m.listUnsubscribe);
+  splitOf(t) === 'people' &&
+  !messagesOf(t.accountId, t.id).some((m) => m.listUnsubscribe) &&
+  // A code comes from a program, whatever its address.
+  t.id !== 'h-code';
 const prepared = preparedInbox(database, isPerson, aiStatus);
 if (new URLSearchParams(window.location.search).has('ready')) prepared.all();
 const atHand = atHandInbox(database);

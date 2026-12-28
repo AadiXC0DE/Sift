@@ -321,7 +321,7 @@
     },
     {
       "id": "h-parcel-1", "thread": "h-parcel", "account": "home", "hoursAgo": 15,
-      "from": ["Hearth & Loom", "orders@hearthloom.example"],
+      "from": ["Hearth & Loom", "no-reply@hearthloom.example"],
       "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
       "subject": "Your tablecloth is on its way",
       "labels": ["INBOX"],
@@ -329,7 +329,7 @@
     },
     {
       "id": "h-flight-1", "thread": "h-flight", "account": "home", "hoursAgo": 17,
-      "from": ["Aerolane", "tickets@aerolane.example"],
+      "from": ["Aerolane", "no-reply@aerolane.example"],
       "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
       "subject": "Your flights to Lisbon",
       "labels": ["INBOX", "L-travel"],
@@ -337,7 +337,7 @@
     },
     {
       "id": "h-table-1", "thread": "h-table", "account": "home", "hoursAgo": 20,
-      "from": ["Tavolo", "reservations@tavolo.example"],
+      "from": ["Tavolo", "no-reply@tavolo.example"],
       "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
       "subject": "Your table at Osteria Lume",
       "labels": ["INBOX"],
@@ -345,7 +345,7 @@
     },
     {
       "id": "h-bill-1", "thread": "h-bill", "account": "home", "hoursAgo": 33,
-      "from": ["Halden Energy", "invoice@haldenenergy.example"],
+      "from": ["Halden Energy", "no-reply@haldenenergy.example"],
       "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
       "subject": "Your electricity bill",
       "labels": ["INBOX"],
@@ -353,7 +353,7 @@
     },
     {
       "id": "h-oldcode-1", "thread": "h-oldcode-1", "account": "home", "hoursAgo": 75,
-      "from": ["Quillo", "login@quillo.example"],
+      "from": ["Quillo", "no-reply@quillo.example"],
       "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
       "subject": "Your login code",
       "labels": ["INBOX"],
@@ -361,7 +361,7 @@
     },
     {
       "id": "h-oldcode-2", "thread": "h-oldcode-2", "account": "home", "hoursAgo": 130,
-      "from": ["Fernway", "hello@fernway.example"],
+      "from": ["Fernway", "no-reply@fernway.example"],
       "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
       "subject": "551204 is your verification code",
       "labels": ["INBOX"],
