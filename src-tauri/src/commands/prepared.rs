@@ -85,11 +85,14 @@ pub async fn for_you(
     list(&state.db, &account_ids).await
 }
 
-async fn list(db: &Db, account_ids: &[String]) -> Result<ForYou, SiftError> {
+pub async fn list(db: &Db, account_ids: &[String]) -> Result<ForYou, SiftError> {
     let config = AiConfig::load(db).await?;
     let follow_ups = follow_ups::texts(db, account_ids).await?;
     let mut items = Vec::new();
-    for row in prepared::waiting(db, account_ids).await? {
+    let waiting = prepared::waiting(db, account_ids).await?;
+    let threads = waiting.iter().map(|r| (r.account_id.clone(), r.id.clone()));
+    let replies = prepared::replies(db, threads.collect()).await?;
+    for (row, replies) in waiting.into_iter().zip(replies) {
         let key = (row.account_id.clone(), row.id.clone());
         if row.waiting == Some(Waiting::Them) {
             if let Some(text) = follow_ups.get(&key) {
@@ -109,8 +112,6 @@ async fn list(db: &Db, account_ids: &[String]) -> Result<ForYou, SiftError> {
             }
             continue;
         }
-        let ready = prepared::of_thread(db, &key.0, &key.1).await?;
-        let replies = ready.map(|r| r.replies).unwrap_or_default();
         let kind = if replies.is_empty() {
             Kind::Do
         } else {

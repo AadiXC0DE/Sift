@@ -210,8 +210,7 @@ impl Db {
                 }
             }
             let sql = format!(
-                "SELECT COUNT(*) FROM threads t, json_each(t.label_ids) \
-                 WHERE value='INBOX' AND t.in_trash=0 AND t.in_spam=0 AND t.unread_count>0 AND {where_sql}"
+                "SELECT COALESCE(sum(t.unread),0) FROM label_counts t WHERE t.label_id='INBOX' AND {where_sql}"
             );
             let n: i64 = c.query_row(
                 &sql,

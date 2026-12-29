@@ -149,7 +149,7 @@ pub async fn after_a_long_wait(
         let holes = vec!["?"; accounts.len()].join(",");
         let mut s = c.prepare(&format!(
             "SELECT f.account_id, f.thread_id FROM follow_ups f
-             JOIN threads t ON t.account_id=f.account_id AND t.id=f.thread_id
+             CROSS JOIN threads t ON t.account_id=f.account_id AND t.id=f.thread_id
              WHERE f.account_id IN ({holes}) AND f.text<>'' AND f.message_id={NEWEST}
                AND t.in_trash=0 AND t.in_spam=0
                AND f.not_before BETWEEN date('now','localtime','-14 days') AND date('now','localtime')

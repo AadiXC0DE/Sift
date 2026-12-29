@@ -337,7 +337,7 @@ impl Db {
         self.read(move |c| {
             let own = rows(
                 c,
-                "m.account_id=? AND m.thread_id=?",
+                "f.account_id=?1 AND f.message_id IN (SELECT id FROM messages WHERE account_id=?1 AND thread_id=?2)",
                 params![account, thread],
             )?;
             let mut out = vec![];

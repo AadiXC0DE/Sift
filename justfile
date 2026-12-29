@@ -28,6 +28,11 @@ bench:
 bench-start:
   ./scripts/bench-start.sh
 
+# Lists, counts and searches with 100,000 made-up messages. Filling them in takes
+# minutes the first time. `just bench-100k --only searches` measures one part.
+bench-100k *args:
+  cargo bench --manifest-path src-tauri/Cargo.toml --bench mailbox -- {{args}}
+
 bench-mem:
   ./scripts/bench-mem.sh
 

@@ -51,11 +51,11 @@ UNMEASURED = [
     ("archive response", "p95 <= 30 ms",
      "needs the native harness to click Archive and time the local list update"),
     ("local search at 100k messages", "p95 <= 30 ms",
-     "needs a 100k-message fixture (fixtures/mailbox-100k is empty) and in-app timing "
-     "of the query path"),
+     "`just bench-100k` measures it and docs/perf.md has the results; they are not "
+     "in results.json"),
     ("list page 100 rows", "p95 <= 3 ms warm DB",
-     "criterion benches exist (src-tauri/benches/{threads_query,search}.rs) but were "
-     "not run by this task; they time the query, not the rendered page"),
+     "`just bench-100k` measures it and docs/perf.md has the results; they are not "
+     "in results.json"),
     ("download working memory, 25 MiB attachment", "<= 8 MiB incremental",
      "needs a real 25 MiB attachment download driven through the app and sampled "
      "during the transfer; the hermetic fixture has no live account"),

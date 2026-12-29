@@ -87,6 +87,15 @@ pub async fn thread_get(
     account_id: String,
     thread_id: String,
 ) -> Result<ThreadDetail, SiftError> {
+    thread_detail(&state, account_id, thread_id).await
+}
+
+/// Everything about one conversation except what its messages say.
+pub async fn thread_detail(
+    state: &AppState,
+    account_id: String,
+    thread_id: String,
+) -> Result<ThreadDetail, SiftError> {
     let (a, t) = (account_id.clone(), thread_id.clone());
     let subject: String = state
         .db

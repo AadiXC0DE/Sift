@@ -18,6 +18,7 @@ pub mod labels;
 pub mod messages;
 pub mod on_the_way;
 pub mod outbox;
+pub(crate) mod pages;
 pub mod privacy;
 pub mod raw_cache;
 pub mod reminders;
@@ -151,6 +152,10 @@ static MIGRATIONS: &[(&str, &str)] = &[
         "0034_addresses",
         include_str!("migrations/0034_addresses.sql"),
     ),
+    (
+        "0035_quick_lists_and_searches",
+        include_str!("migrations/0035_quick_lists_and_searches.sql"),
+    ),
 ];
 
 #[derive(Clone)]
@@ -170,6 +175,10 @@ pub fn now_ms() -> i64 {
 
 /// Initial cache per pooled connection (8 MiB; measured in Phase 10).
 const CACHE_SIZE_KIB: i64 = -8192;
+/// How much of the file is read without copying it (1 GiB). A mailbox with
+/// 100,000 messages takes 700 MB, and what lay behind the first 256 MB made the
+/// numbers on the tabs three times as slow.
+const MAPPED: i64 = 1 << 30;
 /// Bounded busy timeout so a contended write fails fast instead of hanging.
 const BUSY_TIMEOUT_MS: i64 = 5_000;
 /// How many pre-migration snapshots to retain.
@@ -186,10 +195,11 @@ fn init_connection(conn: &mut Connection) -> rusqlite::Result<()> {
          PRAGMA synchronous=NORMAL;
          PRAGMA foreign_keys=ON;
          PRAGMA temp_store=MEMORY;
-         PRAGMA mmap_size=268435456;
+         PRAGMA mmap_size={MAPPED};
          PRAGMA cache_size={CACHE_SIZE_KIB};
          PRAGMA busy_timeout={BUSY_TIMEOUT_MS};"
-    ))
+    ))?;
+    crate::search::found::register(conn)
 }
 
 /// Startup repair for the outbox (P6.1).
@@ -1004,7 +1014,7 @@ mod tests {
         check(&conn);
         // Once more over its own result.
         conn.execute_batch(
-            "DROP VIEW own_addresses; DROP TABLE addresses; ALTER TABLE messages DROP COLUMN delivered_to; DROP TABLE facts; DROP TABLE facts_read; DROP TABLE faces; DROP TABLE promises; DROP TABLE changed_drafts; DROP TABLE lessons; DROP TABLE rule_asks; DROP TABLE rule_examples; DROP TABLE rule_log; DROP TABLE rule_replies; DROP TABLE body_retries; DROP TABLE sorted; DROP TABLE sort_examples; DROP TABLE follow_ups;
+            "DROP TRIGGER thread_labels_new; DROP TRIGGER thread_labels_changed; DROP TRIGGER thread_labels_gone; DROP TABLE thread_labels; DROP TABLE label_counts; DROP INDEX threads_inbox_unread_idx; DROP INDEX messages_mine_idx; DROP TRIGGER names_new; DROP TRIGGER names_changed; DROP TRIGGER names_moved; DROP TRIGGER names_gone; DROP INDEX fts_rows_thread_idx; ALTER TABLE fts_rows DROP COLUMN thread_id; DROP VIEW message_names; DROP TABLE names_fts; DROP VIEW own_addresses; DROP TABLE addresses; ALTER TABLE messages DROP COLUMN delivered_to; DROP TABLE facts; DROP TABLE facts_read; DROP TABLE faces; DROP TABLE promises; DROP TABLE changed_drafts; DROP TABLE lessons; DROP TABLE rule_asks; DROP TABLE rule_examples; DROP TABLE rule_log; DROP TABLE rule_replies; DROP TABLE body_retries; DROP TABLE sorted; DROP TABLE sort_examples; DROP TABLE follow_ups;
              UPDATE schema_version SET version=24;",
         )
         .unwrap();

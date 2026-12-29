@@ -2,6 +2,7 @@ use super::Db;
 use crate::dto::Label;
 use anyhow::Result;
 use rusqlite::{params, OptionalExtension};
+use std::collections::HashMap;
 
 impl Db {
     pub async fn labels_upsert(&self, l: &Label) -> Result<()> {
@@ -39,6 +40,26 @@ impl Db {
         })
         .await
     }
+    /// The labels with how many conversations have each, and how many of those
+    /// have something unread. Trash and Spam don't count.
+    pub async fn labels_with_counts(&self, account_id: &str) -> Result<Vec<Label>> {
+        let mut labels = self.labels_list(account_id).await?;
+        let account = account_id.to_string();
+        let counts: HashMap<String, (i64, i64)> = self
+            .read(move |c| {
+                let mut s = c.prepare(
+                    "SELECT label_id, total, unread FROM label_counts WHERE account_id=?",
+                )?;
+                let rows = s.query_map([account], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?;
+                Ok(rows.collect::<rusqlite::Result<_>>()?)
+            })
+            .await?;
+        for l in &mut labels {
+            (l.total_count, l.unread_count) = counts.get(&l.id).copied().unwrap_or_default();
+        }
+        Ok(labels)
+    }
+
     /// The provider-addressing id of a label by its display name.
     ///
     /// Symbolic references in a queued operation (`name:Sift/Snoozed`) are

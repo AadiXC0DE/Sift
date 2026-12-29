@@ -381,22 +381,23 @@ pub async fn unanswered(
     let accounts = accounts.to_vec();
     let now = crate::db::now_ms();
     let done = if without_done {
-        "AND NOT EXISTS (SELECT 1 FROM prepared p WHERE p.account_id=x.account_id AND p.thread_id=x.thread_id
-           AND p.message_id=x.id AND p.done_at IS NOT NULL)"
+        "AND NOT EXISTS (SELECT 1 FROM prepared p WHERE p.account_id=m.account_id AND p.thread_id=m.thread_id
+           AND p.message_id=m.id AND p.done_at IS NOT NULL)"
     } else {
         ""
     };
     db.read(move |c| {
         let holes = vec!["?"; accounts.len()].join(",");
-        // A bare column next to max() comes from the row that has the maximum.
+        // From what the user wrote, which is little, to what came after it.
         let mut s = c.prepare(&format!(
-            "SELECT x.account_id, x.thread_id FROM (
-               SELECT m.account_id, m.thread_id, max(m.internal_date) AS last, m.is_sent_by_me AS mine, m.id AS id
-               FROM messages m WHERE m.account_id IN ({holes}) AND m.is_draft=0 AND m.internal_date>{}
-               GROUP BY m.account_id, m.thread_id
-             ) x JOIN threads t ON t.account_id=x.account_id AND t.id=x.thread_id
-             WHERE x.mine=1 AND x.last<{} AND t.in_trash=0 AND t.in_spam=0 {done}
-             ORDER BY x.last DESC LIMIT {limit}",
+            "SELECT m.account_id, m.thread_id FROM messages m
+             CROSS JOIN threads t ON t.account_id=m.account_id AND t.id=m.thread_id
+             WHERE m.account_id IN ({holes}) AND m.is_sent_by_me=1 AND m.is_draft=0
+               AND m.internal_date>{} AND m.internal_date<{} AND t.in_trash=0 AND t.in_spam=0
+               AND NOT EXISTS (SELECT 1 FROM messages n WHERE n.account_id=m.account_id AND n.thread_id=m.thread_id
+                 AND n.is_draft=0 AND n.internal_date>=m.internal_date AND (n.internal_date, n.id) > (m.internal_date, m.id))
+               {done}
+             ORDER BY m.internal_date DESC LIMIT {limit}",
             now - 21 * DAY,
             now - 3 * DAY
         ))?;

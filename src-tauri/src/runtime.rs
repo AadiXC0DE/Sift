@@ -693,7 +693,7 @@ async fn reached(state: &AppState, account_id: &str) {
 /// snooze wake. Shared so a manual Sync and a recovery tick behave exactly
 /// like the poll loop instead of each reimplementing — and silently dropping —
 /// half of it. `began` is when that tick asked the server.
-pub(crate) async fn on_partial_synced(
+pub async fn on_partial_synced(
     state: &AppState,
     host: &RuntimeHost,
     account_id: &str,
