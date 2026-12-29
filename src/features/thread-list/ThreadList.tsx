@@ -801,7 +801,11 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
               })}
             </div>
           )}
-          {!initialLoading && nextCursor ? <ScrollSentinel onVisible={loadMore} /> : null}
+          {/* A new one for each page: an observer only tells of a change, and WebKit misses one that lasted
+              less than a frame. The list then ended too early. */}
+          {!initialLoading && nextCursor ? (
+            <ScrollSentinel key={JSON.stringify(nextCursor)} onVisible={loadMore} />
+          ) : null}
           {loadingMore && rows.length > 0 && (
             <div style={{ padding: 8, display: 'flex', justifyContent: 'center' }}>
               <Spinner size={12} />
