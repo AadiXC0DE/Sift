@@ -1,4 +1,5 @@
 import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Onboarding } from '../features/onboarding/Onboarding';
 import { RowMenuHost } from '../features/thread-list/RowMenuHost';
 import { Sidebar } from '../features/sidebar/Sidebar';
 import { ThreadList } from '../features/thread-list/ThreadList';
@@ -6,7 +7,6 @@ import { ThreadView } from '../features/thread-view/ThreadView';
 import { useFollowAtHand } from '../features/at-hand/store';
 import { useCalendar } from '../features/calendar/calendarStore';
 import { useAi } from '../features/ai/aiStore';
-import { Onboarding } from '../features/onboarding/Onboarding';
 import { ConnectivityStrip } from '../features/sync/ConnectivityStrip';
 import { LabelPicker } from '../features/actions/lazyLabelPicker';
 import { useScheduled } from '../features/send-later/scheduledStore';

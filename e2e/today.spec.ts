@@ -55,3 +55,17 @@ test('pause: notifications can be paused from Ctrl+K and resumed in the sidebar'
   await quiet.getByRole('button', { name: 'Resume' }).click();
   await expect(quiet).toHaveCount(0);
 });
+
+test('news: what is new is said once after an update, and never to somebody who just started', async ({
+  page,
+}) => {
+  await page.goto(`${DEMO}&news=1`);
+  const card = page.getByRole('region', { name: 'New in 2.5' });
+  await card.getByRole('button', { name: 'Every file in one place' }).click();
+  await expect(page.getByRole('heading', { name: 'Files' })).toBeVisible();
+  await card.getByRole('button', { name: 'Close what is new' }).click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('option').first().waitFor();
+  await expect(card).toHaveCount(0);
+});

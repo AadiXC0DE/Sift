@@ -25,6 +25,8 @@
         }
         window.Date = FixtureDate;
         window.__SIFT_E2E__ = true;
+        // What is new is only shown where it is asked for: `news=1`.
+        if (!/[?&]news=1/.test(location.search)) localStorage.setItem('sift-news', '2.5');
       })();
     </script>
     <style>

@@ -1,7 +1,11 @@
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { useAccounts } from '../../stores/accountsStore';
 import { useSetup } from '../../stores/setupStore';
-import { Wizard } from './Wizard';
+import { newsSeen } from '../updates/news';
+import { lazyNow } from '../../lib/lazyNow';
+
+// Most starts have an account already.
+const Wizard = lazyNow(() => import('./Wizard').then((m) => m.Wizard));
 
 export function Onboarding({ force = false, onClose }: { force?: boolean; onClose?: () => void }) {
   const accounts = useAccounts((s) => s.accounts);
@@ -19,12 +23,15 @@ export function Onboarding({ force = false, onClose }: { force?: boolean; onClos
 
   if (accounts.length > 0 && !force) return null;
   return (
-    <Wizard
-      onCancel={accounts.length > 0 ? onClose : undefined}
-      onDone={() => {
-        void refresh();
-        onClose?.();
-      }}
-    />
+    <Suspense fallback={null}>
+      <Wizard
+        onCancel={accounts.length > 0 ? onClose : undefined}
+        onDone={() => {
+          newsSeen();
+          void refresh();
+          onClose?.();
+        }}
+      />
+    </Suspense>
   );
 }

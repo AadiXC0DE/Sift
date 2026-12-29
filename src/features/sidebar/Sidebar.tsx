@@ -49,9 +49,11 @@ import { useReminders } from '../reminders/remindersStore';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
 import { useAtHand } from '../at-hand/store';
 import { useReady } from '../for-you/store';
+import { newsSeen, newsUnseen } from '../updates/news';
 import { pauseNotifications, usePausedUntil } from '../notifications/pause';
 import { formatWhen } from '../../features/snooze/when';
 
+const News = lazyNow(() => import('../updates/NewsCard').then((m) => m.News));
 const OutboxPanel = lazyNow(() => import('../outbox/OutboxPanel').then((m) => m.OutboxPanel));
 
 const views = [
@@ -78,6 +80,7 @@ export function Sidebar({
   utility: UtilityPanel | null;
   onOpenUtility: (kind: UtilityPanel) => void;
 }) {
+  const [news, setNews] = useState(newsUnseen);
   const composeKey = useKeymapStore((s) => s.keymap['global:compose']?.[0]);
   const view = useView((s) => s.view);
   const setView = useView((s) => s.setView);
@@ -284,6 +287,16 @@ export function Sidebar({
       </nav>
       <PendingFooter />
       <Paused />
+      {news && (
+        <React.Suspense fallback={null}>
+          <News
+            onClose={() => {
+              newsSeen();
+              setNews(false);
+            }}
+          />
+        </React.Suspense>
+      )}
       <button
         onClick={onSettings}
         style={{
