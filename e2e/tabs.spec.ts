@@ -21,7 +21,9 @@ async function addTab(page: Page, name: string, query: string) {
 
 test('tabs: mail goes to the first tab it fits and leaves the others', async ({ page }) => {
   await openDemo(page);
-  const people = await subjects(page).count();
+  // The whole list, not the part of it that is drawn.
+  const all = async () => Number(await subjects(page).first().getAttribute('aria-setsize'));
+  const people = await all();
   await page.keyboard.press('Meta+,');
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await dialog.getByRole('button', { name: 'Inbox', exact: true }).click();
@@ -35,7 +37,7 @@ test('tabs: mail goes to the first tab it fits and leaves the others', async ({ 
   const own = await subjects(page).count();
   await page.screenshot({ path: 'test-results/tabs/list.png' });
   await tab(page, /^People/).click();
-  await expect.poll(() => subjects(page).count()).toBeLessThan(people);
+  await expect.poll(all).toBeLessThan(people);
   await expect(page.locator('[role=listbox]')).not.toContainText('Jonas Weber');
   expect(own).toBeGreaterThan(0);
 
