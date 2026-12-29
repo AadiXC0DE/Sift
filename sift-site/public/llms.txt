@@ -11,12 +11,14 @@
 ## What it does
 
 - Reading: one line per message that says what it wants from the reader (opt-in), an inbox split into people, notifications and newsletters, and the user's own tabs. A tab is a search with a name, or a sentence such as "anybody who wants to invest in us" by which the user's AI sorts new mail and says why.
+- The day: while no message is open, what is next in the calendar, who waits for an answer, and parcels, trips and bills on their way
 - At hand: sign-in codes, parcels, flights, trains, hotels, bookings and bills are read out of messages on the computer, without AI, shown as a card above the message and in the calendar
-- Writing: suggested replies in the user's style, taken with Tab and never sent by themselves, with gaps where only the user knows the answer; facts looked up in other mail and marked with their source; several addresses for each account, each with a signature; text rewritten in place; snippets with a subject and gaps to fill in; send later in plain words; undo send
+- Writing: suggested replies in the user's style, taken with Tab and never sent by themselves, with gaps where only the user knows the answer; facts looked up in other mail and marked with their source; several addresses for each account, each with a signature; text rewritten in place; snippets with a subject and gaps to fill in; send later in plain words; undo send; a message can be set aside as a small bar while reading, or made large
+- Quiet: a muted conversation skips the inbox from then on; notifications paused for an hour, until the evening or until tomorrow
 - Doing: sentences such as "archive newsletters older than two weeks" that show what will change first, with one undo; the user's own actions (several steps on one key); rules, also described in words, tried on recent mail first, with a log and undo; bulk unsubscribe; snooze in plain words; reminders that end when a reply comes; a daily brief
-- Finding: offline search that includes the text of PDF, Word, Excel and plain files; questions answered with links to the messages used, and questions about sums answered with a list that Sift adds up
-- Around mail: read-only calendar beside mail, answers to invitations, meeting preparation, notes about people
-- Looks and keys: ten themes and more from four colors, text sizes, every shortcut can be changed, Gmail and Superhuman presets, the whole setup exported as one file
+- Finding: offline search that includes the text of PDF, Word, Excel and plain files, with filters and recent searches offered; every attachment in one place, by month, kind, name or person; questions answered with links to the messages used, and questions about sums answered with a list that Sift adds up
+- Around mail: read-only calendar beside mail, with a week on top and a button to join calls, answers to invitations, meeting preparation, notes about people
+- Looks and keys: ten themes and more from four colors, text sizes, every shortcut can be changed, Gmail, Superhuman and Outlook presets, conversations grouped by day, labels in color, the whole setup exported as one file
 - Works offline, and in the background with its window closed
 
 ## AI

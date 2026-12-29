@@ -82,6 +82,7 @@ Everything here is data, never code: small JSON files that Sift checks, and a se
 - [x] **A message being written can be put aside** while you read, or made large.
 - [x] **Notifications can be paused, and a conversation muted.**
 - [x] **A calendar with a week on top**, and a search that offers filters, people and files.
+- [x] **Mail keeps the colors it was made with**, also while Sift is dark.
 - [x] Icons and recent commands in Ctrl+K, a search in Settings, Outlook's shortcuts.
 
 ## 2.6: everywhere

@@ -13,16 +13,20 @@ Sift keeps your mail in a local database, so opening, searching and clearing it 
 
 - **An inbox in tabs.** People, notifications and newsletters apart, and tabs of your own: from a search, or described in words such as “anybody who wants to invest in us”. Every conversation can say why it is where it is.
 - **What you need, on top.** Sign-in codes, parcels, flights, tables and bills are read out of a message on your computer, without AI, and what is coming stands in your calendar.
+- **Your day.** While no message is open, Sift shows what comes next, who waits for you, and what is on its way.
 - **The next step is already there.** Replies in your style wait in grey, and Tab takes them. A fact they need is looked up in your mail, and you see where it is from. The inbox says what each message wants, and “For you” has your answers, follow-ups and what you promised. Uses the ChatGPT or Claude plan, API key or local model you have, or what you connected to OpenCode. [How it works](docs/ai.md).
 - **Say what to do.** Ctrl+K, then “archive newsletters older than two weeks”. You see what will change first, and one undo takes it back.
 - **Search that answers.** Words find mail, also inside attached files. Questions get an answer above the mail it came from, and “How much did we pay them this year?” gets a list with a sum.
+- **Files.** Every file anybody sent you in one place, by month, kind, name or person.
 - **Rules in your own words**, tried on real mail before you turn them on, with a list of everything they did.
-- **Calendar.** Answer invitations, see your week, offer free times, and prepare for a meeting.
+- **Calendar.** Answer invitations, see your week, join a call, offer free times, and prepare for a meeting.
 - **People and mailing lists.** See where you stand with somebody, and leave the lists you never read in one go.
 - **Snooze and send later.** Type “fri 3pm” or “2 days”, or pick a time.
 - **Follow-ups.** A reminder that disappears when somebody replies first.
+- **Quiet.** Mute a conversation that goes on without you, or pause notifications until tomorrow.
+- **Write and read at once.** Minimize a message you're writing, look something up, and go on.
 - **Snippets.** Type `;` and a name to insert text you use often, with the recipient's name filled in. A `[gap]` has to be filled before the message leaves.
-- **Make it yours.** Ten themes or your own from four colors, one key for several steps, and any shortcut changed. Start from Sift's, Gmail's or Superhuman's keys, and take your setup along in one file.
+- **Make it yours.** Ten themes or your own from four colors, one key for several steps, and any shortcut changed. Start from Sift's, Gmail's, Superhuman's or Outlook's keys, and take your setup along in one file.
 - **Every Gmail account in one list**, or one at a time, and every address you own with its own signature.
 - **Privacy.** Tracking pixels are removed, and remote images can be switched off.
 - **Works offline**, and while its window is closed: scheduled mail leaves, reminders come, and a daily brief says what waits.

@@ -54,6 +54,10 @@ export const faqs: Question[] = [
     a: 'Check it, and Sift makes that quick. What a text took from your other mail is underlined, and one click shows the sentence it is from. A number that isn’t in that message is marked. In a list of payments every amount has its message behind it, and Sift does the adding up itself.',
   },
   {
+    q: 'What happens to a conversation I mute?',
+    a: 'It is archived, and what others write there later is archived too, without a notification. Nothing is deleted: you find it in All Mail or by searching for is:muted, and you can unmute it at any time. Gmail has a mute of its own that apps can’t switch on, so Sift does this itself, while it is running.',
+  },
+  {
     q: 'Can I send from my other addresses?',
     a: 'Yes. Add them in Settings, Accounts, each with a name and a signature. Gmail has to know them too, under “Send mail as” in its own settings. Replies go out from the address that was written to.',
   },
