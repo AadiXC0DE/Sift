@@ -116,6 +116,16 @@ for (const [action, title] of Object.entries(APP_COMMANDS)) {
     run: () => runGlobalAction(action),
   });
 }
+registerCommand({
+  id: 'today',
+  title: 'Today: your day, and who waits for you',
+  section: 'App',
+  when: () => true,
+  run: () => {
+    ui.getState().setUtility(null);
+    useView.getState().closeReader();
+  },
+});
 // With prepared mail the same key shows what is already known.
 regs.get('catchUp')!.when = () => !showsForYou();
 registerCommand({

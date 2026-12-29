@@ -5,7 +5,7 @@ import { actionCatalog, actionId } from './actions';
 import { presetNames, resolveKeymap, siftKeymap } from './defaults';
 import { engine } from './engine';
 import { formatShortcut } from './format';
-import { findConflict, parseStoredKeymap, useKeymapStore } from './keymapStore';
+import { findConflict, parseStoredKeymap, presetChanges, useKeymapStore } from './keymapStore';
 
 const ids = new Set(actionCatalog.map(actionId));
 
@@ -61,6 +61,55 @@ describe('remapping', () => {
     expect(
       parseStoredKeymap({ version: 2, preset: 'nope', overrides: { bogus: ['a'], 'list:star': [1] } }),
     ).toMatchObject({ preset: 'sift', overrides: {} });
+  });
+});
+
+describe('starting from another app', () => {
+  beforeEach(async () => {
+    vi.mocked(invoke).mockReset().mockResolvedValue(null);
+    await useKeymapStore.getState().restore({ preset: 'sift', overrides: {} });
+  });
+  const changes = (preset: 'sift' | 'gmail' | 'outlook') => {
+    const { keymap, overrides } = useKeymapStore.getState();
+    return presetChanges(keymap, overrides, preset);
+  };
+
+  it('says what will change, and then changes just that', async () => {
+    expect(changes('sift')).toEqual([]);
+    const expected = changes('outlook');
+    expect(expected).toContainEqual({
+      id: 'global:compose',
+      title: 'Compose',
+      before: ['c', '⌘n'],
+      after: ['n', '⌘n'],
+    });
+    await useKeymapStore.getState().setPreset('outlook');
+    const { keymap } = useKeymapStore.getState();
+    for (const c of expected) expect(keymap[c.id]).toEqual(c.after);
+    expect(changes('outlook')).toEqual([]);
+    expect(engine.lookup('j', ['list'])?.action).toBe('spam');
+  });
+
+  it('gives back the keys the user had set', async () => {
+    await useKeymapStore.getState().bind('list:archive', ['w']);
+    const { preset, overrides } = useKeymapStore.getState();
+    expect(changes('gmail')).toContainEqual({
+      id: 'list:archive',
+      title: 'Archive',
+      before: ['w'],
+      after: ['e', 'y'],
+    });
+    await useKeymapStore.getState().setPreset('gmail');
+    await useKeymapStore.getState().restore({ preset, overrides });
+    expect(useKeymapStore.getState().keymap['list:archive']).toEqual(['w']);
+  });
+
+  it('leaves the key of an own action alone', async () => {
+    await useKeymapStore.getState().bind('global:own-1', ['n']);
+    await useKeymapStore.getState().setPreset('outlook');
+    const { keymap } = useKeymapStore.getState();
+    expect(keymap['global:own-1']).toEqual(['n']);
+    expect(keymap['global:compose']).toEqual(['⌘n']);
   });
 });
 

@@ -15,9 +15,11 @@ import { platformWords } from '../../lib/platform';
 import { LogosRow } from '../faces/LogosRow';
 import { AccountAddresses } from '../addresses/AccountAddresses';
 import { SCALES } from '../../lib/scale';
-import { SETTINGS_TABS, useUi } from '../../stores/uiStore';
+import { useUi, type SettingsTab } from '../../stores/uiStore';
 import { AiSettings } from '../ai/AiSettings';
 import { CalendarSettings } from '../calendar/CalendarSettings';
+import { SettingsNav } from './SettingsNav';
+import { showSetting } from './showSetting';
 import { StoragePanel } from './StoragePanel';
 import { UpdatesPanel } from '../updates/UpdatesPanel';
 import { NotificationSettings } from '../notifications/NotificationSettings';
@@ -30,6 +32,7 @@ import { SnippetsPanel } from '../snippets/SnippetsPanel';
 import { RulesPanel } from '../rules/RulesPanel';
 import { toast } from 'sonner';
 import { readSiftError } from '../../lib/siftError';
+import '../../styles/settings.css';
 import type { Account, BackgroundState, Settings } from '../../app/ipc/types';
 
 const accents = ['blue', 'indigo', 'violet', 'rose', 'orange', 'green', 'teal', 'graphite'] as const;
@@ -286,31 +289,38 @@ export function SettingsDialog({
   const refreshAccounts = useAccounts((s) => s.refresh);
   const tab = useUi((s) => s.settingsTab);
   const setTab = useUi((s) => s.setSettingsTab);
+  const page = React.useRef<HTMLDivElement>(null);
+  /** A setting that was searched for: shown once on its page. */
+  const [find, setFind] = React.useState<{ tab: SettingsTab; at: string } | null>(null);
+  React.useEffect(() => {
+    if (open && find && page.current) return showSetting(page.current, find.at);
+  }, [open, find]);
   // Per-account panels name the account by its address, never by an opaque id.
   const accountIds = accounts.map((a) => a.id);
   const accountNames = Object.fromEntries(accounts.map((a) => [a.id, a.email]));
 
   React.useEffect(() => {
     if (open) void refreshAccounts();
+    else setFind(null);
   }, [open, refreshAccounts]);
 
   return (
-    <Dialog open={open} onClose={onClose} title="Settings" width={760}>
+    <Dialog open={open} onClose={onClose} title="Settings" width={940}>
       <div className="sift-settings">
-        <nav aria-label="Settings">
-          {SETTINGS_TABS.map((t) => (
-            <button
-              key={t}
-              className="sift-nav-row"
-              aria-current={tab === t ? 'page' : undefined}
-              onClick={() => setTab(t)}
-            >
-              {t}
-            </button>
-          ))}
-        </nav>
+        <SettingsNav
+          tab={tab}
+          onTab={(t) => {
+            setFind(null);
+            setTab(t);
+          }}
+          onFind={(t, at) => {
+            setTab(t);
+            setFind({ tab: t, at });
+          }}
+        />
         {/* A new page starts at its top. */}
-        <div key={tab}>
+        <div key={tab} ref={page} role="region" aria-label={tab}>
+          <h2>{tab}</h2>
           {tab === 'General' && (
             <>
               <Row label="Reading pane">
@@ -457,6 +467,9 @@ export function SettingsDialog({
                     { value: '2', label: 'Own line' },
                   ]}
                 />
+              </Row>
+              <Row label="Group by day" hint="Today, Yesterday and so on, above the mail of each.">
+                <Switch checked={settings.groupByDay} onChange={(v) => void set({ groupByDay: v })} />
               </Row>
               <Row
                 label="Size of everything"
