@@ -118,6 +118,15 @@ pub async fn run_partial_sync(
                 // Here we just re-fetch minimal labels
                 if let Ok(m) = client.get_message_meta(&chg.message.id).await {
                     let labels = m.label_ids.clone().unwrap_or_default();
+                    // What the queue still owes Gmail counts, or this undoes it here.
+                    let labels = crate::provider::imap::message::with_queued_changes(
+                        sink,
+                        account_id,
+                        &chg.message.id,
+                        labels,
+                    )
+                    .await
+                    .map_err(|e| anyhow::anyhow!(e.to_string()))?;
                     // compute add/remove vs DB
                     let r = crate::dto::MessageRef::new(account_id, &chg.message.id);
                     let cur: Vec<String> = sink.message_labels(&r).await.unwrap_or_default();

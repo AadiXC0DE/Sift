@@ -135,6 +135,12 @@ pub async fn run_reconcile(
         for (id, r) in chunk.iter().zip(res) {
             if let Ok(m) = r {
                 let labels = m.label_ids.clone().unwrap_or_default();
+                // What the queue still owes Gmail counts, or this undoes it here.
+                let labels = crate::provider::imap::message::with_queued_changes(
+                    sink, account_id, id, labels,
+                )
+                .await
+                .map_err(|e| anyhow::anyhow!(e.to_string()))?;
                 let r = crate::dto::MessageRef::new(account_id, id);
                 let cur: Vec<String> = sink.message_labels(&r).await.unwrap_or_default();
                 let add: Vec<String> = labels
