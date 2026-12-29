@@ -290,8 +290,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
     [unsnooze],
   );
 
-  const openPicker = useCallback((kind: ListPickerKind) => {
-    const groups = resolveCommandTargets('list');
+  const openPicker = useCallback((kind: ListPickerKind, groups = resolveCommandTargets('list')) => {
     if (!groups.length) return;
     // Labels belong to one account, so one label cannot apply to several.
     if (kind !== 'snooze' && groups.length > 1) {

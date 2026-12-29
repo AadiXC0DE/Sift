@@ -28,7 +28,7 @@ export interface TargetGroup {
 
 interface ListContext {
   rows: ThreadRow[];
-  openPicker: (kind: ListPickerKind) => void;
+  openPicker: (kind: ListPickerKind, groups?: TargetGroup[]) => void;
 }
 
 let context: ListContext | null = null;
@@ -115,10 +115,12 @@ function primaryRow(targets: TargetGroup[]): ThreadRow | undefined {
 function actionFor(
   command: MailCommand,
   primary: ThreadRow | undefined,
-  overrides: { starOn?: boolean; readOn?: boolean },
+  overrides: { starOn?: boolean; readOn?: boolean; targets?: TargetGroup[] },
 ): ThreadAction['action'] {
   if (command === 'star') {
-    const on = primary ? !primary.isStarred : (overrides.starOn ?? true);
+    // Whoever names the targets has said what it does to them, too.
+    const said = overrides.targets && overrides.starOn;
+    const on = said ?? (primary ? !primary.isStarred : (overrides.starOn ?? true));
     return { kind: 'star', on };
   }
   if (command === 'markRead' || command === 'markUnread') {
@@ -198,14 +200,15 @@ export function advanceFrom(command: RemovingCommand, targets: TargetGroup[], di
  * Run a mail command against the resolved targets. A cross-account selection is
  * one gesture with account-qualified targets (P6.3): splitting it into one call
  * per account produced two undo groups for one user action, and undoing it
- * only ever restored one account.
+ * only ever restored one account. `targets` are fixed by whoever asked before
+ * the user chose, like a menu: the list can change while it is open.
  */
 export function runMailCommand(
   command: MailCommand,
   scope: ListScope,
-  overrides: { starOn?: boolean; readOn?: boolean; direction?: 1 | -1 } = {},
+  overrides: { starOn?: boolean; readOn?: boolean; direction?: 1 | -1; targets?: TargetGroup[] } = {},
 ): boolean {
-  const targets = resolveCommandTargets(scope);
+  const targets = overrides.targets ?? resolveCommandTargets(scope);
   if (!targets.length) return false;
   const action = actionFor(command, primaryRow(targets), overrides);
   // Targets are fixed above, so moving on first can never retarget the action.
@@ -218,9 +221,9 @@ export function runMailCommand(
 }
 
 /** Open the list picker when the list owns a selection; false → caller falls back. */
-export function openListPicker(kind: ListPickerKind): boolean {
+export function openListPicker(kind: ListPickerKind, groups?: TargetGroup[]): boolean {
   if (!context) return false;
-  context.openPicker(kind);
+  context.openPicker(kind, groups);
   return true;
 }
 
