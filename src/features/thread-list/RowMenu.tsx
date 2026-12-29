@@ -163,7 +163,16 @@ export function RowMenu({
       modal={false}
     >
       <Menu.Portal>
-        <Menu.Positioner anchor={anchor} side="bottom" align="start" sideOffset={2} style={{ zIndex: 60 }}>
+        <Menu.Positioner
+          anchor={anchor}
+          side="bottom"
+          align="start"
+          sideOffset={2}
+          // Half as tall as the window: with no room below or above, it moves up.
+          collisionAvoidance={{ side: 'shift', align: 'shift' }}
+          collisionPadding={8}
+          style={{ zIndex: 60 }}
+        >
           <Menu.Popup
             className="sift-row-menu"
             aria-label={
