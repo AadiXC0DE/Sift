@@ -38,6 +38,7 @@ Sift has a new face. Your mail lies on the window as one clear sheet, there is s
 
 - **Text that could hardly be read.** With Sift in dark mode, some newsletters showed white or light grey words on a white page, because they carry a second, half-finished set of colors for dark mode. Gmail ignores it, and now Sift does too. It works for mail you already have.
 - New mail whose colors belong to the whole page keeps them.
+- When Gmail can't be reached, a search keeps what it found on your computer and tells you, instead of saying there is nothing.
 - The subject of a snippet is sent with it, and Escape in the list of snippets no longer closes your message.
 - The numbers in the sidebar follow your mail and your drafts at once.
 - Sift no longer offers replies to a message that only brings a sign-in code.

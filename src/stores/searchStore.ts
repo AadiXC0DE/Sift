@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import { create } from 'zustand';
 import type { ThreadRow, View } from '../app/ipc/types';
 import { api } from '../app/ipc/commands';
@@ -229,6 +230,10 @@ export function startServerSearch(): void {
   rememberSearch(query);
   void api
     .search(accountIds(), query, 'server')
-    .then((page) => useSearch.getState().succeed(generation, page.rows, page.nextCursor))
+    .then((page) => {
+      if (page.failedAccounts?.length && useSearch.getState().generation === generation)
+        toast('Gmail can’t be reached', { description: 'These are the results on this computer.' });
+      useSearch.getState().succeed(generation, page.rows, page.nextCursor);
+    })
     .catch((e) => useSearch.getState().fail(generation, errorMessage(e)));
 }
