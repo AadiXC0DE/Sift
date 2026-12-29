@@ -2216,8 +2216,16 @@ button.cap:active > span {
   .wells {
     gap: 18px;
   }
+  /* Room for the longest of both, so nothing below moves. */
+  .desk {
+    align-content: start;
+    min-height: 252px;
+  }
   .verb {
-    min-height: 0;
+    align-content: end;
+  }
+  .card-extra {
+    min-height: 3.2em;
   }
   .card {
     padding: 16px;
@@ -2445,5 +2453,10 @@ button.cap:active > span {
 @media (prefers-reduced-motion: reduce) {
   .day-says li {
     transition: none;
+  }
+}
+@media (max-width: 359px) {
+  .desk {
+    min-height: 304px;
   }
 }

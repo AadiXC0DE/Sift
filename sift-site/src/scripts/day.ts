@@ -33,14 +33,14 @@ export function day(): void {
   };
   range.addEventListener('input', () => {
     used = true;
-    show(Number(range.value));
+    show(Number(range.value) / 60);
   });
 
   // It rises to the hour it is where the visitor is.
   const now = new Date();
   const here = Math.min(20.4, Math.max(8.2, now.getHours() + now.getMinutes() / 60));
   const rest = (hour: number) => {
-    range.value = String(hour);
+    range.value = String(hour * 60);
     show(hour);
   };
   if (still) return rest(here);
