@@ -7,6 +7,7 @@ import { useTabs } from '../tabs/tabsStore';
 import { useSnippets } from '../snippets/snippetsStore';
 import { useSettings } from '../../stores/settingsStore';
 import { useAccounts } from '../../stores/accountsStore';
+import { forgetAccount } from './forgetAccount';
 import { api } from '../../app/ipc/commands';
 import { Button } from '../../ui/Button';
 import { formatShortcut } from '../../keymap/format';
@@ -143,6 +144,7 @@ function AccountSettingsRow({ account }: { account: Account }) {
     setSaving(true);
     try {
       await api.accounts_remove(account.id);
+      await forgetAccount(account.id);
       await refresh();
     } catch (e) {
       toast.error(readSiftError(e).message);
