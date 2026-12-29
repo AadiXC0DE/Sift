@@ -34,6 +34,7 @@ export const settingEntries: readonly SettingEntry[] = [
   { tab: 'Appearance', name: 'Preview in the list', words: 'snippet lines' },
   { tab: 'Appearance', name: 'Size of everything', words: 'zoom scale bigger smaller' },
   { tab: 'Appearance', name: 'Text of messages', words: 'font size larger' },
+  { tab: 'Appearance', name: 'Group by day', words: 'date headings today yesterday' },
   { tab: 'Appearance', name: 'Avatars in list', words: 'pictures faces initials' },
   { tab: 'Appearance', name: 'Show logos', words: 'company brand pictures' },
   { tab: 'Appearance', name: 'Dark mode for messages', words: 'night' },

@@ -1,3 +1,4 @@
+import { pauseEnd, pauseNotifications } from '../notifications/pause';
 import { api } from '../../app/ipc/commands';
 import { runGlobalAction } from '../../app/useGlobalShortcuts';
 import { SUMMARIZE, useAi } from '../ai/aiStore';
@@ -50,7 +51,7 @@ export function filterCommands(q: string): Command[] {
   const cmds = allCommands();
   if (!query) return cmds;
   // fuzzy: subsequence score, prefix bonus
-  return cmds
+  const found = cmds
     .map((c) => ({
       c,
       s: Math.max(
@@ -59,9 +60,14 @@ export function filterCommands(q: string): Command[] {
       ),
     }))
     .filter((x) => x.s > 0)
-    .sort((a, b) => b.s - a.s)
-    .map((x) => x.c);
+    .sort((a, b) => b.s - a.s);
+  // Letters found here and there count only when nothing has them together.
+  const whole = found.filter((x) => x.s > SCATTERED);
+  return (whole.length ? whole : found).map((x) => x.c);
 }
+
+/** The most that letters scattered across a name can score. */
+const SCATTERED = 90;
 
 function score(title: string, q: string): number {
   if (title === q) return 1000;
@@ -80,7 +86,7 @@ function score(title: string, q: string): number {
     }
     ti++;
   }
-  return qi === q.length ? s : 0;
+  return qi === q.length ? Math.min(SCATTERED, Math.max(1, s)) : 0;
 }
 
 // App commands come from the same action list and runner as the keyboard, so a
@@ -117,6 +123,25 @@ for (const [action, title] of Object.entries(APP_COMMANDS)) {
     run: () => runGlobalAction(action),
   });
 }
+for (const [kind, title] of [
+  ['hour', 'Pause notifications for an hour'],
+  ['tomorrow', 'Pause notifications until tomorrow morning'],
+] as const) {
+  registerCommand({
+    id: `pause-${kind}`,
+    title,
+    section: 'App',
+    when: () => true,
+    run: () => pauseNotifications(pauseEnd(kind, Date.now())),
+  });
+}
+registerCommand({
+  id: 'pause-end',
+  title: 'Resume notifications',
+  section: 'App',
+  when: () => useSettings.getState().settings.notificationsPausedUntil > Date.now(),
+  run: () => pauseNotifications(0),
+});
 registerCommand({
   id: 'today',
   title: 'Today: your day, and who waits for you',
