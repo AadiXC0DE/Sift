@@ -1,0 +1,1 @@
+import{oa as e}from"./index.e2e-B6y1cxlD.js";var t={list:t=>e(`cleanup_list`,{accountIds:t}),inbox:t=>e(`cleanup_inbox`,{senders:t}),unsubscribe:(t,n)=>e(`cleanup_unsubscribe`,{accountId:t,messageId:n}),mark:(t,n,r)=>e(`cleanup_mark`,{accountId:t,messageId:n,unsubscribed:r}),archiveFromNowOn:(t,n)=>e(`cleanup_archive_from_now_on`,{accountId:t,messageId:n})};export{t};

@@ -670,7 +670,7 @@ mod tests {
         let (to, subject, html, state): (String, String, String, String) = db
             .read(|c| {
                 Ok(c.query_row(
-                    "SELECT to_json, subject, body_html, state FROM drafts",
+                    "SELECT to_json, subject, body_html, state FROM drafts WHERE subject LIKE 'Re: Contract%'",
                     [],
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                 )?)

@@ -345,7 +345,10 @@ mod tests {
             let draft = serde_json::from_value(draft).unwrap();
             db.drafts_upsert(&draft, None).await.unwrap();
         }
-        let listed = db.drafts_list(std::slice::from_ref(&me.id), None, 50).await.unwrap();
+        let listed = db
+            .drafts_list(std::slice::from_ref(&me.id), None, 50)
+            .await
+            .unwrap();
         let labels = db.labels_with_counts(&me.id).await.unwrap();
         assert_eq!(listed.drafts.len(), 1);
         assert_eq!(labels[0].total_count, 1);
