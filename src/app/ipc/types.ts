@@ -185,6 +185,8 @@ export interface ThreadRow {
   line?: string;
   /** Who is waited for, when that is known. */
   waiting?: 'you' | 'them';
+  /** New messages in it skip the inbox. */
+  muted?: boolean;
   serverOnly?: boolean;
   /** The organization whose logo it may carry. See features/faces. */
   face?: string;
@@ -329,6 +331,8 @@ export interface ThreadDetail {
   subject: string;
   labelIds: string[];
   messages: MessageMeta[];
+  /** New messages in it skip the inbox. */
+  muted?: boolean;
   /** Ready before the conversation was opened, if nothing newer has arrived. */
   prepared?: { replies: ReplyIdea[]; waiting: boolean };
   /** The tab in words it is in, and why. */

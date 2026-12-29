@@ -17,6 +17,7 @@ import {
   runMailCommand,
   type ListPickerKind,
   type MailCommand,
+  toggleMute,
 } from '../thread-list/listCommands';
 import { Forward, Reply, ReplyAll, Star, Archive, Trash2, Clock, MoreHorizontal, Tag } from 'lucide-react';
 import { IconButton } from '../../ui/IconButton';
@@ -68,6 +69,7 @@ import { formatInZone, timezoneName } from '../mail-utilities/time';
 const ViewSourceDialog = lazyNow(() => import('./ViewSourceDialog').then((m) => m.ViewSourceDialog));
 const ReminderDialog = lazyNow(() => import('../reminders/ReminderDialog').then((m) => m.ReminderDialog));
 const InvitationCard = lazyNow(() => import('../calendar/InvitationCard').then((m) => m.InvitationCard));
+const MutedNote = lazyNow(() => import('../mute/MutedNote').then((m) => m.MutedNote));
 const BulkPane = lazyNow(() => import('./BulkPane').then((m) => m.BulkPane));
 const Today = lazyNow(() => import('../today/Today').then((m) => m.Today));
 const PrintDialog = lazyNow(() => import('./PrintDialog').then((m) => m.PrintDialog));
@@ -562,6 +564,7 @@ export function ThreadView({
           markUnread: () => runThreadMail('markUnread'),
           markRead: () => runThreadMail('markRead'),
           snooze: () => pick('snooze'),
+          mute: () => !stale && toggleMute('thread', !!detail.muted),
           find: () => setFindOpen(true),
           summarize: () => toggleSummary(),
           person: () => showPerson(),
@@ -739,6 +742,11 @@ export function ThreadView({
               <LabelChip key={l} accountId={detail.accountId} id={l} />
             ))}
           </div>
+        )}
+        {detail.muted && (
+          <Suspense fallback={null}>
+            <MutedNote thread={detail} />
+          </Suspense>
         )}
         <InTab thread={detail} />
         <DidByRules thread={detail} />
@@ -1116,6 +1124,11 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
             },
           },
           ...moveToTab,
+          {
+            label: detail.muted ? 'Unmute' : 'Mute',
+            hint: keymap['list:mute']?.[0],
+            action: () => toggleMute('thread', !!detail.muted, [{ accountId, threadIds: [threadId] }]),
+          },
           {
             label: unread ? 'Mark as read' : 'Mark as unread',
             hint: '⇧i',

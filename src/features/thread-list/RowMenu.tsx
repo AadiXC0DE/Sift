@@ -4,6 +4,8 @@ import {
   Archive,
   AtSign,
   Ban,
+  Bell,
+  BellOff,
   Clock,
   FolderInput,
   Forward,
@@ -30,6 +32,7 @@ import {
   openListPicker,
   resolveCommandTargets,
   runMailCommand,
+  toggleMute,
   type ListPickerKind,
   type MailCommand,
   type TargetGroup,
@@ -100,6 +103,12 @@ export function RowMenu({
             run: () => act('archive'),
           },
       { label: 'Snooze…', icon: Clock, key: 'list:snooze', run: () => pick('snooze') },
+      {
+        label: row.muted ? 'Unmute' : 'Mute',
+        icon: row.muted ? Bell : BellOff,
+        key: 'list:mute',
+        run: () => toggleMute('list', !!row.muted, targets),
+      },
       row.unreadCount > 0
         ? {
             label: 'Mark as read',

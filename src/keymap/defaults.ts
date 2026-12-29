@@ -22,6 +22,7 @@ export const siftKeymap: Keymap = {
   'list:markRead': ['⇧i'],
   'list:markUnread': ['⇧u'],
   'list:snooze': ['h'],
+  'list:mute': ['⇧m'],
   'list:label': ['l'],
   'list:move': ['v'],
   'global:undo': ['z', '⌘z'],

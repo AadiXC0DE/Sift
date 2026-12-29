@@ -191,6 +191,12 @@ export const ThreadRowView = memo(function ThreadRowView({
   );
   const flags = (
     <>
+      {row.muted && (
+        <>
+          <BellOff data-testid="muted-mark" size={13} color="var(--fg-3)" aria-hidden />
+          <span className="sr-only">Muted</span>
+        </>
+      )}
       {row.isStarred && (
         <Star data-testid="star-affordance" size={14} fill="var(--star)" color="var(--star)" />
       )}

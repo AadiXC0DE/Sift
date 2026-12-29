@@ -60,6 +60,7 @@ pub enum Pred {
     HasAttachment,
     IsUnread(bool),
     IsStarred(bool),
+    IsMuted,
     /// Exclusive upper bound: `internal_date < ts`.
     Before(i64),
     /// Inclusive lower bound: `internal_date >= ts`.
@@ -469,6 +470,7 @@ fn leaf(tok: &Token, hints: &mut Vec<QueryHint>) -> Node {
                     "read" => Node::Pred(Pred::IsUnread(false)),
                     "unread" => Node::Pred(Pred::IsUnread(true)),
                     "starred" => Node::Pred(Pred::IsStarred(true)),
+                    "muted" => Node::Pred(Pred::IsMuted),
                     _ => literal(hints),
                 }
             }

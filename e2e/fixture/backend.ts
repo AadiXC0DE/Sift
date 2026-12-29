@@ -90,7 +90,14 @@ interface CursorPayload {
 }
 
 interface UndoSnapshot {
-  threads: { accountId: string; id: string; labelIds: string[]; isStarred: boolean; snoozedUntil?: number }[];
+  threads: {
+    accountId: string;
+    id: string;
+    labelIds: string[];
+    isStarred: boolean;
+    snoozedUntil?: number;
+    muted?: boolean;
+  }[];
   messages: { accountId: string; id: string; labelIds: string[]; isUnread: boolean; isStarred: boolean }[];
 }
 
@@ -472,6 +479,7 @@ function filterMatches(t: FixtureThread, term: string): boolean | null {
   if (key === 'after') return t.lastMessageAt >= new Date(`${value}T00:00:00`).getTime();
   if (term === 'is:unread') return t.unreadCount > 0;
   if (term === 'is:starred') return t.isStarred;
+  if (term === 'is:muted') return !!t.muted;
   if (term === 'has:attachment') return t.hasAttachments;
   return term === 'in:anywhere' ? true : null;
 }
@@ -587,6 +595,7 @@ function toThreadRow(t: FixtureThread): ThreadRow {
   };
   if (t.snoozedUntil !== undefined) row.snoozedUntil = t.snoozedUntil;
   if (t.face !== undefined) row.face = t.face;
+  if (t.muted) row.muted = true;
   if (t.serverOnly !== undefined) row.serverOnly = t.serverOnly;
   return row;
 }
@@ -806,6 +815,7 @@ function threadDetail(accountId: string, threadId: string): ThreadDetail {
     id: t.id,
     subject: t.subject,
     labelIds: [...t.labelIds],
+    muted: t.muted,
     messages: messagesOf(accountId, threadId).map((m) => ({
       ...stripMessage(m),
       replyFrom: replyFrom(
@@ -1342,6 +1352,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
       t.labelIds = [...s.labelIds];
       t.isStarred = s.isStarred;
       t.snoozedUntil = s.snoozedUntil;
+      if ('muted' in s) t.muted = s.muted;
     }
     for (const s of snap.messages) {
       const m = database().messages.find((x) => x.accountId === s.accountId && x.id === s.id);
@@ -1358,6 +1369,23 @@ const handlers: Record<string, (args: Args) => unknown> = {
     afterMutation(
       snap.threads.map((s) => s.accountId),
       snap.threads.map((s) => s.id),
+    );
+    return { gestureId, operations: [], failures: [] };
+  },
+  mute_set: (args) => {
+    const targets = args.targets as { accountId: string; threadId: string }[];
+    const threads = targets.flatMap((x) => findThread(x.accountId, x.threadId) ?? []);
+    const before = threads.map((t) => t.muted);
+    let gestureId = `mute-${database().nextOpId++}`;
+    if (args.muted) {
+      const done = handlers.threads_action({ gestureId, targets, action: { kind: 'archive' } });
+      gestureId = (done as { gestureId: string }).gestureId;
+      undoGroups[gestureId].threads.forEach((s, i) => (s.muted = before[i]));
+    }
+    for (const t of threads) t.muted = args.muted === true;
+    afterMutation(
+      threads.map((t) => t.accountId),
+      threads.map((t) => t.id),
     );
     return { gestureId, operations: [], failures: [] };
   },

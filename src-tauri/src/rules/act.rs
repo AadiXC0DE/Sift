@@ -122,7 +122,11 @@ pub(super) fn act(
     // What the user has opened doesn't vanish from in front of them.
     let opened = reason.is_some() && !prior.unread && !read_by_rule(tx, account, &msg.id)?;
     let incoming = !msg.is_mine && !has("SPAM") && !has("TRASH");
-    let news = incoming && !run.existing && msg.at > run.now - DAY;
+    // Nor is there news in what the user has muted.
+    let news = incoming
+        && !run.existing
+        && msg.at > run.now - DAY
+        && !crate::mute::is_muted_conn(tx, account, &msg.thread_id)?;
 
     let mut did: Vec<Did> = Vec::new();
     let mut change: Vec<RuleAction> = Vec::new();

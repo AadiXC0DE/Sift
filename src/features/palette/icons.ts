@@ -95,6 +95,7 @@ const BY_ID: Record<string, LucideIcon> = {
   'list-mark-read': MailOpen,
   'list-mark-unread': Mail,
   'list-snooze': Clock,
+  'list-mute': BellOff,
   'list-label': Tag,
   'list-move': FolderInput,
   'list-clear-selection': X,

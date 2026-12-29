@@ -249,7 +249,7 @@ fn row_to_op(r: &rusqlite::Row<'_>) -> rusqlite::Result<Op> {
 /// same logical work returns the row that already exists instead of creating a
 /// duplicate. That is what makes a double Send produce one operation, and it
 /// is honoured here rather than at the call site so a race cannot slip past.
-pub fn insert_op(tx: &Transaction<'_>, op: &NewOp) -> Result<QueuedOp> {
+pub fn insert_op(tx: &rusqlite::Connection, op: &NewOp) -> Result<QueuedOp> {
     let op = op.clone().with_derived_summary();
     let now = super::now_ms();
     let changed = tx.execute(

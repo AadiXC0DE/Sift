@@ -106,8 +106,9 @@ pub async fn action_undo(
     state: State<'_, AppState>,
     gesture_id: String,
 ) -> Result<GestureResponse, SiftError> {
+    let mut account_ids = crate::mute::undo(&state.db, &gesture_id).await?;
     let (operations, failures) = actions::undo_gesture(&state.db, &gesture_id).await?;
-    let mut account_ids: Vec<String> = operations.iter().map(|o| o.account_id.clone()).collect();
+    account_ids.extend(operations.iter().map(|o| o.account_id.clone()));
     for failure in &failures {
         account_ids.push(failure.account_id.clone());
     }
@@ -170,6 +171,37 @@ pub async fn snooze_clear(
     let (outcome, failures) = crate::snooze::snooze_clear(&state.db, &gesture, &targets).await?;
     let account_ids = accounts_of(&targets);
     emit_gesture(&app, &outcome.thread_ids, &account_ids);
+    for account_id in account_ids.iter() {
+        state.kick_outbox(account_id).await;
+        emit_outbox_state(&state, &app, account_id).await;
+    }
+    Ok(GestureResponse {
+        gesture_id: gesture,
+        operations: summarize(&outcome.operations),
+        failures,
+    })
+}
+
+/// Mute conversations, which also archives them, or let their new mail back
+/// into the inbox.
+#[tauri::command]
+pub async fn mute_set(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    gesture_id: Option<String>,
+    targets: Vec<crate::dto::GestureTarget>,
+    muted: bool,
+) -> Result<GestureResponse, SiftError> {
+    let gesture = resolve_gesture_id(gesture_id);
+    let (outcome, failures) = if muted {
+        crate::mute::mute(&state.db, &gesture, &targets).await?
+    } else {
+        crate::mute::unmute(&state.db, &targets).await?;
+        Default::default()
+    };
+    let thread_ids: Vec<String> = targets.iter().map(|t| t.thread_id.clone()).collect();
+    let account_ids = accounts_of(&targets);
+    emit_gesture(&app, &thread_ids, &account_ids);
     for account_id in account_ids.iter() {
         state.kick_outbox(account_id).await;
         emit_outbox_state(&state, &app, account_id).await;

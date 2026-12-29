@@ -38,6 +38,7 @@ pub(crate) fn thread_row_from(r: &rusqlite::Row<'_>) -> rusqlite::Result<ThreadR
             .get("prepared_waiting")
             .unwrap_or(false)
             .then_some(crate::dto::Waiting::You),
+        muted: r.get("muted").unwrap_or(false),
         server_only: false,
         face: None,
     })
@@ -350,7 +351,8 @@ impl Db {
             let labels = labels.unwrap_or_else(|| Self::view_labels(&view, &accounts));
             let columns = format!(
                 "(SELECT r.remind_at FROM reminders r WHERE r.account_id=t.account_id
-                   AND r.thread_id=t.id AND r.completed_at IS NULL) AS reminder_at, {}",
+                   AND r.thread_id=t.id AND r.completed_at IS NULL) AS reminder_at, {} AS muted, {}",
+                crate::mute::IS_MUTED,
                 crate::prepared::ROW_COLUMNS
             );
             let page = Page {

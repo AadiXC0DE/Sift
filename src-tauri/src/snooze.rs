@@ -579,6 +579,7 @@ pub async fn wake_threads_with_new_mail(
             let mut s = c.prepare(
                 "SELECT s.thread_id, s.wake_unread FROM snoozes s \
                  WHERE s.account_id=?1 AND s.state='sleeping' AND s.thread_id=?2 \
+                   AND NOT EXISTS (SELECT 1 FROM mutes u WHERE u.account_id=?1 AND u.thread_id=s.thread_id) \
                    AND EXISTS (SELECT 1 FROM messages m WHERE m.account_id=?1 AND m.thread_id=s.thread_id \
                                AND m.is_draft=0 AND m.is_sent_by_me=0 \
                                AND m.internal_date > COALESCE(s.created_at, 0))",

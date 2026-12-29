@@ -220,6 +220,19 @@ export function runMailCommand(
   return true;
 }
 
+/** Mute conversations, or unmute them when the first one is muted. */
+export function toggleMute(
+  scope: ListScope,
+  muted?: boolean,
+  targets: TargetGroup[] = resolveCommandTargets(scope),
+): void {
+  if (!targets.length) return;
+  const on = !(muted ?? primaryRow(targets)?.muted);
+  if (on) advanceFrom('archive', targets);
+  const all = targets.flatMap((g) => g.threadIds.map((threadId) => ({ accountId: g.accountId, threadId })));
+  void import('../mute/mute').then((m) => m.setMuted(all, on));
+}
+
 /** Open the list picker when the list owns a selection; false → caller falls back. */
 export function openListPicker(kind: ListPickerKind, groups?: TargetGroup[]): boolean {
   if (!context) return false;
@@ -284,6 +297,14 @@ registerCommand({
   binding: 'list:snooze',
   when: hasListContext,
   run: () => void openListPicker('snooze'),
+});
+registerCommand({
+  id: 'list-mute',
+  title: 'Mute or unmute',
+  section: 'Actions',
+  binding: 'list:mute',
+  when: hasListContext,
+  run: () => toggleMute('list'),
 });
 registerCommand({
   id: 'list-label',

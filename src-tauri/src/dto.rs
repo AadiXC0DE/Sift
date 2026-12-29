@@ -279,6 +279,9 @@ pub struct ThreadRow {
     /// Who is waited for, when that is known.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub waiting: Option<Waiting>,
+    /// New messages in it skip the inbox.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub muted: bool,
     #[serde(default, rename = "serverOnly")]
     pub server_only: bool,
     /// The organization whose logo this conversation may carry. See `faces`.
@@ -681,6 +684,9 @@ pub struct ThreadDetail {
     #[serde(rename = "labelIds")]
     pub label_ids: Vec<String>,
     pub messages: Vec<MessageMeta>,
+    /// New messages in it skip the inbox.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub muted: bool,
     /// Only when it was prepared and nothing newer has arrived.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub prepared: Option<Prepared>,

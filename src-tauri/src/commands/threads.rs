@@ -70,7 +70,10 @@ pub async fn thread_row_for(
 ) -> Result<Option<ThreadRow>, SiftError> {
     let (a, t) = (account_id.to_string(), thread_id.to_string());
     db.read(move |c| {
-        let mut s = match c.prepare("SELECT * FROM threads WHERE account_id=? AND id=?") {
+        let mut s = match c.prepare(&format!(
+            "SELECT t.*, {} AS muted FROM threads t WHERE account_id=? AND id=?",
+            crate::mute::IS_MUTED
+        )) {
             Ok(s) => s,
             Err(_) => return Ok(None),
         };
@@ -246,7 +249,9 @@ pub async fn thread_detail(
     let rules = crate::rules::log::of_thread(&state.db, &account_id, &thread_id).await?;
     let by_rules = crate::rules::replies::of_thread(&state.db, &account_id, &thread_id).await?;
     let at_hand = crate::at_hand::cards::of_thread(&state.db, &account_id, &thread_id).await?;
+    let muted = crate::mute::is_muted(&state.db, &account_id, &thread_id).await?;
     Ok(ThreadDetail {
+        muted,
         rules,
         rule_replies: by_rules.into_iter().map(|r| r.idea()).collect(),
         prepared,

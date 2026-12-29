@@ -156,6 +156,7 @@ static MIGRATIONS: &[(&str, &str)] = &[
         "0035_quick_lists_and_searches",
         include_str!("migrations/0035_quick_lists_and_searches.sql"),
     ),
+    ("0036_mutes", include_str!("migrations/0036_mutes.sql")),
 ];
 
 #[derive(Clone)]
@@ -1014,7 +1015,7 @@ mod tests {
         check(&conn);
         // Once more over its own result.
         conn.execute_batch(
-            "DROP TRIGGER thread_labels_new; DROP TRIGGER thread_labels_changed; DROP TRIGGER thread_labels_gone; DROP TABLE thread_labels; DROP TABLE label_counts; DROP INDEX threads_inbox_unread_idx; DROP INDEX messages_mine_idx; DROP TRIGGER names_new; DROP TRIGGER names_changed; DROP TRIGGER names_moved; DROP TRIGGER names_gone; DROP INDEX fts_rows_thread_idx; ALTER TABLE fts_rows DROP COLUMN thread_id; DROP VIEW message_names; DROP TABLE names_fts; DROP VIEW own_addresses; DROP TABLE addresses; ALTER TABLE messages DROP COLUMN delivered_to; DROP TABLE facts; DROP TABLE facts_read; DROP TABLE faces; DROP TABLE promises; DROP TABLE changed_drafts; DROP TABLE lessons; DROP TABLE rule_asks; DROP TABLE rule_examples; DROP TABLE rule_log; DROP TABLE rule_replies; DROP TABLE body_retries; DROP TABLE sorted; DROP TABLE sort_examples; DROP TABLE follow_ups;
+            "DROP TABLE mutes; DROP TRIGGER thread_labels_new; DROP TRIGGER thread_labels_changed; DROP TRIGGER thread_labels_gone; DROP TABLE thread_labels; DROP TABLE label_counts; DROP INDEX threads_inbox_unread_idx; DROP INDEX messages_mine_idx; DROP TRIGGER names_new; DROP TRIGGER names_changed; DROP TRIGGER names_moved; DROP TRIGGER names_gone; DROP INDEX fts_rows_thread_idx; ALTER TABLE fts_rows DROP COLUMN thread_id; DROP VIEW message_names; DROP TABLE names_fts; DROP VIEW own_addresses; DROP TABLE addresses; ALTER TABLE messages DROP COLUMN delivered_to; DROP TABLE facts; DROP TABLE facts_read; DROP TABLE faces; DROP TABLE promises; DROP TABLE changed_drafts; DROP TABLE lessons; DROP TABLE rule_asks; DROP TABLE rule_examples; DROP TABLE rule_log; DROP TABLE rule_replies; DROP TABLE body_retries; DROP TABLE sorted; DROP TABLE sort_examples; DROP TABLE follow_ups;
              UPDATE schema_version SET version=24;",
         )
         .unwrap();

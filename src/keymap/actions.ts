@@ -27,6 +27,7 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'list', action: 'markRead', title: 'Mark as read', section: 'Conversations' },
   { scope: 'list', action: 'markUnread', title: 'Mark as unread', section: 'Conversations' },
   { scope: 'list', action: 'snooze', title: 'Snooze', section: 'Conversations' },
+  { scope: 'list', action: 'mute', title: 'Mute or unmute', section: 'Conversations' },
   { scope: 'list', action: 'label', title: 'Label', section: 'Conversations' },
   { scope: 'list', action: 'move', title: 'Move to a label', section: 'Conversations' },
   { scope: 'global', action: 'undo', title: 'Undo', section: 'Conversations' },
@@ -96,6 +97,7 @@ export const mirroredInThread = new Set([
   'markRead',
   'markUnread',
   'snooze',
+  'mute',
   'label',
   'move',
 ]);
