@@ -11,7 +11,8 @@ const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const view = (page: Page) => page.locator('.sift-cleanup');
 const row = (page: Page, name: string) => view(page).getByRole('row', { name });
 const numbers = (page: Page, name: string) => row(page, name).locator('.num').allInnerTexts();
-const names = (page: Page) => view(page).locator('[data-id] b').allInnerTexts();
+// Not the inner text: WebKit has none for rows that are not laid out yet.
+const names = (page: Page) => view(page).locator('[data-id] b').allTextContents();
 const openedUrls = (page: Page) => page.evaluate(() => window.__siftFixture!.control.openedUrls());
 
 async function openDemo(page: Page, query = ''): Promise<void> {
