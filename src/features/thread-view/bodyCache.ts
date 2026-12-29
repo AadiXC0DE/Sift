@@ -22,7 +22,7 @@ import type { MessageBody } from '../../app/ipc/types';
 
 /** Bump when the rendered-body contract changes: a body produced by an older
  * sanitizer/CID pipeline must not be reused after an upgrade. */
-export const RENDER_VERSION = 2;
+export const RENDER_VERSION = 3;
 
 export const MAX_CACHE_ENTRIES = 50;
 export const MAX_CACHE_BYTES = 16 * 1024 * 1024;

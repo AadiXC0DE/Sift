@@ -84,8 +84,8 @@ impl Db {
         );
         let one_click = crate::unsubscribe::post_is_one_click(lup.as_deref()) as i32;
         self.write(move |c| {
-      c.execute("INSERT INTO bodies (account_id,message_id,html_z,text_z,remote_image_count,tracker_count,dark_safe,quoted_from) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(account_id,message_id) DO UPDATE SET html_z=excluded.html_z, text_z=excluded.text_z, remote_image_count=excluded.remote_image_count, tracker_count=excluded.tracker_count, dark_safe=excluded.dark_safe, quoted_from=excluded.quoted_from",
-        params![aid_w, mid_w, hz, tz, ri, tc, ds, qf])?;
+      c.execute("INSERT INTO bodies (account_id,message_id,html_z,text_z,remote_image_count,tracker_count,dark_safe,quoted_from,rendered) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(account_id,message_id) DO UPDATE SET html_z=excluded.html_z, text_z=excluded.text_z, remote_image_count=excluded.remote_image_count, tracker_count=excluded.tracker_count, dark_safe=excluded.dark_safe, quoted_from=excluded.quoted_from, rendered=excluded.rendered",
+        params![aid_w, mid_w, hz, tz, ri, tc, ds, qf, crate::dto::RENDER_VERSION])?;
       c.execute("UPDATE messages SET body_state='fetched', fetched_at=?, list_unsubscribe=COALESCE(?,list_unsubscribe), list_unsubscribe_post_value=COALESCE(?,list_unsubscribe_post_value), auth_results=COALESCE(?,auth_results), auth_results_trusted=MAX(auth_results_trusted,?), list_unsubscribe_post=MAX(list_unsubscribe_post,?) WHERE account_id=? AND id=?", params![super::now_ms(), lu, lup, ar, art, one_click, aid_w, mid_w])?;
       Ok(())
     }).await?;
@@ -130,6 +130,22 @@ impl Db {
         }
         self.setting_set_raw(DONE, "true").await?;
         Ok(total)
+    }
+
+    /// Whether an older version cleaned this body, and it has styles of its own,
+    /// which is where those versions could go wrong.
+    pub async fn body_is_dated(&self, r: &MessageRef) -> Result<bool> {
+        let (aid, mid) = (r.account_id.clone(), r.message_id.clone());
+        self.read(move |c| {
+            let mut s = c.prepare(
+                "SELECT html_z FROM bodies WHERE account_id=? AND message_id=? AND rendered<? AND html_z IS NOT NULL",
+            )?;
+            let mut rows = s.query_map(params![aid, mid, crate::dto::RENDER_VERSION], |r| {
+                r.get::<_, Vec<u8>>(0)
+            })?;
+            Ok(rows.next().transpose()?.is_some_and(|z| uz(&z).contains("<style")))
+        })
+        .await
     }
 
     pub async fn bodies_get(

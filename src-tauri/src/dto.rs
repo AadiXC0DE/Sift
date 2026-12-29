@@ -742,7 +742,7 @@ pub struct MessageBody {
 }
 
 /// Bumped whenever the sanitizer's output for the same input changes.
-pub const RENDER_VERSION: i64 = 2;
+pub const RENDER_VERSION: i64 = 3;
 
 /// The remote-content policy (P9.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
