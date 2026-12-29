@@ -120,6 +120,22 @@ test('what is in a message ends up on its card, and a sum follows its lines', as
   await expect(paid.locator('output')).toHaveText('€4,697.50');
 });
 
+test('the sun decides what the day still holds', async ({ page }) => {
+  await page.goto('/');
+  const day = page.locator('.day');
+  await day.scrollIntoViewIfNeeded();
+  const sun = day.getByRole('slider', { name: 'Time of day' });
+  await sun.fill('8');
+  await expect(day.locator('time')).toHaveText('8:00');
+  await expect(day.getByText('Morning round')).toBeVisible();
+  await expect(day.getByText('Priya Raman')).toBeVisible();
+  await expect(day.getByText('Nobody')).toBeHidden();
+  await sun.fill('18.5');
+  await expect(day.getByText('Morning round')).toBeHidden();
+  await expect(day.getByText('Choir')).toBeVisible();
+  await expect(day.getByText('Nobody')).toBeVisible();
+});
+
 test('a small screen gets pictures and never loads the app', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const asked: string[] = [];
