@@ -17,6 +17,7 @@ import {
 import { composedBodyHtml } from '../compose/signature';
 import { sendToast, undoSend } from '../on-the-way/onTheWay';
 import type { Ready } from './ipc';
+import { useForYou } from './store';
 
 /** The message being answered, for the quote below. It is short on time. */
 async function body(accountId: string, messageId: string): Promise<MessageBody | null> {
@@ -94,7 +95,13 @@ export async function sendReply(item: Ready, text: string): Promise<boolean> {
     });
     toast('Sending…', {
       id: sendToast(opId),
-      action: { label: 'Undo', onClick: () => void undoSend(opId) },
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          useForYou.getState().restore(item);
+          void undoSend(opId);
+        },
+      },
       duration: Math.max(4000, wait),
     });
     return true;

@@ -19,6 +19,8 @@ interface ForYouState {
   gone: ReadonlySet<string>;
   load: (accountIds: string[]) => Promise<void>;
   drop: (item: Ready) => () => void;
+  /** It isn't dealt with after all, whether or not the backend noticed. */
+  restore: (item: Ready) => void;
 }
 
 let asked = 0;
@@ -42,7 +44,11 @@ export const useForYou = create<ForYouState>((set) => ({
   drop: (item) => {
     const key = keyOf(refOf(item));
     set((s) => ({ gone: new Set([...s.gone, key]) }));
-    return () => set((s) => ({ gone: new Set([...s.gone].filter((k) => k !== key)) }));
+    return () => useForYou.getState().restore(item);
+  },
+  restore: (item) => {
+    const key = keyOf(refOf(item));
+    set((s) => ({ gone: new Set([...s.gone].filter((k) => k !== key)) }));
   },
 }));
 
