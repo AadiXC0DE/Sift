@@ -432,7 +432,11 @@ function pageOf(query: ThreadsQuery, source: FixtureThread[], tab?: string | nul
     .filter((t) => (query.has_attachment ? t.hasAttachments : true))
     .filter((t) => (query.split ? splitOf(t) === query.split && tabOf(t) === 'rest' : true))
     .filter((t) => (tab ? tabOf(t) === tab : true))
-    .sort((a, b) => compareTuple(tupleOf(a), tupleOf(b)));
+    .sort((a, b) =>
+      query.view.kind === 'snoozed'
+        ? a.snoozedUntil! - b.snoozedUntil!
+        : compareTuple(tupleOf(a), tupleOf(b)),
+    );
   const after = cursor ? matched.filter((t) => compareTuple(tupleOf(t), cursor) > 0) : matched;
   const rows = after.slice(0, limit);
   const last = rows[rows.length - 1];
@@ -525,10 +529,15 @@ function labelCounts(accountId: string): void {
   const rows = threadRows().filter((t) => t.accountId === accountId);
   for (const l of database().labels.filter((l) => l.account_id === accountId)) {
     l.total_count = rows.filter((t) => t.labelIds.includes(l.id)).length;
-    if (l.id === 'INBOX' || l.id === 'SPAM') {
+    if (l.id === 'INBOX' || l.id === 'SPAM' || l.kind === 'user') {
       l.unread_count = rows.filter((t) => t.labelIds.includes(l.id) && t.unreadCount > 0).length;
     }
   }
+}
+
+/** Without the copies that are kept of what was sent. */
+function draftsOf(accountIds: string[]): FixtureDraft[] {
+  return database().drafts.filter((d) => accountIds.includes(d.accountId) && d.state !== 'sent');
 }
 
 function afterMutation(accountIds: string[], threadIds: string[]): void {
@@ -1182,7 +1191,11 @@ const handlers: Record<string, (args: Args) => unknown> = {
     return null;
   },
   sync_status: () => database().sync,
-  labels_list: (args) => database().labels.filter((l) => l.account_id === args.accountId),
+  labels_list: (args) =>
+    database()
+      .labels.filter((l) => l.account_id === args.accountId)
+      // Counted as the Drafts view lists them.
+      .map((l) => (l.id === 'DRAFT' ? { ...l, total_count: draftsOf([l.account_id]).length } : l)),
   labels_create: (args) => {
     const account_id = String(args.accountId);
     const name = String(args.name ?? 'New label');
@@ -1433,7 +1446,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
   drafts_get: (args) => {
     const localId = String(args.localId);
     const d = database().drafts.find((x) => x.localId === localId);
-    if (!d) throw new Error('draft_not_found');
+    if (!d) throw { code: 'not_found', message: 'draft', retryable: false };
     return toDraftDto(d);
   },
   drafts_files: (args) => {
@@ -1449,10 +1462,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
     const ids = (args.accountIds as string[]) ?? [];
     const limit = Math.min(100, Math.max(1, Number(args.limit ?? 30)));
     const cursor = args.cursor === undefined ? 0 : Number(args.cursor);
-    const all = database()
-      .drafts.filter((d) => ids.includes(d.accountId))
-      .slice()
-      .sort((a, b) => b.updatedAt - a.updatedAt || a.localId.localeCompare(b.localId));
+    const all = draftsOf(ids).sort((a, b) => b.updatedAt - a.updatedAt || a.localId.localeCompare(b.localId));
     const page = all.slice(cursor, cursor + limit);
     const next = cursor + limit < all.length ? String(cursor + limit) : undefined;
     return { drafts: page.map(toDraftDto), nextCursor: next } satisfies DraftPage;

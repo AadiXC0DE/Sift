@@ -24,6 +24,13 @@
   flex-shrink: 0;
   color: var(--fg-3);
 }
+.sift-settings > nav .sift-nav-row:hover {
+  background: var(--bg-row-hover);
+}
+.sift-settings > nav .sift-nav-row[aria-current] {
+  background: var(--bg-row-focus);
+  box-shadow: none;
+}
 .sift-settings > nav .sift-nav-row[aria-current] svg {
   color: var(--accent-text);
 }
@@ -164,7 +171,7 @@
 }
 .sift-preset-changes li {
   display: grid;
-  grid-template-columns: 1fr minmax(76px, auto) 16px minmax(96px, auto);
+  grid-template-columns: 1fr minmax(76px, auto) 16px 148px;
   gap: 8px;
   align-items: center;
   min-height: 30px;

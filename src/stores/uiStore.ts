@@ -37,6 +37,12 @@ interface UiState {
   help: boolean;
   addAccount: boolean;
   compose: ComposeRequest | null;
+  /** Changes with every message that opens, so each gets a composer of its own. */
+  composeId: number;
+  /** The open message is a bar at the bottom, and the mail is usable. */
+  composeSmall: boolean;
+  /** Opens once the message that is open has been saved and put away. */
+  composeNext: ComposeRequest | null;
   /** Send Later and Reminders replace the list column; they are not mailboxes. */
   utility: UtilityPanel | null;
   sidebarHidden: boolean;
@@ -49,6 +55,7 @@ interface UiState {
   setHelp: (open: boolean) => void;
   setAddAccount: (open: boolean) => void;
   setCompose: (request: ComposeRequest | null) => void;
+  setComposeSmall: (small: boolean) => void;
   setUtility: (utility: UtilityPanel | null) => void;
   toggleUtility: (utility: UtilityPanel) => void;
   toggleSidebar: () => void;
@@ -62,6 +69,9 @@ export const useUi = create<UiState>((set) => ({
   help: false,
   addAccount: false,
   compose: null,
+  composeId: 0,
+  composeSmall: false,
+  composeNext: null,
   utility: null,
   sidebarHidden: false,
   handOver: false,
@@ -71,7 +81,24 @@ export const useUi = create<UiState>((set) => ({
   setSettingsTab: (settingsTab) => set({ settingsTab }),
   setHelp: (help) => set({ help }),
   setAddAccount: (addAccount) => set({ addAccount }),
-  setCompose: (compose) => set({ compose }),
+  // There is one composer. Only it knows whether what is in it was saved, so a
+  // message that is asked for meanwhile waits until the composer has closed.
+  setCompose: (request) =>
+    set((s) => {
+      if (request && s.compose) {
+        // A second click on the same button, before the first one shows.
+        if (!s.composeSmall && !request.draftId) return s;
+        return { composeNext: request };
+      }
+      const compose = request ?? s.composeNext;
+      return {
+        compose,
+        composeId: compose ? s.composeId + 1 : s.composeId,
+        composeSmall: false,
+        composeNext: null,
+      };
+    }),
+  setComposeSmall: (composeSmall) => set({ composeSmall }),
   setUtility: (utility) => set({ utility }),
   toggleUtility: (utility) => set((s) => ({ utility: s.utility === utility ? null : utility })),
   toggleSidebar: () => set((s) => ({ sidebarHidden: !s.sidebarHidden })),
@@ -80,4 +107,4 @@ export const useUi = create<UiState>((set) => ({
 
 /** Any overlay covers the reader: its mark-read timer must not run behind it. */
 export const anyOverlayOpen = (s: UiState): boolean =>
-  s.palette || s.settings || s.help || s.addAccount || s.handOver || s.compose != null;
+  s.palette || s.settings || s.help || s.addAccount || s.handOver || (s.compose != null && !s.composeSmall);

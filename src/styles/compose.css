@@ -1,0 +1,147 @@
+/* The composer. It loads with the composer, after the rules of the shell. */
+.sift-sheet[data-large] {
+  /* A line stays comfortable to read, however wide the window is. */
+  --compose-gutter: max(16px, calc((100% - 740px) / 2));
+  --compose-text: 15.5px;
+
+  bottom: 3vh;
+  width: 1080px;
+  height: 94vh;
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-dialog);
+  animation: sift-sheet-large 160ms var(--ease-out);
+}
+@keyframes sift-sheet-large {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+.sift-sheet[data-large] .sift-compose-row,
+.sift-sheet[data-large] .sift-compose-facts {
+  padding-inline: var(--compose-gutter);
+}
+.sift-compose-window {
+  display: flex;
+  gap: 2px;
+  margin: -4px -6px -4px 4px;
+}
+.sift-compose-window .sift-iconbtn,
+.sift-compose-bar .sift-iconbtn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--fg-2);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: var(--r-md);
+}
+.sift-compose-window .sift-iconbtn:hover,
+.sift-compose-bar .sift-iconbtn:hover {
+  color: var(--fg);
+  background: var(--n3);
+}
+.sift-compose-gap {
+  width: 1px;
+  height: 16px;
+  margin: 0 5px;
+  background: var(--border-strong);
+}
+
+/* Put aside: the mail is usable and the message is one click away. */
+.sift-compose-bar {
+  position: fixed;
+  right: 20px;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: min(340px, calc(100vw - 40px));
+  height: 42px;
+  padding: 0 8px 0 0;
+  background: var(--bg-elevated);
+  border-top: 2px solid var(--accent);
+  border-radius: var(--r-md) var(--r-md) 0 0;
+  box-shadow: var(--shadow-popover);
+  animation: sift-compose-bar 160ms var(--ease-out);
+}
+@keyframes sift-compose-bar {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.sift-compose-bar-open {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: var(--r-md) 0 0 0;
+}
+.sift-compose-bar-open svg {
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+.sift-compose-bar-open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Notices go above the bar, and the end of a mail can be scrolled clear of it. */
+body:has(.sift-compose-bar) [data-sonner-toaster][data-y-position='bottom'] {
+  bottom: 58px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sift-sheet[data-large],
+  .sift-compose-bar {
+    animation: none;
+  }
+}
+.sift-format {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--fg-2);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+}
+.sift-format[data-text] {
+  width: auto;
+  padding: 0 9px;
+}
+.sift-format:hover:not(:disabled) {
+  color: var(--fg);
+  background: var(--n2);
+}
+.sift-format[aria-pressed='true'] {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.sift-format:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
