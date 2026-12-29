@@ -112,7 +112,7 @@ for (const theme of ['light', 'dark'] as const)
       type Found = { violations: { id: string; nodes: { target: string[] }[] }[] };
       const { axe } = window as unknown as { axe: { run: (on: unknown, how: unknown) => Promise<Found> } };
       const result = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } });
-      return result.violations.map((v) => [v.id, v.nodes.map((n) => n.target.join(' '))]);
+      return result.violations.map((v) => [v.id, v.nodes.map((n) => `${n.target.join(' ')} ${n.html} ${n.failureSummary}`)]);
     });
     expect(found).toEqual([]);
   });

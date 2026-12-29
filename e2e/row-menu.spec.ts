@@ -4,7 +4,10 @@ import { persistedThread } from './fixture/helpers';
 test('the menu key opens the menu of the row in use, and Escape gives the keys back', async ({
   page,
   app,
+  browserName,
 }) => {
+  // A Mac has no such key, and Playwright's WebKit sends no event for it.
+  test.skip(browserName === 'webkit');
   await app.gotoApp();
   await app.ready();
   await app.row('blue-01').click();
