@@ -59,6 +59,10 @@ import type { Draft } from '../../app/ipc/types';
  */
 const DraftsList = React.lazy(() => import('../drafts/DraftsList').then((m) => ({ default: m.DraftsList })));
 
+// Only a search needs these, so they load with the first one.
+const SearchLine = React.lazy(() => import('../search/Results').then((m) => ({ default: m.SearchLine })));
+const NothingFound = React.lazy(() => import('../search/Results').then((m) => ({ default: m.NothingFound })));
+
 export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => void }) {
   const view = useView((s) => s.view);
   const scope = useView((s) => s.accountScope);
@@ -89,6 +93,9 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   // A question has an answer to wait for, not “no matches”.
   const asking = useAiConnected() && view.kind === 'search' && isQuestion(view.q);
   const [typing, setTyping] = useState(false);
+  const [mark, setMark] = useState<((text: string) => React.ReactNode) | null>(null);
+  // A plain function would be called by the setter.
+  const onMark = useCallback((next: typeof mark) => setMark(() => next), []);
   const searching = typing || view.kind === 'search';
 
   const {
@@ -663,6 +670,18 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
         />
       )}
       {view.kind === 'search' && <Answer />}
+      {view.kind === 'search' && !answering && !asking && (
+        <React.Suspense fallback={<div style={{ height: 36, flexShrink: 0 }} />}>
+          <SearchLine
+            q={view.q}
+            count={rows.length}
+            more={!!nextCursor || (ownResults && !!search.cursor)}
+            waiting={initialLoading}
+            gmail={ownResults}
+            onMark={onMark}
+          />
+        </React.Suspense>
+      )}
       {view.kind === 'sent' && <OnTheWayRows accountIds={scopedIds} />}
       {rows.length > 0 && <SyncInlineBar progress={progress} />}
       {error && rows.length > 0 && (
@@ -727,11 +746,8 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
                   sub={emptySub}
                 />
               </div>
-            ) : (
-              <EmptyState
-                line="No conversations match."
-                sub={view.kind === 'search' ? 'Search Gmail instead ↩' : undefined}
-              />
+            ) : view.kind === 'search' ? null : (
+              <EmptyState line="No conversations match." />
             )
           ) : (
             <div style={{ height: virtual.getTotalSize(), position: 'relative' }}>
@@ -770,6 +786,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
                       posInSet={vi.index + 1}
                       setSize={rows.length}
                       code={codeOf(r)?.code}
+                      mark={view.kind === 'search' ? mark : null}
                       onFocus={() => setFocus(key)}
                       onToggleSelect={(e) => {
                         if (e.shiftKey) useSelection.getState().extendTo(key, keys);
@@ -789,6 +806,14 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
             </div>
           )}
         </div>
+        {/* Beside the listbox, which may hold nothing but options. */}
+        {view.kind === 'search' &&
+          !rows.length &&
+          !(answering || asking || error || initialLoading || progress.active || progress.failed) && (
+            <React.Suspense fallback={null}>
+              <NothingFound q={view.q} gmail={ownResults} />
+            </React.Suspense>
+          )}
         {renderedItems.map((vi) => {
           const r = rows[vi.index];
           const code = r && codeOf(r);

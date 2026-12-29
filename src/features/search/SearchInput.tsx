@@ -1,6 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
+  applyLocalSearch,
   cancelSearchTimer,
+  rememberSearch,
   scheduleLocalSearch,
   startServerSearch,
   useSearch,
@@ -9,6 +11,8 @@ import {
 import { useView } from '../../stores/viewStore';
 import { useAiConnected } from '../ai/aiStore';
 import { askMail, isQuestion } from './answerStore';
+
+const SearchPanel = lazy(() => import('./SearchPanel').then((m) => ({ default: m.SearchPanel })));
 
 /**
  * The search field edits the shared search state only (P7.2). It owns no query
@@ -33,6 +37,9 @@ export function SearchInput({
   const inputRef = useRef<HTMLInputElement>(null);
   const restoreRef = useRef(restoreOrigin);
   restoreRef.current = restoreOrigin;
+  const [open, setOpen] = useState(false);
+  const [pop, setPop] = useState<{ active?: string } | null>(null);
+  const panelKeys = useRef<((e: KeyboardEvent) => boolean) | null>(null);
 
   // The keymap and the palette ask for the field by event, so the binding stays
   // remappable.
@@ -70,15 +77,41 @@ export function SearchInput({
     }
   };
 
-  return (
+  // The last filter was taken out of the query, so there is no search any more.
+  const leaveRef = useRef(leaveSearch);
+  leaveRef.current = leaveSearch;
+  useEffect(() => {
+    const leave = () => leaveRef.current();
+    document.addEventListener('sift:leave-search', leave);
+    return () => document.removeEventListener('sift:leave-search', leave);
+  }, []);
+
+  const field = (
     <input
       ref={inputRef}
+      role="combobox"
+      aria-expanded={!!pop}
+      aria-controls={pop ? 'sift-search-panel' : undefined}
+      aria-activedescendant={pop?.active}
+      aria-autocomplete="list"
+      autoComplete="off"
+      spellCheck={false}
       value={q}
       placeholder={connected ? 'Search or ask ( / )' : 'Search ( / )'}
-      onFocus={() => onTyping?.(true)}
-      onBlur={() => onTyping?.(false)}
+      onFocus={() => {
+        setOpen(true);
+        onTyping?.(true);
+      }}
+      onClick={() => setOpen(true)}
+      onBlur={() => {
+        setOpen(false);
+        onTyping?.(false);
+        // Left for a result: that search was worth keeping.
+        if (useView.getState().view.kind === 'search') rememberSearch(useSearch.getState().query);
+      }}
       onChange={(e) => {
         const v = e.target.value;
+        setOpen(true);
         if (!v.trim()) {
           // Cleared before the debounce settled: nothing may switch the view.
           useSearch.getState().setQuery(v);
@@ -90,7 +123,9 @@ export function SearchInput({
         scheduleLocalSearch(v);
       }}
       onKeyDown={(e) => {
+        if (open && panelKeys.current?.(e)) return;
         if (e.key === 'Enter') {
+          setOpen(false);
           if (connected && isQuestion(q)) {
             void askMail(q);
             // The next question goes over this one.
@@ -118,5 +153,30 @@ export function SearchInput({
       }}
       aria-label="Search"
     />
+  );
+  return (
+    <>
+      {field}
+      {open && inputRef.current && (
+        <Suspense fallback={null}>
+          <SearchPanel
+            query={q}
+            input={inputRef.current}
+            keys={panelKeys}
+            onPop={setPop}
+            onClose={() => inputRef.current?.blur()}
+            onQuery={(query, begun) => {
+              cancelSearchTimer();
+              useSearch.getState().begin(captureOrigin());
+              useSearch.getState().setQuery(query);
+              if (begun) return;
+              setOpen(false);
+              rememberSearch(query);
+              applyLocalSearch(query);
+            }}
+          />
+        </Suspense>
+      )}
+    </>
   );
 }

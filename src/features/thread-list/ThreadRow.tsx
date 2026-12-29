@@ -47,6 +47,8 @@ interface Props {
   underDay?: boolean;
   /** A code it brought that still works. The list draws the button for it. */
   code?: string;
+  /** Marks the words that were searched for. */
+  mark?: ((text: string) => React.ReactNode) | null;
   onFocus: () => void;
   onToggleSelect: (e: React.MouseEvent) => void;
   onOpen: () => void;
@@ -133,6 +135,7 @@ export const ThreadRowView = memo(function ThreadRowView({
   wakes,
   underDay,
   code,
+  mark,
   onFocus,
   onToggleSelect,
   onOpen,
@@ -164,15 +167,16 @@ export const ThreadRowView = memo(function ThreadRowView({
   );
   const subject = decodeRfc2047(row.subject) || '(No subject)';
   const preview = row.matchedFile || lines === 0 ? '' : decodeRfc2047(row.snippet);
+  const marked = (text: string) => (mark ? mark(text) : text);
   const beside = ownLine ? '' : preview;
   const text =
     row.line && !row.matchedFile && !ownLine ? (
       <span className="sift-row-text" data-prepared title={row.line}>
-        <b>{subject}</b> <span>{row.line}</span>
+        <b>{marked(subject)}</b> <span>{marked(row.line)}</span>
       </span>
     ) : (
       <span className="sift-row-text">
-        <b>{subject}</b> {beside}
+        <b>{marked(subject)}</b> {marked(beside)}
       </span>
     );
   const wake = wakes && row.snoozedUntil ? formatWhen(row.snoozedUntil).replace(',', '') : null;
@@ -271,7 +275,7 @@ export const ThreadRowView = memo(function ThreadRowView({
             <div>
               {/* What it is about, when that is known, and its first words when not. */}
               <span className="sift-row-text" title={row.line ?? undefined}>
-                {row.line || preview}
+                {marked(row.line || preview)}
               </span>
             </div>
           )}

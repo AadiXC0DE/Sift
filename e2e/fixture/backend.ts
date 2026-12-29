@@ -455,12 +455,32 @@ function pageOf(query: ThreadsQuery, source: FixtureThread[], tab?: string | nul
 function searchMatches(t: FixtureThread, q: string): boolean {
   return q
     .split(/\s+/)
-    .every((term) => t.searchText.includes(term) || t.files?.some((f) => f.text.includes(term)));
+    .every(
+      (term) =>
+        filterMatches(t, term) ??
+        (t.searchText.includes(term) || t.files?.some((f) => f.text.includes(term))),
+    );
+}
+
+/** The filters Sift offers itself; null when the word is no filter. */
+function filterMatches(t: FixtureThread, term: string): boolean | null {
+  const [, key, value] = /^(from|is|has|after|in):(.+)$/.exec(term) ?? [];
+  if (key === 'from')
+    return t.participants.some(
+      (p) => p.e.toLowerCase().includes(value) || p.n?.toLowerCase().includes(value),
+    );
+  if (key === 'after') return t.lastMessageAt >= new Date(`${value}T00:00:00`).getTime();
+  if (term === 'is:unread') return t.unreadCount > 0;
+  if (term === 'is:starred') return t.isStarred;
+  if (term === 'has:attachment') return t.hasAttachments;
+  return term === 'in:anywhere' ? true : null;
 }
 
 /** A row, with the file it was found in when the mail alone does not match. */
 function foundRow(t: FixtureThread, q: string): ThreadRow {
-  const missing = q.split(/\s+/).filter((term) => !t.searchText.includes(term));
+  const missing = q
+    .split(/\s+/)
+    .filter((term) => filterMatches(t, term) === null && !t.searchText.includes(term));
   const file = t.files?.find((f) => missing.some((term) => f.text.includes(term)));
   return file ? { ...toThreadRow(t), matchedFile: file.name } : toThreadRow(t);
 }

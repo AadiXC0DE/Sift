@@ -188,6 +188,31 @@ export function scheduleLocalSearch(query: string): void {
   }, SEARCH_DEBOUNCE_MS);
 }
 
+const RECENT = 'sift-recent-search';
+
+/** What was searched for before, newest first. It never leaves this computer. */
+export function readRecent(): string[] {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(RECENT) ?? '[]');
+    return Array.isArray(kept) ? kept.filter((q) => typeof q === 'string').slice(0, 6) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeRecent(queries: string[]): void {
+  try {
+    localStorage.setItem(RECENT, JSON.stringify(queries));
+  } catch {
+    /* recent searches are best effort */
+  }
+}
+
+export function rememberSearch(query: string): void {
+  const q = query.trim();
+  if (q) writeRecent([q, ...readRecent().filter((x) => x !== q)]);
+}
+
 /**
  * Enter sends the query to Gmail: the completed response replaces the window as
  * the visible result set, and a provider failure is shown with Retry instead of
@@ -201,16 +226,7 @@ export function startServerSearch(): void {
   store.startServer();
   useView.getState().setView({ kind: 'search', q: query });
   const generation = useSearch.getState().generation;
-  try {
-    const raw = localStorage.getItem('sift-recent-search') ?? '[]';
-    const arr: string[] = JSON.parse(raw);
-    localStorage.setItem(
-      'sift-recent-search',
-      JSON.stringify([query, ...arr.filter((x) => x !== query)].slice(0, 10)),
-    );
-  } catch {
-    /* recent searches are best effort */
-  }
+  rememberSearch(query);
   void api
     .search(accountIds(), query, 'server')
     .then((page) => useSearch.getState().succeed(generation, page.rows, page.nextCursor))

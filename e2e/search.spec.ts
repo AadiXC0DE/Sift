@@ -1,11 +1,12 @@
 import type { Page } from '@playwright/test';
+import { E2E_ENTRY } from './fixture/entry';
 import { expect, test } from './fixture/test';
 import { fixtureCalls, loadedRowCount, scrollListTo } from './fixture/helpers';
 
 const ROW_H = 54;
 
 async function searchFor(page: Page, q: string): Promise<void> {
-  const input = page.getByRole('textbox', { name: 'Search' });
+  const input = page.getByRole('combobox', { name: 'Search' });
   await input.click();
   await input.fill(q);
 }
@@ -65,7 +66,7 @@ test('search: Escape clears the query and stops reporting a pending search', asy
   await searchFor(page, 'needle');
   await expect(page.getByRole('listbox', { name: /Results for/ })).toBeVisible();
 
-  const input = page.getByRole('textbox', { name: 'Search' });
+  const input = page.getByRole('combobox', { name: 'Search' });
   await input.press('Escape');
   await expect(input).toHaveValue('');
 
@@ -85,7 +86,7 @@ test('SEARCH-04 clearing during a pending search restores the previous view', as
   await app.gotoApp();
   await app.ready();
 
-  const input = page.getByRole('textbox', { name: 'Search' });
+  const input = page.getByRole('combobox', { name: 'Search' });
   await input.click();
   await input.fill('needle');
   await input.fill(''); // cleared before the 40ms debounce can settle
@@ -93,4 +94,63 @@ test('SEARCH-04 clearing during a pending search restores the previous view', as
 
   await expect(page.getByRole('listbox', { name: 'Inbox' })).toBeVisible();
   await expect(app.row('needle-a-000')).toHaveCount(0);
+});
+
+test('the search field offers filters, people and what was searched for before', async ({ page, app }) => {
+  await page.goto(`${E2E_ENTRY}?scenario=demo&ready=1`);
+  await app.ready();
+  const input = page.getByRole('combobox', { name: 'Search' });
+  const panel = page.getByRole('listbox', { name: 'Search suggestions' });
+  const before = await page.getByTestId('list-scroller').boundingBox();
+
+  await input.click();
+  await expect(panel.getByRole('option', { name: 'Has a file' })).toBeVisible();
+  await expect(input).toHaveAttribute('aria-expanded', 'true');
+  expect(await page.getByTestId('list-scroller').boundingBox(), 'nothing moves').toEqual(before);
+
+  // With the keys alone: a filter that is only begun asks who.
+  await input.press('ArrowDown');
+  await expect(panel.getByRole('option', { name: 'From…' })).toHaveAttribute('aria-selected', 'true');
+  await input.press('Enter');
+  await expect(input).toHaveValue('from:');
+  await input.pressSequentially('jonas');
+  await expect(panel.getByRole('option', { name: /Mail from Jonas Weber/ })).toBeVisible();
+  await input.press('ArrowDown');
+  await input.press('Enter');
+  await expect(input).toHaveValue(/^from:jonas\S*@\S+ $/);
+  await expect(panel).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: /^\d+ conversations?$/ })).toBeVisible();
+
+  // The filter can be taken out, which ends a search that had nothing else.
+  await page.getByRole('button', { name: /^Remove filter: From jonas/ }).click();
+  await expect(page.getByRole('listbox', { name: 'Inbox' })).toBeVisible();
+
+  // It is kept, and forgotten on request.
+  await input.click();
+  const kept = panel.getByRole('option', { name: /^from:jonas/ });
+  await expect(kept).toBeVisible();
+  await kept.hover();
+  await kept.getByTitle('Remove (Del)').click();
+  await expect(kept).toHaveCount(0);
+  await input.press('Escape');
+  await expect(panel).toHaveCount(0);
+});
+
+test('found words are marked, and a search without results says what to try', async ({ page, app }) => {
+  await page.goto(`${E2E_ENTRY}?scenario=demo&ready=1`);
+  await app.ready();
+  // The filters stay in reach while suggestions are open.
+  await searchFor(page, 'invoice has:attachment');
+  await expect(page.getByRole('option', { name: /^invoice-\d+/i }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Remove filter: Has a file' }).click();
+  await expect(page.getByRole('combobox', { name: 'Search' })).toHaveValue('invoice');
+  await expect(page.locator('.sift-row mark').first()).toHaveText(/invoice/i);
+
+  await searchFor(page, 'zeppelin is:unread');
+  await expect(page.getByText('Nothing found for “zeppelin is:unread”')).toBeVisible();
+  await page.getByRole('button', { name: 'Without “Unread”' }).click();
+  await expect(page.getByText('Nothing found for “zeppelin”')).toBeVisible();
+  await page.getByRole('button', { name: 'Search Gmail' }).click();
+  await expect(page.getByText('Check the spelling, or try fewer words.')).toBeVisible();
 });

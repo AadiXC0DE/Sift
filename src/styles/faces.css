@@ -76,7 +76,7 @@
 }
 
 /* What kind of file it is, by its color and its letters. */
-:is(.sift-file, .sift-attachment) i {
+:is(.sift-file, .sift-attachment, .sift-search-has-tile) i {
   --kind: var(--swatch-graphite);
   display: grid;
   grid-row: 1 / 3;
@@ -92,24 +92,24 @@
   background: var(--n2);
   border-radius: var(--r-md);
 }
-:is(.sift-file, .sift-attachment) i[data-kind='pdf'] {
+:is(.sift-file, .sift-attachment, .sift-search-has-tile) i[data-kind='pdf'] {
   --kind: var(--swatch-rose);
 }
-:is(.sift-file, .sift-attachment) i[data-kind='picture'] {
+:is(.sift-file, .sift-attachment, .sift-search-has-tile) i[data-kind='picture'] {
   --kind: var(--swatch-violet);
 }
-:is(.sift-file, .sift-attachment) i[data-kind='document'] {
+:is(.sift-file, .sift-attachment, .sift-search-has-tile) i[data-kind='document'] {
   --kind: var(--swatch-blue);
 }
-:is(.sift-file, .sift-attachment) i[data-kind='sheet'] {
+:is(.sift-file, .sift-attachment, .sift-search-has-tile) i[data-kind='sheet'] {
   --kind: var(--swatch-green);
 }
 @supports (color: color-mix(in oklab, red, blue)) {
-  :is(.sift-file, .sift-attachment) i {
+  :is(.sift-file, .sift-attachment, .sift-search-has-tile) i {
     color: color-mix(in oklab, var(--kind) 72%, black);
     background: color-mix(in oklab, var(--kind) 13%, var(--n0));
   }
-  :root[data-theme='dark'] :is(.sift-file, .sift-attachment) i {
+  :root[data-theme='dark'] :is(.sift-file, .sift-attachment, .sift-search-has-tile) i {
     color: color-mix(in oklab, var(--kind) 50%, white);
     background: color-mix(in oklab, var(--kind) 24%, var(--n0));
   }
