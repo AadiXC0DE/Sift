@@ -17,6 +17,8 @@ pub fn sanitize(url_path: &str, raw_html: &str) -> SanitizeOut {
     // Document-level presentation (bgcolor/background/inline style on <body>)
     // is otherwise discarded when ammonia parses the message as a fragment.
     let body_css = body_presentation(raw_html);
+    let inner = inner_pages(raw_html);
+    let content = inner.as_deref().unwrap_or(raw_html);
 
     // First pass: ammonia with custom config
     let mut builder = Builder::default();
@@ -167,12 +169,12 @@ pub fn sanitize(url_path: &str, raw_html: &str) -> SanitizeOut {
         )
         .link_rel(Some("noopener noreferrer"));
     // style filtering is done post-pass
-    let mut html = builder.clean(raw_html).to_string();
+    let mut html = builder.clean(content).to_string();
 
     // Re-apply the message's page background/colors as the first stylesheet so
     // the email's own <style> rules still win on equal specificity.
     if let Some(css) = body_css {
-        html = format!("<style>body{{{css}}}</style>{html}");
+        html = format!("<style>{css}</style>{html}");
     }
 
     // Styles may be about the page itself, as in `.dark { background: #111 }`.
@@ -540,9 +542,68 @@ fn is_active_css(declaration: &str) -> bool {
 fn body_presentation(raw_html: &str) -> Option<String> {
     let start = find_body_tag(raw_html)?;
     let tag = &raw_html[start..];
-    let end = tag.find('>')?;
-    let tag = &tag[..end];
+    let tag = &tag[..tag.find('>')?];
+    let (attributes, style) = page_colors(tag);
+    let mut css = String::new();
+    // As in a browser: any style beats an attribute, and what stands in the tag
+    // beats the message's stylesheet, which comes after this one.
+    if !attributes.is_empty() {
+        css.push_str(&format!("body{{{attributes}}}"));
+    }
+    if !style.is_empty() {
+        css.push_str(&format!("body:not(#_){{{style}}}"));
+    }
+    if let Some(link) = extract_attr(tag, "link") {
+        let link = attr_color(&clean_css_value(&link));
+        if !link.is_empty() && !link.contains(';') {
+            css.push_str(&format!(":where(a){{color:{link}}}"));
+        }
+    }
+    (!css.is_empty()).then_some(css)
+}
+
+/// A forwarded message can bring its own page along, inside the first one. As
+/// part of a message `<body>` is dropped, and its dark page with it, but not the
+/// light text on it. Such a page becomes a block.
+fn inner_pages(raw_html: &str) -> Option<String> {
+    let first = find_body_tag(raw_html)?;
+    let mut at = first + raw_html[first..].find('>')? + 1;
+    let mut out = String::new();
+    let mut done = 0;
+    let mut open = 0;
+    while let Some(start) = find_body_tag(&raw_html[at..]).map(|i| at + i) {
+        let Some(end) = raw_html[start..].find('>').map(|i| start + i + 1) else {
+            break;
+        };
+        let (attributes, style) = page_colors(&raw_html[start..end - 1]);
+        let css = format!("{attributes};{style}").replace('"', "&quot;");
+        out.push_str(&raw_html[done..start]);
+        out.push_str(&format!("<div style=\"{}\">", css.trim_matches(';')));
+        (at, done, open) = (end, end, open + 1);
+    }
+    if open == 0 {
+        return None;
+    }
+    // The first pages to end are the inner ones.
+    let mut rest = &raw_html[done..];
+    while open > 0 {
+        let Some(i) = rest.to_ascii_lowercase().find("</body") else {
+            break;
+        };
+        let end = rest[i..].find('>').map_or(rest.len(), |e| i + e + 1);
+        out.push_str(&rest[..i]);
+        out.push_str("</div>");
+        rest = &rest[end..];
+        open -= 1;
+    }
+    out.push_str(rest);
+    Some(out)
+}
+
+/// What a `<body>` tag says about its look: in attributes, and in its style.
+fn page_colors(tag: &str) -> (String, String) {
     let mut decls: Vec<String> = Vec::new();
+    let mut style = String::new();
     let attr = |name: &str| extract_attr(tag, name);
     if let Some(v) = attr("style") {
         let cleaned = clean_css_value(&v);
@@ -551,9 +612,7 @@ fn body_presentation(raw_html: &str) -> Option<String> {
             .filter(|d| !is_active_css(d))
             .collect::<Vec<_>>()
             .join(";");
-        if !cleaned.is_empty() {
-            decls.push(cleaned);
-        }
+        style = cleaned;
     }
     if let Some(v) = attr("bgcolor") {
         let v = attr_color(&clean_css_value(&v));
@@ -573,11 +632,7 @@ fn body_presentation(raw_html: &str) -> Option<String> {
             decls.push(format!("color:{v}"));
         }
     }
-    if decls.is_empty() {
-        None
-    } else {
-        Some(decls.join(";"))
-    }
+    (decls.join(";"), style)
 }
 
 /// An attribute may leave out the "#" of a color, which CSS doesn't allow.
@@ -598,6 +653,18 @@ fn find_body_tag(html: &str) -> Option<usize> {
     let mut from = 0;
     while let Some(i) = lower[from..].find("<body") {
         let at = from + i;
+        // One in a comment is for Outlook only.
+        if let Some(open) = lower[from..at].find("<!--") {
+            let inside = from + open + 4;
+            // "<!-->" is a whole comment.
+            let end = if lower[inside..].starts_with('>') {
+                Some(0)
+            } else {
+                lower[inside..].find("-->")
+            };
+            from = inside + end?;
+            continue;
+        }
         let next = lower.as_bytes().get(at + 5).copied();
         if matches!(
             next,
@@ -893,10 +960,45 @@ mod tests {
         let body = r#"<body style="font-family:&quot;Open Sans&quot;,Arial;color:#123456"><p>x</p></body>"#;
         let html = sanitize("a/m", body).html;
         assert!(
-            html.contains(r#"body{font-family:"Open Sans",Arial;color:#123456}"#),
+            html.contains(r#"body:not(#_){font-family:"Open Sans",Arial;color:#123456}"#),
             "{html}"
         );
     }
+
+    #[test]
+    fn a_style_beats_the_attributes_of_the_page() {
+        let html = sanitize(
+            "m",
+            "<style>body{background:#000}</style><body bgcolor=\"#111\" link=\"ffcc00\" style=\"background:#fff\">x</body>",
+        )
+        .html;
+        assert!(
+            html.starts_with("<style>body{background-color:#111}body:not(#_){background:#fff}:where(a){color:#ffcc00}</style>"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn the_page_for_outlook_only_is_not_the_page() {
+        let html = sanitize(
+            "m",
+            "<!--[if mso]><body bgcolor=\"#ffffff\"><![endif]--><!--[if !mso]><!--><body bgcolor=\"#101828\"><!--<![endif]--><p>x</p></body>",
+        )
+        .html;
+        assert!(html.contains("body{background-color:#101828}"), "{html}");
+        assert!(!html.contains("#ffffff"), "{html}");
+    }
+
+    #[test]
+    fn a_page_inside_a_page_keeps_its_colors() {
+        let html = sanitize(
+            "m",
+            "<html><body><p>Look</p><blockquote><html><body bgcolor=\"#111111\" style='font-family:\"A B\";color:#fff'><p>Night</p></body></html></blockquote><p>Bye</p></body></html>",
+        )
+        .html;
+        assert!(html.contains("<div style=\"background-color:#111111;font-family:&quot;A B&quot;;color:#fff\"><p>Night</p></div></blockquote><p>Bye</p>"), "{html}");
+    }
+
     #[test]
     fn body_presentation_drops_active_css() {
         let out = sanitize(

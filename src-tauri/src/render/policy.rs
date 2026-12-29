@@ -22,12 +22,19 @@ pub const BLOCKED_PIXEL: &str =
 /// Elements whose `src`/`poster`/`background` can start a network request.
 const MEDIA_ELEMENTS: &[&str] = &["img", "source", "video", "audio", "track", "embed"];
 
+/// A URL without the quotes around it, which are entities in an attribute.
+fn unquoted(url: &str) -> &str {
+    let mut url = url.trim();
+    for quote in ["&quot;", "&#39;", "&#x27;", "\"", "'"] {
+        url = url.strip_prefix(quote).unwrap_or(url);
+        url = url.strip_suffix(quote).unwrap_or(url);
+    }
+    url.trim()
+}
+
 /// Is this URL something the machine would have to fetch from the network?
 pub fn is_external(url: &str) -> bool {
-    let trimmed = url
-        .trim()
-        .trim_matches(|c| c == '"' || c == '\'')
-        .to_ascii_lowercase();
+    let trimmed = unquoted(url).to_ascii_lowercase();
     trimmed.starts_with("http:") || trimmed.starts_with("https:") || trimmed.starts_with("//")
 }
 
@@ -138,6 +145,9 @@ fn rewrite_element(tag: &str, allow_images: bool) -> String {
             // A transparent local pixel keeps the message's layout while
             // guaranteeing the read performs no external request.
             out = set_attr(&out, "src", BLOCKED_PIXEL);
+        } else if attribute == "background" {
+            // The reader can tell that a picture is missing behind the text.
+            out = set_attr(&out, attribute, BLOCKED_PIXEL);
         } else {
             out = remove_attr(&out, attribute);
         }
@@ -182,6 +192,15 @@ fn strip_at_rules(css: &str) -> String {
     let bytes = css.as_bytes();
     let mut i = 0usize;
     while i < css.len() {
+        // What a comment says is no rule, and its end has to stay.
+        if lower[i..].starts_with("/*") {
+            let end = lower[i + 2..].find("*/").map_or(css.len(), |e| i + e + 4);
+            // Without its "@", so that nothing is a rule should this be no
+            // comment after all, as in `url(/*)`.
+            out.push_str(&css[i..end].replace('@', ""));
+            i = end;
+            continue;
+        }
         if lower[i..].starts_with("@import") || lower[i..].starts_with("@font-face") {
             let is_font_face = lower[i..].starts_with("@font-face");
             if is_font_face {
@@ -212,10 +231,7 @@ fn strip_at_rules(css: &str) -> String {
                 }
             } else {
                 // `@import url(...) screen;` — remove through the semicolon.
-                match css[i..].find(';') {
-                    Some(end) => i += end + 1,
-                    None => i = css.len(),
-                }
+                i += import_len(&css[i..]);
             }
             continue;
         }
@@ -226,13 +242,35 @@ fn strip_at_rules(css: &str) -> String {
     out
 }
 
+/// The length of the `@import` that `css` starts with. The address of a web font
+/// has ";" in it, and what is left of one cut there spoils the rule after it.
+fn import_len(css: &str) -> usize {
+    let mut quote = None;
+    let mut in_url = false;
+    for (i, b) in css.bytes().enumerate() {
+        match (quote, b) {
+            // A line end ends a broken string.
+            (Some(q), _) if b == q || b == b'\n' => quote = None,
+            (Some(_), _) => {}
+            (None, b'"' | b'\'') => quote = Some(b),
+            (None, b'(') => in_url = true,
+            (None, b')') => in_url = false,
+            (None, b';') if !in_url => return i + 1,
+            // Never closed: the next rule is not part of it.
+            (None, b'{' | b'}') => return i,
+            _ => {}
+        }
+    }
+    css.len()
+}
+
 fn find_css_url(css: &str, from: usize) -> Option<(usize, usize, String)> {
     let lower = css.to_ascii_lowercase();
     let rel = lower[from..].find("url(")?;
     let open = from + rel + 4;
     let close = css[open..].find(')')? + open;
     let raw = css[open..close].trim();
-    let value = raw.trim_matches(|c| c == '"' || c == '\'').to_string();
+    let value = unquoted(raw).to_string();
     Some((from + rel, close + 1, value))
 }
 
@@ -245,7 +283,9 @@ fn rewrite_css_urls(css: &str, allow_images: bool) -> String {
             Some((start, end, value)) => {
                 out.push_str(&css[from..start]);
                 if is_external(&value) && !allow_images {
-                    out.push_str(&format!("url(\"{BLOCKED_PIXEL}\")"));
+                    // No quotes: in an attribute they would end it, and the
+                    // colors after the picture would be lost.
+                    out.push_str(&format!("url({BLOCKED_PIXEL})"));
                 } else {
                     out.push_str(&css[start..end]);
                 }
@@ -463,6 +503,31 @@ mod tests {
         assert!(!out.contains("@import"), "{out}");
         assert!(!out.contains("@font-face"), "{out}");
         assert!(!out.contains("f.woff2"), "{out}");
+    }
+
+    #[test]
+    fn a_blocked_picture_leaves_the_colors_after_it() {
+        for quote in ["", "'", "&quot;"] {
+            let html = format!("<td style=\"background:url({quote}https://x.example/a.png{quote}) #111;color:#fff\">x</td>");
+            let expected =
+                format!("<td style=\"background:url({BLOCKED_PIXEL}) #111;color:#fff\">x</td>");
+            assert_eq!(block_remote_content(&html), expected);
+        }
+    }
+
+    #[test]
+    fn an_import_takes_nothing_else_along() {
+        for import in [
+            "@import url('https://f.example/css2?family=A:wght@0,400;1,700&display=swap');",
+            "@import url(https://f.example/css2?family=A:wght@0,400;1,700);",
+            "@import \"https://f.example/css2?a;b\" screen;",
+        ] {
+            let css = format!("<style>{import}.a{{background:#111;color:#fff}}</style>");
+            let expected = "<style>.a{background:#111;color:#fff}</style>";
+            assert_eq!(allow_remote_content(&css), expected);
+        }
+        let css = "<style>/* @import later */.a{color:#fff;margin:0}</style>";
+        assert_eq!(allow_remote_content(css), css.replace('@', ""));
     }
 
     #[test]

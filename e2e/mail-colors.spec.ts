@@ -42,3 +42,21 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(mail.locator('.deep')).toHaveCSS('background-color', 'rgb(16, 24, 40)');
   });
 }
+
+const BLOCKED = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+test('mail colors: white words stay readable without the picture behind them', async ({ page }) => {
+  const mail = await openWith(
+    page,
+    `<style>html{color:#222}</style><div class="gone" style="background:url(${BLOCKED})"><p style="color:#fff">Summer sale</p></div>
+     <div class="fine" style="background:url(${BLOCKED})"><p style="color:#222">Dark words</p></div>`,
+  );
+  await expect(mail.locator('.gone')).toHaveCSS('background-color', 'rgb(75, 85, 99)');
+  await expect(mail.locator('.fine')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+});
+
+test('mail colors: a message that colors only the root keeps its dark page', async ({ page }) => {
+  const mail = await openWith(page, '<style>html{background:#101828}p{color:#fff}</style><p>Night</p>');
+  await expect(mail.locator('body')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(mail.locator('html')).toHaveCSS('background-color', 'rgb(16, 24, 40)');
+});

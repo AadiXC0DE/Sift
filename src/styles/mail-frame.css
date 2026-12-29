@@ -45,11 +45,17 @@ body:is(.sift-mail-light, .sift-mail-inverted) {
   color-scheme: light !important;
   color-scheme: only light !important;
 }
-:where(body.sift-mail-light) {
+/* A part that asks for both would follow the app. */
+body:is(.sift-mail-light, .sift-mail-inverted) * {
+  color-scheme: inherit !important;
+}
+:where(body.sift-mail-light, body.sift-mail-inverted) {
   color: #1a1a1a;
   background: #fff;
   color-scheme: light;
   --sift-mark: #dbe6ff;
+  /* The found words may be white, on a dark part of the message. */
+  --sift-mark-text: #1a1a1a;
   /* The match find is sitting on (P9.3), one step stronger than the rest. */
   --sift-mark-active: #ffd98a;
   --sift-quote: #666;
@@ -103,11 +109,13 @@ body.sift-mail .sift-plain {
 body.sift-mail details.sift-quote {
   margin: 8px 0 0;
   color: var(--sift-quote);
+  /* Quieter than the words around it, on whatever page those are. */
+  color: color-mix(in srgb, currentColor 72%, transparent);
 }
 
 body.sift-mail details.sift-quote > summary {
   cursor: pointer;
-  color: var(--sift-quote-summary);
+  color: inherit;
   font-size: 12px;
   list-style: none;
   user-select: none;
@@ -131,12 +139,18 @@ body.sift-mail .sift-quote-body {
 
 /* "Dark mode for emails: Always". Hue rotation keeps brand colours close to
    themselves; media is inverted a second time so photos look normal. */
-html:has(body.sift-mail-inverted) {
+:where(html:has(body.sift-mail-inverted)) {
   background: #fff;
+}
+html:has(body.sift-mail-inverted) {
   filter: invert(0.91) hue-rotate(180deg);
 }
-body.sift-mail-inverted :is(img, video, svg, picture > img, [background], [style*='url(']) {
+body.sift-mail-inverted :is(img, video, svg, [data-sift-picture]) {
   filter: invert(1) hue-rotate(180deg);
+}
+/* Already right, with the part it is in. */
+body.sift-mail-inverted [data-sift-picture] :is(img, video, svg) {
+  filter: none;
 }
 
 /* The reader already spaces the message; its first line starts the text. */
