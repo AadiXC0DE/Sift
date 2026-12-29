@@ -29,6 +29,7 @@ import { peopleCommands } from './people';
 import { addressCommands, addressControl, replyFrom } from './addresses';
 import type { AgendaEvent } from '../../src/features/calendar/ipc';
 import { demoDatabase } from './demo';
+import { many, manyPage, ownId, seededId } from './many';
 import { download, phoneDraft } from './phoneDraft';
 import type {
   InboxTab,
@@ -762,6 +763,12 @@ function uniqueDestination(name: string): string {
 }
 
 function threadDetail(accountId: string, threadId: string): ThreadDetail {
+  const copied = seededId(threadId);
+  if (copied) {
+    const detail = threadDetail(accountId, copied.id);
+    const messages = detail.messages.map((m) => ({ ...m, id: ownId(copied.copy, m.id) }));
+    return { ...detail, id: threadId, messages };
+  }
   const t = findThread(accountId, threadId);
   if (!t) throw new Error('thread_not_found');
   return {
@@ -1195,7 +1202,11 @@ const handlers: Record<string, (args: Args) => unknown> = {
     emit('store:labels', { account_id });
     return l;
   },
-  threads_query: (args) => pageOf(args.query as ThreadsQuery, threadRows(), args.tab as string | null),
+  threads_query: (args) => {
+    const query = args.query as ThreadsQuery;
+    if (many(query)) return manyPage(query, () => threadRows().map(toThreadRow));
+    return pageOf(query, threadRows(), args.tab as string | null);
+  },
   tabs_get: () => tabs,
   tabs_set: (args) => {
     setTabs(args.tabs as InboxTab[]);
@@ -1205,6 +1216,12 @@ const handlers: Record<string, (args: Args) => unknown> = {
     threadRows().filter((t) => viewMatches(t, { kind: 'inbox' }) && inTab(t, args.query as string)).length,
   thread_get: (args) => threadDetail(String(args.accountId), String(args.threadId)),
   message_body: (args) => {
+    const copied = seededId(String(args.messageId));
+    if (copied) {
+      const { html, text } = database().messages.find((m) => m.id === copied.id)!;
+      const plain = { remoteImageCount: 0, trackerCount: 0, darkSafe: true, remoteImagesAllowed: true };
+      return { messageId: String(args.messageId), state: 'ready', html: html || undefined, text, ...plain };
+    }
     const id = String(args.messageId);
     const accountId = typeof args.accountId === 'string' ? args.accountId : '';
     // The account is part of the lookup: two accounts can hold the same
