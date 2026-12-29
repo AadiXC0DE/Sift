@@ -92,6 +92,8 @@ test('the menu is used by keyboard, and Escape closes only the menu', async ({ p
   await expect(menu(page)).toHaveCount(0);
   await expect(page.getByLabel('Subject')).toBeVisible();
   await page.keyboard.press('Enter');
+  // Nobody is as quick as a test.
+  await expect(menu(page).getByRole('option').first()).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(from(page)).toContainText(STUDIO);
