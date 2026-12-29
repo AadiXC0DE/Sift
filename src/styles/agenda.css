@@ -116,7 +116,7 @@
 }
 .sift-agenda-row {
   display: grid;
-  grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-columns: 66px minmax(0, 1fr);
   width: 100%;
   padding: 0;
   font-size: 13px;
@@ -130,7 +130,7 @@
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 .sift-agenda-row > .num {
-  padding: 7px 8px 0;
+  padding: 7px 0 0 8px;
   font-size: 12px;
   line-height: 17px;
   color: var(--fg-row-meta);
@@ -187,7 +187,7 @@
 }
 @supports (color: color-mix(in oklab, red, blue)) {
   .sift-agenda-event .sift-agenda-block,
-  .sift-agenda-details {
+  .sift-agenda-event .sift-agenda-details {
     background: color-mix(in oklab, var(--of-calendar) 8%, var(--n0));
   }
   .sift-agenda-event .sift-agenda-row:hover .sift-agenda-block {
@@ -195,6 +195,12 @@
   }
   .sift-agenda-event[data-on] .sift-agenda-block,
   .sift-agenda-event[data-on] .sift-agenda-details {
+    background: color-mix(in oklab, var(--of-calendar) 17%, var(--n0));
+  }
+  .sift-agenda-event[data-on]:not([data-open]) .sift-agenda-row:hover .sift-agenda-block {
+    background: color-mix(in oklab, var(--of-calendar) 22%, var(--n0));
+  }
+  .sift-agenda-event[data-on][data-open] .sift-agenda-row:hover .sift-agenda-block {
     background: color-mix(in oklab, var(--of-calendar) 17%, var(--n0));
   }
 }
@@ -254,7 +260,7 @@
 }
 .sift-agenda-now .num,
 .sift-agenda-free .num {
-  flex: 0 0 60px;
+  flex: 0 0 66px;
   padding-left: 8px;
   font-size: 12px;
   color: var(--fg-3);
@@ -267,9 +273,10 @@
 .sift-agenda-now::after {
   flex: 1;
   order: 1;
-  height: 1px;
+  height: 2px;
   content: '';
   background: var(--accent);
+  border-radius: 1px;
 }
 .sift-agenda-now small,
 .sift-agenda-free small {
@@ -295,7 +302,7 @@
   flex-direction: column;
   gap: 12px;
   padding: 6px 12px 14px 14px;
-  margin-left: 60px;
+  margin-left: 66px;
   overflow: hidden;
   font-size: 13px;
   line-height: var(--lh-normal);

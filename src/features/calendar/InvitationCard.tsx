@@ -5,8 +5,9 @@ import { api } from '../../app/ipc/commands';
 import { on } from '../../app/ipc/events';
 import { readSiftError } from '../../lib/siftError';
 import { useSettings } from '../../stores/settingsStore';
-import { dateOf, guestText, nameOf, theirText, whenText } from './days';
+import { guestText, nameOf, theirText, whenText } from './days';
 import { calendar, type Answer, type Invitation } from './ipc';
+import { Leaf } from './Leaf';
 
 const ANSWERS: { answer: Answer; label: string; Icon: typeof Check; said: string }[] = [
   { answer: 'accepted', label: 'Yes', Icon: Check, said: 'You accepted' },
@@ -114,17 +115,6 @@ export function InvitationCard({ accountId, messageId }: { accountId: string; me
         <Closed invitation={i} now={now} />
       )}
     </section>
-  );
-}
-
-/** The day as a leaf of a calendar. The text beside it says the same in full. */
-function Leaf({ day }: { day: string }) {
-  const date = dateOf(day);
-  return (
-    <span className="sift-leaf" aria-hidden>
-      <small>{date.toLocaleDateString(undefined, { month: 'short' })}</small>
-      <b>{date.getDate()}</b>
-    </span>
   );
 }
 
