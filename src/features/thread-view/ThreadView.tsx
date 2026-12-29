@@ -1,16 +1,15 @@
 import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
-import type { MessageBody, ThreadDetail, Address, ActionKind, MessageMeta } from '../../app/ipc/types';
+import type { MessageBody, ThreadDetail, Address, MessageMeta } from '../../app/ipc/types';
 import type { ComposeContext, ComposeRequest } from '../compose/replyContext';
 import { useView } from '../../stores/viewStore';
 import { useSelection } from '../../stores/selectionStore';
 import { useSettings } from '../../stores/settingsStore';
 import { MailFrame } from './MailFrame';
 import { Avatar } from '../../ui/Avatar';
-import { Chip } from '../../ui/Chip';
+import { LabelChip } from '../thread-list/LabelChip';
 import { Spinner } from '../../ui/Spinner';
-import { EmptyState } from '../../ui/EmptyState';
-import { dispatchAction, dispatchGesture } from '../actions/dispatch';
+import { dispatchAction } from '../actions/dispatch';
 import { useKeymap } from '../../keymap/engine';
 import {
   advanceFrom,
@@ -19,7 +18,7 @@ import {
   type ListPickerKind,
   type MailCommand,
 } from '../thread-list/listCommands';
-import { Star, Archive, Trash2, Clock, MoreHorizontal, Tag } from 'lucide-react';
+import { Forward, Reply, ReplyAll, Star, Archive, Trash2, Clock, MoreHorizontal, Tag } from 'lucide-react';
 import { IconButton } from '../../ui/IconButton';
 import { Popover } from '../../ui/Popover';
 import { Menu } from '../../ui/Menu';
@@ -41,7 +40,6 @@ import { Summary, hasSummary, summaryKey } from '../ai/Summary';
 import { ThreadDrafts } from '../drafts/ThreadDrafts';
 import { OnTheWayMessage, OnTheWayReader } from '../on-the-way/OnTheWayMessage';
 import { isOnTheWay, useOnTheWay } from '../on-the-way/onTheWay';
-import { InvitationCard } from '../calendar/InvitationCard';
 import { Cards } from '../at-hand/Cards';
 import { useCards } from '../at-hand/store';
 import { canBeDone, markDone } from '../prepared/done';
@@ -50,6 +48,7 @@ import { DidByRules } from '../rules/DidByRules';
 import { AttachmentStrip } from './AttachmentStrip';
 import { PersonName } from '../people/PersonName';
 import { ABOUT_SENDER, cardId, isMine, usePersonCard } from '../people/personStore';
+import { useAnswerNext } from './answerNext';
 import { useShowMessage } from './showMessage';
 import { lazyNow } from '../../lib/lazyNow';
 import { readSiftError } from '../../lib/siftError';
@@ -57,17 +56,20 @@ import { withShortcut } from '../../keymap/format';
 import { useKeymapStore } from '../../keymap/keymapStore';
 import { formatMessageDate } from '../../lib/dates';
 import { decodeRfc2047 } from '../../lib/rfc2047';
-import { labelKey, useLabels } from '../../stores/labelsStore';
+import { useLabels } from '../../stores/labelsStore';
 import { cacheGet } from './bodyCache';
 import { fetchBodiesNewestFirst, idsNewestFirst, pollBody, type BodyOutcome } from './bodyFetch';
 import { FindBar } from './FindBar';
 import { saveEmlMenuItem } from './saveEml';
-import { ReminderDialog } from '../reminders/ReminderDialog';
 import { useReminders } from '../reminders/remindersStore';
 import type { ReminderRow } from '../mail-utilities/ipc';
 import { formatInZone, timezoneName } from '../mail-utilities/time';
 
 const ViewSourceDialog = lazyNow(() => import('./ViewSourceDialog').then((m) => m.ViewSourceDialog));
+const ReminderDialog = lazyNow(() => import('../reminders/ReminderDialog').then((m) => m.ReminderDialog));
+const InvitationCard = lazyNow(() => import('../calendar/InvitationCard').then((m) => m.InvitationCard));
+const BulkPane = lazyNow(() => import('./BulkPane').then((m) => m.BulkPane));
+const Today = lazyNow(() => import('../today/Today').then((m) => m.Today));
 const PrintDialog = lazyNow(() => import('./PrintDialog').then((m) => m.PrintDialog));
 
 /**
@@ -155,7 +157,6 @@ export function ThreadView({
   const markAsRead = settings.markAsRead;
   // Label names are indexed per account (P3.6); HeaderActions indexes the open
   // conversation's account as soon as its label list arrives.
-  const labelNames = useLabels((s) => s.names);
 
   const aiName = useAiFor(openThread?.accountId);
   const [translated, setTranslated] = useState<Record<string, boolean>>({});
@@ -439,6 +440,17 @@ export function ThreadView({
     const ready = start || !answersNewest ? undefined : readyReplies[0];
     onReply(mode, replyContext, { suggested: ready?.text, facts: ready?.facts, ...start });
   };
+  // Asked for from the list, before it was open.
+  const answerNext = useAnswerNext((s) => s.next);
+  useEffect(() => {
+    if (!answerNext || !detail || !replyContext) return;
+    if (answerNext.accountId !== detail.accountId || answerNext.threadId !== detail.id) return;
+    useAnswerNext.setState({ next: null });
+    if (answerNext.mode === 'forward') onReply('forward', replyContext);
+    else reply(answerNext.mode);
+    // Only when it has arrived; what else changes in it asks nothing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answerNext, detail]);
   const choose = (n: number) => {
     const chosen = readyReplies[n];
     if (chosen && detail) {
@@ -675,31 +687,18 @@ export function ThreadView({
   const chips = (detail?.labelIds ?? []).filter(
     (l) => !['INBOX', 'UNREAD', 'STARRED', 'SENT', 'DRAFT', 'IMPORTANT'].includes(l),
   );
-  if (selected.size > 1) {
+  if (selected.size > 1)
     return (
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 12,
-        }}
-      >
-        <div style={{ fontSize: 14 }}>{selected.size} conversations selected</div>
-        <BulkBar />
-      </div>
+      <Suspense fallback={null}>
+        <BulkPane />
+      </Suspense>
     );
-  }
-
-  if (!openThread) {
+  if (!openThread)
     return (
-      <div style={{ flex: 1 }}>
-        <EmptyState line="Select a conversation" />
-      </div>
+      <Suspense fallback={null}>
+        <Today />
+      </Suspense>
     );
-  }
   if (isOnTheWay(openThread.threadId)) return <OnTheWayReader threadId={openThread.threadId} />;
   if (!detail) {
     return (
@@ -737,7 +736,7 @@ export function ThreadView({
         {chips.length > 0 && (
           <div>
             {chips.map((l) => (
-              <Chip key={l} label={labelNames[labelKey(detail.accountId, l)] ?? l} />
+              <LabelChip key={l} accountId={detail.accountId} id={l} />
             ))}
           </div>
         )}
@@ -821,7 +820,9 @@ export function ThreadView({
                   <Cards accountId={detail.accountId} messageId={m.id} cards={cards} />
                   {/* With the body come the parts an invitation is in. */}
                   {body?.state === 'ready' && (
-                    <InvitationCard accountId={detail.accountId} messageId={m.id} />
+                    <Suspense fallback={null}>
+                      <InvitationCard accountId={detail.accountId} messageId={m.id} />
+                    </Suspense>
                   )}
                   {m.hasAttachments && (
                     <AttachmentStrip
@@ -886,9 +887,15 @@ export function ThreadView({
         <ThreadDrafts accountId={detail.accountId} threadId={detail.id} inGmail={detail.drafts} />
         {detail.messages.length > 0 && (
           <div className="sift-reply-bar">
-            <Button onClick={() => reply('reply')}>Reply</Button>
-            <Button onClick={() => reply('reply_all')}>Reply all</Button>
-            <Button onClick={() => replyContext && onReply('forward', replyContext)}>Forward</Button>
+            <Button onClick={() => reply('reply')}>
+              <Reply size={15} /> Reply
+            </Button>
+            <Button onClick={() => reply('reply_all')}>
+              <ReplyAll size={15} /> Reply all
+            </Button>
+            <Button onClick={() => replyContext && onReply('forward', replyContext)}>
+              <Forward size={15} /> Forward
+            </Button>
           </div>
         )}
         <ReplyChoices
@@ -928,16 +935,20 @@ export function ThreadView({
             );
           })()}
       </Suspense>
-      <ReminderDialog
-        target={utility?.kind === 'reminder' ? { accountId: detail.accountId, threadId: detail.id } : null}
-        subject={decodeRfc2047(detail.subject)}
-        existing={reminder}
-        onClose={() => setUtility(null)}
-        onSaved={() => {
-          setUtility(null);
-          refreshRemindersNow();
-        }}
-      />
+      {utility?.kind === 'reminder' && (
+        <Suspense fallback={null}>
+          <ReminderDialog
+            target={{ accountId: detail.accountId, threadId: detail.id }}
+            subject={decodeRfc2047(detail.subject)}
+            existing={reminder}
+            onClose={() => setUtility(null)}
+            onSaved={() => {
+              setUtility(null);
+              refreshRemindersNow();
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -1118,46 +1129,6 @@ function HeaderActions({ detail, onReply }: { detail: ThreadDetail; onReply: (mo
           { label: 'Copy Gmail link', action: copyLink },
         ]}
       />
-    </div>
-  );
-}
-
-function BulkBar() {
-  const selected = useSelection((s) => s.selectedIds);
-  const clear = useSelection((s) => s.clearSelection);
-  const act = async (action: ActionKind) => {
-    // One gesture, account-qualified targets: a mixed-account selection undoes
-    // as the single action the user performed (P6.3).
-    const targets = [...selected].flatMap((k) => {
-      const i = k.indexOf(':');
-      const accountId = k.slice(0, i);
-      const threadId = k.slice(i + 1);
-      return accountId && threadId ? [{ accountId, threadId }] : [];
-    });
-    await dispatchGesture(targets, action);
-    clear();
-  };
-  return (
-    <div style={{ display: 'flex', gap: 8 }}>
-      <button onClick={() => void act({ kind: 'archive' })} className="sift-chip-btn">
-        Archive
-      </button>
-      <button onClick={() => void act({ kind: 'trash' })} className="sift-chip-btn">
-        Trash
-      </button>
-      <button
-        onClick={clear}
-        style={{
-          padding: '6px 12px',
-          borderRadius: 6,
-          border: 'none',
-          background: 'none',
-          cursor: 'pointer',
-          color: 'var(--fg-3)',
-        }}
-      >
-        Clear
-      </button>
     </div>
   );
 }

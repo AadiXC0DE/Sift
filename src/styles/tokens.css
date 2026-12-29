@@ -1,15 +1,15 @@
 :root {
   --n0: #ffffff;
-  --n1: #fafaf9;
-  --n2: #f4f4f2;
-  --n3: #ebebe8;
-  --n4: #dcdcd8;
-  --n5: #b9b9b4;
-  --n6: #6e6e69;
-  --n7: #5f5f5a;
-  --n8: #3a3a37;
-  --n9: #1f1f1d;
-  --n10: #111110;
+  --n1: #f9fafc;
+  --n2: #f2f4f8;
+  --n3: #e7eaf1;
+  --n4: #d5dae4;
+  --n5: #b0b7c5;
+  --n6: #636b7c;
+  --n7: #545c6d;
+  --n8: #343b4a;
+  --n9: #161b27;
+  --n10: #0a0e17;
   --bg-app: var(--n1);
   --bg-sidebar: var(--n2);
   --bg-list: var(--n0);
@@ -88,8 +88,16 @@
   --r-lg: 12px;
   --r-xl: 16px;
   --r-full: 999px;
-  --shadow-popover: 0 0 0 1px rgb(0 0 0 / 0.06), 0 4px 12px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.06);
-  --shadow-dialog: 0 0 0 1px rgb(0 0 0 / 0.06), 0 8px 24px rgb(0 0 0 / 0.12), 0 24px 64px rgb(0 0 0 / 0.1);
+  --shadow-popover:
+    0 0 0 1px rgb(16 24 48 / 0.07), 0 4px 12px rgb(16 24 48 / 0.08), 0 16px 40px rgb(16 24 48 / 0.1);
+  --shadow-dialog:
+    0 0 0 1px rgb(16 24 48 / 0.07), 0 8px 24px rgb(16 24 48 / 0.12), 0 32px 80px rgb(16 24 48 / 0.18);
+  /* The mail lies on the window as one sheet. */
+  --shadow-card:
+    0 0 0 1px rgb(16 24 48 / 0.06), 0 1px 3px rgb(16 24 48 / 0.06), 0 8px 24px rgb(16 24 48 / 0.04);
+  /* Small things that can be pressed. */
+  --shadow-press: 0 1px 2px rgb(16 24 48 / 0.07);
+  --bg-nav-current: var(--n0);
   --shadow-sheet: 0 -1px 0 rgb(0 0 0 / 0.06), 0 -8px 32px rgb(0 0 0 / 0.1);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -128,16 +136,16 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --n0: #161615;
-  --n1: #1b1b1a;
-  --n2: #202020;
-  --n3: #2a2a29;
-  --n4: #363635;
-  --n5: #55554f;
-  --n6: #8a8a85;
-  --n7: #b0b0aa;
-  --n8: #d3d3ce;
-  --n9: #ececea;
+  --n0: #12141a;
+  --n1: #171a21;
+  --n2: #1b1f27;
+  --n3: #262b35;
+  --n4: #333947;
+  --n5: #4e5666;
+  --n6: #8790a2;
+  --n7: #adb5c4;
+  --n8: #d1d6e0;
+  --n9: #eceef3;
   --n10: #ffffff;
   /* On dark surfaces accent text gets lighter instead of darker. */
   /* Raised surfaces are lighter than the page, since shadows barely show. */
@@ -152,6 +160,9 @@
     0 0 0 1px rgb(255 255 255 / 0.08), 0 4px 12px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.4);
   --shadow-dialog:
     0 0 0 1px rgb(255 255 255 / 0.08), 0 8px 24px rgb(0 0 0 / 0.5), 0 24px 64px rgb(0 0 0 / 0.5);
+  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.05);
+  --shadow-press: 0 1px 2px rgb(0 0 0 / 0.25);
+  --bg-nav-current: var(--n3);
 }
 :root[data-platform='macos'] {
   --titlebar-h: 30px;

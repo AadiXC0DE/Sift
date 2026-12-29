@@ -54,6 +54,8 @@ impl Policy {
     pub fn from_settings(s: &Settings) -> Self {
         Self {
             filter: match s.notifications.as_str() {
+                // Mail that comes meanwhile is in the list, not announced later.
+                _ if s.notifications_paused_until > chrono::Utc::now().timestamp_millis() => FILTER_OFF,
                 FILTER_OFF => FILTER_OFF,
                 FILTER_VIP => FILTER_VIP,
                 // An unknown value behaves like the documented default rather
@@ -379,6 +381,22 @@ mod tests {
             is_vip: vip,
             code: None,
         }
+    }
+
+    #[test]
+    fn nothing_is_announced_during_a_pause() {
+        let now = chrono::Utc::now().timestamp_millis();
+        let of = |until| {
+            Policy::from_settings(&Settings {
+                notifications: FILTER_VIP.into(),
+                notifications_paused_until: until,
+                ..Settings::default()
+            })
+            .filter
+        };
+        assert_eq!(of(now + 60_000), FILTER_OFF);
+        assert_eq!(of(now - 1), FILTER_VIP);
+        assert_eq!(of(0), FILTER_VIP);
     }
 
     fn policy(filter: &str) -> Policy {

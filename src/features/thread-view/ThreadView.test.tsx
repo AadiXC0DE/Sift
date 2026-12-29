@@ -447,6 +447,7 @@ describe('P3.2 account-qualified reader', () => {
       vi.advanceTimersByTime(5000);
     });
     expect(dispatchAction).not.toHaveBeenCalled();
-    expect(screen.getByText('Select a conversation')).toBeInTheDocument();
+    // Nothing is open, so the pane shows the day.
+    expect(await screen.findByRole('button', { name: 'Write a message' })).toBeInTheDocument();
   });
 });

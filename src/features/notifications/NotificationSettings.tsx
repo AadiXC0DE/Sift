@@ -5,7 +5,10 @@ import type { NotificationsState } from '../mail-utilities/ipc';
 import { Segmented } from '../../ui/Segmented';
 import { Switch } from '../../ui/Switch';
 import { useSettings } from '../../stores/settingsStore';
+import { Button } from '../../ui/Button';
+import { formatWhen } from '../../features/snooze/when';
 import { VipPanel } from './VipPanel';
+import { pauseEnd, pauseNotifications, usePausedUntil, type Pause } from './pause';
 
 const FILTER_OPTIONS: { value: NotificationsState['filter']; label: string }[] = [
   { value: 'off', label: 'Off' },
@@ -73,6 +76,38 @@ function Inert({ inert, children }: { inert: boolean; children: React.ReactNode 
     >
       {children}
     </div>
+  );
+}
+
+/** Quiet for a while. Mail still arrives, and nothing is announced afterwards. */
+function PauseRow() {
+  const until = usePausedUntil();
+  const evening = new Date().getHours() < 17;
+  return (
+    <Row
+      label="Pause"
+      hint={until ? `Quiet until ${formatWhen(until)}` : 'Mail still comes in. Reminders you set are still announced.'}
+    >
+      {until ? (
+        <Button size="sm" onClick={() => pauseNotifications(0)}>
+          Resume
+        </Button>
+      ) : (
+        <span style={{ display: 'flex', gap: 6 }}>
+          {(
+            [
+              ['hour', 'For an hour'],
+              ...(evening ? [['evening', 'Until 6 PM']] : []),
+              ['tomorrow', 'Until morning'],
+            ] as [Pause, string][]
+          ).map(([kind, label]) => (
+            <Button key={kind} size="sm" onClick={() => pauseNotifications(pauseEnd(kind, Date.now()))}>
+              {label}
+            </Button>
+          ))}
+        </span>
+      )}
+    </Row>
   );
 }
 
@@ -235,6 +270,10 @@ export function NotificationSettings({
           This build cannot deliver notifications on this system. The choices below are kept for reference.
         </div>
       )}
+
+      <Inert inert={othersInert}>
+        <PauseRow />
+      </Inert>
 
       <Inert inert={othersInert}>
         <Row label="Notify me about">

@@ -1,4 +1,5 @@
 import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { RowMenuHost } from '../features/thread-list/RowMenuHost';
 import { Sidebar } from '../features/sidebar/Sidebar';
 import { ThreadList } from '../features/thread-list/ThreadList';
 import { ThreadView } from '../features/thread-view/ThreadView';
@@ -37,6 +38,7 @@ const ForYouView = lazyNow(() => import('../features/for-you/ForYouView').then((
 const HandOver = lazyNow(() => import('../features/for-you/HandOver').then((m) => m.HandOver));
 const CatchUpView = lazyNow(() => import('../features/ai/CatchUpView').then((m) => m.CatchUpView));
 const AgendaView = lazyNow(() => import('../features/calendar/AgendaView').then((m) => m.AgendaView));
+const FilesView = lazyNow(() => import('../features/files/FilesView').then((m) => m.FilesView));
 const SendLaterView = lazyNow(() =>
   import('../features/send-later/SendLaterView').then((m) => m.SendLaterView),
 );
@@ -140,6 +142,8 @@ export function App() {
                     <CatchUpView accountIds={scopedIds} onClose={() => setUtility(null)} />
                   ) : utility === 'calendar' ? (
                     <AgendaView accountIds={scopedIds} onClose={() => setUtility(null)} />
+                  ) : utility === 'files' ? (
+                    <FilesView accountIds={scopedIds} onClose={() => setUtility(null)} />
                   ) : utility === 'clean_up' ? (
                     <CleanUpView accountIds={scopedIds} onClose={() => setUtility(null)} />
                   ) : utility === 'reminders' ? (
@@ -173,6 +177,7 @@ export function App() {
           <LearnKeys />
         </div>
       </div>
+      <RowMenuHost />
       <Overlays />
       <SequenceHint />
     </div>
@@ -194,7 +199,15 @@ function usePrefetchedOverlays(): void {
       Palette.preload();
       ComposerSheet.preload();
       LabelPicker.preload();
-      for (const View of [ForYouView, AgendaView, CatchUpView, CleanUpView, SendLaterView, RemindersView])
+      for (const View of [
+        ForYouView,
+        AgendaView,
+        FilesView,
+        CatchUpView,
+        CleanUpView,
+        SendLaterView,
+        RemindersView,
+      ])
         View.preload();
       void useAi.getState().load();
       void useCalendar.getState().load();
@@ -237,10 +250,10 @@ function AskWhatItMayDo() {
 }
 
 function Overlays() {
-  const { palette, settings, help, addAccount, compose } = useUi();
+  const { palette, settings, help, addAccount, compose, composeId, composeSmall } = useUi();
   const ui = useUi.getState();
   useSurface(palette, () => ui.setPalette(false));
-  useSurface(compose != null, () => ui.setCompose(null));
+  useSurface(compose != null && !composeSmall, () => ui.setCompose(null));
   useSurface(settings, ui.closeSettings);
   useSurface(help, () => ui.setHelp(false));
   useSurface(addAccount, () => ui.setAddAccount(false));
@@ -262,6 +275,7 @@ function Overlays() {
         {compose && (
           <ErrorBoundary what="This message" onClose={() => ui.setCompose(null)}>
             <ComposerSheet
+              key={composeId}
               mode={compose.mode}
               thread={compose.thread}
               draftId={compose.draftId}

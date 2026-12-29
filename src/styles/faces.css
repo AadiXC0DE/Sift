@@ -21,7 +21,7 @@
   background: #fff;
 }
 .sift-face[data-look='dark'] {
-  background: #2a2a29;
+  background: #262b35;
 }
 :root[data-theme='dark'] .sift-face[data-look='any'],
 :root[data-theme='dark'] .sift-face[data-look='dark'] {

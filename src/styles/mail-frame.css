@@ -51,8 +51,8 @@ body.sift-mail {
 }
 
 :where(body.sift-mail-dark) {
-  color: #ececea;
-  background: #161615;
+  color: #eceef3;
+  background: #12141a;
   color-scheme: dark;
   --sift-mark: #2b3a5c;
   /* The match find is sitting on (P9.3), one step stronger than the rest. */
