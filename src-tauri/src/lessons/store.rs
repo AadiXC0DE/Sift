@@ -71,6 +71,19 @@ pub async fn forget_pairs(db: &Db) -> Result<(), SiftError> {
     .map_err(db_error)
 }
 
+/// Forget what came from accounts that are kept away from AI from now on.
+pub async fn forget_accounts(db: &Db, accounts: Vec<String>) -> Result<(), SiftError> {
+    db.write(move |c| {
+        for id in accounts {
+            c.execute("DELETE FROM changed_drafts WHERE account_id=?", [&id])?;
+            c.execute("DELETE FROM lessons WHERE account_id=?", [&id])?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(db_error)
+}
+
 pub async fn all(db: &Db) -> Result<Vec<Lesson>, SiftError> {
     db.read(|c| {
         let mut s = c.prepare("SELECT id,text,seen FROM lessons ORDER BY id DESC")?;
@@ -99,13 +112,14 @@ pub(super) async fn learned(
     pairs: &[Pair],
     lessons: Vec<(String, Option<i64>)>,
 ) -> Result<(), SiftError> {
+    let account = pairs.first().map(|p| p.account_id.clone());
     let pairs: Vec<i64> = pairs.iter().map(|p| p.id).collect();
     db.write(move |c| {
         for (text, instead_of) in lessons {
             if let Some(id) = instead_of {
                 c.execute(
-                    "UPDATE lessons SET text=?, seen=0 WHERE id=?",
-                    params![text, id],
+                    "UPDATE OR IGNORE lessons SET text=?, account_id=?, seen=0 WHERE id=?",
+                    params![text, account, id],
                 )?;
                 continue;
             }
@@ -115,8 +129,8 @@ pub(super) async fn learned(
                 })?;
             if !full {
                 c.execute(
-                    "INSERT OR IGNORE INTO lessons (text,at) VALUES (?,?)",
-                    params![text, now_ms()],
+                    "INSERT OR IGNORE INTO lessons (text,account_id,at) VALUES (?,?,?)",
+                    params![text, account, now_ms()],
                 )?;
             }
         }

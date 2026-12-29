@@ -242,6 +242,10 @@ pub struct Row {
     pub thread_id: String,
     pub message_id: String,
     pub from: String,
+    /// The domain it is from, which nobody can choose like a name.
+    pub domain: String,
+    /// The user's provider checked that it is from there.
+    pub confirmed: bool,
     pub at: i64,
     pub key: Option<String>,
     pub fact: Fact,
@@ -249,7 +253,7 @@ pub struct Row {
 
 const ROW: &str =
     "f.account_id, m.thread_id, f.message_id, COALESCE(NULLIF(m.from_name,''), m.from_email, ''),
-    m.internal_date, f.key, f.data
+    m.internal_date, f.key, f.data, COALESCE(m.from_email,''), m.auth_results
     FROM facts f JOIN messages m ON m.account_id=f.account_id AND m.id=f.message_id
     JOIN facts_read r ON r.account_id=f.account_id AND r.message_id=f.message_id AND r.hidden=0";
 
@@ -260,8 +264,12 @@ fn rows(c: &Connection, condition: &str, values: impl rusqlite::Params) -> Resul
     let mut s = c.prepare_cached(&sql)?;
     let found = s.query_map(values, |r| {
         let data: String = r.get(6)?;
+        let address: String = r.get(7)?;
+        let results: Option<String> = r.get(8)?;
         let row = |fact| -> rusqlite::Result<Row> {
             Ok(Row {
+                domain: crate::unsubscribe::domain_of(&address),
+                confirmed: crate::faces::confirmed(results.as_deref(), &address),
                 account_id: r.get(0)?,
                 thread_id: r.get(1)?,
                 message_id: r.get(2)?,
@@ -310,7 +318,11 @@ fn grouped(all: Vec<Row>) -> Vec<Row> {
     let mut out: Vec<Row> = vec![];
     for row in all {
         let known = out.iter().position(|o| {
+            // The same number is the same thing, whoever writes about it: the
+            // shop and the carrier. Without one, only the same sender can say so.
+            let related = (o.key.is_some() && o.key == row.key) || o.domain == row.domain;
             o.account_id == row.account_id
+                && related
                 && same(&o.fact, &row.fact)
                 && !matches!(row.fact, Fact::Code(_))
         });
@@ -362,13 +374,15 @@ impl Db {
                 "f.kind='code' AND f.until>? AND f.account_id IN (SELECT value FROM json_each(?))",
                 params![now_ms(), accounts],
             )?;
+            found.retain(|r| r.confirmed);
             found.reverse();
             Ok(found)
         })
         .await
     }
 
-    /// The code in one message, while it works.
+    /// The code in one message, while it works. A notification says it in
+    /// Sift's own words, so it has to be known who it is from.
     pub async fn facts_code_of(&self, message: &MessageRef) -> Result<Option<String>> {
         let message = message.clone();
         self.read(move |c| {
@@ -377,7 +391,8 @@ impl Db {
                 "f.kind='code' AND f.account_id=? AND f.message_id=? AND f.until>?",
                 params![message.account_id, message.message_id, now_ms()],
             )?;
-            Ok(found.into_iter().find_map(|r| match r.fact {
+            let sure = found.into_iter().filter(|r| r.confirmed);
+            Ok(sure.into_iter().find_map(|r| match r.fact {
                 Fact::Code(code) => Some(code.code),
                 _ => None,
             }))
@@ -394,8 +409,10 @@ impl Db {
                 "f.kind IN ('trip','booking','parcel','bill') AND f.until>=? AND f.account_id IN (SELECT value FROM json_each(?))",
                 params![from, accounts],
             )?;
+            // In the calendar it no longer looks like a message from somebody.
+            let sure = found.into_iter().filter(|r| r.confirmed).collect();
             let mut out: Vec<Row> = vec![];
-            for row in grouped(found) {
+            for row in grouped(sure) {
                 out.push(whole(c, row)?);
             }
             Ok(one_parcel_each(out))

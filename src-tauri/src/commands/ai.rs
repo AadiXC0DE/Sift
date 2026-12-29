@@ -440,6 +440,7 @@ pub async fn ai_update(
     let turned_off = preferences.prepare_inbox == Some(false);
     if turned_on {
         prepared::begin(&state.db, &mut config, true).await?;
+        config.accept_more();
     }
     config.prepare_inbox = (config.prepare_inbox || turned_on) && !turned_off;
     if let Some(on) = preferences.complete {
@@ -506,6 +507,8 @@ pub async fn ai_update(
         state.follow_ups.stop_request();
         state.follow_ups.start_now();
         promises::forget(&state.db, Some(config.excluded_accounts.clone())).await?;
+        lessons::forget_accounts(&state.db, config.excluded_accounts.clone()).await?;
+        state.lessons.stop_request();
         state.promises.stop_request();
         state.promises.start_now();
         rules::words::forget(&state.db, config.excluded_accounts.clone()).await?;

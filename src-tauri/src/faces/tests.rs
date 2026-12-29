@@ -300,7 +300,7 @@ async fn the_same_picture_belongs_to_who_wrote_first() {
     for _ in 0..3 {
         b.round(&web).await;
     }
-    assert_eq!(b.known().await, ["paypal.com", "paypal.de"]);
+    assert_eq!(b.known().await, ["paypal.com"]);
     assert_eq!(b.due().await, [""; 0]);
 }
 
@@ -326,7 +326,7 @@ async fn a_newcomer_loses_the_picture_when_the_older_one_is_found() {
 
 /// Whatever order they are asked in.
 #[tokio::test]
-async fn a_relative_gets_the_picture_back_from_a_newcomer() {
+async fn the_picture_stays_with_who_wrote_first() {
     let all = [("paypal.com", 100), ("paypa1.com", 500), ("paypal.de", 700)];
     for order in [
         [0, 1, 2],
@@ -363,7 +363,7 @@ async fn a_relative_gets_the_picture_back_from_a_newcomer() {
         })
         .await
         .unwrap();
-        assert_eq!(b.known().await, ["paypal.com", "paypal.de"], "{order:?}");
+        assert_eq!(b.known().await, ["paypal.com"], "{order:?}");
     }
 }
 
@@ -405,6 +405,18 @@ async fn people_spam_and_unchecked_mail_keep_initials() {
     b.mail(1, SHOP, "", |m| m.label_ids = vec!["TRASH".into()])
         .await;
     assert_eq!(b.rows(View::Trash).await, [None]);
+}
+
+/// A site is only asked about when somebody read what came from there.
+#[tokio::test]
+async fn mail_nobody_opened_asks_no_site() {
+    let b = Mailbox::new().await;
+    for days in [2, 9] {
+        b.mail(days, SHOP, "", |m| m.is_unread = true).await;
+    }
+    assert_eq!(b.due().await, [""; 0]);
+    b.mail(1, SHOP, "", AS_IS).await;
+    assert_eq!(b.due().await, ["shop.com"]);
 }
 
 #[tokio::test]

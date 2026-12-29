@@ -94,6 +94,8 @@ export type Fact = Code | Parcel | Trip | Booking | Bill;
 /** A fact on the message it is shown with. */
 export interface Card {
   messageId: string;
+  /** The domain it is from. A name can be anybody's. */
+  domain: string;
   fact: Fact;
 }
 

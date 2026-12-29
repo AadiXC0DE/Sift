@@ -4,7 +4,7 @@
 //! nothing else: no cookie, no referrer, no account, no address of a sender.
 //! No service in between is asked, ever.
 
-use super::domain::{is_public, label, organization};
+use super::domain::{is_public, organization};
 use super::picture::{self, Picture};
 use crate::unsubscribe::resolve_public;
 use async_trait::async_trait;
@@ -126,8 +126,9 @@ async fn look(web: &dyn Web, organization: &str) -> Outcome {
             Err(Lost::Silent) => continue,
             Err(Lost::Elsewhere) => return Outcome::Nothing,
         };
-        // Whoever sends visitors on to somebody else must not get their logo.
-        if !same_owner(&page, organization) {
+        // Whoever sends visitors on to somebody else must not get their logo,
+        // also when only the ending differs: paypal.help is not PayPal.
+        if !is_theirs(&page, organization) {
             return Outcome::Nothing;
         }
         // Also a site that turns programs away may hand out its icon.
@@ -143,11 +144,8 @@ async fn look(web: &dyn Web, organization: &str) -> Outcome {
     Outcome::Unreachable
 }
 
-/// “notion.so” that leads to “www.notion.com” is still Notion.
-fn same_owner(page: &Url, asked: &str) -> bool {
-    page.host_str()
-        .and_then(organization)
-        .is_some_and(|found| label(&found) == label(asked))
+fn is_theirs(page: &Url, asked: &str) -> bool {
+    page.host_str().and_then(organization).as_deref() == Some(asked)
 }
 
 enum Lost {
@@ -464,8 +462,8 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn the_first_site_may_have_what_the_next_one_refuses() {
         let web = Recorded::default()
-            .moved("https://shop.com/", "https://www.shop.in/")
-            .refused("https://www.shop.in/")
+            .moved("https://shop.com/", "https://www.shop.com/")
+            .refused("https://www.shop.com/")
             .file("https://shop.com/favicon.ico", sign(48, [9, 90, 9]));
         assert!(matches!(logo(&web, "shop.com").await, Outcome::Found(_)));
     }
@@ -473,13 +471,23 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn icons_may_be_somewhere_else_and_the_base_counts() {
         let web = Recorded::default()
-            .moved("https://notion.so/", "https://www.notion.com/")
+            .moved("https://notion.so/", "https://www.notion.so/")
             .page(
-                "https://www.notion.com/",
+                "https://www.notion.so/",
                 "<base href='https://static.net/v2/'><link rel=apple-touch-icon href='logo.png'>",
             )
             .file("https://static.net/v2/logo.png", sign(180, [30, 30, 30]));
         assert!(matches!(logo(&web, "notion.so").await, Outcome::Found(_)));
+    }
+
+    /// Only the ending is another one, and anybody can buy that.
+    #[tokio::test]
+    async fn another_ending_is_somebody_else() {
+        let web = Recorded::default()
+            .moved("https://paypal.help/", "https://www.paypal.com/")
+            .page("https://www.paypal.com/", "<link rel=icon href=/a.png>")
+            .file("https://www.paypal.com/a.png", sign(180, [0, 60, 160]));
+        assert_eq!(logo(&web, "paypal.help").await, Outcome::Nothing);
     }
 
     /// “paypa1.com” that sends visitors on to PayPal gets nothing.

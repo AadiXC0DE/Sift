@@ -177,6 +177,18 @@ impl AiConfig {
         self.provider.is_none() || (same && (self.set_up_offers >= OFFERS || !works))
     }
 
+    /// Whether what the AI prepares by itself may use more than the mail it is
+    /// about: the hours the user is taken, and other mail for facts. People who
+    /// agreed before Sift could do that have to say yes to it first.
+    pub fn may_use_more(&self) -> bool {
+        self.set_up_offers >= OFFERS
+    }
+
+    /// The user turned it on where it says so.
+    pub fn accept_more(&mut self) {
+        self.set_up_offers = OFFERS;
+    }
+
     /// They have.
     pub fn set_up(&mut self) {
         self.set_up_with = self.provider;

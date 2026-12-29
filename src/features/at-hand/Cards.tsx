@@ -75,25 +75,25 @@ export function Cards({
   };
   return (
     <div className="sift-hand">
-      {own.map(({ fact }, i) => {
+      {own.map(({ fact, domain }, i) => {
         switch (fact.kind) {
           case 'code':
-            return <CodeCard key={i} fact={fact} onHide={hide} />;
+            return <CodeCard key={i} fact={fact} from={domain} onHide={hide} />;
           case 'parcel':
-            return <ParcelCard key={i} fact={fact} onHide={hide} />;
+            return <ParcelCard key={i} fact={fact} from={domain} onHide={hide} />;
           case 'trip':
-            return <TripCard key={i} fact={fact} onHide={hide} />;
+            return <TripCard key={i} fact={fact} from={domain} onHide={hide} />;
           case 'booking':
-            return <BookingCard key={i} fact={fact} onHide={hide} />;
+            return <BookingCard key={i} fact={fact} from={domain} onHide={hide} />;
           case 'bill':
-            return <BillCard key={i} fact={fact} onHide={hide} />;
+            return <BillCard key={i} fact={fact} from={domain} onHide={hide} />;
         }
       })}
     </div>
   );
 }
 
-type Of<T> = { fact: T; onHide: () => void };
+type Of<T> = { fact: T; from: string; onHide: () => void };
 
 /** The parts every card has: what it is, the one fact, and a way out. */
 function Frame({
@@ -101,6 +101,7 @@ function Frame({
   name,
   over,
   cancelled,
+  from,
   onHide,
   children,
   verb,
@@ -110,6 +111,7 @@ function Frame({
   /** It has happened, or won’t. */
   over?: boolean;
   cancelled?: boolean;
+  from: string;
   onHide: () => void;
   children: React.ReactNode;
   /** What there is to do. */
@@ -126,6 +128,7 @@ function Frame({
       <h2>
         {name}
         {cancelled && <span>Cancelled</span>}
+        {from && <small>{from}</small>}
       </h2>
       {children}
       {/* Without a verb the way out stands beside the details. */}
@@ -194,7 +197,7 @@ export function Swap({ on, from, to }: { on: boolean; from: React.ReactNode; to:
   );
 }
 
-function CodeCard({ fact: c, onHide }: Of<Code>) {
+function CodeCard({ fact: c, from, onHide }: Of<Code>) {
   const now = useNow(c.until);
   const works = c.until > now;
   return (
@@ -202,6 +205,7 @@ function CodeCard({ fact: c, onHide }: Of<Code>) {
       kind="code"
       name="Your code"
       over={!works}
+      from={from}
       onHide={onHide}
       verb={<CopyButton text={c.code} label="Copy" primary={works} />}
     >
@@ -213,7 +217,7 @@ function CodeCard({ fact: c, onHide }: Of<Code>) {
   );
 }
 
-function ParcelCard({ fact: p, onHide }: Of<Parcel>) {
+function ParcelCard({ fact: p, from, onHide }: Of<Parcel>) {
   const now = useNow(startOfDay(Date.now(), 1));
   const link = p.link;
   const over = p.state === 'delivered' || p.state === 'cancelled';
@@ -222,6 +226,7 @@ function ParcelCard({ fact: p, onHide }: Of<Parcel>) {
       kind="parcel"
       name={p.shop ? `Parcel from ${p.shop}` : 'Parcel'}
       over={over}
+      from={from}
       onHide={onHide}
       verb={
         over ? null : link ? (
@@ -251,7 +256,7 @@ function ParcelCard({ fact: p, onHide }: Of<Parcel>) {
 const say = (e: unknown) => void toast.error(readSiftError(e).message);
 const hostOf = (link: string): string => new URL(link).hostname.replace(/^www\./, '');
 
-function TripCard({ fact: t, onHide }: Of<Trip>) {
+function TripCard({ fact: t, from, onHide }: Of<Trip>) {
   const now = useNow(null);
   const at = nextLeg(t, now);
   const leg = t.legs[at];
@@ -264,6 +269,7 @@ function TripCard({ fact: t, onHide }: Of<Trip>) {
       name={legName(t, leg)}
       cancelled={t.cancelled}
       over={over}
+      from={from}
       onHide={onHide}
       verb={
         <>
@@ -376,7 +382,7 @@ function Between({ leg, car }: { leg: Leg; car: boolean }) {
   );
 }
 
-function BookingCard({ fact: b, onHide }: Of<Booking>) {
+function BookingCard({ fact: b, from, onHide }: Of<Booking>) {
   const now = useNow(startOfDay(Date.now(), 1));
   return (
     <Frame
@@ -384,6 +390,7 @@ function BookingCard({ fact: b, onHide }: Of<Booking>) {
       name={bookingName(b)}
       cancelled={b.cancelled}
       over={b.cancelled || isOver(b.end ?? b.start, now)}
+      from={from}
       onHide={onHide}
       verb={
         <>
@@ -405,10 +412,10 @@ function BookingCard({ fact: b, onHide }: Of<Booking>) {
   );
 }
 
-function BillCard({ fact: b, onHide }: Of<Bill>) {
+function BillCard({ fact: b, from, onHide }: Of<Bill>) {
   const now = useNow(startOfDay(Date.now(), 1));
   return (
-    <Frame kind="bill" name={`Bill from ${b.who}`} onHide={onHide}>
+    <Frame kind="bill" name={`Bill from ${b.who}`} from={from} onHide={onHide}>
       <p className="sift-hand-main num">{money(b)}</p>
       <p>{billStanding(b, now)}</p>
       <Details rows={[['Invoice', b.number && <span className="num">{b.number}</span>]]} />

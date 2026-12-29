@@ -7,7 +7,7 @@
 //! what an invoice, its reminder and its receipt say is one line, and the sum
 //! is worked out in the interface from the lines the user leaves in.
 
-use super::look_up::{digits, words_of};
+use super::look_up::{number, words_of};
 use super::*;
 use futures::StreamExt;
 
@@ -275,11 +275,10 @@ fn proven_line(found: Found, sources: &[Source], said: &[String]) -> Option<Line
     let amount = (!found.amount.trim().is_empty() && known && found.value.is_finite())
         .then(|| (found.value * 100.0).round() as i64);
     let sure = amount.is_none_or(|hundredths| {
-        let written = digits(found.amount.trim());
-        let value = digits(&format!("{:.2}", hundredths.abs() as f64 / 100.0));
-        !written.is_empty()
-            && written == value
-            && words_of(&said[i]).iter().any(|w| digits(w.text) == written)
+        let value = number(&format!("{:.2}", hundredths.abs() as f64 / 100.0));
+        let written = words_of(&found.amount);
+        let copied = written.iter().any(|w| number(w.text) == value);
+        copied && is_money(&said[i], &value, &currency)
     });
     Some(Line {
         what,
@@ -295,6 +294,37 @@ fn proven_line(found: Found, sources: &[Source], said: &[String]) -> Option<Line
         source,
         also: vec![],
         out: String::new(),
+    })
+}
+
+/// Whether an amount stands in a text as money: with cents, or beside a
+/// currency. The year 2026 is no sum.
+fn is_money(said: &str, value: &str, currency: &str) -> bool {
+    const SIGNS: [char; 6] = ['€', '$', '£', '¥', '₹', '₩'];
+    let words = words_of(said);
+    let names = |w: Option<&super::look_up::Word>| {
+        w.is_some_and(|w| {
+            let low = w.text.to_uppercase();
+            low == currency
+                || low.contains(SIGNS)
+                || matches!(
+                    low.as_str(),
+                    "KR" | "EURO" | "EUROS" | "RS" | "INR" | "ZŁ" | "CHF"
+                )
+        })
+    };
+    words.iter().enumerate().any(|(i, w)| {
+        let has_cents = w
+            .text
+            .trim_end_matches(|c: char| !c.is_ascii_digit())
+            .rsplit_once(['.', ','])
+            .is_some_and(|(_, cents)| cents.len() == 2);
+        number(w.text) == value
+            && (has_cents
+                || w.text.contains(SIGNS)
+                || w.text.to_uppercase().contains(currency)
+                || names(i.checked_sub(1).and_then(|i| words.get(i)))
+                || names(words.get(i + 1)))
     })
 }
 
@@ -315,11 +345,15 @@ fn settle(lines: Vec<Line>, sorted: Sorted) -> Ledger {
             .filter_map(|n| n.checked_sub(1))
             .filter(|i| *i < lines.len());
         let Some(first) = own.next() else { continue };
+        // What the group comes to so far, also when its first line says nothing.
+        let sum = |i: usize| lines[i].amount.map(|a| (a, lines[i].currency.clone()));
+        let mut so_far = sum(first);
         for other in own {
-            let (a, b) = (&lines[first], &lines[other]);
-            let agree = a.amount.is_none() || b.amount.is_none() || a.amount == b.amount;
+            let its = sum(other);
+            let agree = so_far.is_none() || its.is_none() || so_far == its;
             if into[first] == first && into[other] == other && other != first && agree {
                 into[other] = first;
+                so_far = so_far.or(its);
             }
         }
     }
@@ -433,9 +467,13 @@ mod tests {
         );
         assert_eq!((first.currency.as_str(), first.sure), ("EUR", true));
         assert!(line(found(2, "38.40", 38.4)).unwrap().sure);
-        // Another amount, one that was misread, and one from elsewhere.
+        // Another amount, one that was misread, one from elsewhere, and a
+        // number that is no money.
         for wrong in [
             found(1, "€1,480", 1480.0),
+            found(1, "€1,840.00", 18.40),
+            found(2, "38.40", 3840.0),
+            found(1, "77", 77.0),
             found(1, "1.840,00 €", 1.84),
             found(2, "€1,840", 1840.0),
         ] {
@@ -448,6 +486,32 @@ mod tests {
             (none.amount, none.sure, none.currency.as_str()),
             (None, true, "")
         );
+    }
+
+    #[test]
+    fn a_line_without_an_amount_joins_only_one_that_has_one() {
+        let line = |amount: Option<i64>| Line {
+            what: "x".into(),
+            who: String::new(),
+            day: "2026-01-16".into(),
+            amount,
+            currency: "EUR".into(),
+            sure: true,
+            source: source(1),
+            also: vec![],
+            out: String::new(),
+        };
+        let lines = vec![line(None), line(Some(100)), line(Some(200))];
+        let sorted = Sorted {
+            same: vec![vec![1, 2, 3]],
+            ..Default::default()
+        };
+        let left: Vec<_> = settle(lines, sorted)
+            .lines
+            .iter()
+            .map(|l| l.amount)
+            .collect();
+        assert_eq!(left, [Some(100), Some(200)]);
     }
 
     #[test]

@@ -26,7 +26,9 @@ mod picture;
 mod store;
 mod trust;
 
+pub(crate) use domain::of_address;
 pub use store::{Change, Face};
+pub(crate) use trust::confirmed;
 
 use crate::app_state::AppState;
 use crate::db::{now_ms, Db};

@@ -17,6 +17,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct Card {
     pub message_id: String,
+    /// The domain the message is from.
+    pub domain: String,
     pub fact: Fact,
 }
 
@@ -64,6 +66,7 @@ pub async fn of_thread(db: &Db, account_id: &str, thread_id: &str) -> Result<Vec
         .map_err(super::db_error)?;
     let card = |r: Row| Card {
         message_id: r.message_id,
+        domain: r.domain,
         fact: r.fact,
     };
     Ok(rows

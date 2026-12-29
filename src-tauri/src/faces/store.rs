@@ -1,6 +1,6 @@
 //! What is known about logos, and which messages may carry one.
 
-use super::domain::{is_public, label, of_address};
+use super::domain::{is_public, of_address};
 use super::fetch::Outcome;
 use super::picture::same;
 use super::trust::{confirmed, speaks_for_itself};
@@ -149,7 +149,7 @@ pub fn due(c: &Connection, now: i64, limit: usize) -> Result<Vec<Sender>> {
 fn known_since(c: &Connection, addresses: &[String], now: i64) -> Result<Option<i64>> {
     // The oldest matter too: somebody can send twenty messages in a day.
     let mut s = c.prepare_cached(&format!(
-        "SELECT m.internal_date, m.from_name, m.auth_results, m.list_unsubscribe IS NOT NULL
+        "SELECT m.internal_date, m.from_name, m.auth_results, m.list_unsubscribe IS NOT NULL, m.is_unread=0
          FROM (SELECT * FROM (SELECT rowid AS id, internal_date AS at FROM messages
                  INDEXED BY messages_from_idx WHERE lower(from_email)=?1
                  ORDER BY internal_date DESC LIMIT {NEWEST})
@@ -162,6 +162,9 @@ fn known_since(c: &Connection, addresses: &[String], now: i64) -> Result<Option<
            AND m.label_ids NOT LIKE '%\"SPAM\"%' AND m.label_ids NOT LIKE '%\"TRASH\"%'"
     ))?;
     let (mut count, mut since) = (0, i64::MAX);
+    // Asking a site for its logo tells it that somebody is there. Whoever sends
+    // to a domain made for one person must not learn that from mail nobody read.
+    let mut was_read = false;
     for address in addresses {
         let mut rows = s.query([address])?;
         while let Some(r) = rows.next()? {
@@ -172,10 +175,12 @@ fn known_since(c: &Connection, addresses: &[String], now: i64) -> Result<Option<
             {
                 count += 1;
                 since = since.min(r.get(0)?);
+                was_read |= r.get::<_, bool>(4)?;
             }
         }
     }
-    Ok((count >= KNOWN_FROM && now - since >= KNOWN_FOR).then_some(since))
+    let known = count >= KNOWN_FROM && now - since >= KNOWN_FOR && was_read;
+    Ok(known.then_some(since))
 }
 
 /// Keep what a try brought. An answer that comes after logos were switched off
@@ -203,9 +208,9 @@ pub fn keep(c: &Connection, sender: &Sender, outcome: &Outcome, now: i64) -> Res
     // every site one, or of somebody who dresses up as the other. Whoever has
     // written for longer keeps it.
     let others = lookalikes(c, &sender.domain, &picture.likeness)?;
-    let theirs = !(others.iter()).any(|o| o.shown && !o.is_kin && o.since <= sender.since);
+    let theirs = !(others.iter()).any(|o| o.shown && o.since <= sender.since);
     if theirs {
-        for other in others.iter().filter(|o| o.shown && !o.is_kin) {
+        for other in others.iter().filter(|o| o.shown) {
             c.execute("UPDATE faces SET png=NULL WHERE domain=?", [&other.domain])?;
             change.gone.push(other.domain.clone());
         }
@@ -259,8 +264,6 @@ struct Lookalike {
     domain: String,
     since: i64,
     shown: bool,
-    /// amazon.de and amazon.com may share one.
-    is_kin: bool,
 }
 
 fn lookalikes(c: &Connection, domain: &str, likeness: &[u8]) -> Result<Vec<Lookalike>> {
@@ -274,7 +277,6 @@ fn lookalikes(c: &Connection, domain: &str, likeness: &[u8]) -> Result<Vec<Looka
         let other: String = r.get(0)?;
         if same(r.get_ref(3)?.as_blob()?, likeness) {
             found.push(Lookalike {
-                is_kin: label(&other) == label(domain),
                 domain: other,
                 since: r.get(1)?,
                 shown: r.get(2)?,

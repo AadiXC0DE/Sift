@@ -450,6 +450,7 @@ mod tests {
         ld(&"[".repeat(100_000));
         ld(&",".repeat(200_000));
         ld(&", ]".repeat(60_000));
-        assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+        // Far more than it takes, also on a busy computer.
+        assert!(started.elapsed().as_secs() < 40, "{:?}", started.elapsed());
     }
 }

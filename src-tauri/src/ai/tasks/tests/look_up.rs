@@ -124,7 +124,7 @@ const KNOWS: &str = r#"{"replies":[{"label":"Say it","text":"It was €1,840 {1}
 
 #[tokio::test]
 async fn nobody_the_user_never_wrote_to_gets_something_looked_up() {
-    let mut fake = fake(&[LACKS, LACKS, KNOWS]).await;
+    let mut fake = fake(&[LACKS, LACKS, LACKS, LACKS, KNOWS]).await;
     fake.turn_on();
     fake.with_facts().await;
     let task = || Task::Replies {
@@ -137,10 +137,22 @@ async fn nobody_the_user_never_wrote_to_gets_something_looked_up() {
 
     fake.wrote("Before", "Hello", "Hi Ines, nice to meet you.")
         .await;
+    // The name of a friend is not enough: it has to be from them.
+    let forged = fake.run(task()).await.0.unwrap().replies;
+    assert_eq!(forged[0].text, "It was [amount].");
+    fake.sql(
+        "UPDATE messages SET reply_to='ines@other.example', auth_results=
+           'mx.google.com; dmarc=pass header.from=example.com' WHERE from_email='ines@example.com'",
+    )
+    .await;
+    let elsewhere = fake.run(task()).await.0.unwrap().replies;
+    assert_eq!(elsewhere[0].text, "It was [amount].");
+    fake.sql("UPDATE messages SET reply_to='Ines <Ines@example.com>'")
+        .await;
     let second = fake.run(task()).await.0.unwrap().replies;
     assert_eq!(second[0].text, "It was €1,840.");
     assert_eq!(second[0].facts[0].text, "€1,840");
-    assert_eq!(fake.sent().await.len(), 3);
+    assert_eq!(fake.sent().await.len(), 5);
 }
 
 #[tokio::test]
@@ -427,6 +439,6 @@ async fn a_code_for_signing_in_leaves_with_no_request() {
     .0
     .unwrap();
     let sent = fake.sent().await[0].1.to_string();
-    assert!(sent.contains(mail::HIDDEN), "{sent}");
+    assert!(sent.contains(crate::ai::secret::HIDDEN), "{sent}");
     assert!(!sent.contains("482") && !sent.contains("913"), "{sent}");
 }

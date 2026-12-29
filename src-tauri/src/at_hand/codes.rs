@@ -234,6 +234,11 @@ pub fn read(subject: &str, lines: &[Line]) -> Option<Found> {
     })
 }
 
+/// Whether a line names a code for signing in or confirming.
+pub(crate) fn names_one(line: &str) -> bool {
+    any(&Line::new(line).low, STRONG)
+}
+
 /// Whether a subject and the first words of a mail promise a code, so that it
 /// is worth reading the rest at once.
 pub fn promised(subject: &str, preview: &str) -> bool {

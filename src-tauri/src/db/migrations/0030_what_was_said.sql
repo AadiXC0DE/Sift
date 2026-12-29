@@ -32,10 +32,12 @@ CREATE TABLE changed_drafts (
 );
 CREATE INDEX changed_drafts_account_idx ON changed_drafts(account_id);
 
--- What was learned: how the user writes, a sentence each.
+-- What was learned: how the user writes, a sentence each. It goes with the
+-- account it was learned from; the user's own sentences belong to none.
 CREATE TABLE lessons (
   id    INTEGER PRIMARY KEY AUTOINCREMENT,
   text  TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  account_id TEXT REFERENCES accounts(id) ON DELETE CASCADE,
   at    INTEGER NOT NULL,
   seen  INTEGER NOT NULL DEFAULT 0
 );

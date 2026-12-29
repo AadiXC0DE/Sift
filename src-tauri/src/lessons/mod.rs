@@ -8,7 +8,7 @@
 
 mod store;
 
-pub use store::{all, forget_pairs, put, remove, seen, texts, Lesson};
+pub use store::{all, forget_accounts, forget_pairs, put, remove, seen, texts, Lesson};
 
 use crate::ai::background::{Allowance, Step};
 use crate::ai::config::AiConfig;
@@ -89,6 +89,15 @@ pub async fn step(state: &AppState, session: &Session) -> Result<Step, SiftError
     };
     let mut pairs = store::pairs(db, KEPT).await?;
     pairs.retain(|p| config.check_account(&p.account_id).is_ok());
+    // Of one account at a time: what is learned goes when that one does.
+    let of = |account: &str| pairs.iter().filter(|p| p.account_id == account).count();
+    let most = pairs
+        .iter()
+        .map(|p| p.account_id.clone())
+        .max_by_key(|a| of(a));
+    if let Some(account) = most {
+        pairs.retain(|p| p.account_id == account);
+    }
     let waited = pairs.last().is_some_and(|p| p.at < now_ms() - PATIENCE_MS);
     if pairs.len() < if waited { ENOUGH - 1 } else { ENOUGH } {
         return Ok(Step::Idle);

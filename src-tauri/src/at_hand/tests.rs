@@ -523,6 +523,7 @@ impl Ctx {
             from_email: Some("no-reply@halden.example".into()),
             subject: subject.into(),
             label_ids: labels.iter().map(|l| l.to_string()).collect(),
+            auth_results: Some(crate::faces::demo::confirmed("no-reply@halden.example")),
             ..Default::default()
         };
         self.db.messages_upsert(message).await.unwrap();
@@ -963,4 +964,48 @@ async fn the_demo_mailbox_has_one_of_each() {
         (2, 1, 1)
     );
     assert!(count("bill") >= 1);
+}
+
+/// Every delivery used to read everything the order says was bought: one mail
+/// kept an account from syncing for minutes.
+#[test]
+fn an_order_with_thousands_of_lines_is_read_at_once() {
+    let offers: Vec<_> = (0..3_000)
+        .map(|i| serde_json::json!({ "itemOffered": { "name": format!("Lamp {i}") } }))
+        .collect();
+    let deliveries: Vec<_> = (0..3_000)
+        .map(|i| serde_json::json!({ "@type": "ParcelDelivery", "trackingNumber": format!("LAMP{i}"), "expectedArrivalUntil": "2027-03-04" }))
+        .collect();
+    let order = serde_json::json!({
+        "@type": "Order", "acceptedOffer": offers, "orderDelivery": deliveries,
+    });
+    let started = std::time::Instant::now();
+    let facts = super::read(&Mail {
+        from_email: "shop@shop.example",
+        at: chrono::Utc
+            .with_ymd_and_hms(2027, 3, 1, 9, 0, 0)
+            .unwrap()
+            .timestamp_millis(),
+        markup: &[order],
+        ..Default::default()
+    });
+    assert!(!facts.is_empty() && facts.len() <= 12, "{}", facts.len());
+    assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
+}
+
+/// A bill without a number from a stranger must not take the place of a real one.
+#[test]
+fn two_things_without_a_number_are_two_things() {
+    let bill = |who: &str| {
+        Fact::Bill(Bill {
+            who: who.into(),
+            amount: "10.00".into(),
+            currency: Some("EUR".into()),
+            number: None,
+            day: "2027-01-20".into(),
+            paid: false,
+        })
+    };
+    assert!(!same(&bill("Halden Energy"), &bill("Somebody")));
+    assert!(!same(&bill("Halden Energy"), &bill("Halden Energy")));
 }

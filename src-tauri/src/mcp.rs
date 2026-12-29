@@ -275,7 +275,7 @@ impl Server {
                     .iter()
                     .map(|r| {
                         let (subject, preview) =
-                            mail::without_code(r.subject.clone(), r.snippet.clone());
+                            crate::ai::secret::without_codes(&r.subject, &r.snippet);
                         json!({
                             "conversation": format!("{}/{}", r.account_id, r.id),
                             "subject": subject,

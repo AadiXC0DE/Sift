@@ -77,6 +77,7 @@ impl Runner<'_> {
         let found = self
             .look_up(account_id, &searches, not_in, files::From::Download)
             .await?;
+        let known = super::prepare_inbox::texts(&data);
         data["looked_for"] = json!(searches);
         data["found"] = json!(found.data);
         let second = Request {
@@ -90,7 +91,8 @@ impl Runner<'_> {
         if asked_for(&answer).is_some() {
             return Err(failed("The AI couldn’t write this. Try again.", true));
         }
-        let (text, facts) = found.place(answer.trim());
+        let (text, mut facts) = found.place(answer.trim());
+        found.complete(&text, &mut facts, &known);
         Ok(Output {
             facts,
             ..Output::text(text)
@@ -184,6 +186,39 @@ impl Found {
         &self.data
     }
 
+    /// A model forgets a mark now and then. A number in the text that is only in
+    /// what was found is a fact all the same; `known` is what it had otherwise.
+    pub(super) fn complete(&self, text: &str, facts: &mut Vec<Fact>, known: &str) {
+        let numbers = |text: &str| -> HashSet<String> {
+            let all = words_of(text);
+            all.iter()
+                .map(|w| number(w.text))
+                .filter(|n| !n.is_empty())
+                .collect()
+        };
+        let known = numbers(known);
+        for word in words_of(text) {
+            let own = number(word.text);
+            let telling = word.text.chars().filter(char::is_ascii_digit).count() >= 3;
+            let marked = facts.iter().any(|f| f.text.contains(word.text));
+            if !telling || marked || known.contains(&own) {
+                continue;
+            }
+            let from = self
+                .said
+                .iter()
+                .position(|said| numbers(said).contains(&own));
+            if let Some(i) = from {
+                facts.push(Fact {
+                    text: word.text.to_string(),
+                    sure: true,
+                    said: passage(&self.said[i], [word.text].into_iter()),
+                    source: self.sources[i].clone(),
+                });
+            }
+        }
+    }
+
     /// Take the numbers out of a text and say what stood before each.
     pub(super) fn place(&self, marked: &str) -> (String, Vec<Fact>) {
         let mut text = String::new();
@@ -267,7 +302,7 @@ fn is_secret(m: &mail::Mail) -> bool {
     // A long message that mentions a password is not a message with one.
     let short = m.text.chars().count() < 1_500;
     let text = format!("{}\n{}", m.subject, m.text).to_lowercase();
-    m.text == mail::HIDDEN || short && WORDS.iter().any(|w| text.contains(w))
+    m.text == crate::ai::secret::HIDDEN || short && WORDS.iter().any(|w| text.contains(w))
 }
 
 /// The first number in curly brackets: where it begins, what it is, and what
@@ -364,17 +399,30 @@ pub(super) fn words_of(text: &str) -> Vec<Word<'_>> {
     words
 }
 
-/// A number however it is written: “1.840,00 €” and “€1,840” are the same.
-pub(super) fn digits(word: &str) -> String {
-    let word = word.trim_end_matches(|c: char| !c.is_ascii_digit());
-    let cents = word
-        .len()
-        .checked_sub(3)
-        .filter(|i| word.is_char_boundary(*i) && (word[*i..] == *".00" || word[*i..] == *",00"));
-    word[..cents.unwrap_or(word.len())]
-        .chars()
-        .filter(char::is_ascii_digit)
-        .collect()
+/// A number however it is written: “1.840,00 €” and “€1,840” are the same, and
+/// “18.40” is another one. Empty without a digit.
+pub(super) fn number(word: &str) -> String {
+    let is_digit = |c: char| c.is_ascii_digit();
+    let word = word.trim_matches(|c: char| !c.is_ascii_digit());
+    let all: String = word.chars().filter(|c| is_digit(*c)).collect();
+    if all.is_empty()
+        || !word
+            .chars()
+            .all(|c| is_digit(c) || matches!(c, '.' | ',' | '\'' | '’'))
+    {
+        // A time, a date or a code is what it is.
+        return if all.is_empty() {
+            all
+        } else {
+            word.to_lowercase()
+        };
+    }
+    match word.rfind(['.', ',']).map(|i| &word[i + 1..]) {
+        // Two digits after the last sign are cents, and three are thousands.
+        Some(cents) if cents.len() == 2 => all,
+        Some(tenth) if tenth.len() == 1 => all + "0",
+        _ => all + "00",
+    }
 }
 
 fn plain(word: &str) -> String {
@@ -387,12 +435,12 @@ fn fact(statement: &str, said: &str, source: &Source) -> Option<Fact> {
     let words = words_of(statement);
     let last = words.last()?;
     let there = words_of(said);
-    let numbers: HashSet<String> = there.iter().map(|w| digits(w.text)).collect();
+    let numbers: HashSet<String> = there.iter().map(|w| number(w.text)).collect();
     let named: HashSet<String> = there.iter().map(|w| plain(w.text)).collect();
     let is_number = |w: &Word| w.text.contains(|c: char| c.is_ascii_digit());
     let is_there = |w: &Word| {
         if is_number(w) {
-            numbers.contains(&digits(w.text))
+            numbers.contains(&number(w.text))
         } else {
             named.contains(&plain(w.text))
         }
@@ -452,17 +500,17 @@ fn fact(statement: &str, said: &str, source: &Source) -> Option<Fact> {
 fn passage<'a>(said: &str, words: impl Iterator<Item = &'a str>) -> String {
     let words: Vec<String> = words
         .map(|w| {
-            if digits(w).is_empty() {
+            if number(w).is_empty() {
                 plain(w)
             } else {
-                digits(w)
+                number(w)
             }
         })
         .collect();
     let score = |sentence: &str| {
         let own: HashSet<String> = words_of(sentence)
             .iter()
-            .flat_map(|w| [plain(w.text), digits(w.text)])
+            .flat_map(|w| [plain(w.text), number(w.text)])
             .collect();
         words.iter().filter(|w| own.contains(*w)).count()
     };
@@ -571,6 +619,17 @@ mod tests {
     }
 
     #[test]
+    fn a_number_the_model_forgot_to_mark_is_marked() {
+        let found = found(&["The total is €1,840.00 for invoice 2041, IBAN SE35 5000 0000 0549."]);
+        let text = "It was €1,840 for order 7714, and pay to SE35 5000.";
+        let mut facts = vec![];
+        found.complete(text, &mut facts, "What about order 7714?");
+        let marked: Vec<_> = facts.iter().map(|f| f.text.as_str()).collect();
+        assert_eq!(marked, ["€1,840", "5000"]);
+        assert!(facts[0].said.contains("1,840.00"));
+    }
+
+    #[test]
     fn braces_that_are_no_mark_stay() {
         let found = found(&["x"]);
         for text in ["Use {name} here", "a {", "{} and {1a}", "{ 12"] {
@@ -605,9 +664,18 @@ mod tests {
 
     #[test]
     fn the_same_number_can_be_written_in_many_ways() {
-        for same in ["1.840,00", "€1,840", "1840", "1,840.00", "1.840€"] {
-            assert_eq!(digits(same), "1840", "{same}");
+        for same in [
+            "1.840,00",
+            "€1,840",
+            "1840",
+            "1,840.00",
+            "1.840€",
+            "1’840.00",
+        ] {
+            assert_eq!(number(same), "184000", "{same}");
         }
-        assert_eq!(digits("12:30"), "1230");
+        assert_eq!(number("18.40"), "1840");
+        assert_eq!(number("12:30"), "12:30");
+        assert_eq!(number("Friday"), "");
     }
 }

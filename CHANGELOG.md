@@ -13,14 +13,14 @@ Your mail knows a lot about your life: codes, parcels, trips, bills, what was ag
 
 ### New: your AI
 
-- **Texts look things up.** When a reply needs a fact that isn't in the conversation, Sift finds it in your other mail or its files. Every such fact is underlined, and one click shows the sentence it is from. A number that isn't there says “Check this”.
+- **Texts look things up.** When a reply needs a fact that isn't in the conversation, Sift finds it in your other mail or its files. What it took from there is underlined, and one click shows the sentence it is from. A number that isn't there says “Check this”.
 - **It knows when you're taken.** If somebody proposes a time and you added your calendar, the reply takes it into account.
 - **Big questions.** “How much did we pay Print Works this year?” becomes a list with a line for each payment. An invoice and its receipt count once, and Sift adds up, not the AI. Leave a line out, and the sum follows. Copy it into a spreadsheet.
 - **What you said you would do.** “I'll send you the list by Friday” waits in “For you” until you did.
 - **It learns from what you change**, and keeps a short list of it that you can read, change and add to.
 - **Follow-ups wait for the right day** when somebody said they're away until then.
 - **Rules in your own words.** “When a client asks for an invoice, label it and have a reply ready.” Try it on recent mail before you turn it on: Sift shows what it fits, what it just missed, and why. Every rule lists what it did, with one click to take it back. Rules never send or delete.
-- **A sign-in code never reaches an AI**, whatever you ask for.
+- **Sign-in codes are kept from your AI.** Sift takes them out of whatever it sends.
 
 ### New: writing
 
@@ -44,7 +44,7 @@ Your mail knows a lot about your life: codes, parcels, trips, bills, what was ag
 - “For you” clears away old codes.
 - Reply all never includes your own other addresses, and invitations are answered as the address that was invited.
 - When another app moved a conversation before Sift could, Sift says so.
-- After this update Sift asks once about the two new things your AI can do by itself.
+- After this update Sift asks once what your AI may do by itself: remember what you promised, learn from what you change, and use other mail and your free hours for the replies it prepares. Until you say yes, none of that happens.
 
 ## v2.3.0 (2026-12-28)
 

@@ -184,9 +184,12 @@ fn at<'a>(item: &'a Value, path: &str) -> Option<&'a Value> {
     path.split('/').try_fold(item, first)
 }
 
+/// No honest order has more lines that matter here.
+const LONGEST_LIST: usize = 50;
+
 fn list(item: &Value, name: &str) -> Vec<Value> {
     match get(item, name) {
-        Some(Value::Array(all)) => all.clone(),
+        Some(Value::Array(all)) => all.iter().take(LONGEST_LIST).cloned().collect(),
         Some(Value::Null) | None => vec![],
         Some(one) => vec![one.clone()],
     }
@@ -362,6 +365,17 @@ fn ending(start: &Moment, end: Option<Moment>, longest_days: i64) -> Option<Mome
 // Parcels ------------------------------------------------------------------
 
 fn parcel(item: &Value, order: Option<&Value>, around: &Around) -> Option<Fact> {
+    parcel_of(item, order, None, around)
+}
+
+/// `inside` is what the order says was bought, worked out once for all its
+/// deliveries: with a thousand of each it would take minutes.
+fn parcel_of(
+    item: &Value,
+    order: Option<&Value>,
+    inside: Option<&Option<String>>,
+    around: &Around,
+) -> Option<Fact> {
     let order = order.or_else(|| first(item, "partOfOrder"));
     let of_order = |paths: &[&str], longest| order.and_then(|o| any_text(o, paths, longest));
     let carrier = any_text(item, &["carrier", "provider", "hasDeliveryMethod"], 60);
@@ -393,7 +407,10 @@ fn parcel(item: &Value, order: Option<&Value>, around: &Around) -> Option<Fact> 
         return None;
     }
     Some(Fact::Parcel(Parcel {
-        what: names(item, "itemShipped").or_else(|| ordered(order?)),
+        what: names(item, "itemShipped").or_else(|| match inside {
+            Some(known) => known.clone(),
+            None => ordered(order?),
+        }),
         shop,
         carrier: known
             .as_ref()
@@ -451,9 +468,11 @@ fn ordered(order: &Value) -> Option<String> {
 
 fn order(item: &Value, around: &Around) -> Vec<Fact> {
     let deliveries = list(item, "orderDelivery");
+    let inside = ordered(item);
     let own: Vec<Fact> = deliveries
         .iter()
-        .filter_map(|d| parcel(d, Some(item), around))
+        .take(super::MOST)
+        .filter_map(|d| parcel_of(d, Some(item), Some(&inside), around))
         .collect();
     if !own.is_empty() {
         return own;
@@ -769,8 +788,8 @@ fn invoice(item: &Value, around: &Around) -> Option<Fact> {
         return None;
     }
     Some(Fact::Bill(Bill {
-        who: any_text(item, &["provider", "broker", "seller"], 80)
-            .unwrap_or_else(|| around.sender.clone()),
+        // Not whom the markup names: anybody can write “Halden Energy” there.
+        who: around.sender.clone(),
         amount,
         currency: Some(currency),
         day: day.local.date().to_string(),

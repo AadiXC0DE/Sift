@@ -18,7 +18,7 @@ In reviews, people value drafts that sound like them, finding things in old mail
 1. **Summary.** One key on a long conversation: what it is about, what was decided, what is asked of you.
 2. **Suggest.** A reply is offered in grey where it will stand. Tab takes it, typing goes another way, and it is no part of the message until it is taken. It is based on the conversation, on how you wrote to that person before, and on a short note about your style that Sift can write from your sent mail and you can edit. Where only you know the answer it leaves a gap, and Sift won't send until you've filled it in. Ctrl+→ at the end of a text goes on from there. **While you write**, if you agreed to that, a pause in the middle of a sentence brings the rest of it, a few words at a time.
 3. **Change.** Select text and say what should change, or pick shorter, clearer, friendlier. The prompt opens above that paragraph, and the text changes in its place. Links and lists survive.
-   **It looks things up.** When a text needs a fact that isn't in the conversation, Sift searches the rest of your mail for it: what the last invoice came to, where you stay in May. Everything that is from there is underlined, and one click shows the sentence it rests on.
+   **It looks things up.** When a text needs a fact that isn't in the conversation, Sift searches the rest of your mail for it: what the last invoice came to, where you stay in May. What it took from there is underlined, and one click shows the sentence it rests on.
 4. **Ask.** A question typed into the search field gets an answer, and the results below it are the conversations it came from. A **big question**, such as “How much did we pay Print Works this year?”, reads every message that matches and becomes a list with a line for each payment. Sift checks that each amount stands in its message, counts an invoice and its receipt once, and adds up itself. Leave a line out and the sum follows.
 5. **Do.** A sentence in the command palette can archive, delete, label, star, snooze, write or find. The model sees the sentence and the names of your labels, never mail. Sift finds the conversations and shows them before anything changes, and one undo takes back every step.
 6. **Catch up.** Unread mail from people, in the order it needs you, with one line each, and mail you sent that nobody answered.
@@ -44,9 +44,9 @@ In reviews, people value drafts that sound like them, finding things in old mail
 
 - **When.** A draft that lacks a fact says so before it is written, and only then is there a second request. An ordinary reply is as quick as before.
 - **Where.** In the account the message is sent from, and nowhere else: up to three searches and eight messages, with what their files say. Files are only downloaded for a draft you asked for.
-- **For whom.** A reply that is prepared by itself looks nothing up for somebody you never wrote to. A stranger's question can't make Sift search for its answer.
-- **What never.** A message with a code for signing in reaches no AI at all, whatever the request is; its text and the numbers in its subject are replaced before. Short messages about passwords aren't handed over for a draft.
-- **What is shown.** The model puts a number behind each fact, and Sift turns it into a line: the words in the text, the message, and the sentence there. When a number in the text isn't in that message, it says “Check this”. None of this is part of what is sent.
+- **For whom.** A reply that is prepared by itself looks nothing up for somebody you never wrote to, for a message your provider couldn't confirm to be from its sender, or when the answer would go somewhere else than it came from. A draft you ask for can search because of what a stranger wrote, so read what is marked before you send it.
+- **What never.** Codes for signing in are taken out of everything an AI gets, whatever the request is: a message or a part of one that is about a code is replaced, and what looks like a code beside such words is covered, also in files, quotes and forwards. This goes by words and shapes, so one can slip through. Short messages about passwords aren't handed over for a draft.
+- **What is shown.** The model puts a number behind each fact, and Sift turns it into a line: the words in the text, the message, and the sentence there. When a number in the text isn't in that message, it says “Check this”. A number the model forgot to mark is marked by Sift. None of this is part of what is sent.
 - **Your calendar.** When somebody names a day or a time, the hours you are taken on the next twelve days go along, without saying by what, and the title of your next meeting with that person.
 
 ### What you said you would do
@@ -57,7 +57,7 @@ In reviews, people value drafts that sound like them, finding things in old mail
 ### Learning from what you change
 
 - **What is compared.** A text the AI wrote and what you made of it, when you changed more than a word or two and kept at least half. Sift keeps the last twelve such pairs until there are three, then asks once what repeats, and deletes them.
-- **What becomes of it.** At most fifteen short sentences, such as “Sign with the name alone”, in Settings, AI. You can change, add and delete them, and new ones are shown once in “For you”. A sentence has to show in two changes and may not have an address, a link or a number in it, so nothing out of one message gets into another.
+- **What becomes of it.** At most fifteen short sentences, such as “Sign with the name alone”, in Settings, AI. You can change, add and delete them, and new ones are shown once in “For you”. A sentence has to show in two changes and may not have an address, a link, a number or a sum in it. Look at the list now and then: a name could still slip through. It goes with the account it was learned from.
 
 ### The next words
 

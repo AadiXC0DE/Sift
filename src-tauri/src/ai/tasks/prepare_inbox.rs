@@ -79,7 +79,8 @@ impl Runner<'_> {
             return Ok(vec![]);
         };
         let to = [newest.address().to_string()];
-        if !mail::wrote_to(&self.state.db, account, &to[0]).await?
+        if !self.config.may_use_more()
+            || !mail::may_be_told(&self.state.db, account, &newest.id).await?
             || crate::prepared::take(&self.state.db, self.config.prepare_limit, 1).await? == 0
         {
             return Ok(vec![]);
@@ -91,11 +92,12 @@ impl Runner<'_> {
                 thread_id: Some(thread),
                 to: &to,
                 subject: &newest.subject,
+                by_itself: true,
             })
             .await?;
         let private = people::Private::of(&data);
         let mut replies = self
-            .informed(account, thread, &to[0], data, missing)
+            .informed(account, thread, &newest.id, data, missing)
             .await?;
         replies.retain(|r| {
             r.text.chars().count() <= MAX_REPLY_CHARS
@@ -153,8 +155,10 @@ impl Runner<'_> {
             "style": self.voice().await?,
             "conversations": conversations,
         });
-        if let Some(taken) = calendar::taken(self.state, &newest_texts).await {
-            data["taken"] = taken;
+        if self.config.may_use_more() {
+            if let Some(taken) = calendar::taken(self.state, &newest_texts).await {
+                data["taken"] = taken;
+            }
         }
         let request = Request {
             instructions: prompt::prepare_inbox(),

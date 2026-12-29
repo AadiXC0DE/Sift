@@ -107,7 +107,7 @@ pub fn lines(body: &str) -> Vec<Line> {
     joined_digits(out)
 }
 
-fn begins_history(line: &str) -> bool {
+pub(crate) fn begins_history(line: &str) -> bool {
     line == "-----Original Message-----"
         || (line.starts_with("On ") && line.ends_with("wrote:"))
         || (line.starts_with("Am ") && line.ends_with("schrieb:"))

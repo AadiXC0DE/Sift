@@ -22,7 +22,7 @@
 ## AI
 
 - Uses the user's own ChatGPT plan (directly or through Codex), Claude plan (through Claude Code), anything connected to OpenCode, an Anthropic, OpenAI or Gemini API key, or a local model
-- Off until the user connects one. Runs when asked; preparing new mail, follow-ups, remembering promises, learning from edits, and tabs and rules in words run by themselves only after the user turns them on. Messages with a sign-in code are never sent to it.
+- Off until the user connects one. Runs when asked; preparing new mail, follow-ups, remembering promises, learning from edits, and tabs and rules in words run by themselves only after the user turns them on. Sign-in codes are taken out of what it gets.
 - The model has no tools. It cannot send, delete, move or open anything, so instructions hidden in a message have nothing to act with.
 - For other AI apps: a local MCP server (`sift mcp`, opt-in) lets Claude Code, Codex and similar apps search mail and save drafts, never send
 

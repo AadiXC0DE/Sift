@@ -83,9 +83,6 @@ pub async fn check_rules(
     }
     let (request, sent) = question(conditions, asked, runner.budget() / 4);
     let answer = runner.request(&request, false).await.map_err(unsent)?;
-    if parse_json::<Value>(&answer).is_err() {
-        eprintln!("RAW {answer}");
-    }
     read(&answer, asked, &sent).map_err(|error| Failed {
         error,
         answered: true,
@@ -222,6 +219,7 @@ pub async fn reply_for_rule(
         thread_id: Some(thread),
         to: &to,
         subject: &newest.subject,
+        by_itself: true,
     };
     let mut data = runner.writing(writing).await.map_err(unsent)?;
     if let Some(all) = data.as_object_mut() {

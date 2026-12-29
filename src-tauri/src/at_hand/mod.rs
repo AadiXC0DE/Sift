@@ -272,14 +272,17 @@ pub fn read(mail: &Mail<'_>) -> Vec<Fact> {
 
 /// The same thing in two mails, or in the mail and in its pass.
 fn same(a: &Fact, b: &Fact) -> bool {
-    if a.kind() == b.kind() && a.key() == b.key() {
+    // Two without a number have nothing in common.
+    if a.kind() == b.kind() && a.key().is_some() && a.key() == b.key() {
         return true;
     }
     match (a, b) {
         (Fact::Trip(a), Fact::Trip(b)) => {
             a.mode == b.mode && a.legs.iter().any(|l| b.legs.iter().any(|m| l.same_as(m)))
         }
-        (Fact::Booking(a), Fact::Booking(b)) => a.start.local == b.start.local,
+        (Fact::Booking(a), Fact::Booking(b)) => {
+            a.start.local == b.start.local && a.name.eq_ignore_ascii_case(&b.name)
+        }
         _ => false,
     }
 }

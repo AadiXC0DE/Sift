@@ -56,7 +56,7 @@ pub enum From {
 
 fn said(outcome: Outcome) -> Said {
     match outcome {
-        Outcome::Text(text) => Said::Text(text),
+        Outcome::Text(text) => Said::Text(super::secret::without_codes("", &text).1),
         Outcome::Empty => Said::Unread("it has no text, so it is probably a scan"),
         Outcome::Locked => Said::Unread("it needs a password"),
         Outcome::TooLarge => Said::Unread("it is too large"),

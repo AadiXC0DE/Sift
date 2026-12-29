@@ -125,8 +125,9 @@ export function atHandInbox(database: () => FixtureDb) {
     return all.filter((m) => !m.isDraft && !m.isSentByMe).sort((a, b) => b.internalDate - a.internalDate)[0];
   };
   const cards = (t: FixtureThread): Card[] => {
-    const messageId = newest(t)?.id;
-    return messageId ? facts(t).map((fact) => ({ messageId, fact })) : [];
+    const message = newest(t);
+    const domain = message?.from.e.split('@')[1] ?? '';
+    return message ? facts(t).map((fact) => ({ messageId: message.id, domain, fact })) : [];
   };
   const within = (accountIds: unknown) =>
     database().threads.filter((t) => (accountIds as string[]).includes(t.accountId));

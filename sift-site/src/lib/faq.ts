@@ -51,7 +51,7 @@ export const faqs: Question[] = [
   },
   {
     q: 'Can I trust what the AI writes?',
-    a: 'Check it, and Sift makes that quick. Whatever a text took from your other mail is underlined, and one click shows the sentence it is from. A number that isn’t in that message is marked. In a list of payments every amount has its message behind it, and Sift does the adding up itself.',
+    a: 'Check it, and Sift makes that quick. What a text took from your other mail is underlined, and one click shows the sentence it is from. A number that isn’t in that message is marked. In a list of payments every amount has its message behind it, and Sift does the adding up itself.',
   },
   {
     q: 'Can I send from my other addresses?',
@@ -71,7 +71,7 @@ export const faqs: Question[] = [
   },
   {
     q: 'How do I take my settings to another computer?',
-    a: 'In Settings, Advanced, export your setup: settings, themes, tabs, actions, shortcuts and snippets in one file you can read. It holds no mail and no passwords. Import it on the other computer.',
+    a: 'In Settings, Advanced, export your setup: settings, themes, tabs, rules, actions, shortcuts, snippets, and your addresses with their names and signatures, in one file you can read. It holds no mail and no passwords. Import it on the other computer.',
   },
   {
     q: 'Which calendars work?',

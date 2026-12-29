@@ -1,5 +1,6 @@
 //! The mail a task needs, and no more. The only place AI reads messages.
 
+use super::secret::without_codes;
 use super::text::{clip, readable};
 use crate::app_state::AppState;
 use crate::db::bodies::uz;
@@ -89,11 +90,7 @@ fn row(r: &Row<'_>) -> rusqlite::Result<Mail> {
     } else {
         r.get(9)?
     };
-    let (subject, text) = if r.get::<_, i64>(8)? == 0 {
-        without_code(subject, text)
-    } else {
-        (subject, text)
-    };
+    let (subject, text) = without_codes(&subject, &text);
     let email = email.unwrap_or_default();
     let name = name.filter(|n| !n.trim().is_empty());
     Ok(Mail {
@@ -126,22 +123,6 @@ fn row(r: &Row<'_>) -> rusqlite::Result<Mail> {
         files: vec![],
         has_body,
     })
-}
-
-/// What an AI reads instead of a message with a code for signing in.
-pub(super) const HIDDEN: &str =
-    "This message holds a code for signing in. Sift shows it to nobody.";
-
-/// Whoever has such a code gets into an account, so it leaves this computer
-/// with no request, whatever the request is for.
-pub(crate) fn without_code(subject: String, text: String) -> (String, String) {
-    let lines = crate::at_hand::words::lines(&text);
-    if crate::at_hand::codes::read(&subject, &lines).is_none() {
-        return (subject, text);
-    }
-    let words = subject.split_whitespace();
-    let harmless = words.filter(|w| !w.contains(|c: char| c.is_numeric()));
-    (harmless.collect::<Vec<_>>().join(" "), HIDDEN.into())
 }
 
 fn db_error(e: anyhow::Error) -> SiftError {
@@ -285,6 +266,52 @@ pub async fn wrote_to(db: &Db, account: &str, email: &str) -> Result<bool, SiftE
     })
     .await
     .map_err(db_error)
+}
+
+/// Whether something out of other mail may go into an answer to a message that
+/// nobody asked for yet: the user has written to its sender before, their
+/// provider confirmed that it is from there, and the answer goes back there.
+/// Somebody who only uses the name of a friend gets nothing.
+pub async fn may_be_told(db: &Db, account: &str, message: &str) -> Result<bool, SiftError> {
+    let (id, message) = (account.to_string(), message.to_string());
+    let found = db
+        .read(move |c| {
+            Ok(c.query_row(
+                "SELECT COALESCE(from_email,''), reply_to, auth_results FROM messages
+                 WHERE account_id=? AND id=?",
+                params![id, message],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, Option<String>>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                    ))
+                },
+            )
+            .optional()?)
+        })
+        .await
+        .map_err(db_error)?;
+    let Some((from, reply_to, results)) = found else {
+        return Ok(false);
+    };
+    Ok(crate::faces::confirmed(results.as_deref(), &from)
+        && goes_back(&from, reply_to.as_deref().unwrap_or_default())
+        && wrote_to(db, account, &from).await?)
+}
+
+/// Whether every address an answer goes to is the sender's own, or of the same
+/// organization. Two people at a mail provider are not.
+fn goes_back(from: &str, reply_to: &str) -> bool {
+    let from = from.trim().to_lowercase();
+    let organization = crate::faces::of_address(&from);
+    reply_to
+        .split([',', '<', '>', ' ', '"'])
+        .filter(|part| part.contains('@'))
+        .map(str::to_lowercase)
+        .all(|to| {
+            to == from || (organization.is_some() && crate::faces::of_address(&to) == organization)
+        })
 }
 
 /// The user's own latest messages, for describing how they write. Very short

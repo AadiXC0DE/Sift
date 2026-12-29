@@ -88,14 +88,10 @@ fn read(
         .collect())
 }
 
-/// A habit has no addresses, links and long numbers in it: that would be
+/// A habit has no addresses, links, numbers and sums in it: that would be
 /// something out of a message, on its way into all others.
 fn is_content(text: &str) -> bool {
-    text.contains('@')
-        || text.contains("://")
-        || text
-            .split_whitespace()
-            .any(|w| w.chars().filter(char::is_ascii_digit).count() >= 3)
+    text.contains("://") || text.contains(|c: char| c.is_numeric() || "@€$£¥₹".contains(c))
 }
 
 #[cfg(test)]

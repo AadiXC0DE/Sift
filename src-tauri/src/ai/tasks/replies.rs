@@ -31,6 +31,8 @@ pub(super) struct Writing<'a> {
     pub thread_id: Option<&'a str>,
     pub to: &'a [String],
     pub subject: &'a str,
+    /// Nobody asked for this one.
+    pub by_itself: bool,
 }
 
 impl Runner<'_> {
@@ -46,10 +48,12 @@ impl Runner<'_> {
     pub(super) async fn writing(&self, about: Writing<'_>) -> Result<Value, SiftError> {
         let state = self.state;
         self.config.check_account(about.account_id)?;
+        let more = !about.by_itself || self.config.may_use_more();
+        let (subject, _) = crate::ai::secret::without_codes(about.subject, "");
         let mut data = json!({
             "me": self.me(about.account_id).await?,
             "to": about.to,
-            "subject": about.subject,
+            "subject": subject,
             "style": self.voice().await?,
             "today": mail::local_date(crate::db::now_ms()),
         });
@@ -60,8 +64,10 @@ impl Runner<'_> {
                 return Err(SiftError::NotFound("conversation".into()));
             }
             let newest = mail.last().map(|m| m.text.clone()).unwrap_or_default();
-            if let Some(taken) = calendar::taken(state, &newest).await {
-                data["taken"] = taken;
+            if more {
+                if let Some(taken) = calendar::taken(state, &newest).await {
+                    data["taken"] = taken;
+                }
             }
             let (mut messages, omitted) = mail::fit(mail, self.budget());
             self.read_files(&mut messages, files::From::Stored).await?;
@@ -76,8 +82,10 @@ impl Runner<'_> {
             if let Some(note) = self.note_about(person).await? {
                 data["note_about_recipient"] = note;
             }
-            if let Some(meeting) = calendar::next_meeting(state, person).await {
-                data["next_meeting"] = meeting;
+            if more {
+                if let Some(meeting) = calendar::next_meeting(state, person).await {
+                    data["next_meeting"] = meeting;
+                }
             }
         }
         Ok(data)
@@ -114,6 +122,7 @@ impl Runner<'_> {
                 thread_id: Some(thread_id),
                 to: &to,
                 subject: &newest.subject,
+                by_itself: true,
             })
             .await?;
         let private = people::Private::of(&data);
@@ -130,7 +139,7 @@ impl Runner<'_> {
                 .informed(
                     account_id,
                     thread_id,
-                    newest.address(),
+                    &newest.id,
                     request.data,
                     first.missing,
                 )
@@ -148,20 +157,24 @@ impl Runner<'_> {
 
     /// The same replies with facts from other mail, or none when there is
     /// nothing to add. Nobody asked for this, so it is only done for somebody
-    /// the user has written to before.
+    /// the user has written to before, and who surely wrote this.
     pub(super) async fn informed(
         &self,
         account_id: &str,
         thread_id: &str,
-        sender: &str,
+        message_id: &str,
         mut data: Value,
         missing: Vec<String>,
     ) -> Result<Vec<ReplyIdea>, SiftError> {
         let searches = look_up::usable_searches(missing);
         let db = &self.state.db;
-        if searches.is_empty() || !mail::wrote_to(db, account_id, sender).await? {
+        if searches.is_empty()
+            || !self.config.may_use_more()
+            || !mail::may_be_told(db, account_id, message_id).await?
+        {
             return Ok(vec![]);
         }
+        let known = super::prepare_inbox::texts(&data);
         let found = self
             .look_up(account_id, &searches, Some(thread_id), files::From::Stored)
             .await?;
@@ -180,6 +193,7 @@ impl Runner<'_> {
         let mut replies = usable(second.replies);
         for reply in &mut replies {
             (reply.text, reply.facts) = found.place(&reply.text);
+            found.complete(&reply.text, &mut reply.facts, &known);
         }
         Ok(replies)
     }

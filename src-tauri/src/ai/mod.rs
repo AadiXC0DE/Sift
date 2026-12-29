@@ -9,6 +9,7 @@ pub mod files;
 pub mod mail;
 pub mod prompt;
 pub mod providers;
+pub mod secret;
 pub mod tasks;
 pub mod text;
 

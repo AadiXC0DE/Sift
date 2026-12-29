@@ -311,6 +311,7 @@ pub async fn run(
                     thread_id: thread_id.as_deref(),
                     to: &to,
                     subject: &subject,
+                    by_itself: false,
                 })
                 .await?;
             data["wish"] = json!(wish);
@@ -349,6 +350,7 @@ pub async fn run(
                 thread_id: thread_id.as_deref(),
                 to: &to,
                 subject: &subject,
+                by_itself: false,
             };
             if brief {
                 runner.next_words(about, &current_text).await
@@ -1053,6 +1055,7 @@ mod tests {
             self.config.prepare_inbox = true;
             self.config.prepare_with = self.config.provider;
             self.config.prepare_at = self.config.base_url.clone();
+            self.config.accept_more();
         }
 
         /// The real program behind a model's name, for judging prompts.
