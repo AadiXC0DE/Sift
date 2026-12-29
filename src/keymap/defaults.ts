@@ -53,6 +53,7 @@ export const siftKeymap: Keymap = {
   'global:catchUp': ['g c'],
   'global:cleanUp': ['g u'],
   'global:goCalendar': ['g w'],
+  'global:goFiles': ['g f'],
   'global:accountAll': ['⌘0'],
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`global:account${i + 1}`, [`⌘${i + 1}`]])),
   'global:compose': ['c', '⌘n'],

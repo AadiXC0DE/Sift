@@ -30,6 +30,7 @@ import {
   Tag,
   CalendarClock,
   CalendarDays,
+  Files,
   BellRing,
   MoreHorizontal,
   RefreshCw,
@@ -252,6 +253,14 @@ export function Sidebar({
             onClick={() => onOpenUtility('calendar')}
           />
         )}
+        <NavRow
+          icon={<Files size={16} strokeWidth={1.5} />}
+          label="Files"
+          count={0}
+          active={utility === 'files'}
+          testId="nav-files"
+          onClick={() => onOpenUtility('files')}
+        />
         {userLabels.length > 0 && <div className="sift-nav-heading">Labels</div>}
         <LabelTree
           labels={userLabels}

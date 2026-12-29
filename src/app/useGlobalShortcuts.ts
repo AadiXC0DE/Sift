@@ -60,6 +60,8 @@ export function runGlobalAction(action: string): void {
       return ui.setUtility(showsForYou() ? 'for_you' : 'catch_up');
     case 'goCalendar':
       return ui.setUtility('calendar');
+    case 'goFiles':
+      return ui.setUtility('files');
     case 'cleanUp':
       return ui.setUtility('clean_up');
     case 'palette':

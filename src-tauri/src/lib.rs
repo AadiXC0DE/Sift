@@ -16,6 +16,7 @@ pub mod demo;
 pub mod dto;
 pub mod errors;
 pub mod faces;
+pub mod files;
 pub mod follow_ups;
 pub mod labels;
 pub mod lessons;
@@ -497,6 +498,7 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::calendar::invitation_get,
             commands::calendar::invitation_answer,
             commands::calendar::invitation_undo,
+            commands::files::files_list,
             commands::cleanup::cleanup_list,
             commands::cleanup::cleanup_inbox,
             commands::cleanup::cleanup_unsubscribe,

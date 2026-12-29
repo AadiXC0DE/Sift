@@ -1,0 +1,280 @@
+/* Files, in the list column. */
+
+.sift-files > header {
+  padding-left: 16px;
+}
+
+.sift-files-search {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 14px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.sift-files-search label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 32px;
+  padding: 0 4px 0 10px;
+  color: var(--fg-3);
+  cursor: text;
+  background: var(--n2);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  transition: border-color 120ms ease;
+}
+.sift-files-search label:focus-within {
+  background: var(--n0);
+  border-color: var(--accent);
+}
+.sift-files-search input,
+.sift-files-search input:focus-visible {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  font-size: 13px;
+  color: var(--fg);
+  background: none;
+  border: none;
+  outline: none;
+  box-shadow: none;
+}
+.sift-files-search input::placeholder {
+  color: var(--fg-3);
+}
+.sift-files-search label button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--fg-2);
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: var(--r-sm);
+}
+.sift-files-search label button:hover {
+  background: var(--n3);
+}
+.sift-files-search > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0 -2px;
+}
+.sift-files-search > div button {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12.5px;
+  color: var(--fg-2);
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: var(--r-full);
+  transition: background 80ms ease;
+}
+.sift-files-search > div button:hover {
+  background: var(--n2);
+}
+.sift-files-search > div button[aria-pressed='true'] {
+  font-weight: 600;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.sift-files-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.sift-files-scroll[hidden] {
+  display: none;
+}
+.sift-files-scroll > div {
+  position: relative;
+  margin: 2px 0 20px;
+}
+.sift-files-scroll h3,
+.sift-file {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  left: 6px;
+}
+.sift-files-scroll h3 {
+  box-sizing: border-box;
+  padding: 15px 10px 0;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--fg-3);
+}
+
+.sift-file > button {
+  display: grid;
+  grid-template-rows: auto auto;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 2px 11px;
+  align-content: center;
+  align-items: baseline;
+  width: 100%;
+  height: 100%;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: var(--r-md);
+}
+.sift-file:hover > button {
+  background: var(--bg-row-hover);
+}
+.sift-file[data-current] > button {
+  background: var(--bg-row-focus);
+}
+.sift-file > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+.sift-file b {
+  display: flex;
+  min-width: 0;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sift-file b span,
+.sift-file small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A name can end in a space before its ending. */
+.sift-file b span {
+  white-space: pre;
+}
+.sift-file time,
+.sift-file small {
+  font-size: 12px;
+  color: var(--fg-row-meta);
+}
+.sift-file time,
+.sift-file .num {
+  text-align: right;
+}
+
+/* What kind of file it is, by its color and its letters. */
+.sift-file i {
+  --kind: var(--swatch-graphite);
+  display: grid;
+  grid-row: 1 / 3;
+  place-items: center;
+  align-self: center;
+  width: 36px;
+  height: 36px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--fg-2);
+  letter-spacing: 0.02em;
+  background: var(--n2);
+  border-radius: var(--r-md);
+}
+.sift-file i[data-kind='pdf'] {
+  --kind: var(--swatch-rose);
+}
+.sift-file i[data-kind='picture'] {
+  --kind: var(--swatch-violet);
+}
+.sift-file i[data-kind='document'] {
+  --kind: var(--swatch-blue);
+}
+.sift-file i[data-kind='sheet'] {
+  --kind: var(--swatch-green);
+}
+@supports (color: color-mix(in oklab, red, blue)) {
+  .sift-file i {
+    color: color-mix(in oklab, var(--kind) 72%, black);
+    background: color-mix(in oklab, var(--kind) 13%, var(--n0));
+  }
+  :root[data-theme='dark'] .sift-file i {
+    color: color-mix(in oklab, var(--kind) 50%, white);
+    background: color-mix(in oklab, var(--kind) 24%, var(--n0));
+  }
+}
+
+/* The buttons take the place of the date and the size. */
+.sift-file > div {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  bottom: 0;
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+}
+.sift-file:hover > div,
+.sift-file:focus-within > div,
+.sift-file > div[data-busy] {
+  pointer-events: auto;
+  opacity: 1;
+}
+.sift-file:hover :is(time, .num),
+.sift-file:focus-within :is(time, .num),
+.sift-file:has(> div[data-busy]) :is(time, .num) {
+  visibility: hidden;
+}
+.sift-file:is(:hover, :focus-within) > button {
+  grid-template-columns: 36px minmax(0, 1fr) minmax(54px, auto);
+}
+
+.sift-files-error {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px 10px 22px;
+  font-size: 13px;
+  color: var(--danger-text);
+}
+.sift-files-error p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sift-files-none {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 14vh;
+}
+.sift-files-none > :first-child {
+  flex: none;
+  height: auto;
+  padding-bottom: 16px;
+}
+.sift-files-waiting {
+  padding: 40px 16px 0;
+}
+.sift-files-waiting > div {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  height: 56px;
+}
+.sift-files-waiting > div > div:last-child {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+}

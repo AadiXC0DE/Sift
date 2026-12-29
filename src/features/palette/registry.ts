@@ -99,6 +99,7 @@ const APP_COMMANDS: Record<string, string> = {
   goArchive: 'Go to Archive',
   goAllMail: 'Go to All Mail',
   goCalendar: 'Go to Calendar',
+  goFiles: 'Go to Files',
   syncNow: 'Sync now',
   undo: 'Undo last action',
   toggleSidebar: 'Show or hide sidebar',

@@ -25,6 +25,7 @@ import { sortingControl, sortingInbox } from './sorting';
 import { calendarCommands, calendarControl } from './calendar';
 import { atHandControl, atHandInbox } from './atHand';
 import { cleanupCommands } from './cleanup';
+import { filesCommands } from './files';
 import { peopleCommands } from './people';
 import { addressCommands, addressControl, replyFrom } from './addresses';
 import type { AgendaEvent } from '../../src/features/calendar/ipc';
@@ -1077,6 +1078,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
   }),
   ...cleanupCommands(database),
   ...facesCommands(database),
+  ...filesCommands(database),
   ...addressCommands(database, () => persist()),
   ...peopleCommands(database, (range) => handlers.calendar_agenda(range) as AgendaEvent[]),
   // New objects each time, as they come from Rust.

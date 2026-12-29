@@ -275,7 +275,9 @@ async fn seed_message(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Resu
             size: a.size,
             content_id: None,
             is_inline: false,
-            data: Some(if a.text.is_empty() {
+            data: Some(if a.mime.starts_with("image/") {
+                sunrise(&a.name)
+            } else if a.text.is_empty() {
                 one_page_pdf(&[format!("{}: a made-up file for the demo", a.name)])
             } else {
                 one_page_pdf(&a.text)
@@ -296,6 +298,36 @@ async fn seed_message(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Resu
         .await?
         .is_some());
     Ok(())
+}
+
+/// A picture for the demo: the sun over water, in the colors of the name. The
+/// app shows it whatever its ending says, because browsers look at the bytes.
+fn sunrise(name: &str) -> Vec<u8> {
+    const W: i32 = 720;
+    const H: i32 = 480;
+    let hue = name.bytes().map(i32::from).sum::<i32>() % 60;
+    let mut bytes = b"BM".to_vec();
+    let depth = 1 | (24 << 16);
+    let header = [54 + W * H * 3, 0, 54, 40, W, H, depth, 0, 0, 0, 0, 0, 0];
+    bytes.extend(header.iter().flat_map(|n| n.to_le_bytes()));
+    // From the bottom up, and blue before green before red.
+    for y in 0..H {
+        for x in 0..W {
+            let (dx, dy) = (x - W * 2 / 3, y - 230);
+            let color = if dx * dx + dy * dy < 44 * 44 && y >= 180 {
+                [214, 238, 255]
+            } else if y < 180 {
+                let glint = dx.abs() < 14 + (180 - y) / 4 && y % 9 < 4;
+                let sea = [104 + y / 4, 66 + y / 3, 30 + y / 5 + hue];
+                sea.map(|c| c + if glint { 50 } else { 0 })
+            } else {
+                let up = (y - 180) * 100 / (H - 180);
+                [196 + up / 4, 170 - up / 4, 226 - up + hue / 3]
+            };
+            bytes.extend(color.map(|c| c.clamp(0, 255) as u8));
+        }
+    }
+    bytes
 }
 
 /// The smallest PDF a viewer will show: one page with a few lines of text.
