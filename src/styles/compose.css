@@ -194,6 +194,10 @@ body:has(.sift-compose-bar) [data-sonner-toaster][data-y-position='bottom'] {
   color: var(--fg);
   background: var(--n4);
 }
+/* A short row of people leaves the caret beside them. */
+.sift-compose-row > div[role='group'] > input {
+  min-width: 90px;
+}
 .sift-suggestions {
   position: absolute;
   top: calc(100% - 2px);
@@ -302,7 +306,6 @@ body:has(.sift-compose-bar) [data-sonner-toaster][data-y-position='bottom'] {
   background: var(--accent-soft);
   border: 1.5px dashed var(--accent);
   border-radius: var(--r-lg);
-  opacity: 0.96;
   animation: sift-compose-fade 120ms ease-out;
 }
 @keyframes sift-compose-fade {

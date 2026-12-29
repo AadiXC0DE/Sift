@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { MessageSquareText, Plus } from 'lucide-react';
 import { readSiftError } from '../../lib/siftError';
 import { useAccounts } from '../../stores/accountsStore';
@@ -47,9 +48,12 @@ export function SnippetsPanel() {
     setError(null);
   };
   const create = () => {
-    choose(NEW);
-    setEdits((all) => ({ ...all, [NEW]: all[NEW] ?? EMPTY }));
-    setTimeout(() => nameField.current?.focus(), 0);
+    // At once: what is typed next belongs in the field.
+    flushSync(() => {
+      choose(NEW);
+      setEdits((all) => ({ ...all, [NEW]: all[NEW] ?? EMPTY }));
+    });
+    nameField.current?.focus();
   };
   const edit = (patch: Partial<Snippet>) => {
     if (open === null || !value) return;
@@ -78,13 +82,11 @@ export function SnippetsPanel() {
     const field = textField.current;
     if (!field || !value) return;
     const { selectionStart: from, selectionEnd: to } = field;
-    edit({ body: value.body.slice(0, from) + what + value.body.slice(to) });
-    setTimeout(() => {
-      field.focus();
-      // The words of a gap are there to be replaced.
-      const gap = what.startsWith('[');
-      field.setSelectionRange(from + (gap ? 1 : what.length), from + what.length - (gap ? 1 : 0));
-    }, 0);
+    flushSync(() => edit({ body: value.body.slice(0, from) + what + value.body.slice(to) }));
+    field.focus();
+    // The words of a gap are there to be replaced.
+    const gap = what.startsWith('[');
+    field.setSelectionRange(from + (gap ? 1 : what.length), from + what.length - (gap ? 1 : 0));
   };
 
   if (!loaded && !snippets.length) return null;
