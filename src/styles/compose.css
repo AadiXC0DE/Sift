@@ -104,6 +104,12 @@
   white-space: nowrap;
 }
 /* Notices go above the bar, and the end of a mail can be scrolled clear of it. */
+/* In a narrow window the bar would lie over half of the line about the keys. */
+@media (max-width: 1160px) {
+  body:has(.sift-compose-bar) .sift-learn-keys {
+    visibility: hidden;
+  }
+}
 body:has(.sift-compose-bar) [data-sonner-toaster][data-y-position='bottom'] {
   bottom: 58px;
 }

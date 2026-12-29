@@ -106,6 +106,10 @@ select:focus-visible,
   background: var(--n3);
   border-radius: 50%;
 }
+/* A hint that doesn't fit ends in dots, not in half a letter. */
+input:placeholder-shown {
+  text-overflow: ellipsis;
+}
 .sift-btn {
   display: inline-flex;
   align-items: center;
@@ -326,7 +330,7 @@ select:focus-visible,
   }
   /* A quiet tint with darker initials: a list of faces, not of buttons. */
   .sift-avatar {
-    color: color-mix(in oklab, var(--tone) 55%, var(--n9));
+    color: color-mix(in oklab, var(--tone) 40%, var(--n10));
     background: color-mix(in oklab, var(--tone) 18%, var(--n0));
   }
   :root[data-theme='dark'] .sift-avatar {

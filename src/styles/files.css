@@ -82,7 +82,7 @@
 }
 .sift-files-search > div button[aria-pressed='true'] {
   font-weight: 600;
-  color: var(--accent-text);
+  color: color-mix(in oklab, var(--accent-text) 80%, var(--n10));
   background: var(--accent-soft);
 }
 

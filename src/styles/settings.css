@@ -48,10 +48,14 @@
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-md);
+  /* Nothing that scrolls by shows above it. */
+  box-shadow: 0 -6px 0 2px var(--bg-elevated);
 }
 .sift-settings-search:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow:
+    0 0 0 1px var(--accent),
+    0 -6px 0 2px var(--bg-elevated);
 }
 .sift-settings-search input {
   flex: 1;

@@ -97,7 +97,7 @@ function PauseRow() {
           Resume
         </Button>
       ) : (
-        <span style={{ display: 'flex', gap: 6 }}>
+        <span style={{ display: 'flex', flexShrink: 0, gap: 6, whiteSpace: 'nowrap' }}>
           {(
             [
               ['hour', 'For an hour'],
