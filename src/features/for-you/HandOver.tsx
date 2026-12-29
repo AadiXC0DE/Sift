@@ -37,6 +37,8 @@ export function HandOver({ status }: { status: AiStatus }) {
   const jobs = [
     {
       id: 'read',
+      // It was agreed to before Sift could look anything up for it.
+      note: again && status.prepareInbox ? 'Now does more' : undefined,
       title: 'Read new mail and have replies ready',
       text: 'Says what each person wants. Looks up earlier mail and when you’re free if a reply needs it.',
     },
@@ -79,6 +81,7 @@ export function HandOver({ status }: { status: AiStatus }) {
     title: string;
     text: string;
     isNew?: boolean;
+    note?: string;
   }[];
 
   const close = () => useUi.getState().setHandOver(false);
@@ -119,17 +122,17 @@ export function HandOver({ status }: { status: AiStatus }) {
     <Dialog
       open
       onClose={() => void settle(false)}
-      title={again ? `${name} can do two more things for you` : `What should ${name} do for you?`}
+      title={again ? `${name} can do more for you` : `What should ${name} do for you?`}
       width={460}
     >
       <div className="sift-hand-over">
         {[...jobs]
           .sort((a, b) => Number(!!b.isNew) - Number(!!a.isNew))
-          .map(({ id, title, text, isNew }) => (
+          .map(({ id, title, text, isNew, note }) => (
             <label key={id}>
               <span>
                 {title}
-                {isNew && <em>New</em>}
+                {(isNew || note) && <em>{note ?? 'New'}</em>}
                 <small>{text}</small>
               </span>
               <Switch

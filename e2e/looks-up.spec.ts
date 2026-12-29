@@ -88,8 +88,9 @@ test('writing what was promised starts from the promise', async ({ page }) => {
 
 test('an update asks about the new things once and keeps what was decided', async ({ page }) => {
   await open(page, '&ai=1&ready=1&more=1');
-  const dialog = page.getByRole('dialog', { name: 'Claude can do two more things for you' });
+  const dialog = page.getByRole('dialog', { name: 'Claude can do more for you' });
   await expect(dialog.getByText('New', { exact: true })).toHaveCount(2);
+  await expect(dialog.getByText('Now does more')).toHaveCount(1);
   await dialog.getByRole('switch', { name: 'Learn from what I change' }).click();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toHaveCount(0);
