@@ -66,7 +66,8 @@ impl Ctx {
         let hours = (now_ms() - DELIVERED).div_euclid(3_600_000);
         st.touch(id, |m| m.date_offset_h = -hours);
         let head = format!(
-            "From: {from} <{from}@example.com>\r\nTo: user@gmail.com\r\nSubject: {subject}\r\nMIME-Version: 1.0\r\n"
+            "Authentication-Results: mx.google.com; dmarc=pass header.from=example.com\r\n\
+             From: {from} <{from}@example.com>\r\nTo: user@gmail.com\r\nSubject: {subject}\r\nMIME-Version: 1.0\r\n"
         );
         let raw = format!("{head}{}", content.replace('\n', "\r\n"));
         st.section_bytes

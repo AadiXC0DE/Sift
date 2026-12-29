@@ -1,4 +1,4 @@
-import{Ai as e,Di as t,Nr as n,en as r,g,si as a,tn as o}from"./index.e2e-Dcm-nfRv.js";import{t as s}from"./Switch-DNT2ScTL.js";var c=e(t(),1),l=[`.gmail_quote`,`.yahoo_quoted`,`[id^="divRplyFwdMsg"]`,`blockquote[type="cite"]`,`blockquote.cite`,`#divRplyFwdMsg`],u=`
+import{Ai as e,Di as t,Nr as n,en as r,g,si as a,tn as o}from"./index.e2e-RCp4nzUB.js";import{t as s}from"./Switch-IH6cGr6q.js";var c=e(t(),1),l=[`.gmail_quote`,`.yahoo_quoted`,`[id^="divRplyFwdMsg"]`,`blockquote[type="cite"]`,`blockquote.cite`,`#divRplyFwdMsg`],u=`
 html, body { margin: 0; padding: 0; background: #fff; color: #000; }
 @page { margin: 16mm; }
 table, thead, tbody, tfoot, tr, td, th, img { page-break-inside: avoid; break-inside: avoid; }

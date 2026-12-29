@@ -1,0 +1,1 @@
+import{Ti as e,Vt as t}from"./index.e2e-RCp4nzUB.js";var n=e(()=>({wish:null}));function r(e){n.setState({wish:e}),t.getState().openSettings(`Rules`)}export{n,r as t};

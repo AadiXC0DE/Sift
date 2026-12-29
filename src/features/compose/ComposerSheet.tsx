@@ -292,6 +292,7 @@ export function ComposerSheet({
   const heldHtml = useRef<string | null>(null);
   const placeholder = useRef('Write…');
   const ghostKey = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  const dismissGhost = useRef(() => {});
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: false, link: { openOnClick: false } }),
@@ -978,6 +979,7 @@ export function ComposerSheet({
   });
   placeholder.current = canWrite && replying ? 'Write, or press Tab for a suggestion' : 'Write…';
   ghostKey.current = ghost.onKey;
+  dismissGhost.current = ghost.dismiss;
   const offered = editor ? ghostText(editor) : '';
   // Also of what is on offer: it is read before it is taken.
   const shownFacts = editor ? factsIn(editor, offered) : [];
@@ -1349,6 +1351,11 @@ export function ComposerSheet({
         // A surface above the composer (a menu or popover opened from it) owns
         // this Escape; only the composer's own layers/sheet react to it (P9.5).
         if (topSurface()?.owner !== 'compose') return;
+        // An offer is on screen a moment before this component knows of it.
+        const offers = editorRef.current && hasGhost(editorRef.current);
+        if (offers && !layers.current.has('ghost')) {
+          layers.current.set('ghost', () => dismissGhost.current());
+        }
         // The innermost dismissible layer closes first; the next Escape closes
         // the sheet itself, after the pending draft has been flushed.
         if (layers.current.size) {

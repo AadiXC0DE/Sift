@@ -38,14 +38,19 @@ export function picks(): void {
         flying.style.top = `${to.top - frame.top}px`;
         article.append(flying);
         const size = from.height / to.height;
-        await flying.animate(
-          [
-            { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${size})`, opacity: 0 },
-            { opacity: 1, offset: 0.12 },
-            { transform: 'none', opacity: 1 },
-          ],
-          { duration: 780, delay: i * 90, easing: OUT, fill: 'both' },
-        ).finished.catch(() => {});
+        await flying
+          .animate(
+            [
+              {
+                transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${size})`,
+                opacity: 0,
+              },
+              { opacity: 1, offset: 0.12 },
+              { transform: 'none', opacity: 1 },
+            ],
+            { duration: 780, delay: i * 90, easing: OUT, fill: 'both' },
+          )
+          .finished.catch(() => {});
         flying.remove();
         if (turn === now) place.style.opacity = '';
       }),
@@ -59,7 +64,11 @@ export function picks(): void {
     void fly(all[i]);
   };
   names.forEach((n, i) => n.addEventListener('click', () => show(i)));
-  whenSeen(section.querySelector('.picks-stage'), () => void fly(all.find((a) => !a.hidden)!), '0px 0px -30% 0px');
+  whenSeen(
+    section.querySelector('.picks-stage'),
+    () => void fly(all.find((a) => !a.hidden)!),
+    '0px 0px -30% 0px',
+  );
 }
 
 /** A sum of the lines that count. It runs to the next number, and is exact when it stands. */
