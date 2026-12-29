@@ -243,6 +243,8 @@ async fn poll_loop(
     cancel: &CancellationToken,
     host: &RuntimeHost,
 ) {
+    // Gmail's list of addresses, once in each run of the app.
+    let mut listed = false;
     loop {
         let settings = state.db.settings_get().await.unwrap_or_default();
         // Focused/background distinction comes from the window; poll at the
@@ -264,6 +266,14 @@ async fn poll_loop(
                         partial_tick(state, account_id, generation, cancel, &*provider, host)
                     })
                     .await;
+                if !listed && state.is_current(account_id, generation).await {
+                    let list = crate::addresses::gmail::refresh(&state.db, &*provider, account_id);
+                    let list = list.await;
+                    listed = list.is_ok();
+                    if list.is_ok_and(|changed| changed) {
+                        addresses_changed(host, account_id);
+                    }
+                }
                 // Remote drafts that were created or edited elsewhere become
                 // editable local drafts (P5.2). Best effort: an unreachable
                 // server must not stop the mailbox from syncing, and an
@@ -477,11 +487,11 @@ async fn rules_loop(
     account_id: &str,
     _generation: u64,
     cancel: &CancellationToken,
-    _host: &RuntimeHost,
+    host: &RuntimeHost,
 ) {
     loop {
         if !crate::demo::is_demo() {
-            rules_tick(state, account_id).await;
+            rules_tick(state, account_id, host).await;
         }
         if !sleep_or_cancel(cancel, 5).await {
             return;
@@ -526,6 +536,14 @@ async fn backfill_loop(
                         &state.gate,
                         horizon_days,
                     ) => {}
+                }
+                tokio::select! {
+                    _ = cancel.cancelled() => return,
+                    read = crate::at_hand::arrival::read_more(&state.db, account_id, &*provider, &state.gate) => {
+                        if let Err(e) = read {
+                            log::warn!("reading more of older messages failed: {e}");
+                        }
+                    }
                 }
                 if !state.is_current(account_id, generation).await {
                     return;
@@ -618,6 +636,7 @@ async fn partial_tick(
     host: &RuntimeHost,
 ) {
     use crate::provider::PartialOutcome;
+    let began = crate::db::now_ms();
     let cursor = read_cursor(&state.db, account_id).await;
     let sink = db_sink(&state.db);
     let outcome = tokio::select! {
@@ -632,7 +651,7 @@ async fn partial_tick(
             changed_threads,
             new_inbox,
         }) => {
-            on_partial_synced(state, host, account_id, &changed_threads, &new_inbox).await;
+            on_partial_synced(state, host, account_id, &changed_threads, &new_inbox, began).await;
         }
         Ok(PartialOutcome::NeedsFull) => {
             reached(state, account_id).await;
@@ -646,6 +665,15 @@ async fn partial_tick(
             );
         }
     }
+}
+
+/// The addresses of an account, or what is known about them, are not what the
+/// user interface has.
+fn addresses_changed(host: &RuntimeHost, account_id: &str) {
+    (host.emit)(
+        "addresses:changed",
+        serde_json::json!({ "account_id": account_id }),
+    );
 }
 
 /// The provider answered. When it did not before, the user interface hears of
@@ -664,24 +692,44 @@ async fn reached(state: &AppState, account_id: &str) {
 /// recovery) owes the UI: list refresh, new-mail notification, dock badge and
 /// snooze wake. Shared so a manual Sync and a recovery tick behave exactly
 /// like the poll loop instead of each reimplementing — and silently dropping —
-/// half of it.
-pub(crate) async fn on_partial_synced(
+/// half of it. `began` is when that tick asked the server.
+pub async fn on_partial_synced(
     state: &AppState,
     host: &RuntimeHost,
     account_id: &str,
     changed_threads: &[(String, String)],
     new_inbox: &[crate::provider::NewMail],
+    began: i64,
 ) {
     reached(state, account_id).await;
     emit_store(host, account_id, changed_threads).await;
     if !changed_threads.is_empty() {
         state.prepared.mail_arrived();
         state.sorting.mail_arrived();
+        state.promises.mail_arrived();
     }
-    notify_new(&state.db, host, new_inbox).await;
+    // The list has the mail already; the notification waits for its code.
+    let provider = state.providers.read().await.get(account_id).cloned();
+    if let Some(provider) = provider {
+        crate::at_hand::arrival::read_codes_now(&state.db, &*provider, new_inbox).await;
+    }
+    crate::notify::arrived::new_mail(state, host, new_inbox).await;
     // The same query the sidebar uses (P8.4): the OS badge and the UI
     // count are computed from one definition, so they cannot disagree.
     refresh_badge(state, host).await;
+    match crate::addresses::sent::check(&state.db, account_id).await {
+        Ok(true) => addresses_changed(host, account_id),
+        Ok(false) => {}
+        Err(e) => log::warn!("the copies in Sent could not be compared: {e}"),
+    }
+    match state.compared.moved(&state.db, account_id, began).await {
+        Ok(0) => {}
+        Ok(count) => (host.emit)(
+            crate::outbox::moved::EVENT,
+            serde_json::json!({ "account_id": account_id, "count": count }),
+        ),
+        Err(e) => log::warn!("changes could not be compared with Gmail: {e}"),
+    }
     // A snoozed thread that received an incoming message is live
     // again: wake it by the same policy as a due timer (P6.5).
     let touched: Vec<String> = changed_threads
@@ -779,6 +827,7 @@ async fn recover_full(
     host: &RuntimeHost,
 ) {
     use crate::provider::{Cursor, ProviderKind};
+    let began = crate::db::now_ms();
     let sink = db_sink(&state.db);
     match provider.kind() {
         ProviderKind::GmailApi => {
@@ -801,7 +850,8 @@ async fn recover_full(
                     changed_threads,
                     new_inbox,
                 }) => {
-                    on_partial_synced(state, host, account_id, &changed_threads, &new_inbox).await;
+                    on_partial_synced(state, host, account_id, &changed_threads, &new_inbox, began)
+                        .await;
                 }
                 Ok(crate::provider::PartialOutcome::NeedsFull) => {}
                 Err(e) => {
@@ -875,62 +925,6 @@ async fn emit_store(host: &RuntimeHost, account_id: &str, changed: &[(String, St
     );
 }
 
-/// Announce newly arrived Inbox mail (P8.4).
-///
-/// Rust raises the notification; the frontend only receives the state event, so
-/// there is exactly one banner per message and no second sender to duplicate
-/// it. Delivery is recorded durably before anything is shown, so a replayed
-/// sync or a restart stays quiet.
-async fn notify_new(db: &Db, host: &RuntimeHost, items: &[crate::provider::NewMail]) {
-    if items.is_empty() {
-        return;
-    }
-    let settings = db.settings_get().await.unwrap_or_default();
-    let policy = crate::notify::Policy::from_settings(&settings);
-    let mut notices: Vec<crate::notify::Notice> = Vec::with_capacity(items.len());
-    for item in items {
-        // The filter decides on the state Sift stored, not on the transport's
-        // summary: the same Inbox membership and sender the list shows.
-        let (from_email, in_inbox) = db
-            .notify_context(&item.account_id, &item.message_id)
-            .await
-            .unwrap_or_default();
-        let is_vip = if policy.account_is_muted(&item.account_id) {
-            false
-        } else {
-            db.vip_is_vip(&item.account_id, &from_email)
-                .await
-                .unwrap_or(false)
-        };
-        notices.push(crate::notify::Notice {
-            account_id: item.account_id.clone(),
-            thread_id: item.thread_id.clone(),
-            message_id: item.message_id.clone(),
-            from: item.from.clone(),
-            subject: item.subject.clone(),
-            in_inbox,
-            is_vip,
-        });
-    }
-    let results = crate::notify::deliver_new_mail(db, host, &notices).await;
-    for (notice, delivery) in notices.iter().zip(results.iter()) {
-        if *delivery != crate::notify::Delivery::Suppressed {
-            (host.emit)(
-                "notify:new-mail",
-                serde_json::json!({
-                    "accountId": notice.account_id,
-                    "threadId": notice.thread_id,
-                    "messageId": notice.message_id,
-                    "from": notice.from,
-                    "subject": notice.subject,
-                    "hidden": policy.hide_subject,
-                    "shown": *delivery == crate::notify::Delivery::Shown,
-                }),
-            );
-        }
-    }
-}
-
 /// Set the dock badge from the same query the sidebar's Inbox count uses
 /// (P8.4), so the OS number and the UI number cannot disagree. `dock_badge`
 /// of `off` clears it.
@@ -967,7 +961,7 @@ pub async fn refresh_badge_for_app(app: &AppHandle) {
 /// Runs outside the ingest path, in bounded batches, and yields to foreground
 /// work: a first sync of a large mailbox cannot be slowed down by a rule, and a
 /// rule can never fail the sync it follows.
-async fn rules_tick(state: &AppState, account_id: &str) {
+async fn rules_tick(state: &AppState, account_id: &str, host: &RuntimeHost) {
     let busy = state
         .foreground_inflight
         .load(std::sync::atomic::Ordering::Relaxed)
@@ -983,6 +977,16 @@ async fn rules_tick(state: &AppState, account_id: &str) {
             if report.applied > 0 {
                 state.kick_outbox(account_id).await;
             }
+            if !report.threads.is_empty() {
+                let changed = report.threads.into_iter();
+                let changed: Vec<_> = changed.map(|t| (account_id.to_string(), t)).collect();
+                emit_store(host, account_id, &changed).await;
+                (host.emit)(crate::rules::CHANGED, serde_json::Value::Null);
+            }
+            if report.wakes_ai {
+                state.rules.mail_arrived();
+            }
+            crate::notify::deliver_by_rule(&state.db, host, report.notices).await;
         }
         Ok(_) => {}
         Err(e) => log::warn!("rules for {account_id}: {e}"),

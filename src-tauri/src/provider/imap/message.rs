@@ -28,7 +28,7 @@ pub struct MetaItem {
 
 /// Header fields the metadata FETCH requests; mirrors the REST
 /// `metadataHeaders` set so replies/threads/unsubscribe all work.
-pub const META_HEADER_FIELDS: &str = "FROM TO CC BCC REPLY-TO SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST";
+pub const META_HEADER_FIELDS: &str = "FROM TO CC BCC REPLY-TO SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST AUTHENTICATION-RESULTS DELIVERED-TO X-ORIGINAL-TO X-FORWARDED-TO X-FORWARDED-FOR";
 
 /// The metadata FETCH item list (task 6 step 3), assembled by the typed
 /// builder so the multi-item command is always parenthesized (P1.1).
@@ -139,10 +139,10 @@ pub async fn fetch_headers(
     if uids.is_empty() {
         return Ok(vec![]);
     }
-    let items = FetchItems::new()
-        .uid()
-        .gmail_msgid()
-        .raw("BODY.PEEK[HEADER.FIELDS (FROM TO CC BCC SUBJECT REFERENCES)]".to_string());
+    let items = FetchItems::new().uid().gmail_msgid().raw(
+        "BODY.PEEK[HEADER.FIELDS (FROM TO CC BCC SUBJECT REFERENCES AUTHENTICATION-RESULTS)]"
+            .to_string(),
+    );
     let rows = conn
         .uid_fetch_items(&uid_set(uids, uids.len()), &items)
         .await?;
@@ -284,6 +284,7 @@ pub fn meta_to_upsert(
         is_draft: draft,
         is_sent_by_me: sent,
         label_ids,
+        delivered_to: crate::addresses::reply::delivered_to(&item.headers),
     })
 }
 

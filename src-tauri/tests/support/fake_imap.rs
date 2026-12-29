@@ -269,6 +269,18 @@ impl FakeGmail {
         id
     }
 
+    /// The same with everything that is in it, as another mail program wrote it.
+    pub fn save_draft_as(&self, raw: &[u8], subject: &str, rfc_message_id: &str) -> u64 {
+        let id = self.save_draft(subject, rfc_message_id);
+        self.state.lock().unwrap().set_content(id, raw);
+        id
+    }
+
+    /// The bytes of a message that was written whole.
+    pub fn content(&self, msgid: u64) -> Vec<u8> {
+        self.state.lock().unwrap().section_bytes[&(msgid, String::new())].clone()
+    }
+
     /// Serve exact bytes for one `(msgid, section)` on section FETCHes.
     ///
     /// Used by the attachment protocol tests to pin zero-byte payloads,
@@ -418,6 +430,18 @@ impl State {
         let line = format!("* {exists} EXISTS");
         self.idle_txs.retain(|tx| tx.send(line.clone()).is_ok());
         msgid
+    }
+
+    /// Everything a message says, from its bytes.
+    pub fn set_content(&mut self, msgid: u64, raw: &[u8]) {
+        let mail = super::real_mail::RealMail::read(raw);
+        self.headers.insert(msgid, mail.header);
+        self.bodystructure_overrides.insert(msgid, mail.structure);
+        for leaf in mail.leaves {
+            self.section_bytes.insert((msgid, leaf.section), leaf.bytes);
+        }
+        self.section_bytes
+            .insert((msgid, String::new()), raw.to_vec());
     }
 
     /// Change a message as another client would.
@@ -1213,8 +1237,7 @@ async fn handle(sock: TcpStream, state: Arc<Mutex<State>>) {
                     let mut folders = HashMap::new();
                     folders.insert(role.clone(), uid);
                     let is_draft = rest.contains("\\Draft");
-                    let head = raw.split("\r\n\r\n").next().unwrap_or_default();
-                    st.headers.insert(msgid, format!("{head}\r\n\r\n"));
+                    st.set_content(msgid, &data);
                     let mut labels = vec![];
                     if is_draft {
                         labels.push("DRAFT".to_string());
@@ -1954,9 +1977,11 @@ fn render_body_part(m: &FMsg, spec: &str, st: &State) -> Vec<u8> {
             out.extend_from_slice(bytes);
             return out;
         }
-        let full = full_mime(m);
+        // A message written for one test is stored under the empty section.
+        let own = st.section_bytes.get(&(m.msgid, String::new()));
+        let full = own.map_or_else(|| full_mime(m).into_bytes(), Vec::clone);
         let mut out = literal_head("BODY", section, origin, full.len());
-        out.extend_from_slice(full.as_bytes());
+        out.extend_from_slice(&full);
         return out;
     }
     // section fetch: content honors the encoding the BODYSTRUCTURE

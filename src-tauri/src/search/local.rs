@@ -1,13 +1,17 @@
 //! Local search execution (P7.1/P7.3).
 //!
-//! One compiled candidate query groups qualifying messages into unique
-//! `(account_id, thread_id)` pairs, applies the keyset cursor and the LIMIT;
-//! one hydration statement then turns at most `limit` pairs into rows. There
-//! is no per-hit `message_thread`/`thread_row_for` round trip (which used to
-//! cost one query per message hit) and no in-memory mailbox-sized result set.
+//! A page is a list of unique `(account_id, thread_id)` pairs, which one
+//! hydration statement turns into rows. The pairs are found in one of two ways,
+//! so that neither a rare nor a common word reads the whole mailbox:
+//!
+//! * The indexes know few messages with the words: those are looked at, grouped
+//!   and sorted in one statement.
+//! * There are many: the mailbox is read from the newest message back, and the
+//!   page is full after a small part of it.
 
-use super::compile;
+use super::compile::{self, Scope};
 use super::cursor::{self, Cursor, SortKind};
+use super::found::Search;
 use super::query::{Node, Parsed};
 use crate::db::threads::thread_row_from;
 use crate::db::Db;
@@ -49,28 +53,23 @@ pub async fn search_page(
         return Ok(SearchPage::default());
     }
     let limit = limit.clamp(1, MAX_SEARCH_LIMIT);
-    let node = parsed.ast.as_ref();
-    let compiled = compile::candidate_query(
-        node,
-        account_ids,
-        compile::default_mailbox_scope(node),
-        cursor.map(|c| &c.key),
-        // One row past the page: its existence is what makes nextCursor real.
-        limit + 1,
-    )?;
     let query_fingerprint = parsed.fingerprint();
-    let words = node.cloned();
+    let words = parsed.ast.clone();
+    let accounts = account_ids.to_vec();
+    let after = cursor.map(|c| c.key.clone());
     let scope = scope.to_string();
     db.read(move |conn| {
-        let mut statement = conn
-            .prepare(&compiled.sql)
-            .context("prepare search candidate query")?;
-        let params = values(&compiled);
-        let mut pairs: Vec<(String, String, i64)> = statement
-            .query_map(rusqlite::params_from_iter(params.iter()), |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
+        let node = words.as_ref();
+        let found = Search::new(conn);
+        let search = Scope {
+            node,
+            accounts: &accounts,
+            exclude_trash_and_junk: compile::default_mailbox_scope(node),
+            start: None,
+            lists: Some(&found.lists),
+        };
+        // One row past the page: its existence is what makes nextCursor real.
+        let mut pairs = find(conn, &found, search, after.as_ref(), limit as usize + 1)?;
         let has_more = pairs.len() as i64 > limit;
         if has_more {
             pairs.pop();
@@ -88,12 +87,104 @@ pub async fn search_page(
             None
         };
         let mut rows = hydrate(conn, &pairs)?;
-        if let Some(node) = &words {
-            name_files(conn, node, &mut rows)?;
+        if let Some(node) = node {
+            name_files(conn, &found, node, &mut rows)?;
         }
         Ok(SearchPage { rows, next_cursor })
     })
     .await
+}
+
+/// The place of a conversation in the results: when its newest matching message
+/// is from, and what it is.
+type Key = (i64, String, String);
+
+/// Some conversations of a search, in order: `(account, thread, date)`.
+fn find(
+    conn: &rusqlite::Connection,
+    found: &Search,
+    search: Scope,
+    after: Option<&Key>,
+    limit: usize,
+) -> Result<Vec<(String, String, i64)>> {
+    let Some(start) = few(found, search.node)? else {
+        return walk(conn, found, search, after, limit);
+    };
+    let search = Scope {
+        start: Some(&start),
+        ..search
+    };
+    let query = compile::candidate_query(&search, after, limit as i64)?;
+    found.load()?;
+    let mut statement = conn
+        .prepare(&query.sql)
+        .context("prepare search candidate query")?;
+    let found = statement.query_map(rusqlite::params_from_iter(values(&query)), |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+    })?;
+    Ok(found.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The few messages to look at, for `Scope::start`.
+fn few(found: &Search, node: Option<&Node>) -> Result<Option<String>> {
+    let ids = node.map(|node| found.few(node)).transpose()?.flatten();
+    Ok(ids.map(|ids| serde_json::to_string(&ids)).transpose()?)
+}
+
+/// Read back from the newest message, all accounts side by side, until there are
+/// enough conversations.
+fn walk(
+    conn: &rusqlite::Connection,
+    lists: &Search,
+    search: Scope,
+    after: Option<&Key>,
+    limit: usize,
+) -> Result<Vec<(String, String, i64)>> {
+    let from = after.map_or(i64::MAX, |(date, ..)| *date);
+    let queries: Vec<_> = (search.accounts.iter())
+        .map(|account| compile::walk_query(&search, account, from, after.is_some()))
+        .collect();
+    lists.load()?;
+    let mut statements = (queries.iter())
+        .map(|q| conn.prepare(&q.sql).context("prepare walk"))
+        .collect::<Result<Vec<_>>>()?;
+    let mut readers = Vec::with_capacity(statements.len());
+    for ((statement, query), account) in statements.iter_mut().zip(&queries).zip(search.accounts) {
+        let mut rows = statement.query(rusqlite::params_from_iter(values(query)))?;
+        let next = message(rows.next()?)?;
+        readers.push((account, rows, next));
+    }
+    let mut seen: HashSet<(String, String)> = HashSet::new();
+    let mut found: Vec<(String, String, i64)> = Vec::new();
+    while found.len() < limit {
+        let newest = readers.iter().filter_map(|(.., next)| next.as_ref());
+        let Some(date) = newest.map(|(_, date)| *date).max() else {
+            break;
+        };
+        // Everything of one moment is put in the order of the list.
+        let mut same: Vec<(String, String)> = Vec::new();
+        for (account, rows, next) in &mut readers {
+            while let Some((thread, _)) = next.take_if(|(_, at)| *at == date) {
+                same.push((account.to_string(), thread));
+                *next = message(rows.next()?)?;
+            }
+        }
+        same.sort_unstable_by(|a, b| b.cmp(a));
+        for (account, thread) in same {
+            let key = (date, account.clone(), thread.clone());
+            let shown = after.is_some_and(|last| key >= *last);
+            if seen.insert((account.clone(), thread.clone())) && !shown {
+                found.push((account, thread, date));
+            }
+        }
+    }
+    found.truncate(limit);
+    Ok(found)
+}
+
+/// The conversation and date of a matching message.
+fn message(row: Option<&rusqlite::Row<'_>>) -> rusqlite::Result<Option<(String, i64)>> {
+    row.map(|r| Ok((r.get(0)?, r.get(1)?))).transpose()
 }
 
 /// Conversations as list rows, in the order given.
@@ -103,14 +194,19 @@ pub async fn rows_of(db: &Db, threads: Vec<(String, String)>) -> Result<Vec<Thre
 }
 
 /// Say which file it was, for conversations that are only found because of one.
-fn name_files(conn: &rusqlite::Connection, node: &Node, rows: &mut [ThreadRow]) -> Result<()> {
-    type Key = (String, String);
+fn name_files(
+    conn: &rusqlite::Connection,
+    lists: &Search,
+    node: &Node,
+    rows: &mut [ThreadRow],
+) -> Result<()> {
+    type Thread = (String, String);
     let any = "SELECT EXISTS (SELECT 1 FROM attachment_text WHERE state='text')";
     if rows.is_empty() || !conn.query_row(any, [], |r| r.get::<_, bool>(0))? {
         return Ok(());
     }
     let no_trash = compile::default_mailbox_scope(Some(node));
-    let mut threads: Vec<Key> = rows
+    let mut threads: Vec<Thread> = rows
         .iter()
         .filter(|r| r.has_attachments)
         .map(|r| (r.account_id.clone(), r.id.clone()))
@@ -118,25 +214,39 @@ fn name_files(conn: &rusqlite::Connection, node: &Node, rows: &mut [ThreadRow]) 
     if threads.is_empty() {
         return Ok(());
     }
-    let query = compile::without_files_query(node, &threads, no_trash);
-    let by_mail = conn
-        .prepare(&query.sql)
-        .context("prepare search without files")?
-        .query_map(rusqlite::params_from_iter(values(&query)), |r| {
+    let threads_of = |query: &compile::Compiled| -> Result<HashSet<Thread>> {
+        let mut statement = conn
+            .prepare(&query.sql)
+            .context("prepare search of conversations")?;
+        let found = statement.query_map(rusqlite::params_from_iter(values(query)), |r| {
             Ok((r.get(0)?, r.get(1)?))
-        })?
-        .collect::<rusqlite::Result<HashSet<Key>>>()?;
+        })?;
+        Ok(found.collect::<rusqlite::Result<_>>()?)
+    };
+    let Some(query) = compile::with_file_query(node, &threads) else {
+        return Ok(());
+    };
+    let with_file = threads_of(&query)?;
+    threads.retain(|t| with_file.contains(t));
+    if threads.is_empty() {
+        return Ok(());
+    }
+    let query = compile::without_files_query(node, &threads, no_trash, &lists.lists);
+    lists.load()?;
+    let by_mail = threads_of(&query)?;
     threads.retain(|t| !by_mail.contains(t));
     if threads.is_empty() {
         return Ok(());
     }
     // The file with the most of the words; the newest of equals.
-    let mut found: HashMap<Key, Vec<(String, usize)>> = HashMap::new();
-    for query in compile::file_queries(node, &threads, no_trash) {
+    let mut found: HashMap<Thread, Vec<(String, usize)>> = HashMap::new();
+    let queries = compile::file_queries(node, &threads, no_trash, &lists.lists);
+    lists.load()?;
+    for query in queries {
         let mut statement = conn.prepare(&query.sql).context("prepare file names")?;
         let mut files = statement.query(rusqlite::params_from_iter(values(&query)))?;
         while let Some(r) = files.next()? {
-            let (key, name): (Key, String) = ((r.get(0)?, r.get(1)?), r.get(2)?);
+            let (key, name): (Thread, String) = ((r.get(0)?, r.get(1)?), r.get(2)?);
             let names = found.entry(key).or_default();
             match names.iter_mut().find(|(n, _)| *n == name) {
                 Some((_, words)) => *words += 1,
@@ -163,9 +273,18 @@ pub async fn search_count(db: &Db, account_ids: &[String], parsed: &Parsed) -> R
     if account_ids.is_empty() {
         return Ok(0);
     }
-    let node = parsed.ast.as_ref();
-    let compiled = compile::count_query(node, account_ids, compile::default_mailbox_scope(node))?;
+    let (node, accounts) = (parsed.ast.clone(), account_ids.to_vec());
     db.read(move |conn| {
+        let found = Search::new(conn);
+        let start = few(&found, node.as_ref())?;
+        let compiled = compile::count_query(&Scope {
+            node: node.as_ref(),
+            accounts: &accounts,
+            exclude_trash_and_junk: compile::default_mailbox_scope(node.as_ref()),
+            start: start.as_deref(),
+            lists: Some(&found.lists),
+        })?;
+        found.load()?;
         let mut statement = conn
             .prepare(&compiled.sql)
             .context("prepare search count query")?;

@@ -107,7 +107,7 @@ pub(super) async fn recent(
     tab: &str,
     limit: usize,
 ) -> Result<Vec<Conversation>, SiftError> {
-    let mut left = tabs::left_for(tabs, tab);
+    let mut left = tabs::left_for(tabs, tab).map_err(db_error)?;
     let mut values: Vec<Value> = accounts.iter().cloned().map(Value::Text).collect();
     values.append(&mut left.values);
     values.push(Value::Text(tab.into()));
@@ -133,29 +133,52 @@ pub(super) async fn next(
     tabs: &[Tab],
     limit: usize,
 ) -> Result<Vec<Conversation>, SiftError> {
+    unsorted(db, accounts, tabs, limit, None).await
+}
+
+/// Whether one conversation is among them.
+pub(super) async fn is_next(
+    db: &Db,
+    account: (i64, String),
+    tabs: &[Tab],
+    thread: &str,
+) -> Result<bool, SiftError> {
+    let found = unsorted(db, vec![account], tabs, 1, Some(thread)).await?;
+    Ok(!found.is_empty())
+}
+
+async fn unsorted(
+    db: &Db,
+    accounts: Vec<(i64, String)>,
+    tabs: &[Tab],
+    limit: usize,
+    only: Option<&str>,
+) -> Result<Vec<Conversation>, SiftError> {
     let own = in_words(tabs);
     let Some(first) = own.first().filter(|_| !accounts.is_empty()) else {
         return Ok(vec![]);
     };
-    let mut left = tabs::left_for(tabs, &first.id);
+    let mut left = tabs::left_for(tabs, &first.id).map_err(db_error)?;
     let since = vec!["(?,?)"; accounts.len()].join(",");
     let values = accounts
         .into_iter()
         .flat_map(|(since, id)| [Value::Text(id), Value::Integer(since)]);
     let mut values: Vec<Value> = values.collect();
     values.append(&mut left.values);
+    values.extend(only.map(|id| Value::Text(id.into())));
+    let only = only.map_or("", |_| " AND t.id=?");
     // An account that was added later brings old mail with it.
     let sql = format!(
         "WITH since (account_id, at) AS (VALUES {since})
          SELECT t.account_id, t.id, m.id
-         FROM since s JOIN accounts a ON a.id=s.account_id JOIN threads t ON t.account_id=s.account_id
-         JOIN messages m ON m.account_id=t.account_id AND m.id={NEWEST}
+         FROM since s CROSS JOIN accounts a ON a.id=s.account_id CROSS JOIN threads t ON t.account_id=s.account_id
+         CROSS JOIN messages m ON m.account_id=t.account_id AND m.id={NEWEST}
          WHERE {} AND t.last_message_at>max(s.at, a.created_at) AND m.internal_date>max(s.at, a.created_at)
            AND NOT {PUT_BY_USER}
            AND NOT EXISTS (SELECT 1 FROM sorted d WHERE d.account_id=t.account_id AND d.thread_id=t.id
              AND d.message_id=m.id AND (d.tries=0 OR d.tries>={MAX_TRIES}))
            AND (SELECT count(*) FROM sort_examples e WHERE e.account_id=t.account_id AND e.thread_id=t.id
-             AND e.belongs=0)<{}{}
+             AND e.belongs=0)<{}{}{only}
          ORDER BY m.internal_date DESC LIMIT {limit}",
         Db::inbox_condition(),
         own.len(),
@@ -536,7 +559,7 @@ pub async fn of_thread(db: &Db, account: &str, thread: &str) -> Result<Option<In
     if in_words(&tabs).is_empty() {
         return Ok(None);
     }
-    let place = tabs::placed(&tabs, "NULL");
+    let place = tabs::placed(&tabs, "NULL", None).map_err(db_error)?;
     let mut values = place.values;
     values.extend([account, thread].map(|id| Value::Text(id.into())));
     let sql = format!(

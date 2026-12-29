@@ -66,14 +66,8 @@ pub async fn run_reconcile(
                     .get(id)
                     .cloned()
                     .unwrap_or_else(|| m.thread_id.clone());
-                let hdrs: std::collections::HashMap<String, String> = m
-                    .payload
-                    .as_ref()
-                    .and_then(|p| p.headers.clone())
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|h| (h.name.to_lowercase(), h.value))
-                    .collect();
+                let hdrs =
+                    super::mime::header_fields(m.payload.as_ref().and_then(|p| p.headers.clone()));
                 let headers = crate::sync::headers::Headers::read(&hdrs);
                 let subject = headers.subject.clone();
                 let up = MsgUpsert {
@@ -110,6 +104,7 @@ pub async fn run_reconcile(
                     is_starred: labels.contains(&"STARRED".into()),
                     is_draft: labels.contains(&"DRAFT".into()),
                     is_sent_by_me: labels.contains(&"SENT".into()),
+                    delivered_to: crate::addresses::reply::delivered_to(&hdrs),
                     label_ids: labels.clone(),
                 };
                 let up_id = up.id.clone();

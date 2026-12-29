@@ -142,6 +142,119 @@ pub fn wants_times(wish: &str) -> bool {
         .any(|word| WORDS.contains(&word))
 }
 
+/// Whether somebody's message is about a day or a time, so that an answer has
+/// to know whether the user is free then.
+pub fn names_a_time(text: &str) -> bool {
+    const DAYS: &[&str] = &[
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+        "tomorrow",
+        "tonight",
+        "o'clock",
+        "montag",
+        "dienstag",
+        "mittwoch",
+        "donnerstag",
+        "freitag",
+        "samstag",
+        "sonntag",
+        "morgen",
+        "uhr",
+        "måndag",
+        "tisdag",
+        "onsdag",
+        "torsdag",
+        "fredag",
+        "lördag",
+        "söndag",
+        "imorgon",
+        "lundi",
+        "mardi",
+        "mercredi",
+        "jeudi",
+        "vendredi",
+        "samedi",
+        "dimanche",
+        "demain",
+        "lunes",
+        "martes",
+        "miércoles",
+        "jueves",
+        "viernes",
+        "sábado",
+        "domingo",
+        "mañana",
+        "maandag",
+        "dinsdag",
+        "woensdag",
+        "donderdag",
+        "vrijdag",
+        "zaterdag",
+        "zondag",
+    ];
+    let clock = |word: &str| {
+        word.split_once(':')
+            .is_some_and(|(h, m)| h.parse().is_ok_and(|h: u8| h < 24) && m.len() == 2)
+    };
+    let text = text.to_lowercase().replace('’', "'");
+    wants_times(&text)
+        || text
+            .split(|c: char| !(c.is_alphanumeric() || matches!(c, ':' | '\'')))
+            .any(|word| DAYS.contains(&word) || clock(word))
+}
+
+/// How many days ahead a model is told about.
+const TOLD_DAYS: u64 = 12;
+
+/// For a model: when the user is taken on each of the coming days, and nothing
+/// about what it is.
+pub fn taken_as_data(busy: &[(i64, i64)], now: i64, user: Tz) -> serde_json::Value {
+    let zone = Zone::Named(user);
+    let today = zone.local(now, user).date();
+    let lines = (0..TOLD_DAYS).filter_map(|n| {
+        let day = today.checked_add_days(Days::new(n))?;
+        let begins = zone.instant(day.and_hms_opt(0, 0, 0)?, user);
+        let ends = zone.instant(
+            day.checked_add_days(Days::new(1))?.and_hms_opt(0, 0, 0)?,
+            user,
+        );
+        let mut spans: Vec<(i64, i64)> = Vec::new();
+        let mut own: Vec<(i64, i64)> = busy
+            .iter()
+            .filter(|(from, to)| *from < ends && *to > begins)
+            .map(|(from, to)| (*from.max(&begins), *to.min(&ends)))
+            .collect();
+        own.sort_unstable();
+        for (from, to) in own {
+            match spans.last_mut() {
+                Some(last) if from <= last.1 => last.1 = last.1.max(to),
+                _ => spans.push((from, to)),
+            }
+        }
+        let clock = |ms| zone.local(ms, user).format("%H:%M").to_string();
+        let said: Vec<String> = spans
+            .iter()
+            .map(|(from, to)| match (*from == begins, *to == ends) {
+                (true, true) => "all day".into(),
+                (_, true) => format!("{}–24:00", clock(*from)),
+                _ => format!("{}–{}", clock(*from), clock(*to)),
+            })
+            .collect();
+        let said = if said.is_empty() {
+            "nothing".into()
+        } else {
+            said.join(", ")
+        };
+        Some(format!("{}: {said}", day.format("%A %-d %B %Y")))
+    });
+    serde_json::json!({ "zone": user.name(), "days": lines.collect::<Vec<_>>() })
+}
+
 /// For a model: one line for each day, and the zone.
 pub fn as_data(days: &[FreeDay], user: Tz) -> serde_json::Value {
     let clock = |ms| Zone::Named(user).local(ms, user);
@@ -205,6 +318,45 @@ mod tests {
                 "Thursday 22 January: 09:00–17:00",
             ]
         );
+    }
+
+    #[test]
+    fn what_is_taken_is_told_without_what_it_is() {
+        let busy = [
+            ("20260116T100000", "20260116T113000"),
+            ("20260116T093000", "20260116T103000"),
+            ("20260117T200000", "20260119T000000"),
+        ]
+        .map(|(a, b)| (ms(a), ms(b)));
+        let data = taken_as_data(&busy, ms("20260115T121000"), STOCKHOLM);
+        assert_eq!(data["zone"], "Europe/Stockholm");
+        let days = data["days"].as_array().unwrap();
+        assert_eq!(days.len(), 12);
+        assert_eq!(
+            days[..5],
+            [
+                "Thursday 15 January 2026: nothing",
+                "Friday 16 January 2026: 09:30–11:30",
+                "Saturday 17 January 2026: 20:00–24:00",
+                "Sunday 18 January 2026: all day",
+                "Monday 19 January 2026: nothing",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_day_or_an_hour_is_noticed() {
+        for text in [
+            "Is Thursday at three fine?",
+            "um 15:30?",
+            "Passt es morgen?",
+            "Can we meet?",
+        ] {
+            assert!(names_a_time(text), "{text}");
+        }
+        for text in ["What did it cost?", "ratio 16:9 or 300:20", "Thanks!"] {
+            assert!(!names_a_time(text), "{text}");
+        }
     }
 
     #[test]

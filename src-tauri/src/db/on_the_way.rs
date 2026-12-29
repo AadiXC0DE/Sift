@@ -31,6 +31,7 @@ const ARRIVED: &str = "(SELECT m.thread_id FROM messages m WHERE m.account_id=o.
 pub struct OnTheWay {
     pub account_id: String,
     pub local_id: String,
+    pub from_email: Option<String>,
     pub op_id: i64,
     /// `waiting` can be undone, `sending` can't, `sent` is with Gmail.
     pub state: &'static str,
@@ -62,7 +63,7 @@ impl Db {
             let mut statement = c.prepare(&format!(
                 "SELECT o.account_id, d.local_id, o.id, o.state, o.not_before, o.completed_at, \
                    CASE WHEN d.mode='forward' THEN NULL ELSE d.thread_id END, {ARRIVED}, \
-                   d.to_json, d.cc_json, d.subject, d.body_html, d.attachments_json \
+                   d.to_json, d.cc_json, d.subject, d.body_html, d.attachments_json, d.from_email \
                  FROM outbox_ops o JOIN drafts d ON d.local_id=o.draft_id \
                  WHERE o.kind='send' AND o.account_id IN ({holes}) AND d.scheduled_at IS NULL \
                    AND (o.state IN ('pending','inflight') \
@@ -76,6 +77,7 @@ impl Db {
                 Ok(OnTheWay {
                     account_id: r.get(0)?,
                     local_id: r.get(1)?,
+                    from_email: r.get(13)?,
                     op_id: r.get(2)?,
                     state: match state.as_str() {
                         "pending" => "waiting",

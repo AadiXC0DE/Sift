@@ -82,3 +82,39 @@ test('tabs: a search becomes a tab from the command palette', async ({ page }) =
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await expect(dialog.getByLabel('What belongs in it')).toHaveValue('from:priya');
 });
+
+test('tabs: one can be told to keep quiet, and an edit of it doesn’t forget that', async ({ page }) => {
+  await openDemo(page);
+  await page.keyboard.press('Meta+,');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  const inbox = () => dialog.getByRole('button', { name: 'Inbox', exact: true }).first().click();
+  await inbox();
+  await addTab(page, 'Bills', 'subject:invoice');
+  await addTab(page, 'Brightline', 'from:brightline');
+  const bills = dialog.getByRole('switch', { name: 'Notify about mail in Bills' });
+  await expect(bills).toBeChecked();
+  await bills.click();
+  await expect(bills).not.toBeChecked();
+  await expect(dialog.getByRole('switch', { name: 'Notify about mail in Brightline' })).toBeChecked();
+  await dialog.getByRole('button', { name: 'Move Bills down' }).click();
+  await dialog.getByRole('button', { name: /^Bills/ }).click();
+  await dialog.getByLabel('Name').fill('Invoices');
+  await dialog.getByRole('button', { name: 'Save tab' }).click();
+  await page.screenshot({ path: 'test-results/tabs/quiet.png' });
+
+  await page.reload();
+  await page.locator('[role=option]').first().waitFor();
+  await page.keyboard.press('Meta+,');
+  await inbox();
+  await expect(dialog.getByRole('switch', { name: 'Notify about mail in Invoices' })).not.toBeChecked();
+
+  // With all notifications off, the switches say why they do nothing.
+  await expect(dialog.getByText('Notifications are off')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Notifications', exact: true }).click();
+  await dialog.getByRole('switch', { name: 'Enable notifications' }).click();
+  await inbox();
+  await expect(dialog.getByText('Notifications are off')).toBeVisible();
+  await page.screenshot({ path: 'test-results/tabs/quiet-off.png' });
+  await dialog.getByRole('button', { name: 'Turn them on' }).click();
+  await expect(dialog.getByRole('switch', { name: 'Enable notifications' })).toBeVisible();
+});

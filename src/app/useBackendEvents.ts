@@ -5,6 +5,8 @@ import { useOutbox } from '../stores/outboxStore';
 import { useSync } from '../stores/syncStore';
 import { useUi } from '../stores/uiStore';
 import { useCalendar } from '../features/calendar/calendarStore';
+import { useFaces, type FacesChange } from '../features/faces/store';
+import { tellWhatGmailChanged } from '../features/addresses/news';
 import { utilities } from '../features/mail-utilities/ipc';
 import { useReminders } from '../features/reminders/remindersStore';
 import { useScheduled } from '../features/send-later/scheduledStore';
@@ -82,11 +84,25 @@ export function useBackendEvents(): void {
       // A scheduled send is an outbox row, so it changes with the same event.
       void useScheduled.getState().refresh();
     });
+    // Archived here, but trashed on the phone a moment before. Not a mistake,
+    // and nothing to do about it.
+    subscribe<{ count: number }>(unsubs, 'outbox:moved', ({ count }) =>
+      toast(
+        count === 1
+          ? 'Somebody else moved this conversation first.'
+          : `Somebody else moved ${count} of these conversations first.`,
+      ),
+    );
     // Reminders also move when a sync brings in a reply.
     subscribe(unsubs, 'store:threads', () => void useReminders.getState().refresh());
     subscribe<ConnectivityState>(unsubs, 'connectivity:state', (s) => useSync.getState().setConnectivity(s));
 
     subscribe(unsubs, 'calendar:changed', () => void useCalendar.getState().load());
+
+    void useFaces.getState().load();
+    subscribe<FacesChange>(unsubs, 'faces:changed', (change) => useFaces.getState().change(change));
+
+    subscribe(unsubs, 'addresses:changed', () => void useAccounts.getState().refresh());
 
     // `mailto:` links wait in one slot until an account exists to send from.
     subscribe(unsubs, 'deep-link:mailto', () => void takeMailto());
@@ -125,6 +141,8 @@ export function useBackendEvents(): void {
       document.removeEventListener('visibilitychange', onFocus);
     };
   }, []);
+
+  useEffect(() => tellWhatGmailChanged(accounts), [accounts]);
 
   // The outbox stream only reports transitions, so a queue that was already
   // stuck before launch is read once per account set.

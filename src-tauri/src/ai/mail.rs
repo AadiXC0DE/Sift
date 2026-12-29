@@ -1,5 +1,6 @@
 //! The mail a task needs, and no more. The only place AI reads messages.
 
+use super::secret::without_codes;
 use super::text::{clip, readable};
 use crate::app_state::AppState;
 use crate::db::bodies::uz;
@@ -89,6 +90,7 @@ fn row(r: &Row<'_>) -> rusqlite::Result<Mail> {
     } else {
         r.get(9)?
     };
+    let (subject, text) = without_codes(&subject, &text);
     let email = email.unwrap_or_default();
     let name = name.filter(|n| !n.trim().is_empty());
     Ok(Mail {
@@ -251,6 +253,67 @@ pub async fn sent_to(
     .map_err(db_error)
 }
 
+/// Whether the user ever wrote to somebody.
+pub async fn wrote_to(db: &Db, account: &str, email: &str) -> Result<bool, SiftError> {
+    let (account, email) = (account.to_string(), email.trim().to_lowercase());
+    db.read(move |c| {
+        Ok(c.query_row(
+            "SELECT EXISTS (SELECT 1 FROM messages m, json_each(m.to_json) t WHERE m.account_id=?1
+               AND m.is_sent_by_me=1 AND m.is_draft=0 AND lower(json_extract(t.value,'$.e'))=?2)",
+            params![account, email],
+            |r| r.get(0),
+        )?)
+    })
+    .await
+    .map_err(db_error)
+}
+
+/// Whether something out of other mail may go into an answer to a message that
+/// nobody asked for yet: the user has written to its sender before, their
+/// provider confirmed that it is from there, and the answer goes back there.
+/// Somebody who only uses the name of a friend gets nothing.
+pub async fn may_be_told(db: &Db, account: &str, message: &str) -> Result<bool, SiftError> {
+    let (id, message) = (account.to_string(), message.to_string());
+    let found = db
+        .read(move |c| {
+            Ok(c.query_row(
+                "SELECT COALESCE(from_email,''), reply_to, auth_results FROM messages
+                 WHERE account_id=? AND id=?",
+                params![id, message],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, Option<String>>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                    ))
+                },
+            )
+            .optional()?)
+        })
+        .await
+        .map_err(db_error)?;
+    let Some((from, reply_to, results)) = found else {
+        return Ok(false);
+    };
+    Ok(crate::faces::confirmed(results.as_deref(), &from)
+        && goes_back(&from, reply_to.as_deref().unwrap_or_default())
+        && wrote_to(db, account, &from).await?)
+}
+
+/// Whether every address an answer goes to is the sender's own, or of the same
+/// organization. Two people at a mail provider are not.
+fn goes_back(from: &str, reply_to: &str) -> bool {
+    let from = from.trim().to_lowercase();
+    let organization = crate::faces::of_address(&from);
+    reply_to
+        .split([',', '<', '>', ' ', '"'])
+        .filter(|part| part.contains('@'))
+        .map(str::to_lowercase)
+        .all(|to| {
+            to == from || (organization.is_some() && crate::faces::of_address(&to) == organization)
+        })
+}
+
 /// The user's own latest messages, for describing how they write. Very short
 /// ones say nothing about that.
 pub async fn recently_sent(
@@ -345,22 +408,23 @@ pub async fn unanswered(
     let accounts = accounts.to_vec();
     let now = crate::db::now_ms();
     let done = if without_done {
-        "AND NOT EXISTS (SELECT 1 FROM prepared p WHERE p.account_id=x.account_id AND p.thread_id=x.thread_id
-           AND p.message_id=x.id AND p.done_at IS NOT NULL)"
+        "AND NOT EXISTS (SELECT 1 FROM prepared p WHERE p.account_id=m.account_id AND p.thread_id=m.thread_id
+           AND p.message_id=m.id AND p.done_at IS NOT NULL)"
     } else {
         ""
     };
     db.read(move |c| {
         let holes = vec!["?"; accounts.len()].join(",");
-        // A bare column next to max() comes from the row that has the maximum.
+        // From what the user wrote, which is little, to what came after it.
         let mut s = c.prepare(&format!(
-            "SELECT x.account_id, x.thread_id FROM (
-               SELECT m.account_id, m.thread_id, max(m.internal_date) AS last, m.is_sent_by_me AS mine, m.id AS id
-               FROM messages m WHERE m.account_id IN ({holes}) AND m.is_draft=0 AND m.internal_date>{}
-               GROUP BY m.account_id, m.thread_id
-             ) x JOIN threads t ON t.account_id=x.account_id AND t.id=x.thread_id
-             WHERE x.mine=1 AND x.last<{} AND t.in_trash=0 AND t.in_spam=0 {done}
-             ORDER BY x.last DESC LIMIT {limit}",
+            "SELECT m.account_id, m.thread_id FROM messages m
+             CROSS JOIN threads t ON t.account_id=m.account_id AND t.id=m.thread_id
+             WHERE m.account_id IN ({holes}) AND m.is_sent_by_me=1 AND m.is_draft=0
+               AND m.internal_date>{} AND m.internal_date<{} AND t.in_trash=0 AND t.in_spam=0
+               AND NOT EXISTS (SELECT 1 FROM messages n WHERE n.account_id=m.account_id AND n.thread_id=m.thread_id
+                 AND n.is_draft=0 AND n.internal_date>=m.internal_date AND (n.internal_date, n.id) > (m.internal_date, m.id))
+               {done}
+             ORDER BY m.internal_date DESC LIMIT {limit}",
             now - 21 * DAY,
             now - 3 * DAY
         ))?;
@@ -436,7 +500,9 @@ pub async fn best_in_thread(
 /// Message `m` was written by a person, as far as can be told. A conversation
 /// counts as one with people when the user ever wrote in it, so a mailing list
 /// they answered once needs a look at the message itself.
+/// A code for signing in is sent by a machine, whatever it calls itself.
 pub(crate) const BY_A_PERSON: &str = "COALESCE(m.list_unsubscribe,'')='' AND NOT EXISTS (
+   SELECT 1 FROM facts f WHERE f.account_id=m.account_id AND f.message_id=m.id AND f.kind='code') AND NOT EXISTS (
    SELECT 1 FROM (SELECT lower(substr(COALESCE(m.from_email,''), 1, instr(COALESCE(m.from_email,'') || '@', '@') - 1)) AS name)
    WHERE name LIKE '%notif%' OR name LIKE '%alert%' OR name LIKE 'mailer-daemon%' OR name LIKE 'postmaster%'
      OR name LIKE '%noreply%' OR name LIKE '%no-reply%' OR name LIKE '%no_reply%'

@@ -1,15 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/Button';
 import { AiError } from './AiError';
 import type { RuleIdea } from './ipc';
 import { useAiRun } from './useAiRun';
 
 /**
- * Say what a rule should do. The AI only fills in the form: the rule it makes
- * runs without any AI, and only after the user has read and saved it.
+ * Say what a rule should do. The AI only fills in the form: nothing happens
+ * before the user has read it and saved it. `wish` comes from the command
+ * palette, and is worked out at once.
  */
-export function RuleFromWords({ labels, onIdea }: { labels: string[]; onIdea: (idea: RuleIdea) => void }) {
-  const [wish, setWish] = useState('');
+export function RuleFromWords({
+  labels,
+  wish: given,
+  onIdea,
+}: {
+  labels: string[];
+  wish?: string | null;
+  onIdea: (idea: RuleIdea) => void;
+}) {
+  const [wish, setWish] = useState(given ?? '');
   const run = useAiRun();
   const running = run.state === 'running';
   const ask = async () => {
@@ -18,10 +27,17 @@ export function RuleFromWords({ labels, onIdea }: { labels: string[]; onIdea: (i
     setWish('');
     onIdea(output.rule);
   };
+  const askRef = useRef(ask);
+  askRef.current = ask;
+  useEffect(() => {
+    if (!given) return;
+    // Not twice when React mounts it twice.
+    const soon = setTimeout(() => void askRef.current(), 0);
+    return () => clearTimeout(soon);
+  }, [given]);
   return (
     <form
       className="sift-rule-wish"
-      style={{ marginTop: 10 }}
       onSubmit={(e) => {
         e.preventDefault();
         void ask();
@@ -33,10 +49,10 @@ export function RuleFromWords({ labels, onIdea }: { labels: string[]; onIdea: (i
           value={wish}
           onChange={(e) => setWish(e.target.value)}
           aria-label="Describe a rule"
-          placeholder="Or describe it: “archive receipts from my bank”"
+          placeholder="Describe it: “When a client asks for an invoice, label it Invoices”"
           disabled={running}
         />
-        <Button type="submit" size="sm" style={{ height: 32 }} disabled={running || !wish.trim()}>
+        <Button type="submit" style={{ height: 32 }} disabled={running || !wish.trim()}>
           {running ? 'Working…' : 'Fill in'}
         </Button>
       </div>

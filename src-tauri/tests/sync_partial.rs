@@ -53,6 +53,7 @@ async fn p3_t11_history_applies() {
     .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
       "history": [
         {"id": "101", "messagesAdded": [{"message": {"id": "mA", "threadId": "tA"}}]},
+        {"id": "101", "messagesAdded": [{"message": {"id": "mS", "threadId": "tS"}}]},
         {"id": "102", "messagesDeleted": [{"message": {"id": "mB", "threadId": "tB"}}]},
         {"id": "103", "labelsAdded": [{"message": {"id": "mC", "threadId": "tC"}, "labelIds": ["INBOX"]}]}
       ],
@@ -65,7 +66,17 @@ async fn p3_t11_history_applies() {
     .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
       "id": "mA", "threadId": "tA", "snippet": "a", "historyId": "101", "internalDate": "1700000000001",
       "labelIds": ["INBOX", "UNREAD"],
-      "payload": {"headers": [{"name": "From", "value": "a@x"}, {"name": "Subject", "value": "A"}]}
+      "payload": {"headers": [{"name": "Delivered-To", "value": "a@x"}, {"name": "Delivered-To", "value": "Shop@y"},
+        {"name": "From", "value": "a@x"}, {"name": "Subject", "value": "A"}]}
+    })))
+    .mount(&server).await;
+    // What the user sent, as Gmail files it.
+    wiremock::Mock::given(wiremock::matchers::method("GET"))
+    .and(wiremock::matchers::path_regex(".*/messages/mS"))
+    .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+      "id": "mS", "threadId": "tS", "snippet": "s", "historyId": "101", "internalDate": "1700000000002",
+      "labelIds": ["SENT"],
+      "payload": {"headers": [{"name": "From", "value": "a@x"}, {"name": "Subject", "value": "S"}]}
     })))
     .mount(&server).await;
     wiremock::Mock::given(wiremock::matchers::method("GET"))
@@ -113,6 +124,20 @@ async fn p3_t11_history_applies() {
         .await
         .unwrap();
     assert!(!exists);
+    let said = |id: &'static str| {
+        db.read(move |c| {
+            Ok(c.query_row(
+                "SELECT is_sent_by_me, delivered_to FROM messages WHERE id=?",
+                [id],
+                |r| Ok((r.get::<_, bool>(0)?, r.get::<_, Option<String>>(1)?)),
+            )?)
+        })
+    };
+    assert_eq!(
+        said("mA").await.unwrap(),
+        (false, Some("a@x shop@y".into()))
+    );
+    assert_eq!(said("mS").await.unwrap(), (true, None));
     // history advanced
     let hid: String = db
         .read({

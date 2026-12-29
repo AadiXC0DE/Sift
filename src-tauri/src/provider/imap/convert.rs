@@ -146,6 +146,8 @@ fn leaf(part: mail_parser::MessagePart<'_>, section: String) -> MessagePart {
     let cid = part.content_id().map(str::to_string);
     let text_like = matches!(kind, PartKind::Text | PartKind::Html);
     let bytes = match kind {
+        // A file is handed on as it was attached, in whatever encoding.
+        PartKind::Text | PartKind::Html if filename.is_some() => part.decoded().into_owned(),
         // Transfer encoding and charset are both undone: the tree carries UTF-8.
         PartKind::Text | PartKind::Html => {
             part.text().unwrap_or_default().into_owned().into_bytes()

@@ -35,17 +35,39 @@ export function recipientsLabel(parts: Address[], selfEmails: string[]): string 
   return `To ${names.join(', ')}${to.length > 6 ? '…' : ''}`;
 }
 
-export function initials(email: string, name?: string | null): string {
-  if (name) {
-    const ps = name.split(' ').filter(Boolean);
-    if (ps.length >= 2) return (ps[0][0] + ps[1][0]).toUpperCase();
-    return name.slice(0, 2).toUpperCase();
-  }
-  return email.slice(0, 2).toUpperCase();
+/** Said before a name, and no part of it. */
+const BEFORE_A_NAME = new Set(['dr', 'prof', 'mr', 'mrs', 'ms', 'the', 'frau', 'herr']);
+/** An address that says nothing about who it is. */
+const NOBODY = /^(no|do|not|donotreply|noreply|info|hello|mail|news|newsletter|office|support|team|contact)$/;
+
+const LETTER = /[\p{L}\p{N}]/u;
+const words = (text: string): string[] => text.split(/[^\p{L}\p{N}\p{M}’']+/u).filter((w) => LETTER.test(w));
+const letter = (word: string): string => (LETTER.exec(word)?.[0] ?? '').toLocaleUpperCase().slice(0, 2);
+
+/** First and last name, or one letter where there is only one word. */
+function lettersOf(all: string[]): string {
+  const named = all.filter((w) => !BEFORE_A_NAME.has(w.toLowerCase()));
+  const [first, ...rest] = named.length ? named : all;
+  if (!first) return '';
+  const last = rest.at(-1);
+  return letter(first) + (last ? letter(last) : '');
 }
 
+export function initials(email: string, name?: string | null): string {
+  // “Weber, Anna”, and what mail programs add: “Anna (via Docs)”.
+  const said = (name ?? '').replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/^\s*([^,]+),\s*([^,]+)$/, '$2 $1');
+  const [local, domain = ''] = email.split('@');
+  const own = words(local.split('+')[0].replace(/_/g, ' '));
+  const known = own.length && !NOBODY.test(own[0].toLowerCase()) ? own : words(domain.split('.')[0]);
+  return lettersOf(name?.includes('@') ? [] : words(said)) || lettersOf(known) || '?';
+}
+
+/** Twelve colours far enough apart to be told from each other. */
+const HUES = 12;
+
 export function avatarHue(email: string): number {
-  let h = 0;
-  for (const c of email) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return h;
+  // FNV-1a: addresses that differ in one letter get different colours.
+  let h = 0x811c9dc5;
+  for (const c of email.trim().toLowerCase()) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
+  return (((h ^ (h >>> 15)) >>> 0) % HUES) * (360 / HUES);
 }

@@ -23,7 +23,9 @@ pub async fn threads_query(
     // The Search view, the keyset cursor and the query/sort identity are all
     // resolved in one place (`Db::threads_query`), so the list and a saved
     // mailbox can never page differently.
-    state.db.threads_query_in(query, tab).await
+    let mut page = state.db.threads_query_in(query, tab).await?;
+    crate::faces::mark(&state.db, &mut page.rows).await;
+    Ok(page)
 }
 
 #[tauri::command]
@@ -82,6 +84,15 @@ pub async fn thread_row_for(
 #[tauri::command]
 pub async fn thread_get(
     state: State<'_, AppState>,
+    account_id: String,
+    thread_id: String,
+) -> Result<ThreadDetail, SiftError> {
+    thread_detail(&state, account_id, thread_id).await
+}
+
+/// Everything about one conversation except what its messages say.
+pub async fn thread_detail(
+    state: &AppState,
     account_id: String,
     thread_id: String,
 ) -> Result<ThreadDetail, SiftError> {
@@ -224,13 +235,23 @@ pub async fn thread_get(
             references_json: references_json
                 .map(|j| serde_json::from_str(&j).unwrap_or_default())
                 .unwrap_or_default(),
+            face: None,
+            reply_from: None,
         });
     }
+    crate::addresses::reply::mark(&state.db, &account_id, &thread_id, &mut messages).await?;
+    let messages = crate::faces::mark_messages(&state.db, &account_id, messages).await;
     let prepared = crate::prepared::of_thread(&state.db, &account_id, &thread_id).await?;
     let in_tab = crate::sorting::of_thread(&state.db, &account_id, &thread_id).await?;
+    let rules = crate::rules::log::of_thread(&state.db, &account_id, &thread_id).await?;
+    let by_rules = crate::rules::replies::of_thread(&state.db, &account_id, &thread_id).await?;
+    let at_hand = crate::at_hand::cards::of_thread(&state.db, &account_id, &thread_id).await?;
     Ok(ThreadDetail {
+        rules,
+        rule_replies: by_rules.into_iter().map(|r| r.idea()).collect(),
         prepared,
         in_tab,
+        at_hand,
         account_id,
         id: thread_id,
         subject,

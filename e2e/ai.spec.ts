@@ -351,13 +351,13 @@ test('Settings: a described style can be undone, and a rule comes from a sentenc
   const wish = dialog.getByLabel('Describe a rule').first();
   await wish.fill('hide what is not important');
   await wish.press('Enter');
-  await expect(dialog.getByRole('alert')).toContainText('Rules can look at');
+  await expect(dialog.getByRole('alert')).toContainText('It isn’t clear which mail that is.');
   await wish.fill('file receipts and skip the inbox');
   await wish.press('Enter');
-  await expect(dialog.getByLabel('Rule name')).toHaveValue('File receipts');
-  await expect(dialog.getByLabel('Condition value')).toHaveValue('receipt');
-  await expect(dialog.getByLabel('Label')).not.toHaveValue('');
-  await dialog.getByRole('button', { name: 'Save', exact: false }).first().click();
+  await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('File receipts');
+  await expect(dialog.getByLabel('with a subject that has')).toHaveValue('receipt');
+  await expect(dialog.getByLabel('Label', { exact: true })).not.toHaveValue('');
+  await dialog.getByRole('button', { name: 'Save for later' }).click();
   await expect(dialog.getByText('File receipts')).toBeVisible();
 });
 

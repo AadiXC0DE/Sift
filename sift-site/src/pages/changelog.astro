@@ -1,6 +1,7 @@
 ---
 import changelog from '../../../CHANGELOG.md?raw';
 import SiteLayout from '../layouts/SiteLayout.astro';
+import { REPO_URL } from '../lib/project';
 import { RELEASES_PAGE } from '../lib/release';
 
 interface Entry {
@@ -31,6 +32,10 @@ const entries: Entry[] = changelog
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const inline = (s: string) =>
   escape(s)
+    .replace(/\[([^\]]+)\]\((https:[^)\s"]+|[\w./-]+)\)/g, (_, text, to) => {
+      const href = to.startsWith('https:') ? to : `${REPO_URL}/blob/main/${to}`;
+      return `<a href="${href}">${text}</a>`;
+    })
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
 ---

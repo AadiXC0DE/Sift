@@ -7,7 +7,7 @@ const DAY: i64 = 86_400_000;
 
 impl Fake {
     /// The user wrote last in this conversation, some days ago.
-    async fn asked(&self, id: &str, days: i64, text: &str) {
+    pub(super) async fn asked(&self, id: &str, days: i64, text: &str) {
         self.message(id, id, true, text).await;
         let (account, id) = (self.accounts[0].clone(), id.to_string());
         self.state
@@ -32,7 +32,7 @@ impl Fake {
         self.config.save(&self.state.db).await.unwrap();
     }
 
-    async fn follow_up_step(&self) -> Step {
+    pub(super) async fn follow_up_step(&self) -> Step {
         follow_ups::step(&self.state, &Session::default())
             .await
             .unwrap()

@@ -392,6 +392,29 @@ pub fn merge_previous_state(existing: Option<&str>, incoming: Option<&str>) -> O
     }
 }
 
+/// See [`Db::outbox_enqueue_draft_delete`], inside a write.
+pub(crate) fn enqueue_draft_delete(
+    c: &rusqlite::Connection,
+    account_id: &str,
+    remote_draft_id: &str,
+) -> Result<()> {
+    let payload = serde_json::json!({ "remoteDraftId": remote_draft_id }).to_string();
+    let now = super::now_ms();
+    c.execute(
+        "INSERT INTO outbox_ops (account_id,kind,payload,not_before,created_at,summary_action)
+         SELECT ?1,'draft_delete',?2,?3,?4,?5 WHERE NOT EXISTS (SELECT 1 FROM outbox_ops
+           WHERE account_id=?1 AND kind='draft_delete' AND state='pending' AND payload=?2)",
+        params![
+            account_id,
+            payload,
+            now + 2_000,
+            now,
+            op_label("draft_delete", "{}")
+        ],
+    )?;
+    Ok(())
+}
+
 impl Db {
     /// Simple enqueue used by callers that have no lifecycle metadata to add
     /// (and by tests). Summaries are still derived, so the Outbox panel and the
@@ -498,18 +521,8 @@ impl Db {
         remote_draft_id: &str,
     ) -> Result<()> {
         let (account, remote) = (account_id.to_string(), remote_draft_id.to_string());
-        self.write(move |c| {
-            let payload = serde_json::json!({ "remoteDraftId": remote }).to_string();
-            let now = super::now_ms();
-            c.execute(
-                "INSERT INTO outbox_ops (account_id,kind,payload,not_before,created_at,summary_action) \
-                 SELECT ?1,'draft_delete',?2,?3,?4,?5 WHERE NOT EXISTS (SELECT 1 FROM outbox_ops \
-                   WHERE account_id=?1 AND kind='draft_delete' AND state='pending' AND payload=?2)",
-                params![account, payload, now + 2_000, now, op_label("draft_delete", "{}")],
-            )?;
-            Ok(())
-        })
-        .await
+        self.write(move |c| enqueue_draft_delete(c, &account, &remote))
+            .await
     }
 
     /// Drop pending remote-sync work for one draft (explicit discard, or a

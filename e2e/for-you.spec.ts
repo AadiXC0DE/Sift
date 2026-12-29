@@ -28,14 +28,21 @@ test('connecting an AI asks once what it may do, and then it begins', async ({ p
 
   const dialog = page.getByRole('dialog', { name: 'What should ChatGPT do for you?' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('switch', { checked: true })).toHaveCount(5);
+  await expect(dialog.getByRole('switch', { checked: true })).toHaveCount(7);
   await expect(dialog).toContainText('Nothing is sent, archived or deleted until you say yes.');
   await dialog.getByRole('switch', { name: 'Tell me in the morning what needs me' }).click();
   await dialog.getByRole('button', { name: 'Start' }).click();
   await expect(dialog).toHaveCount(0);
 
   const [change] = (await fixtureCalls(page, 'ai_update')) as { preferences: object }[];
-  expect(change.preferences).toEqual({ setUp: true, prepareInbox: true, complete: true, followUps: true });
+  expect(change.preferences).toEqual({
+    setUp: true,
+    prepareInbox: true,
+    complete: true,
+    followUps: true,
+    promises: true,
+    learn: true,
+  });
   await expect(page.getByRole('region', { name: 'Waiting for your answer' })).toBeVisible();
   await expect(nav(page)).toHaveAttribute('aria-current', 'page');
   // How the user writes is learned on the side.
@@ -129,7 +136,7 @@ test('by keyboard: down the list, yes, done, and back', async ({ page }) => {
   await expect(card(page, 'h-mum')).toHaveAttribute('data-current', 'true');
   await page.keyboard.press('Control+Enter');
   await expect(card(page, 'h-mum')).toHaveCount(0);
-  await expect(card(page, 'w-review')).toHaveAttribute('data-current', 'true');
+  await expect(card(page, 'w-costs')).toHaveAttribute('data-current', 'true');
   expect(await sent(page)).toHaveLength(1);
 });
 

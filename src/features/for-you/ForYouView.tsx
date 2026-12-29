@@ -15,20 +15,27 @@ import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import { hasBlockingSurface } from '../../ui/overlayStack';
+import { ownAddresses } from '../addresses/senders';
 import { aiName, useAi } from '../ai/aiStore';
 import { findPlaceholders } from '../ai/answer';
 import { ChooseAi } from '../ai/AiSettings';
+import { isIdentity } from '../compose/replyContext';
+import { FactLine } from '../facts/FactLine';
+import { piecesOf, titleOf } from '../facts/facts';
 import { markDone } from '../prepared/done';
 import { runMailCommand, setListContext } from '../thread-list/listCommands';
 import { rowKey } from '../thread-list/threadWindow';
+import { dueText } from './due';
 import type { Ready } from './ipc';
-import { peopleFor, sendReply } from './sendReply';
+import { Learned } from './Learned';
+import { peopleFor, senderFor, sendReply } from './sendReply';
 import { helps, refOf, useForYou, useReady } from './store';
 import { Tidy } from './Tidy';
 
 const GROUPS: { kind: Ready['kind']; title: string }[] = [
   { kind: 'answer', title: 'Waiting for your answer' },
   { kind: 'do', title: 'To do' },
+  { kind: 'promise', title: 'You said you would' },
   { kind: 'followUp', title: 'Nobody answered yet' },
 ];
 
@@ -38,6 +45,8 @@ const GROUPS: { kind: Ready['kind']; title: string }[] = [
  */
 export function ForYouView({ accountIds, onClose }: { accountIds: string[]; onClose: () => void }) {
   const status = useAi((s) => s.status);
+  // A rule can have a reply ready while nothing else is turned on.
+  const waiting = useForYou((s) => s.items.length > 0);
   return (
     <div className="sift-ai-view sift-for-you">
       <header>
@@ -48,7 +57,7 @@ export function ForYouView({ accountIds, onClose }: { accountIds: string[]; onCl
       </header>
       {!status?.provider ? (
         <Start />
-      ) : helps(status) ? (
+      ) : helps(status) || waiting ? (
         <List accountIds={accountIds} />
       ) : (
         <TurnOn name={aiName(status.provider)} />
@@ -143,7 +152,11 @@ function List({ accountIds }: { accountIds: string[] }) {
     focusNext: () => step(1),
     focusPrev: () => step(-1),
     open: () => edit(current),
-    archive: () => void runMailCommand('archive', 'list'),
+    // What a rule had archived already is done with.
+    archive: () =>
+      void (current && !current.row.labelIds.includes('INBOX')
+        ? markDone('list')
+        : runMailCommand('archive', 'list')),
     done: () => void markDone('list'),
     trash: () => void runMailCommand('trash', 'list'),
     star: () => void runMailCommand('star', 'list'),
@@ -177,18 +190,22 @@ function List({ accountIds }: { accountIds: string[] }) {
           <p>Nobody is waiting for you.</p>
         </div>
       )}
+      {loaded && <Learned />}
       {loaded && <Tidy accountIds={accountIds} />}
     </div>
   );
 }
 
 function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow: () => void }) {
-  const { row, replies, kind } = item;
-  const own = useAccounts((s) => s.accounts.find((a) => a.id === row.accountId)?.email);
+  const { row, replies, kind, promise } = item;
+  const account = useAccounts((s) => s.accounts.find((a) => a.id === row.accountId));
+  const own = account ? ownAddresses([account]) : [];
   const [chosen, setChosen] = useState(0);
   const [sending, setSending] = useState(false);
   const [people, setPeople] = useState<Address[]>([]);
+  const [from, setFrom] = useState<string>();
   const reply = replies[chosen] ?? replies[0];
+  const due = promise?.due ? dueText(promise.due) : null;
   const gaps = reply ? findPlaceholders(reply.text) : [];
   const { accountId, id: threadId } = row;
 
@@ -200,7 +217,9 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
       .thread_get(accountId, threadId)
       .then(({ messages }) => {
         const { to, cc } = peopleFor(item, messages);
-        if (live) setPeople([...to, ...cc]);
+        if (!live) return;
+        setPeople([...to, ...cc]);
+        setFrom(senderFor(accountId, messages)?.email);
       })
       .catch(() => {});
     return () => {
@@ -214,6 +233,8 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
       mode: kind === 'followUp' ? 'reply_all' : 'reply',
       thread: { accountId, threadId },
       chosen: reply?.text,
+      facts: reply?.facts,
+      write: promise && `I am now doing what I said I would: ${promise.text}.`,
     });
   const send = async () => {
     if (!reply || sending) return;
@@ -237,10 +258,9 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
   }, [current, reply]);
 
   const who =
-    (kind === 'followUp' && own ? recipientsLabel(row.participants, [own]) : null) ??
+    (kind === 'followUp' || kind === 'promise' ? recipientsLabel(row.participants, own) : null) ??
     participantsLabel(row.participants, 1);
-  const picture =
-    row.participants.find((p) => p.e.toLowerCase() !== own?.toLowerCase()) ?? row.participants[0];
+  const picture = row.participants.find((p) => !isIdentity(p, own)) ?? row.participants[0];
   return (
     <article
       className="sift-for-you-item"
@@ -248,11 +268,17 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
       data-testid={`for-you-${row.id}`}
     >
       <button className="sift-for-you-what" aria-expanded={current} onClick={onShow}>
-        <Avatar email={picture?.e ?? '?'} name={picture?.n} size={28} />
+        <Avatar email={picture?.e ?? '?'} name={picture?.n} size={28} face={row.face} />
         <span>
           <b>{who}</b>
-          <time className="num">{formatRowDate(row.lastMessageAt)}</time>
-          <span>{row.line || decodeRfc2047(row.subject)}</span>
+          {due ? (
+            <time className="num" dateTime={promise!.due!} data-late={due.late || undefined}>
+              {due.text}
+            </time>
+          ) : (
+            <time className="num">{formatRowDate(promise?.saidAt ?? row.lastMessageAt)}</time>
+          )}
+          <span>{promise?.text ?? (row.line || decodeRfc2047(row.subject))}</span>
         </span>
       </button>
       {current && (
@@ -261,18 +287,38 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
             <div role="radiogroup" aria-label="Ways to answer">
               {replies.map((r, i) => (
                 <button key={r.label} role="radio" aria-checked={i === chosen} onClick={() => setChosen(i)}>
-                  {r.label}
+                  {i < (item.byRules ?? 0) ? `Your rule “${r.label}”` : r.label}
                 </button>
               ))}
             </div>
           )}
           {reply && (
             <blockquote>
-              <small>To {people.map((p) => p.e).join(', ') || '…'}</small>
-              {reply.text
-                .split(/(\[[^\]\n]+\])/)
-                .map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}
+              <small>
+                {own.length > 1 && <span>From {from ?? '…'}</span>}
+                <span>To {people.map((p) => p.e).join(', ') || '…'}</span>
+              </small>
+              {piecesOf(reply.text, reply.facts ?? []).map((piece, n) =>
+                typeof piece === 'string' ? (
+                  piece
+                    .split(/(\[[^\]\n]+\])/)
+                    .map((part, i) => (i % 2 ? <mark key={`${n}:${i}`}>{part}</mark> : part))
+                ) : (
+                  <span
+                    key={n}
+                    className="sift-fact"
+                    title={titleOf(piece.fact)}
+                    data-check={!piece.fact.sure}
+                  >
+                    {piece.fact.text}
+                  </span>
+                ),
+              )}
             </blockquote>
+          )}
+          {!!reply?.facts?.length && <FactLine facts={reply.facts} />}
+          {replies.length === 1 && !!item.byRules && reply && (
+            <p className="sift-for-you-rule">Written because of your rule “{reply.label}”</p>
           )}
           <footer>
             {reply && (
@@ -287,7 +333,7 @@ function Item({ item, current, onShow }: { item: Ready; current: boolean; onShow
               </Button>
             )}
             <Button size="sm" onClick={edit}>
-              {reply ? 'Edit' : 'Reply'}
+              {reply ? 'Edit' : promise ? 'Write it' : 'Reply'}
             </Button>
             <Button
               size="sm"

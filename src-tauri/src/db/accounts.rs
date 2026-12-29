@@ -19,6 +19,7 @@ pub fn row_to_account(r: &rusqlite::Row) -> rusqlite::Result<Account> {
         created_at: r.get("created_at")?,
         sort_order: r.get("sort_order")?,
         signature_html: r.get("signature_html")?,
+        addresses: vec![],
     })
 }
 
@@ -26,9 +27,12 @@ impl Db {
     pub async fn accounts_list(&self) -> Result<Vec<Account>> {
         self.read(|c| {
             let mut s = c.prepare("SELECT * FROM accounts ORDER BY sort_order, email")?;
-            let rows = s
+            let mut rows = s
                 .query_map([], row_to_account)?
                 .collect::<Result<Vec<_>, _>>()?;
+            for a in &mut rows {
+                a.addresses = crate::addresses::of_account(c, &a.id)?;
+            }
             Ok(rows)
         })
         .await
@@ -46,8 +50,11 @@ impl Db {
         self.read(move |c| {
             let mut s = c.prepare("SELECT * FROM accounts WHERE id=?")?;
             let mut rows = s.query_map(params![id], row_to_account)?;
-            let __out = rows.next().transpose()?;
-            Ok(__out)
+            let mut account = rows.next().transpose()?;
+            if let Some(a) = &mut account {
+                a.addresses = crate::addresses::of_account(c, &a.id)?;
+            }
+            Ok(account)
         })
         .await
     }
@@ -103,6 +110,7 @@ impl Db {
                 ("message_raw", "account_id"),
                 ("rule_queue", "account_id"),
                 ("notify_log", "account_id"),
+                ("addresses", "account_id"),
             ] {
                 c.execute(
                     &format!("DELETE FROM {table} WHERE {column}=?"),
@@ -123,6 +131,7 @@ impl Db {
             c.execute("DELETE FROM fts_rows WHERE account_id=?", params![id])?;
             crate::cleanup::forget_account(c, &id)?;
             c.execute("DELETE FROM accounts WHERE id=?", params![id])?;
+            crate::faces::forget_unused(c)?;
             Ok(draft_ids)
         })
         .await
@@ -232,6 +241,7 @@ impl Db {
             created_at: now_ms(),
             sort_order: 0,
             signature_html: None,
+            addresses: vec![],
         };
         self.accounts_insert(&a).await?;
         Ok(a)

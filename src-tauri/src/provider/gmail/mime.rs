@@ -1,3 +1,4 @@
+use crate::addresses::reply::{adds_up, joined};
 use crate::provider::gmail::types::{Message, MessagePart};
 use base64::{engine::general_purpose::URL_SAFE, Engine};
 
@@ -130,6 +131,23 @@ pub fn references_json(raw: &str) -> String {
     serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into())
 }
 
+/// Header fields by their name in lower case. Of several
+/// `Authentication-Results` the topmost counts: Gmail puts its own above
+/// whatever the sender wrote.
+pub fn header_fields(
+    headers: Option<Vec<super::types::Header>>,
+) -> std::collections::HashMap<String, String> {
+    let mut fields = std::collections::HashMap::new();
+    for h in headers.unwrap_or_default() {
+        let name = h.name.to_lowercase();
+        if name != "authentication-results" || !fields.contains_key(&name) {
+            let earlier = fields.remove(&name).filter(|_| adds_up(&name));
+            fields.insert(name, joined(earlier, h.value));
+        }
+    }
+    fields
+}
+
 pub fn parse_full(msg: &Message) -> ParsedMessage {
     let mut pm = ParsedMessage::default();
     let empty = MessagePart {
@@ -144,9 +162,7 @@ pub fn parse_full(msg: &Message) -> ParsedMessage {
     let mut all = vec![];
     walk(root, &mut all);
     // headers from root
-    for h in root.headers.clone().unwrap_or_default() {
-        pm.headers.insert(h.name.to_lowercase(), h.value.clone());
-    }
+    pm.headers = header_fields(root.headers.clone());
     let get = |n: &str| {
         pm.headers
             .get(&n.to_lowercase())
@@ -174,31 +190,7 @@ pub fn parse_full(msg: &Message) -> ParsedMessage {
     pm.to = parse_addrs(&get("to"));
     pm.cc = parse_addrs(&get("cc"));
 
-    // bodies: prefer html under alternative
-    let mut html: Option<(String, usize)> = None;
-    let mut text: Option<(String, usize)> = None;
-    for p in &all {
-        let mime = p.mime_type.as_deref().unwrap_or("").to_lowercase();
-        let disp_inline = p.filename.as_deref().map(|f| f.is_empty()).unwrap_or(true);
-        if (mime == "text/html" || mime == "text/plain") && disp_inline {
-            if let Some(b) = &p.body {
-                if let Some(d) = &b.data {
-                    let bytes = b64url(d);
-                    // Gmail returns the raw body bytes; honor the part's charset.
-                    // IMAP leaves carry no Content-Type here (mail-parser already
-                    // decoded to UTF-8), so the UTF-8 default is correct there.
-                    let s = decode_body_bytes(&bytes, part_charset(p).as_deref());
-                    let depth = 0;
-                    if mime == "text/html" && html.is_none() {
-                        html = Some((s.clone(), depth));
-                    }
-                    if mime == "text/plain" && text.is_none() {
-                        text = Some((s, depth));
-                    }
-                }
-            }
-        }
-    }
+    let (html, text) = bodies(&all);
     // attachments: filename non-empty OR (has attachmentId and not text part)
     for p in &all {
         let mime = p
@@ -271,18 +263,76 @@ pub fn parse_full(msg: &Message) -> ParsedMessage {
             }
         }
     }
-    if let Some((h, _)) = html {
-        pm.html = Some(h);
-    }
-    if let Some((t, _)) = text {
-        pm.text = Some(t.clone());
-        pm.quoted_from = find_quote(&t);
+    pm.html = html;
+    pm.text = text;
+    if let Some(t) = &pm.text {
+        pm.quoted_from = find_quote(t);
     } else if let Some(h) = &pm.html {
         // extract text-ish for quote detection
         let stripped = strip_tags(h);
         pm.quoted_from = find_quote(&stripped);
     }
     pm
+}
+
+enum Piece {
+    Html(String),
+    Plain(String),
+    File,
+}
+
+/// What is written in a message, as HTML and as plain text. Apple Mail begins a
+/// new part after every picture or file in the text, and all of them count.
+fn bodies(parts: &[&MessagePart]) -> (Option<String>, Option<String>) {
+    let mut pieces = Vec::new();
+    for p in parts {
+        let mime = p.mime_type.as_deref().unwrap_or("").to_lowercase();
+        if mime.starts_with("multipart/") {
+            continue;
+        }
+        let unnamed = p.filename.as_deref().is_none_or(str::is_empty);
+        // Gmail returns the raw body bytes; honor the part's charset. IMAP
+        // leaves carry no Content-Type here (mail-parser already decoded to
+        // UTF-8), so the UTF-8 default is correct there.
+        let text = || {
+            let data = b64url(p.body.as_ref()?.data.as_deref()?);
+            Some(decode_body_bytes(&data, part_charset(p).as_deref()))
+        };
+        pieces.push(match mime.as_str() {
+            "text/html" if unnamed => text().map_or(Piece::File, Piece::Html),
+            "text/plain" if unnamed => text().map_or(Piece::File, Piece::Plain),
+            _ => Piece::File,
+        });
+    }
+    let count = |html: bool| {
+        let of_kind = |p: &&Piece| match p {
+            Piece::Html(_) => html,
+            Piece::Plain(_) => !html,
+            Piece::File => false,
+        };
+        pieces.iter().filter(of_kind).count()
+    };
+    let has_html = count(true) > 0;
+    let more_plain = count(false) > count(true);
+    let (mut html, mut plain): (Vec<String>, Vec<&str>) = (Vec::new(), Vec::new());
+    let mut after_file = false;
+    for (i, piece) in pieces.iter().enumerate() {
+        match piece {
+            Piece::Html(text) => html.push(text.clone()),
+            Piece::Plain(text) => {
+                plain.push(text);
+                // Usually it says the same as the HTML that follows it.
+                let same = matches!(pieces.get(i + 1), Some(Piece::Html(_)));
+                if has_html && !same && (more_plain || after_file) && !text.trim().is_empty() {
+                    html.push(crate::render::text::to_html(text).0);
+                }
+            }
+            Piece::File => {}
+        }
+        after_file = matches!(piece, Piece::File);
+    }
+    let text = (!plain.is_empty()).then(|| plain.join("\n"));
+    (has_html.then(|| html.concat()), text)
 }
 
 /// Declared charset for a part, from its Content-Type header. IMAP leaves carry
@@ -446,6 +496,49 @@ mod tests {
         };
         let parsed = parse_full(&msg);
         assert_eq!(parsed.html.as_deref(), Some("é"));
+    }
+
+    /// Apple Mail cuts a text in two where a picture is.
+    #[test]
+    fn everything_around_a_picture_is_read() {
+        let of = |parts: &[(&str, &str)]| {
+            let mut raw =
+                String::from("From: a@x.com\r\nContent-Type: multipart/mixed; boundary=B\r\n\r\n");
+            for (head, body) in parts {
+                raw.push_str(&format!("--B\r\nContent-Type: {head}\r\n\r\n{body}\r\n"));
+            }
+            raw.push_str("--B--\r\n");
+            let parsed = crate::provider::imap::convert::parse_raw(raw.as_bytes()).unwrap();
+            (
+                parsed.html.unwrap_or_default(),
+                parsed.text.unwrap_or_default(),
+            )
+        };
+        let picture = ("image/png; name=a.png", "png");
+        let (html, text) = of(&[("text/plain", "Before"), picture, ("text/plain", "After")]);
+        assert_eq!(html, "");
+        assert!(text.contains("Before") && text.contains("After"), "{text}");
+
+        let (html, _) = of(&[
+            ("text/html", "<p>Before</p>"),
+            picture,
+            ("text/html", "<p>After</p>"),
+        ]);
+        assert_eq!(html, "<p>Before</p><p>After</p>");
+        let (html, _) = of(&[
+            ("text/plain", "Hello"),
+            ("text/html", "<p>Hello</p>"),
+            ("text/plain", "To unsubscribe, <write> to us"),
+        ]);
+        assert!(html.starts_with("<p>Hello</p>"), "{html}");
+        assert!(html.contains("To unsubscribe, &lt;write&gt;"), "{html}");
+        // The same text twice, in either order, is one text.
+        for parts in [
+            [("text/plain", "Hello"), ("text/html", "<p>Hello</p>")],
+            [("text/html", "<p>Hello</p>"), ("text/plain", "Hello")],
+        ] {
+            assert_eq!(of(&parts).0, "<p>Hello</p>");
+        }
     }
 
     /// What real mail programs write. Each of these came out broken before.

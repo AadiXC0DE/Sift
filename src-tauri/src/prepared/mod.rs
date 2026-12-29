@@ -9,7 +9,7 @@
 mod store;
 
 pub(crate) use store::{count_waiting, ROW_COLUMNS};
-pub use store::{forget, forget_queue, mark_done, of_thread, queued, waiting};
+pub use store::{forget, forget_queue, mark_done, of_thread, queued, replies, waiting};
 
 pub use crate::ai::background::{Control, Conversation, Step, Today};
 

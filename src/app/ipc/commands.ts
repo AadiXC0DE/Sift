@@ -133,6 +133,8 @@ export const api = {
   outbox_retry: (a: { opId: number; acknowledgeDuplicateRisk?: boolean }) =>
     call<OutboxOp>('outbox_retry', a),
   drafts_get: (a: { localId: string }) => call<Draft>('drafts_get', a),
+  /** Download the files that were attached somewhere else. Returns all of them. */
+  drafts_files: (a: { localId: string }) => call<AttachmentRef[]>('drafts_files', a),
   drafts_list: (a: { accountIds: string[]; cursor?: string; limit?: number }) =>
     call<DraftPage>('drafts_list', a),
   /** Answers in one conversation that were begun and not sent. */

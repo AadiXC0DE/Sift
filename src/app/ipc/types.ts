@@ -1,5 +1,10 @@
 // DTO mirror of src-tauri/src/dto.rs - check-dto-sync.ts enforces field parity.
+import type { ReplyIdea } from '../../features/ai/ipc';
+import type { OwnAddress } from '../../features/addresses/ipc';
+
+import type { Card } from '../../features/at-hand/ipc';
 import type { StepKind } from '../../features/actions/steps';
+import type { LogEntry } from '../../features/rules/ipc';
 import type { Theme } from '../../features/themes/theme';
 
 export interface Account {
@@ -18,6 +23,8 @@ export interface Account {
   signature_html?: string | null;
   /** Rust `granted_scope`: what Google actually granted; gates permanent deletion. */
   grantedScope?: string | null;
+  /** The others it writes from. */
+  addresses?: OwnAddress[];
 }
 
 /**
@@ -142,6 +149,8 @@ export interface InboxTab {
   query: string;
   /** Instead of a search: what belongs in it, for the user's AI to decide. */
   words?: string;
+  /** New mail in it comes without a notification. */
+  quiet?: boolean;
 }
 /** Reusable text the composer inserts with `;name`. */
 export interface Snippet {
@@ -177,6 +186,8 @@ export interface ThreadRow {
   /** Who is waited for, when that is known. */
   waiting?: 'you' | 'them';
   serverOnly?: boolean;
+  /** The organization whose logo it may carry. See features/faces. */
+  face?: string;
 }
 export interface ThreadsPage {
   rows: ThreadRow[];
@@ -307,6 +318,10 @@ export interface MessageMeta {
   attachments: AttachmentMeta[];
   bodyState: 'none' | 'fetched' | 'error';
   listUnsubscribe?: ListUnsub;
+  /** The organization whose logo it may carry. */
+  face?: string;
+  /** Which of several own addresses an answer goes out from. */
+  replyFrom?: string;
 }
 export interface ThreadDetail {
   accountId: string;
@@ -315,9 +330,15 @@ export interface ThreadDetail {
   labelIds: string[];
   messages: MessageMeta[];
   /** Ready before the conversation was opened, if nothing newer has arrived. */
-  prepared?: { replies: { label: string; text: string }[]; waiting: boolean };
+  prepared?: { replies: ReplyIdea[]; waiting: boolean };
   /** The tab in words it is in, and why. */
   inTab?: { tabId: string; name: string; reason: string; byUser: boolean };
+  /** Codes, parcels, trips, bookings and bills, each on its message. */
+  atHand?: Card[];
+  /** What the user's rules did here, each with its reason. */
+  rules?: LogEntry[];
+  /** Replies a rule had written, under the name of the rule. */
+  ruleReplies?: ReplyIdea[];
 }
 export interface MessageBody {
   messageId: string;
@@ -386,7 +407,10 @@ export interface AttachmentRef {
   name: string;
   mime: string;
   size: number;
+  /** Empty until it was downloaded. */
   path: string;
+  /** Where in Gmail it is from, when it was attached on a phone or on the web. */
+  gmail?: { messageId: string; partId: string };
 }
 export type ActionKind =
   | { kind: 'archive' }
@@ -510,6 +534,7 @@ export interface Draft {
 export interface OnTheWay {
   accountId: string;
   localId: string;
+  fromEmail?: string | null;
   opId: number;
   /** `waiting` can be undone, `sending` can't, `sent` is with Gmail. */
   state: 'waiting' | 'sending' | 'sent';
@@ -589,6 +614,8 @@ export interface Settings {
   density: string;
   readingPane: string;
   avatarsInList: boolean;
+  /** Logos of organizations, each fetched from its own site. */
+  showLogos: boolean;
   snippetLines: number;
   sidebarLabels: string;
   messageFont: string;
@@ -637,6 +664,8 @@ export interface Settings {
   updatesLastCheckVersion: string;
   /** P11.1: why the last check failed, empty when it did not. */
   updatesLastCheckError: string;
+  /** Codes, parcels, trips, bookings and bills are looked for in mail. */
+  atHand: boolean;
 }
 export const defaultSettings: Settings = {
   theme: 'system',
@@ -648,6 +677,7 @@ export const defaultSettings: Settings = {
   density: 'default',
   readingPane: 'right',
   avatarsInList: true,
+  showLogos: true,
   snippetLines: 1,
   sidebarLabels: 'collapse',
   messageFont: 'system',
@@ -683,6 +713,7 @@ export const defaultSettings: Settings = {
   updatesLastCheckState: '',
   updatesLastCheckVersion: '',
   updatesLastCheckError: '',
+  atHand: true,
 };
 
 /** What Sift does without its window. */

@@ -5,11 +5,15 @@ import { findPlaceholders } from '../ai/answer';
 import { formatBytes } from '../../lib/bytes';
 import { WriteBar } from './WriteBar';
 import { PromptAnchor, closePrompt, openPrompt, promptElement } from './promptAnchor';
+import { ai, type AiFact } from '../ai/ipc';
+import { FactLine } from '../facts/FactLine';
+import { Facts, factsIn, setFacts } from './facts';
 import { Ghosts, ghostText, hasGhost, showGhost, typed } from './ghost';
 import { useGhost } from './useGhost';
 import { TextSelection } from '@tiptap/pm/state';
 import { findText, LiveRange, ownRange } from './ownText';
 import { AiError } from '../ai/AiError';
+import { isWaiting, useDraftFiles } from './useDraftFiles';
 import { OfferTimes } from '../calendar/OfferTimes';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
 import { sendToast, undoSend } from '../on-the-way/onTheWay';
@@ -46,7 +50,15 @@ import { useSettings } from '../../stores/settingsStore';
 import { useUi } from '../../stores/uiStore';
 import { useView } from '../../stores/viewStore';
 import { firstInvalid, mergeRecipients, parseAddressList } from './recipients';
-import { SignatureBlock, applySignature, composedBodyHtml, signatureSource } from './signature';
+import { FromRow, type From } from '../addresses/FromRow';
+import { ownAddresses, senderOf } from '../addresses/senders';
+import {
+  SignatureBlock,
+  applySignature,
+  composedBodyHtml,
+  signatureSource,
+  swapSignature,
+} from './signature';
 import { basename, errorReason, stagingFailureMessage, useNativeDropListener } from './attachDrop';
 import { escapeHtml, htmlToPlainText, ownWords } from './plainText';
 import { readLastSender, rememberLastSender, resolveComposeAccount } from './composeAccount';
@@ -99,6 +111,7 @@ export function ComposerSheet({
   write,
   suggested,
   chosen,
+  facts: chosenFacts,
   offer = false,
   schedule: choosesTime = false,
   onClose,
@@ -127,7 +140,15 @@ export function ComposerSheet({
   const [showCc, setShowCc] = useState(false);
   const [showBcc, setShowBcc] = useState(false);
   const [subject, setSubject] = useState('');
+  /** The account it is written from, and which of its addresses. */
   const [from, setFrom] = useState('');
+  const [fromEmail, setFromEmail] = useState('');
+  const fromEmailRef = useRef('');
+  const writeFrom = useCallback((next: From) => {
+    fromEmailRef.current = next.email;
+    setFrom(next.accountId);
+    setFromEmail(next.email);
+  }, []);
   const [activeMode, setActiveMode] = useState(mode);
   const [atts, setAtts] = useState<AttachmentRef[]>([]);
   const [pending, setPending] = useState<{ path: string; name: string }[]>([]);
@@ -205,62 +226,47 @@ export function ComposerSheet({
   /** True once the body may be typed into: a late fetch cannot land after this. */
   const readyRef = useRef(false);
 
-  const accountEmail = useCallback((id: string) => accounts.find((a) => a.id === id)?.email, [accounts]);
-  /**
-   * Every address this installation owns. The sending account is the verified
-   * identity that matters, and the other configured accounts are the user's
-   * addresses too — a reply-all must never address them.
-   */
-  const identitiesOf = useCallback(
-    (id: string): string[] => {
-      const emails = accounts.map((a) => a.email);
-      const own = accounts.find((x) => x.id === id)?.email;
-      return own && !emails.includes(own) ? [own, ...emails] : emails;
-    },
-    [accounts],
-  );
+  /** A stored draft without an address is from the main one. */
+  const mainEmail = useCallback((id: string) => accounts.find((a) => a.id === id)?.email ?? '', [accounts]);
 
   const queueRef = useRef<DraftSaveQueue | null>(null);
-  const startQueue = useCallback(
-    (initial?: Draft) => {
-      if (queueRef.current) return queueRef.current;
-      queueRef.current = new DraftSaveQueue({
-        localId: localIdRef.current,
-        initial,
-        debounceMs: AUTOSAVE_MS,
-        onStatus: setSaveStatus,
-        build: () => ({
-          ...idFields.current,
-          fromEmail: accountEmail(idFields.current.accountId),
-          mode: modeRef.current,
-          toJson: recipientRef.current.to,
-          ccJson: recipientRef.current.cc,
-          bccJson: recipientRef.current.bcc,
-          subject: subjectRef.current,
-          // Never a half-written draft: what was there before counts until it is done.
-          bodyHtml: heldHtml.current ?? editorRef.current?.getHTML() ?? '',
-          attachmentsJson: attsRef.current,
-        }),
-        save: async (draft) => {
-          try {
-            return await api.drafts_upsert({
-              draft,
-              expectedRevision: queueRef.current?.acknowledgedRevision ?? 0,
-            });
-          } catch (e) {
-            const err = readSiftError(e);
-            if (err.code === 'draft_queued') {
-              if (!leftRef.current) toast.error(err.message);
-              leftRef.current = err.message;
-            }
-            throw e;
+  const startQueue = useCallback((initial?: Draft) => {
+    if (queueRef.current) return queueRef.current;
+    queueRef.current = new DraftSaveQueue({
+      localId: localIdRef.current,
+      initial,
+      debounceMs: AUTOSAVE_MS,
+      onStatus: setSaveStatus,
+      build: () => ({
+        ...idFields.current,
+        fromEmail: fromEmailRef.current || undefined,
+        mode: modeRef.current,
+        toJson: recipientRef.current.to,
+        ccJson: recipientRef.current.cc,
+        bccJson: recipientRef.current.bcc,
+        subject: subjectRef.current,
+        // Never a half-written draft: what was there before counts until it is done.
+        bodyHtml: heldHtml.current ?? editorRef.current?.getHTML() ?? '',
+        attachmentsJson: attsRef.current,
+      }),
+      save: async (draft) => {
+        try {
+          return await api.drafts_upsert({
+            draft,
+            expectedRevision: queueRef.current?.acknowledgedRevision ?? 0,
+          });
+        } catch (e) {
+          const err = readSiftError(e);
+          if (err.code === 'draft_queued') {
+            if (!leftRef.current) toast.error(err.message);
+            leftRef.current = err.message;
           }
-        },
-      });
-      return queueRef.current;
-    },
-    [accountEmail],
-  );
+          throw e;
+        }
+      },
+    });
+    return queueRef.current;
+  }, []);
 
   /** All there is in the message, to tell whether anything was changed. */
   const contentKey = useCallback(
@@ -286,12 +292,14 @@ export function ComposerSheet({
   const heldHtml = useRef<string | null>(null);
   const placeholder = useRef('Write…');
   const ghostKey = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  const dismissGhost = useRef(() => {});
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: false, link: { openOnClick: false } }),
       Placeholder.configure({ placeholder: () => placeholder.current }),
       PromptAnchor,
       Ghosts.configure({ onKey: (e) => ghostKey.current(e) }),
+      Facts,
       SignatureBlock,
       QuoteBlock,
       ForwardBlock,
@@ -301,6 +309,7 @@ export function ComposerSheet({
     content: prefill?.body ? textToHtml(prefill.body) : '',
     editable: false,
     editorProps: {
+      attributes: { 'aria-label': 'Message' },
       // Plain-text mode never lets pasted markup carry formatting in.
       transformPastedHTML: (html) => (plainRef.current ? escapeHtml(htmlToPlainText(html)) : html),
       // A click on the empty part below goes on with the text, not after the
@@ -369,18 +378,23 @@ export function ComposerSheet({
         enabledIds,
         lastSender: readLastSender(),
       });
-    if (id) setFrom(id);
-  }, [activeMode, from, accounts, accountScope, enabledIds, prefill]);
+    const sender = senderOf(accounts, id);
+    if (sender) writeFrom(sender);
+  }, [activeMode, from, accounts, accountScope, enabledIds, prefill, writeFrom]);
 
   useEffect(() => {
     idFields.current = { ...idFields.current, accountId: from };
   }, [from]);
 
-  const changeFrom = (id: string) => {
-    setFrom(id);
-    rememberLastSender(id);
-    sigAppliedRef.current = id;
-    if (editor && quoted !== 'loading') applySignature(editor, signatureSource(accounts, id));
+  const changeFrom = (next: From) => {
+    const before = signatureSource(accounts, from, fromEmail);
+    writeFrom(next);
+    idFields.current = { ...idFields.current, accountId: next.accountId };
+    rememberLastSender(next.accountId);
+    sigAppliedRef.current = next.accountId;
+    if (editor && quoted !== 'loading') {
+      swapSignature(editor, before, signatureSource(accounts, next.accountId, next.email));
+    }
     markChanged();
   };
 
@@ -392,8 +406,8 @@ export function ComposerSheet({
     if (!editor || !from || !accounts.length || sigAppliedRef.current === from) return;
     if (!contentReadyRef.current) return;
     sigAppliedRef.current = from;
-    applySignature(editor, signatureSource(accounts, from));
-  }, [editor, from, accounts]);
+    applySignature(editor, signatureSource(accounts, from, fromEmail));
+  }, [editor, from, fromEmail, accounts]);
 
   // ---- reopening a stored draft (P5.2) -----------------------------------
   useEffect(() => {
@@ -414,7 +428,7 @@ export function ComposerSheet({
         setShowBcc((d.bccJson ?? []).length > 0);
         setSubject(d.subject ?? '');
         subjectRef.current = d.subject ?? '';
-        setFrom(d.accountId);
+        writeFrom({ accountId: d.accountId, email: d.fromEmail || mainEmail(d.accountId) });
         setActiveMode(d.mode || mode);
         setScheduled(scheduledFor(d));
         attsRef.current = d.attachmentsJson ?? [];
@@ -492,8 +506,11 @@ export function ComposerSheet({
           return;
         }
         setParent(p);
-        setFrom(detail.accountId);
-        const identities = identitiesOf(detail.accountId);
+        // From the address it came to. Only the user changes that afterwards.
+        const sender =
+          senderOf(accounts, detail.accountId, p.replyFrom) ?? senderOf(accounts, detail.accountId);
+        writeFrom(sender ?? { accountId: detail.accountId, email: '' });
+        const identities = ownAddresses(accounts);
         if (mode === 'forward') {
           setSubject(forwardSubject(p.subject));
           subjectRef.current = forwardSubject(p.subject);
@@ -541,7 +558,7 @@ export function ComposerSheet({
           delay = Math.min(delay * 2, 800);
         }
         if (cancelled) return;
-        const raw = signatureSource(accounts, detail.accountId);
+        const raw = sender?.signature ?? '';
         const available = !!body && body.state === 'ready' && !!(body.html || body.text);
         const block = available
           ? mode === 'forward'
@@ -762,6 +779,10 @@ export function ComposerSheet({
   }, [choosesTime, bodyReady]);
 
   // ---- attachments -------------------------------------------------------
+  const fromGmail = useDraftFiles(localIdRef.current, atts, (next) => {
+    attsRef.current = next(attsRef.current);
+    setAtts(attsRef.current);
+  });
   const stage = async (paths: string[]) => {
     if (!paths.length) return;
     const batch = paths.map((p) => ({ path: p, name: basename(p) }));
@@ -938,6 +959,11 @@ export function ComposerSheet({
     gaps.current = [...new Set([...gaps.current, ...findPlaceholders(text)])];
     markChanged();
   };
+  /** The message as the AI wrote it, to learn from what becomes of it. */
+  const fromAi = useRef('');
+  const mark = (facts: AiFact[]) => {
+    if (editor && !editor.isDestroyed) setFacts(editor, facts);
+  };
   const completes = useAi((s) => s.status?.complete === true);
   const ghost = useGhost({
     editor,
@@ -945,11 +971,18 @@ export function ComposerSheet({
     replying,
     whileWriting: completes,
     context: draftContext,
-    onWritten: written,
+    onWritten: (text, whole) => {
+      if (whole) fromAi.current = text;
+      written(text);
+    },
+    onFacts: mark,
   });
   placeholder.current = canWrite && replying ? 'Write, or press Tab for a suggestion' : 'Write…';
   ghostKey.current = ghost.onKey;
+  dismissGhost.current = ghost.dismiss;
   const offered = editor ? ghostText(editor) : '';
+  // Also of what is on offer: it is read before it is taken.
+  const shownFacts = editor ? factsIn(editor, offered) : [];
   useEffect(() => {
     setLayer('ghost', offered !== '' || ghost.asking, ghost.dismiss);
   }, [offered, ghost.asking, ghost.dismiss, setLayer]);
@@ -963,14 +996,18 @@ export function ComposerSheet({
       setTimeout(() => {
         if (editor.isDestroyed) return;
         new LiveRange(editor, ownRange(editor.state.doc)).finish(chosen);
+        fromAi.current = chosen;
+        mark(chosenFacts ?? []);
         written(chosen);
       }, 0);
     } else if (canWrite && (suggested || write !== undefined)) {
       began.current = true;
       setTimeout(() => {
         if (editor.isDestroyed) return;
-        if (suggested) showGhost(editor, suggested);
-        else ghost.ask(write);
+        if (suggested) {
+          showGhost(editor, suggested);
+          mark(chosenFacts ?? []);
+        } else ghost.ask(write);
       }, 0);
     }
     // Once, when the message can be written.
@@ -995,7 +1032,7 @@ export function ComposerSheet({
       setShowBcc((d.bccJson ?? []).length > 0);
       setSubject(d.subject ?? '');
       subjectRef.current = d.subject ?? '';
-      setFrom(d.accountId);
+      writeFrom({ accountId: d.accountId, email: d.fromEmail || mainEmail(d.accountId) });
       attsRef.current = d.attachmentsJson ?? [];
       setAtts(d.attachmentsJson ?? []);
       idFields.current = {
@@ -1015,7 +1052,7 @@ export function ComposerSheet({
       q.adopt(d);
       setSaveStatus('saved');
     },
-    [startQueue],
+    [startQueue, mainEmail, writeFrom],
   );
 
   /**
@@ -1134,6 +1171,9 @@ export function ComposerSheet({
       const { opId } = handle;
       setSending(false);
       setScheduleOpen(false);
+      if (fromAi.current && editor && !editor.isDestroyed) {
+        void ai.draftSent(from, fromAi.current, typed(editor.state.doc)).catch(() => {});
+      }
       // Gmail-like: the box closes as soon as the send is queued. The outbox
       // owns delivery from here and Undo lives in the toast, so a sent mail
       // never leaves a stale composer behind.
@@ -1311,6 +1351,11 @@ export function ComposerSheet({
         // A surface above the composer (a menu or popover opened from it) owns
         // this Escape; only the composer's own layers/sheet react to it (P9.5).
         if (topSurface()?.owner !== 'compose') return;
+        // An offer is on screen a moment before this component knows of it.
+        const offers = editorRef.current && hasGhost(editorRef.current);
+        if (offers && !layers.current.has('ghost')) {
+          layers.current.set('ghost', () => dismissGhost.current());
+        }
         // The innermost dismissible layer closes first; the next Escape closes
         // the sheet itself, after the pending draft has been flushed.
         if (layers.current.size) {
@@ -1384,21 +1429,6 @@ export function ComposerSheet({
               void startQueue().retry();
             }}
           />
-          {accounts.length > 1 && (
-            <select
-              value={from}
-              onChange={(e) => changeFrom(e.target.value)}
-              aria-label="From account"
-              disabled={locked}
-              className="sift-select"
-            >
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.email}
-                </option>
-              ))}
-            </select>
-          )}
           <button
             type="button"
             onClick={() => void close()}
@@ -1417,6 +1447,12 @@ export function ComposerSheet({
             onCancel={() => void unschedule()}
           />
         )}
+
+        <FromRow
+          from={{ accountId: from, email: fromEmail }}
+          disabled={locked || quoted === 'loading'}
+          onChange={changeFrom}
+        />
 
         {FIELDS.map((field) =>
           field === 'to' || (field === 'cc' ? showCc : showBcc) ? (
@@ -1650,7 +1686,13 @@ export function ComposerSheet({
                 editor={editor}
                 replying={replying}
                 context={draftContext}
-                onDone={written}
+                onDone={(text, facts) => {
+                  if (text && facts) {
+                    fromAi.current = text;
+                    mark(facts);
+                  }
+                  written(text);
+                }}
                 onBusy={setWriting}
                 onClose={() => {
                   setWriteOpen(false);
@@ -1691,6 +1733,12 @@ export function ComposerSheet({
             />
           )}
         </div>
+
+        {(ghost.searches.length > 0 || shownFacts.length > 0) && (
+          <div className="sift-compose-facts">
+            <FactLine facts={shownFacts} searches={ghost.searches} />
+          </div>
+        )}
 
         {activeMode === 'forward' && forwardedMeta.length > 0 && (
           <div
@@ -1743,8 +1791,12 @@ export function ComposerSheet({
             aria-label="Attachments"
           >
             {atts.map((a, i) => (
-              <span key={`${a.path}:${i}`} style={chipStyle}>
-                <Paperclip size={12} />
+              <span
+                key={`${a.path}:${i}`}
+                style={isWaiting(a) ? { ...chipStyle, opacity: 0.7 } : chipStyle}
+                aria-busy={(isWaiting(a) && !fromGmail.error) || undefined}
+              >
+                {isWaiting(a) && !fromGmail.error ? <Spinner size={12} /> : <Paperclip size={12} />}
                 {a.name}
                 <span style={{ color: 'var(--fg-3)' }}>{formatBytes(a.size)}</span>
                 <button
@@ -1765,6 +1817,14 @@ export function ComposerSheet({
             ))}
             {atts.length > 1 && (
               <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>{formatBytes(attsSize)} in total</span>
+            )}
+            {fromGmail.error && (
+              <span role="alert" style={{ flexBasis: '100%', fontSize: 12, color: 'var(--fg-2)' }}>
+                Not every file of this draft is here yet. {fromGmail.error}{' '}
+                <button className="sift-link" onClick={fromGmail.retry}>
+                  Try again
+                </button>
+              </span>
             )}
           </div>
         )}

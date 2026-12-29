@@ -183,7 +183,7 @@ export function DraftsList({
           <DraftRow
             key={`${draft.accountId}:${draft.localId}`}
             draft={draft}
-            accountEmail={emailByAccount.get(draft.accountId) ?? draft.fromEmail ?? draft.accountId}
+            accountEmail={draft.fromEmail || emailByAccount.get(draft.accountId) || draft.accountId}
             onOpen={onOpenDraft}
           />
         ))}

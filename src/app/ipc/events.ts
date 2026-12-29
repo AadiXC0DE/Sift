@@ -16,6 +16,7 @@ export const SiftEvents = [
   'auth:expired',
   'connectivity:state',
   'notify:new-mail',
+  'outbox:moved',
   'snooze:woke',
   'update:available',
   'net:state',

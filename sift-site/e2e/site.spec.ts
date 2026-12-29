@@ -89,7 +89,7 @@ test('the app runs in the page, can be used and shown around, and takes on a the
   await play('do');
   await play('ask');
   await done('ask');
-  await expect(app.getByText('It can miss things')).toBeVisible();
+  await expect(app.getByText('added up by Sift')).toBeVisible();
   await play('meet');
   await done('meet');
   await expect(app.locator('.sift-cite').first()).toBeVisible();
@@ -100,6 +100,24 @@ test('the app runs in the page, can be used and shown around, and takes on a the
     .toBe(
       await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),
     );
+});
+
+test('what is in a message ends up on its card, and a sum follows its lines', async ({ page }) => {
+  await page.goto('/');
+  const picks = page.locator('.picks');
+  await picks.scrollIntoViewIfNeeded();
+  await picks.getByRole('button', { name: 'A flight' }).click();
+  const card = picks.locator('article:not([hidden]) .picks-card');
+  await expect(card).toContainText('K7PWQX');
+  await expect(picks.locator('.picks-flying')).toHaveCount(0);
+  for (const part of await card.locator('[data-part]').all()) await expect(part).toHaveCSS('opacity', '1');
+
+  const paid = page.locator('.paid');
+  await expect(paid.locator('output')).toHaveText('€2,637.50');
+  await paid.getByRole('button', { name: /^Brochure/ }).click();
+  await expect(paid.locator('output')).toHaveText('€6,537.50');
+  await paid.getByRole('button', { name: /^Posters/ }).click();
+  await expect(paid.locator('output')).toHaveText('€4,697.50');
 });
 
 test('a small screen gets pictures and never loads the app', async ({ page }) => {

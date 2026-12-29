@@ -30,6 +30,7 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'list', action: 'label', title: 'Label', section: 'Conversations' },
   { scope: 'list', action: 'move', title: 'Move to a label', section: 'Conversations' },
   { scope: 'global', action: 'undo', title: 'Undo', section: 'Conversations' },
+  { scope: 'global', action: 'copyCode', title: 'Copy the newest code', section: 'Conversations' },
 
   { scope: 'thread', action: 'reply', title: 'Reply', section: 'Reading' },
   { scope: 'thread', action: 'draftReply', title: 'Suggest a reply', section: 'Reading' },

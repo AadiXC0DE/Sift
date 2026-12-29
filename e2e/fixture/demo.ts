@@ -4,7 +4,9 @@
  */
 import mail from '../../src-tauri/assets/demo-mail.json';
 import type { Address, AttachmentMeta } from '../../src/app/ipc/types';
+import { ownAddress } from './addresses';
 import { demoListMail } from './cleanup';
+import { faceOf } from './faces';
 import { account, FIXED_NOW, label, seedDatabase, type FixtureDb, type FixtureMessage } from './dataset';
 
 const HOUR = 3_600_000;
@@ -26,9 +28,25 @@ interface DemoMessage {
 
 const person = ([n, e]: string[]): Address => ({ n, e });
 const plain = (html: string): string =>
-  (new DOMParser().parseFromString(html.replace(/<\/(p|li|td)>/g, ' $&'), 'text/html').body.textContent ?? '')
+  (
+    new DOMParser().parseFromString(html.replace(/<\/(p|li|td|h1)>/g, ' $&'), 'text/html').body.textContent ??
+    ''
+  )
     .replace(/\s+/g, ' ')
     .trim();
+
+/** The days that are counted from today, as `demo.rs` writes them, without what is only for programs. */
+const dated = (html: string): string =>
+  html
+    .replace(/^<script[^]*?<\/script>/, '')
+    .replace(/\[\[([+-]\d+) (\w+)\]\]/g, (_, days: string, form: string) => {
+      const now = new Date();
+      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + Number(days));
+      const part = (options: Intl.DateTimeFormatOptions) => date.toLocaleDateString('en-GB', options);
+      return form === 'long'
+        ? part({ day: 'numeric', month: 'long', year: 'numeric' })
+        : `${part({ weekday: 'long' })} ${part({ day: 'numeric', month: 'long' })}`;
+    });
 
 export function demoDatabase(): FixtureDb {
   const db = { ...seedDatabase('empty'), scenario: 'demo' as const };
@@ -36,6 +54,7 @@ export function demoDatabase(): FixtureDb {
   db.accounts = mail.accounts.map((a, i) => ({
     ...account(a.id, a.email, a.name, a.color, i),
     signature_html: a.signature || null,
+    addresses: (a.addresses ?? []).map(({ email, ...more }) => ownAddress(email, more)),
   }));
   const messages = (mail.messages as DemoMessage[]).map((m): FixtureMessage => {
     const attachments: AttachmentMeta[] = (m.attachments ?? []).map((a, i) => ({
@@ -46,7 +65,8 @@ export function demoDatabase(): FixtureDb {
       isInline: false,
       downloaded: true,
     }));
-    const text = plain(m.html);
+    const html = dated(m.html);
+    const text = plain(html);
     return {
       id: m.id,
       threadId: m.thread,
@@ -66,7 +86,7 @@ export function demoDatabase(): FixtureDb {
       hasAttachments: attachments.length > 0,
       attachments,
       bodyState: 'fetched' as const,
-      html: m.html,
+      html,
       text,
       ...(m.list
         ? { listUnsubscribe: { url: `https://${m.from[1].split('@')[1]}/leave`, oneClick: true } }
@@ -91,6 +111,10 @@ export function demoDatabase(): FixtureDb {
       isStarred: own.some((m) => m.isStarred),
       hasAttachments: own.some((m) => m.hasAttachments),
       labelIds: [...new Set(own.flatMap((m) => m.labelIds))],
+      ...faceOf(
+        own.find((m) => !m.isSentByMe)?.from.e ?? '',
+        own.flatMap((m) => m.labelIds),
+      ),
       ...(snooze ? { snoozedUntil: FIXED_NOW + snooze.hours * HOUR } : {}),
       searchText: `${last.subject} ${own.map((m) => `${m.from.n} ${m.text}`).join(' ')}`.toLowerCase(),
       files: (mail.messages as DemoMessage[])

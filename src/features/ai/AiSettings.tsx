@@ -11,6 +11,7 @@ import { aiName, useAi } from './aiStore';
 import { ChatGptMark } from './ChatGptMark';
 import { OtherApps } from './OtherApps';
 import { PrepareSettings } from '../prepared/PrepareSettings';
+import { Lessons } from './Lessons';
 import { useAiRun } from './useAiRun';
 import { ai, type AiConnection, type AiModel, type AiStatus } from './ipc';
 
@@ -411,6 +412,12 @@ function Connected({ status }: { status: AiStatus }) {
         on={status.followUps}
         onChange={(followUps) => void update({ followUps })}
       />
+      <OnOff
+        title="Remember what I said I would do"
+        text="Reads your newest message in each conversation. What you promised is in For you until it’s done. It counts towards the same daily limit."
+        on={status.promises}
+        onChange={(promises) => void update({ promises })}
+      />
 
       <label className="sift-ai-style">
         How you write
@@ -452,8 +459,16 @@ function Connected({ status }: { status: AiStatus }) {
         {describe.error && <AiError error={describe.error} onRetry={() => void describeStyle()} />}
       </div>
 
+      <OnOff
+        title="Learn from what I change"
+        text="When you change a text before sending it, both are compared after a few times."
+        on={status.learn}
+        onChange={(learn) => void update({ learn })}
+      />
+      <Lessons learning={status.learn} />
+
       <p>
-        {status.prepareInbox || status.complete || status.followUps
+        {status.prepareInbox || status.complete || status.followUps || status.promises || status.learn
           ? 'Other than for what is on above, nothing'
           : 'Nothing'}{' '}
         goes to {aiName(provider)} until you ask for something, and no mail is ever sent without your yes.{' '}

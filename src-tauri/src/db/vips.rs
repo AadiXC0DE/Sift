@@ -168,6 +168,19 @@ impl Db {
         .await
     }
 
+    /// Whether a message is there and nobody has read it.
+    pub async fn notify_unread(&self, message: &crate::dto::MessageRef) -> Result<bool> {
+        let key = [message.account_id.clone(), message.message_id.clone()];
+        self.read(move |c| {
+            Ok(c.query_row(
+                "SELECT EXISTS(SELECT 1 FROM messages WHERE account_id=? AND id=? AND is_unread=1)",
+                key,
+                |r| r.get(0),
+            )?)
+        })
+        .await
+    }
+
     /// The dock badge count: unread threads in the Inbox, computed with the
     /// exact predicate the sidebar's Inbox count uses (`threads.label_ids`
     /// carrying INBOX, excluding Trash and Junk). Rust owns this number so the
@@ -197,8 +210,7 @@ impl Db {
                 }
             }
             let sql = format!(
-                "SELECT COUNT(*) FROM threads t, json_each(t.label_ids) \
-                 WHERE value='INBOX' AND t.in_trash=0 AND t.in_spam=0 AND t.unread_count>0 AND {where_sql}"
+                "SELECT COALESCE(sum(t.unread),0) FROM label_counts t WHERE t.label_id='INBOX' AND {where_sql}"
             );
             let n: i64 = c.query_row(
                 &sql,

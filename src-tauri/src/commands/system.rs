@@ -75,6 +75,7 @@ async fn manual_refresh(
 ) {
     use crate::provider::{Cursor, PartialOutcome};
     let aid2 = aid.clone();
+    let began = crate::db::now_ms();
     let raw: Option<String> = db
         .accounts_get(&aid)
         .await
@@ -146,8 +147,15 @@ async fn manual_refresh(
             // like an automatic one.
             let state = app.state::<AppState>();
             let host = crate::runtime::RuntimeHost::for_app(&app);
-            crate::runtime::on_partial_synced(&state, &host, &aid2, &changed_threads, &new_inbox)
-                .await;
+            crate::runtime::on_partial_synced(
+                &state,
+                &host,
+                &aid2,
+                &changed_threads,
+                &new_inbox,
+                began,
+            )
+            .await;
             let _ = app.emit(
                 "sync:state",
                 serde_json::json!({ "account_id": aid2, "phase": "done", "done": 0, "total": 0, "total_known": false, "last_error": null }),
@@ -227,37 +235,8 @@ pub async fn labels_list(
     state: State<'_, AppState>,
     account_id: String,
 ) -> Result<Vec<Label>, SiftError> {
-    let mut labels = state
-        .db
-        .labels_list(&account_id)
-        .await
-        .map_err(|e| SiftError::app("db", e.to_string(), false))?;
-    // Live counts from the threads table (spec 6.2): threads carrying the
-    // label, excluding trash/spam; unread counts threads with unread > 0.
-    let counts: std::collections::HashMap<String, (i64, i64)> = state
-        .db
-        .read({
-            let aid = account_id.clone();
-            move |c| -> anyhow::Result<std::collections::HashMap<String, (i64, i64)>> {
-                let mut s = c.prepare(
-                    "SELECT value, COUNT(*), SUM(CASE WHEN t.unread_count>0 THEN 1 ELSE 0 END)                      FROM threads t, json_each(t.label_ids)                      WHERE t.account_id=? AND t.in_trash=0 AND t.in_spam=0 GROUP BY value",
-                )?;
-                let v: Vec<(String, i64, i64)> = s
-                    .query_map(rusqlite::params![aid], |r| {
-                        Ok::<(String, i64, i64), rusqlite::Error>((r.get(0)?, r.get(1)?, r.get(2)?))
-                    })?
-                    .collect::<Result<Vec<(String, i64, i64)>, rusqlite::Error>>()?;
-                Ok(v.into_iter().map(|(k, total, unread)| (k, (total, unread))).collect())
-            }
-        })
-        .await
-        .map_err(|e| SiftError::app("db", e.to_string(), false))?;
-    for l in &mut labels {
-        let (total, unread) = counts.get(&l.id).copied().unwrap_or((0, 0));
-        l.total_count = total;
-        l.unread_count = unread;
-    }
-    Ok(labels)
+    let labels = state.db.labels_with_counts(&account_id).await;
+    labels.map_err(|e| SiftError::app("db", e.to_string(), false))
 }
 
 #[tauri::command]

@@ -41,7 +41,7 @@ pub async fn search(
     if scope == "server" {
         return server_search(&state, &account_ids, &q, limit).await;
     }
-    let page = local::search_page(
+    let mut page = local::search_page(
         &state.db,
         &account_ids,
         &parsed,
@@ -51,6 +51,7 @@ pub async fn search(
     )
     .await
     .map_err(db_error)?;
+    crate::faces::mark(&state.db, &mut page.rows).await;
     Ok(SearchPage {
         rows: page.rows,
         next_cursor: page.next_cursor,
@@ -95,11 +96,12 @@ async fn server_search(
             Err(_) => failed_accounts.push(account_id.clone()),
         }
     }
-    let rows = state
+    let mut rows = state
         .db
         .read(move |conn| local::hydrate(conn, &pairs))
         .await
         .map_err(db_error)?;
+    crate::faces::mark(&state.db, &mut rows).await;
     Ok(SearchPage {
         rows,
         next_cursor: None,

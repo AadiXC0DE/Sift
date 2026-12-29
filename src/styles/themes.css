@@ -157,3 +157,22 @@
   font-size: 13px;
   color: var(--danger-text);
 }
+
+/* The field for a font of the user's own, under the choice it belongs to. */
+.sift-font-other {
+  scroll-margin-bottom: 16px;
+}
+.sift-font-other > span {
+  min-width: 0;
+}
+.sift-font-other > div {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+.sift-font-other .sift-field {
+  width: 220px;
+}
+.sift-font-other [role='alert'] {
+  color: var(--danger-text);
+}

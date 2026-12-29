@@ -1699,6 +1699,7 @@ impl Provider for GmailImapProvider {
             email: self.pool.email(),
             display_name: None,
             is_primary: true,
+            verified: true,
         }])
     }
 

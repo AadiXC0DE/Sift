@@ -6,6 +6,7 @@ import { decodeRfc2047 } from '../../lib/rfc2047';
 import { useAccounts } from '../../stores/accountsStore';
 import { searchFor } from '../../stores/searchStore';
 import { useView } from '../../stores/viewStore';
+import { Avatar } from '../../ui/Avatar';
 import { GhostTextarea, restOf } from '../../ui/GhostTextarea';
 import { IconButton } from '../../ui/IconButton';
 import { Spinner } from '../../ui/Spinner';
@@ -28,6 +29,7 @@ export function PersonCard({
   name,
   person,
   failed,
+  face,
   accountId,
   messageId,
   onClose,
@@ -37,6 +39,8 @@ export function PersonCard({
   person: Person;
   /** Nothing could be looked up. */
   failed: boolean;
+  /** The organization whose logo the message may carry. */
+  face?: string;
   accountId: string;
   /** The message the card is on. */
   messageId: string;
@@ -73,13 +77,16 @@ export function PersonCard({
   return (
     <>
       <header>
-        <h2>{name || person.email}</h2>
-        <p>
-          <span>{person.email}</span>
-          <IconButton tip="Copy address" size="sm" onClick={() => void copy()}>
-            <Copy size={14} />
-          </IconButton>
-        </p>
+        <Avatar email={person.email} name={name} size={36} face={face} />
+        <div>
+          <h2>{name || person.email}</h2>
+          <p>
+            <span>{person.email}</span>
+            <IconButton tip="Copy address" size="sm" onClick={() => void copy()}>
+              <Copy size={14} />
+            </IconButton>
+          </p>
+        </div>
       </header>
       {failed ? (
         <p role="alert">Sift couldn’t look up your mail with them. Close this and try again.</p>

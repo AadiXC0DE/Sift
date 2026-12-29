@@ -4,6 +4,7 @@ import type { GestureTarget } from '../../app/ipc/types';
 import { useUi } from '../../stores/uiStore';
 import { Button } from '../../ui/Button';
 import { dispatchGesture } from '../actions/dispatch';
+import { OldCodes } from '../at-hand/OldCodes';
 import { cleanup, type Sender } from '../cleanup/ipc';
 
 /** Enough mail to tell a habit from a week off. */
@@ -14,8 +15,18 @@ const never = (s: Sender): boolean =>
   s.received >= OFTEN && s.read === 0 && s.inbox > 0 && !s.needed && !s.archivedByRule && !s.unsubscribedAt;
 const idOf = (s: Sender) => `${s.accountId}/${s.key}`;
 
-/** Senders whose mail is never opened. Worked out here, without AI. */
+/** What can go. Worked out here, without AI. */
 export function Tidy({ accountIds }: { accountIds: string[] }) {
+  return (
+    <>
+      <NeverOpened accountIds={accountIds} />
+      <OldCodes accountIds={accountIds} />
+    </>
+  );
+}
+
+/** Senders whose mail is never opened. */
+function NeverOpened({ accountIds }: { accountIds: string[] }) {
   const [senders, setSenders] = useState<Sender[]>([]);
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);

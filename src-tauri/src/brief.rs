@@ -1,7 +1,9 @@
 //! One notification a day, at a time the user chose: what waits for them, who
-//! wrote, and what is first in their calendar. Worked out here, without AI.
+//! wrote, what is due or arrives, and what is first in their calendar. Worked
+//! out here, without AI.
 
 use crate::app_state::AppState;
+use crate::at_hand;
 use crate::calendar::{self, event::Answer, AgendaEvent};
 use crate::db::{now_ms, Db};
 use crate::dto::Settings;
@@ -37,8 +39,17 @@ fn due(now: DateTime<Local>, settings: &Settings, last: Option<&str>) -> bool {
         && last != Some(now.date_naive().to_string().as_str())
 }
 
+/// More than this and nobody reads it.
+const SENTENCES: usize = 3;
+
 /// What it says, or nothing on a day without mail and meetings.
-fn text(waiting: i64, people: i64, events: &[AgendaEvent], hide: bool) -> Option<String> {
+fn text(
+    waiting: i64,
+    people: i64,
+    today: Option<String>,
+    events: &[AgendaEvent],
+    hide: bool,
+) -> Option<String> {
     let many = |n: i64, one: &str, more: &str| match n {
         1 => format!("1 {one}"),
         n => format!("{n} {more}"),
@@ -50,9 +61,11 @@ fn text(waiting: i64, people: i64, events: &[AgendaEvent], hide: bool) -> Option
             many(waiting, "conversation waits", "conversations wait")
         ));
     }
+    let unread = parts.len();
     if people > 0 {
         parts.push(format!("{people} unread from people."));
     }
+    parts.extend(today);
     let mut meetings: Vec<_> = events
         .iter()
         .filter(|e| !e.when.all_day && !matches!(e.answer, Some(Answer::Declined)))
@@ -69,6 +82,10 @@ fn text(waiting: i64, people: i64, events: &[AgendaEvent], hide: bool) -> Option
             (n, false) => format!("{n} meetings, the first at {time}: {}.", first.title),
         });
     }
+    // The app shows how much is unread. What happens today can't wait.
+    if parts.len() > SENTENCES {
+        parts.remove(unread);
+    }
     (!parts.is_empty()).then(|| parts.join(" "))
 }
 
@@ -81,7 +98,9 @@ async fn compose(db: &Db, settings: &Settings) -> Result<Option<String>, SiftErr
         .filter(|id| !settings.notifications_muted_accounts.contains(id))
         .collect();
     let waiting = db.split_counts(&ids).await.map_err(db_error)?.waiting;
-    let people = unread_from_people(db, ids).await.map_err(db_error)?;
+    let people = unread_from_people(db, ids.clone())
+        .await
+        .map_err(db_error)?;
     let zone = calendar::system_zone();
     let end = Local::now()
         .date_naive()
@@ -93,12 +112,10 @@ async fn compose(db: &Db, settings: &Settings) -> Result<Option<String>, SiftErr
         })
         .map_or(now_ms(), |d| d.timestamp_millis());
     let events = calendar::feed::agenda(db, now_ms(), end, zone).await?;
-    Ok(text(
-        waiting,
-        people,
-        &events,
-        settings.notifications_hide_subject,
-    ))
+    let hide = settings.notifications_hide_subject;
+    let mail = at_hand::cards::coming(db, &ids, now_ms(), end, zone).await?;
+    let today = at_hand::cards::today_line(&mail, hide);
+    Ok(text(waiting, people, today, &events, hide))
 }
 
 /// In whichever tab of the inbox they are.
@@ -184,10 +201,45 @@ mod tests {
 
     #[test]
     fn it_says_what_there_is_and_nothing_on_an_empty_day() {
-        assert_eq!(text(0, 0, &[], false), None);
+        assert_eq!(text(0, 0, None, &[], false), None);
         assert_eq!(
-            text(1, 5, &[], false).unwrap(),
+            text(1, 5, None, &[], false).unwrap(),
             "1 conversation waits for you. 5 unread from people."
+        );
+        let parcel = || Some("A parcel arrives.".to_string());
+        assert_eq!(text(0, 0, parcel(), &[], false), parcel());
+    }
+
+    #[test]
+    fn it_never_grows_longer_than_three_sentences() {
+        let start = Local
+            .with_ymd_and_hms(2026, 12, 25, 9, 30, 0)
+            .unwrap()
+            .timestamp_millis();
+        let when = calendar::Times {
+            start,
+            end: start + 1,
+            all_day: false,
+            first_day: String::new(),
+            last_day: String::new(),
+        };
+        let meeting = AgendaEvent {
+            calendar_id: String::new(),
+            uid: String::new(),
+            title: "Standup".into(),
+            when,
+            repeats: None,
+            location: String::new(),
+            join: None,
+            description: String::new(),
+            organizer: None,
+            people: vec![],
+            tentative: false,
+            answer: None,
+        };
+        assert_eq!(
+            text(2, 5, Some("A parcel arrives.".into()), &[meeting], false).unwrap(),
+            "2 conversations wait for you. A parcel arrives. One meeting, at 09:30: Standup."
         );
     }
 }

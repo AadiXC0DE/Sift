@@ -42,8 +42,11 @@ import { ThreadDrafts } from '../drafts/ThreadDrafts';
 import { OnTheWayMessage, OnTheWayReader } from '../on-the-way/OnTheWayMessage';
 import { isOnTheWay, useOnTheWay } from '../on-the-way/onTheWay';
 import { InvitationCard } from '../calendar/InvitationCard';
+import { Cards } from '../at-hand/Cards';
+import { useCards } from '../at-hand/store';
 import { canBeDone, markDone } from '../prepared/done';
 import { InTab, useMoveToTab } from '../tabs/InTab';
+import { DidByRules } from '../rules/DidByRules';
 import { AttachmentStrip } from './AttachmentStrip';
 import { PersonName } from '../people/PersonName';
 import { ABOUT_SENDER, cardId, isMine, usePersonCard } from '../people/personStore';
@@ -115,7 +118,7 @@ export function ThreadView({
   onReply: (
     mode: string,
     context: ComposeContext,
-    start?: Pick<ComposeRequest, 'write' | 'suggested' | 'chosen'>,
+    start?: Pick<ComposeRequest, 'write' | 'suggested' | 'chosen' | 'facts'>,
   ) => void;
   /** A modal overlay (compose, palette, settings) covers the reader. */
   obscured?: boolean;
@@ -175,6 +178,8 @@ export function ThreadView({
     loaded && openThread && loaded.accountId === openThread.accountId && loaded.id === openThread.threadId
       ? loaded
       : null;
+
+  const cards = useCards(detail);
 
   const readTimer = useRef<number | null>(null);
   const onOpenMarkedRef = useRef<string | null>(null);
@@ -431,13 +436,17 @@ export function ThreadView({
   const answersNewest = detail != null && focusMsg === detail.messages.length - 1;
   const reply = (mode: 'reply' | 'reply_all', start?: { write: string }) => {
     if (!replyContext) return;
-    const suggested = start || !answersNewest ? undefined : readyReplies[0]?.text;
-    onReply(mode, replyContext, { suggested, ...start });
+    const ready = start || !answersNewest ? undefined : readyReplies[0];
+    onReply(mode, replyContext, { suggested: ready?.text, facts: ready?.facts, ...start });
   };
   const choose = (n: number) => {
-    const chosen = readyReplies[n]?.text;
+    const chosen = readyReplies[n];
     if (chosen && detail) {
-      onReply('reply', { ...replyContext!, messageId: detail.messages.at(-1)?.id }, { chosen });
+      onReply(
+        'reply',
+        { ...replyContext!, messageId: detail.messages.at(-1)?.id },
+        { chosen: chosen.text, facts: chosen.facts },
+      );
     }
   };
   const summaryOpen =
@@ -733,6 +742,7 @@ export function ThreadView({
           </div>
         )}
         <InTab thread={detail} />
+        <DidByRules thread={detail} />
       </header>
       <div className="sift-reader-body">
         {summaryOpen && aiName && <Summary thread={detail} onClose={() => setSummaryFor('')} />}
@@ -761,8 +771,8 @@ export function ThreadView({
               <div className="sift-message-top">
                 {open && !isMine(m.from.e) ? (
                   <div className="sift-message-head">
-                    <PersonName address={m.from} accountId={detail.accountId} messageId={m.id}>
-                      <Avatar email={m.from.e} name={m.from.n} size={32} />
+                    <PersonName address={m.from} accountId={detail.accountId} messageId={m.id} face={m.face}>
+                      <Avatar email={m.from.e} name={m.from.n} size={32} face={m.face} />
                       <span>{m.from.n ?? m.from.e}</span>
                     </PersonName>
                     <button
@@ -782,7 +792,7 @@ export function ThreadView({
                     aria-expanded={open}
                     data-testid={`msg-${m.id}`}
                   >
-                    <Avatar email={m.from.e} name={m.from.n} size={32} />
+                    <Avatar email={m.from.e} name={m.from.n} size={32} face={m.face} />
                     <span className="sift-message-from" data-unread={m.isUnread || undefined}>
                       <span>{m.from.n ?? m.from.e}</span>
                       {!open && <small>{m.snippet}</small>}
@@ -808,6 +818,7 @@ export function ThreadView({
               {open && (
                 <div className="sift-message-body">
                   <MessageMetaBar accountId={detail.accountId} m={m} />
+                  <Cards accountId={detail.accountId} messageId={m.id} cards={cards} />
                   {/* With the body come the parts an invitation is in. */}
                   {body?.state === 'ready' && (
                     <InvitationCard accountId={detail.accountId} messageId={m.id} />

@@ -37,7 +37,7 @@ export const faqs: Question[] = [
   {
     home: true,
     q: 'Does it use AI?',
-    a: 'Only if you connect one. You can use your ChatGPT plan (also through Codex), your Claude plan through Claude Code, whatever you connected to OpenCode, an Anthropic, OpenAI or Gemini API key, or a model on your own computer. Then it suggests replies in your style, answers questions in search, does what you type into the command palette, and summarizes, translates and prepares you for meetings. Right after you connect it, Sift asks once what it may do by itself: read new mail and have replies ready, offer the next words while you write, and draft follow-ups. Without your yes it gets nothing until you ask for something. You can keep an account out of all of it. People, notifications and newsletters are told apart by simple rules, not AI.',
+    a: 'Only if you connect one. You can use your ChatGPT plan (also through Codex), your Claude plan through Claude Code, whatever you connected to OpenCode, an Anthropic, OpenAI or Gemini API key, or a model on your own computer. Then it suggests replies in your style, answers questions in search, does what you type into the command palette, and adds up what you paid somebody, and summarizes, translates and prepares you for meetings. Right after you connect it, Sift asks once what it may do by itself: read new mail and have replies ready, offer the next words while you write, draft follow-ups, remember what you promised, and learn from what you change. Without your yes it gets nothing until you ask for something. You can keep an account out of all of it. People, notifications and newsletters are told apart by simple rules, not AI.',
   },
   {
     home: true,
@@ -48,6 +48,14 @@ export const faqs: Question[] = [
     home: true,
     q: 'Does the AI send mail by itself?',
     a: 'No. It writes ahead, and everything it has ready is in “For you”, with the full text and who it goes to. It leaves when you press Send, and you can still take it back for some seconds.',
+  },
+  {
+    q: 'Can I trust what the AI writes?',
+    a: 'Check it, and Sift makes that quick. What a text took from your other mail is underlined, and one click shows the sentence it is from. A number that isn’t in that message is marked. In a list of payments every amount has its message behind it, and Sift does the adding up itself.',
+  },
+  {
+    q: 'Can I send from my other addresses?',
+    a: 'Yes. Add them in Settings, Accounts, each with a name and a signature. Gmail has to know them too, under “Send mail as” in its own settings. Replies go out from the address that was written to.',
   },
   {
     q: 'Do senders see that I opened their mail?',
@@ -63,7 +71,7 @@ export const faqs: Question[] = [
   },
   {
     q: 'How do I take my settings to another computer?',
-    a: 'In Settings, Advanced, export your setup: settings, themes, tabs, actions, shortcuts and snippets in one file you can read. It holds no mail, accounts or passwords. Import it on the other computer.',
+    a: 'In Settings, Advanced, export your setup: settings, themes, tabs, rules, actions, shortcuts, snippets, and your addresses with their names and signatures, in one file you can read. It holds no mail and no passwords. Import it on the other computer.',
   },
   {
     q: 'Which calendars work?',

@@ -6,10 +6,14 @@ import { formatRowDate } from '../../lib/dates';
 import { participantsLabel, recipientsLabel } from '../../lib/names';
 import { labelKey, useLabels } from '../../stores/labelsStore';
 import { accentHex } from '../../lib/colors';
+import { useAccounts } from '../../stores/accountsStore';
 import { useSettings } from '../../stores/settingsStore';
 import { decodeRfc2047 } from '../../lib/rfc2047';
+import { ownAddresses } from '../addresses/senders';
+import { isMine } from '../people/personStore';
 import { rowHeightForDensity } from './rowHeight';
 import { rowKey } from './threadWindow';
+import { RowCodeRoom } from '../at-hand/RowCode';
 import { withShortcut } from '../../keymap/format';
 import { useKeymapStore } from '../../keymap/keymapStore';
 import { Archive, BellOff, Clock, Mail, MailOpen, Star, Paperclip, Trash2 } from 'lucide-react';
@@ -37,6 +41,8 @@ interface Props {
   /** Position in the listbox and the size of the list, when known (P9.5). */
   posInSet?: number;
   setSize?: number;
+  /** A code it brought that still works. The list draws the button for it. */
+  code?: string;
   onFocus: () => void;
   onToggleSelect: (e: React.MouseEvent) => void;
   onOpen: () => void;
@@ -120,6 +126,7 @@ export const ThreadRowView = memo(function ThreadRowView({
   hovered,
   posInSet,
   setSize,
+  code,
   onFocus,
   onToggleSelect,
   onOpen,
@@ -140,11 +147,11 @@ export const ThreadRowView = memo(function ThreadRowView({
   // A conversation the reader sent is headed by its recipients, not by the
   // account that sent it (P3.6).
   const sent = row.waiting === 'them' || (row.labelIds.includes('SENT') && !row.labelIds.includes('INBOX'));
-  const recipients = sent && accountLabel ? recipientsLabel(row.participants, [accountLabel]) : null;
+  const own = () => [accountLabel ?? '', ...ownAddresses(useAccounts.getState().accounts)];
+  const recipients = sent && accountLabel ? recipientsLabel(row.participants, own()) : null;
   const headline = recipients ?? participantsLabel(row.participants, 1);
-  const pictured =
-    (recipients && row.participants.find((p) => p.e.toLowerCase() !== accountLabel?.toLowerCase())) ||
-    row.participants[0];
+  // The other side: a picture of the reader says nothing about the conversation.
+  const pictured = row.participants.find((p) => !isMine(p.e)) ?? row.participants[0];
   const people = (
     <span className="sift-row-from" title={`${headline}: ${decodeRfc2047(row.subject)}`}>
       {headline}
@@ -220,10 +227,13 @@ export const ThreadRowView = memo(function ThreadRowView({
         className="sift-row-dot"
         style={unread && showStripe ? { background: accentHex(accountColor ?? 'blue') } : undefined}
       />
-      {avatars && !compact && <Avatar email={pictured?.e ?? '?'} name={pictured?.n} size={30} />}
+      {avatars && !compact && (
+        <Avatar email={pictured?.e ?? '?'} name={pictured?.n} size={30} face={row.face} />
+      )}
       {compact ? (
         <>
           {people}
+          {code && <RowCodeRoom code={code} />}
           {text}
           {flags}
           {date}
@@ -241,6 +251,7 @@ export const ThreadRowView = memo(function ThreadRowView({
             ))}
             {overflow > 0 && <span className="sift-row-date">+{overflow}</span>}
             {flags}
+            {code && <RowCodeRoom code={code} />}
           </div>
           {ownLine && (
             <div>

@@ -12,6 +12,8 @@ import { Button } from '../../ui/Button';
 import { formatShortcut } from '../../keymap/format';
 import { ShortcutList } from '../../keymap/ShortcutList';
 import { platformWords } from '../../lib/platform';
+import { LogosRow } from '../faces/LogosRow';
+import { AccountAddresses } from '../addresses/AccountAddresses';
 import { SCALES } from '../../lib/scale';
 import { SETTINGS_TABS, useUi } from '../../stores/uiStore';
 import { AiSettings } from '../ai/AiSettings';
@@ -22,6 +24,7 @@ import { NotificationSettings } from '../notifications/NotificationSettings';
 import { VipPanel } from '../notifications/VipPanel';
 import { ActionsPanel } from '../own-actions/ActionsPanel';
 import { InboxPanel } from '../tabs/InboxPanel';
+import { FontRow } from '../themes/FontRow';
 import { ThemePicker } from '../themes/ThemePicker';
 import { SnippetsPanel } from '../snippets/SnippetsPanel';
 import { RulesPanel } from '../rules/RulesPanel';
@@ -41,13 +44,14 @@ function SetupRow() {
       useKeymapStore.getState().load(),
       useTabs.getState().load(),
       useSnippets.getState().load(true),
+      useAccounts.getState().refresh(),
     ]);
     toast.success('Your setup is in place');
   };
   return (
     <Row
       label="Your setup"
-      hint="Settings, themes, tabs, actions, shortcuts and snippets, in one file. No mail, accounts or passwords."
+      hint="Settings, themes, tabs, rules, actions, shortcuts, snippets, and your addresses with their signatures, in one file. No mail or passwords."
     >
       <div style={{ display: 'flex', gap: 8 }}>
         <Button
@@ -262,6 +266,7 @@ function AccountSettingsRow({ account }: { account: Account }) {
           </Button>
         </div>
       )}
+      <AccountAddresses account={account} />
     </div>
   );
 }
@@ -366,6 +371,16 @@ export function SettingsDialog({
                   onChange={(v) => void set({ wakeSnoozedUnread: v })}
                 />
               </Row>
+              <Row
+                label="Show codes, parcels, trips and bills"
+                hint="Read from your mail on this computer, without AI. Turned off, Sift forgets them."
+              >
+                <Switch
+                  checked={settings.atHand}
+                  ariaLabel="Show codes, parcels, trips and bills"
+                  onChange={(v) => void set({ atHand: v })}
+                />
+              </Row>
               <BackgroundRows />
               <Button
                 onClick={() => {
@@ -420,17 +435,7 @@ export function SettingsDialog({
                   ))}
                 </div>
               </Row>
-              <Row label="Font">
-                <Segmented
-                  value={settings.uiFont as never}
-                  onChange={(v) => void set({ uiFont: v })}
-                  options={[
-                    { value: 'system', label: 'System' },
-                    { value: 'inter', label: 'Inter' },
-                    { value: 'geist', label: 'Geist' },
-                  ]}
-                />
-              </Row>
+              <FontRow />
               <Row label="Density">
                 <Segmented
                   value={settings.density as never}
@@ -478,6 +483,7 @@ export function SettingsDialog({
               <Row label="Avatars in list">
                 <Switch checked={settings.avatarsInList} onChange={(v) => void set({ avatarsInList: v })} />
               </Row>
+              <LogosRow />
               <Row label="Dark mode for messages">
                 <Segmented
                   value={settings.darkModeEmails as never}

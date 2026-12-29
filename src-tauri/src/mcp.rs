@@ -246,7 +246,13 @@ impl Server {
         match tool {
             "list_accounts" => Ok(json!(accounts
                 .iter()
-                .map(|a| json!({ "address": a.email }))
+                .map(|a| {
+                    let others: Vec<_> = a.addresses.iter().map(|o| &o.email).collect();
+                    match others.is_empty() {
+                        true => json!({ "address": a.email }),
+                        false => json!({ "address": a.email, "also_writes_from": others }),
+                    }
+                })
                 .collect::<Vec<_>>())),
             "search_mail" => {
                 let text = arguments["query"].as_str().unwrap_or("").trim();
@@ -267,15 +273,19 @@ impl Server {
                 Ok(json!(page
                     .rows
                     .iter()
-                    .map(|r| json!({
-                        "conversation": format!("{}/{}", r.account_id, r.id),
-                        "subject": r.subject,
-                        "people": r.participants.iter().map(shown).collect::<Vec<_>>(),
-                        "date": mail::local_date(r.last_message_at),
-                        "messages": r.message_count,
-                        "unread": r.unread_count > 0,
-                        "preview": r.snippet,
-                    }))
+                    .map(|r| {
+                        let (subject, preview) =
+                            crate::ai::secret::without_codes(&r.subject, &r.snippet);
+                        json!({
+                            "conversation": format!("{}/{}", r.account_id, r.id),
+                            "subject": subject,
+                            "people": r.participants.iter().map(shown).collect::<Vec<_>>(),
+                            "date": mail::local_date(r.last_message_at),
+                            "messages": r.message_count,
+                            "unread": r.unread_count > 0,
+                            "preview": preview,
+                        })
+                    })
                     .collect::<Vec<_>>()))
             }
             "read_conversation" => {
@@ -390,7 +400,7 @@ async fn new_draft(
         }
         None => {
             let chosen = match wanted {
-                Some(from) => accounts.iter().find(|a| a.email.eq_ignore_ascii_case(from)),
+                Some(from) => accounts.iter().find(|a| a.is_own(from)),
                 None => accounts.first(),
             };
             let chosen = chosen.ok_or_else(|| {
@@ -399,10 +409,18 @@ async fn new_draft(
             (chosen.id.clone(), None, None)
         }
     };
-    let email = accounts.iter().find(|a| a.id == account);
+    // As in the app: from the address that was asked for, or that it came to.
+    let from = match accounts.iter().find(|a| a.id == account) {
+        None => None,
+        Some(a) => Some(match (wanted.filter(|f| a.is_own(f)), &parent) {
+            (Some(from), _) => a.identity(Some(from)).email,
+            (None, Some(message)) => crate::addresses::reply::of_message(db, a, message).await?,
+            (None, None) => a.writes_from().to_string(),
+        }),
+    };
     let draft = Draft {
         account_id: account,
-        from_email: email.map(|a| a.email.clone()),
+        from_email: from,
         mode: if thread.is_some() { "reply" } else { "new" }.into(),
         thread_id: thread,
         in_reply_to_message_id: parent,
@@ -678,6 +696,43 @@ mod tests {
             .unwrap();
         assert_eq!(sends, 0);
         assert!(last_use(&db).await.unwrap().is_some());
+    }
+
+    /// As in the app: from the address the mail came to, unless one is named.
+    #[tokio::test]
+    async fn a_draft_is_from_the_address_the_mail_came_to() {
+        let (mut s, _dir) = server(true).await;
+        let db = Db::open_beside_app(&s.folder).unwrap();
+        let work = db.accounts_list().await.unwrap()[0].clone();
+        let other = work.addresses[0].email.clone();
+        let (listed, _) = call(&mut s, "list_accounts", json!({})).await;
+        assert!(listed.contains(&other));
+        for (arguments, from) in [
+            (
+                json!({ "conversation": format!("{}/w-billing", work.id) }),
+                &other,
+            ),
+            (
+                json!({ "conversation": format!("{}/w-contract", work.id) }),
+                &work.email,
+            ),
+            (json!({ "from": other, "to": ["a@x.example"] }), &other),
+            (
+                json!({ "from": work.email, "to": ["a@x.example"] }),
+                &work.email,
+            ),
+        ] {
+            let mut arguments = arguments;
+            arguments["body"] = json!("Hello");
+            assert!(!call(&mut s, "create_draft", arguments).await.1);
+            let newest = db.read(|c| {
+                let sql = "SELECT from_email FROM drafts ORDER BY rowid DESC LIMIT 1";
+                Ok(c.query_row(sql, [], |r| r.get::<_, String>(0))?)
+            });
+            assert_eq!(&newest.await.unwrap(), from);
+        }
+        let stranger = json!({ "from": "boss@corp.example", "to": ["a@x.example"], "body": "x" });
+        assert!(call(&mut s, "create_draft", stranger).await.1);
     }
 
     #[tokio::test]

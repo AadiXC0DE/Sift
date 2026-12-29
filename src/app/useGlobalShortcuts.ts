@@ -1,6 +1,7 @@
 import { useAi } from '../features/ai/aiStore';
 import { useEffect } from 'react';
 import { undoLast } from '../features/actions/dispatch';
+import { copyNewestCode } from '../features/at-hand/store';
 import { changeScale } from '../lib/scale';
 import { stepPlace } from '../features/tabs/tabsStore';
 import { showsForYou } from '../features/prepared/state';
@@ -79,6 +80,8 @@ export function runGlobalAction(action: string): void {
       return void api.sync_now().catch(() => {});
     case 'undo':
       return void undoLast();
+    case 'copyCode':
+      return void copyNewestCode();
   }
 }
 

@@ -9,6 +9,9 @@ import type {
   AiOutput,
   AiStatus,
   AiTask,
+  Lesson,
+  AiSource,
+  Ledger,
 } from '../../src/features/ai/ipc';
 import { preparedToday } from './prepared';
 import type { Channel } from './tauri-core';
@@ -31,14 +34,23 @@ let status: AiStatus = {
   prepareLimit: 100,
   complete: params.has('ready') || params.has('complete'),
   followUps: params.has('ready'),
-  needsSetup: false,
+  needsSetup: params.has('more'),
   prepared: preparedToday(),
   chatgptAccounts: [],
+  promises: params.has('ready'),
+  learn: params.has('ready'),
   onThisComputer: false,
 };
 let failure: { code: string; message: string; retryable: boolean } | null = null;
 const cancelled = new Set<string>();
 const tasks: AiTask[] = [];
+
+const learned: Lesson[] = params.has('learned')
+  ? [
+      { id: 2, text: 'Start with the name alone, without “Hi”', seen: false },
+      { id: 1, text: 'Leave out the sentence that says thank you', seen: true },
+    ]
+  : [];
 
 const QUIET = { onmessage: () => {} } as unknown as Channel<AiEvent>;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -125,6 +137,7 @@ function plan(wish: string, rows: ThreadRow[]): AiPlan {
   if (/^tell/.test(wish)) {
     return { kind: 'write', open: false, to: 'jonas', subject: 'Friday', say: 'Friday works' };
   }
+  if (/^when/i.test(wish)) return { kind: 'rule' };
   if (/^photos/.test(wish)) return { kind: 'find', search: 'has:attachment' };
   if (/^(what|who)/.test(wish)) return { kind: 'answer' };
   const steps: AiStep[] = [{ what: /delete/.test(wish) ? 'trash' : 'archive', label: '', until: null }];
@@ -164,7 +177,71 @@ const REPLIES = [
   },
 ];
 
-export const aiStatus = (): AiStatus => ({ ...status, prepared: preparedToday() });
+/** From `judge_big_questions`. */
+function ledger(all: ThreadRow[]): Ledger {
+  const invoice = all.find((t) => t.id === 'w-invoice') ?? all[0];
+  const source = (subject: string, daysAgo: number, t = invoice): AiSource => ({
+    n: 1,
+    accountId: t.accountId,
+    threadId: t.id,
+    messageId: `${subject}-${daysAgo}`,
+    from: 'Print Works',
+    subject,
+    at: Date.now() - daysAgo * 86_400_000,
+  });
+  const eur = { who: 'Print Works', currency: 'EUR', sure: true };
+  return {
+    title: 'Paid to Print Works in the last year',
+    sum: true,
+    read: 41,
+    more: false,
+    lines: [
+      {
+        ...eur,
+        what: 'Business cards, invoice 1998',
+        day: '2025-02-24',
+        amount: 21_250,
+        source: source('Payment received', 325),
+        also: [source('Invoice 1998', 337)],
+      },
+      {
+        ...eur,
+        what: 'Brochure, 2,000 copies',
+        day: '2025-05-09',
+        amount: 390_000,
+        source: source('Our offer', 251),
+        out: 'Only an offer, nobody accepted it',
+      },
+      {
+        ...eur,
+        what: 'Window lettering, invoice 2044',
+        day: '2025-09-17',
+        amount: 62_500,
+        source: source('Invoice 2044', 120),
+      },
+      {
+        ...eur,
+        what: 'Posters, invoice 2071',
+        day: '2026-01-14',
+        amount: 184_000,
+        source: source('Invoice 2071 is due on Friday', 1),
+      },
+      {
+        ...eur,
+        what: 'Credit for damaged posters',
+        day: '2026-01-14',
+        amount: -4_000,
+        source: source('Credit note', 1),
+      },
+    ],
+  };
+}
+
+export const aiStatus = (): AiStatus => ({
+  ...status,
+  prepared: preparedToday(),
+  rulesWith: JSON.parse(localStorage.getItem('fixture:rules') ?? '{}').with ?? null,
+});
 
 export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: AiStatus) => void) {
   let allowed = false;
@@ -224,6 +301,16 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
       if ('prepareInbox' in (args.preferences as object) || status.prepareInbox) onPreferences(before);
       return aiStatus();
     },
+    ai_draft_sent: () => null,
+    lessons_list: () => [...learned],
+    lessons_put: (args: Record<string, unknown>) => {
+      const text = (args.text as string).trim();
+      const at = learned.findIndex((l) => l.id === args.id);
+      if (at >= 0) learned.splice(at, 1, ...(text ? [{ ...learned[at], text, seen: true }] : []));
+      else if (text) learned.unshift({ id: Date.now(), text, seen: true });
+      return [...learned];
+    },
+    lessons_seen: () => void learned.forEach((l) => (l.seen = true)),
     ai_cancel: (args: Record<string, unknown>) => void cancelled.add(args.id as string),
     ai_run: async (args: Record<string, unknown>): Promise<AiOutput> => {
       const id = args.id as string;
@@ -240,6 +327,32 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
         case 'summary':
           return { text: await write(id, demo ? DEMO_SUMMARY : SUMMARY, onEvent) };
         case 'draft':
+          if (/print|cost/i.test(task.subject + task.wish)) {
+            const invoice = threads().find((t) => t.id === 'w-invoice') ?? threads()[0];
+            const from = {
+              n: 1,
+              accountId: invoice.accountId,
+              threadId: invoice.id,
+              messageId: `${invoice.id}-1`,
+              from: 'Print Works',
+              subject: 'Invoice 2071 is due on Friday',
+              at: invoice.lastMessageAt,
+            };
+            onEvent.onmessage({ kind: 'searching', searches: ['from:printworks invoice'] });
+            await pause(500);
+            const said = 'Invoice 2071 for €1,840.00 is due on Friday.';
+            return {
+              text: await write(
+                id,
+                'Hi Samuel,\n\nIt was €1,840 this time, due on 23 January.\n\nNora',
+                onEvent,
+              ),
+              facts: [
+                { text: '€1,840', sure: true, said, source: from },
+                { text: '23 January', sure: false, said, source: from },
+              ],
+            };
+          }
           return {
             text: await write(id, 'Hi,\n\nFriday works for me. I can be there at [time].\n\nThanks', onEvent),
           };
@@ -265,9 +378,23 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
           if (/important/.test(task.wish)) {
             throw {
               code: 'ai_failed',
-              message:
-                'Rules can look at the sender, the recipient, the subject and attachments. Try naming one of those.',
+              message: 'It isn’t clear which mail that is. Say who it is from or what it is about.',
               retryable: false,
+            };
+          }
+          if (/client/.test(task.wish)) {
+            const [, label = 'Invoices'] = /label it (\w+)/i.exec(task.wish) ?? [];
+            return {
+              text: '',
+              rule: {
+                name: 'Client invoices',
+                match: 'all',
+                conditions: [{ field: 'about', op: 'means', value: 'a client who asks for an invoice' }],
+                actions: [
+                  { kind: 'addLabel', label, value: '' },
+                  { kind: 'draftReply', label: '', value: 'It goes out on Friday' },
+                ],
+              },
             };
           }
           return {
@@ -277,8 +404,8 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
               match: 'all',
               conditions: [{ field: 'subject', op: 'contains', value: 'receipt' }],
               actions: [
-                { kind: 'addLabel', label: task.labels[0] ?? '' },
-                { kind: 'archive', label: '' },
+                { kind: 'addLabel', label: task.labels[0] ?? '', value: '' },
+                { kind: 'archive', label: '', value: '' },
               ],
             },
           };
@@ -342,6 +469,18 @@ export function aiCommands(threads: () => ThreadRow[], onPreferences: (before: A
             ),
           };
         case 'ask': {
+          if (/how much|all /i.test(task.question)) {
+            onEvent.onmessage({
+              kind: 'searching',
+              searches: ['printworks invoice OR receipt after:2025-01-01'],
+            });
+            for (const done of [0, 16, 32, 41]) {
+              onEvent.onmessage({ kind: 'reading', done, total: 41 });
+              await pause(250);
+            }
+            const all = threads();
+            return { text: 'Paid to Print Works in the last year: 2637.50 EUR in 4', ledger: ledger(all) };
+          }
           const terminate = demo && /terminate/.test(task.question);
           onEvent.onmessage({
             kind: 'searching',

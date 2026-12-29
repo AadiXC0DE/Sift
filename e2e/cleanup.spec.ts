@@ -99,7 +99,7 @@ test('an email is written from the right account and sent by nobody but the user
   await framework.getByRole('button', { name: 'Unsubscribe' }).click();
   await framework.getByRole('button', { name: 'Write it' }).click();
   await expect(page.getByText('leave@framework.example', { exact: true })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'From account' })).toHaveValue('work');
+  await expect(page.getByRole('combobox', { name: 'From' })).toContainText('nora@harborstudio.example');
   expect(await fixtureCalls(page, 'drafts_send')).toEqual([]);
 });
 

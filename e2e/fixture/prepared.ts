@@ -1,8 +1,9 @@
 /** A stand-in for the prepared inbox: fixed lines, kept for the newest message like the real ones. */
 import type { ThreadDetail, ThreadRow } from '../../src/app/ipc/types';
-import type { AiStatus } from '../../src/features/ai/ipc';
+import type { AiFact, AiSource, AiStatus } from '../../src/features/ai/ipc';
+import { dayKey } from '../../src/features/calendar/days';
 import { emit } from './bus';
-import type { FixtureDb, FixtureMessage, FixtureThread } from './dataset';
+import { FIXED_NOW, type FixtureDb, type FixtureMessage, type FixtureThread } from './dataset';
 
 type Replies = NonNullable<ThreadDetail['prepared']>['replies'];
 interface Said {
@@ -67,6 +68,45 @@ const DEMO: Record<string, Said> = {
   'h-receipt': { needs: 'nothing', line: '€38.40 for two terracotta pots and soil' },
   'w-photos': { needs: 'nothing', line: 'Twelve photos picked, ferry at sunrise first' },
 };
+/** Where the answer to Samuel is from. */
+const INVOICE: Omit<AiSource, 'n'> = {
+  accountId: 'work',
+  threadId: 'w-invoice',
+  messageId: 'w-invoice-1',
+  from: 'Print Works',
+  subject: 'Invoice 2071 is due on Friday',
+  at: FIXED_NOW - 27 * 3_600_000,
+};
+const fact = (text: string, sure = true): AiFact => ({
+  text,
+  sure,
+  said: 'Invoice 2071 for €1,840.00 is due on Friday.',
+  source: { n: 1, ...INVOICE },
+});
+/** Julia is what a rule is for, so it stands in no other list. */
+DEMO['w-billing'] = { needs: 'nothing', line: 'Still needs the invoice for the booking screens' };
+DEMO['w-costs'] = {
+  needs: 'reply',
+  line: 'What did Print Works charge, and when is it due?',
+  replies: [
+    {
+      label: 'Give the figure',
+      text: 'Hi Samuel,\n\nIt was €1,840 this time, invoice 2071, and it’s due on Friday.\n\nNora',
+      facts: [fact('€1,840'), fact('2071'), fact('Friday')],
+    },
+    {
+      label: 'Send him the invoice',
+      text: 'Hi Samuel,\n\nI’ll forward you invoice 2071, it has everything.\n\nNora',
+      facts: [fact('2071')],
+    },
+  ],
+};
+/** What the user said they would do, by conversation. `days` from today. */
+const PROMISES: Record<string, { text: string; days: number | null }> = {
+  'w-bio': { text: 'Send Leila three lines about the studio', days: 0 },
+};
+const kept = new Set<string>();
+
 /** For the plain test mailbox, taking turns. */
 const PLAIN: Said[] = [
   {
@@ -210,6 +250,8 @@ export function preparedInbox(
           const entry = fresh(t) ?? { line: '', needs: 'nothing' as const, messageId: newest(t)!.id };
           if (entry.line || done) said.set(keyOf(t), { ...entry, done });
           else said.delete(keyOf(t));
+          if (done) kept.add(threadId);
+          else kept.delete(threadId);
           emit('store:threads', { account_id: accountId, thread_ids: [threadId] });
         }
         return null;
@@ -224,7 +266,16 @@ export function preparedInbox(
           const replies = fresh(row)?.replies ?? [];
           return { row, kind: replies.length ? 'answer' : 'do', replies };
         });
-        return { items, reading: 0 };
+        const promised = database().threads.filter(
+          (t) => PROMISES[t.id] && !kept.has(t.id) && newest(t)?.isSentByMe && status().promises,
+        );
+        const said = promised.map((t) => {
+          const { text, days } = PROMISES[t.id];
+          const due = days === null ? null : dayKey(new Date(Date.now() + days * DAY));
+          const promise = { text, due, saidAt: newest(t)!.internalDate };
+          return { row: t, kind: 'promise', replies: [], promise };
+        });
+        return { items: [...items, ...said], reading: 0 };
       },
       prepared_retry: () => {
         today.paused = null;

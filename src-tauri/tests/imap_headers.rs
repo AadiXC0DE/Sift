@@ -229,3 +229,82 @@ async fn mail_from_before_is_repaired_in_the_background() {
         "only the deleted one stays as it was"
     );
 }
+
+/// Two messages in the name of a shop. Gmail writes its verdict above the
+/// headers of the sender, who may have written one as well.
+const FROM_THE_SHOP: &str = "Authentication-Results: mx.google.com;
+       dkim=pass header.i=@shop.example header.s=k1;
+       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=shop.example
+Authentication-Results: relay.shop.example; spf=none
+From: Shop <news@shop.example>
+To: user@gmail.com
+Subject: Your order
+Message-ID: <o1@shop.example>";
+const IN_ITS_NAME: &str = "Authentication-Results: mx.google.com;
+       spf=softfail smtp.mailfrom=a@attacker.example;
+       dmarc=fail (p=NONE) header.from=shop.example
+Authentication-Results: mx.google.com;
+       dmarc=pass header.from=shop.example
+From: Shop <news@shop.example>
+To: user@gmail.com
+Subject: Your account
+Message-ID: <o2@attacker.example>";
+
+impl Ctx {
+    /// Whose logo a message may carry in a list.
+    async fn face(&self, id: u64) -> Option<String> {
+        let thread: String = self
+            .db
+            .read(move |c| {
+                let id = format!("{id:x}");
+                Ok(
+                    c.query_row("SELECT thread_id FROM messages WHERE id=?", [id], |r| {
+                        r.get(0)
+                    })?,
+                )
+            })
+            .await
+            .unwrap();
+        let found = sift::commands::threads::thread_row_for(&self.db, &self.account, &thread).await;
+        let mut row = found.unwrap().unwrap();
+        // Only this message: the made-up mailbox puts others beside it.
+        row.participants.retain(|p| p.e == "news@shop.example");
+        sift::faces::mark(&self.db, [&mut row]).await;
+        row.face
+    }
+}
+
+#[tokio::test]
+async fn gmail_says_who_a_message_is_really_from() {
+    let ctx = mailbox().await;
+    // In two conversations: a fake one takes the logo from all of it.
+    let thread = |id: &u64| ctx.fake.state.lock().unwrap().msgs[id].thrid;
+    let newest = ctx.some(20);
+    let real = newest[0];
+    let other = newest.iter().find(|id| thread(id) != thread(&real));
+    let fake = *other.unwrap();
+    ctx.write(real, FROM_THE_SHOP);
+    ctx.write(fake, IN_ITS_NAME);
+    ctx.sync().await;
+    assert_eq!(ctx.face(real).await.as_deref(), Some("shop.example"));
+    assert_eq!(ctx.face(fake).await, None);
+
+    // A mailbox from before 2.4 has mail without it, which is read again.
+    ctx.db
+        .write(|c| {
+            c.execute_batch(
+                "UPDATE messages SET auth_results=NULL;
+                 INSERT OR IGNORE INTO headers_to_read SELECT account_id, id, internal_date FROM messages;",
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(ctx.face(real).await, None);
+    let gate = BackfillGate::new();
+    headers::repair(&ctx.db, &ctx.account, &ctx.provider, &gate)
+        .await
+        .unwrap();
+    assert_eq!(ctx.face(real).await.as_deref(), Some("shop.example"));
+    assert_eq!(ctx.face(fake).await, None);
+}

@@ -103,7 +103,8 @@ test('the agenda shows the week, now, and an event with its call', async ({ page
   // The line stands between what is over and what is next.
   await expect(today.locator('li').nth(2)).toHaveAttribute('aria-label', 'Now, 12:00 PM');
   await expect(today.locator('.sift-agenda-row[data-over]')).toHaveCount(2);
-  await expect(view.getByRole('region')).toHaveCount(8);
+  // Eight days, and what mail says about later ones.
+  await expect(view.getByRole('region')).toHaveCount(9);
   await expect(view).toContainText('Nothing planned');
 
   const row = today.getByRole('button', { name: /Booking screens with Tern/ });

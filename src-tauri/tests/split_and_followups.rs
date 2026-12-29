@@ -123,7 +123,7 @@ async fn every_conversation_is_in_exactly_one_tab() {
         id: id.into(),
         name: name.into(),
         query: query.into(),
-        words: None,
+        ..Default::default()
     };
     let clients = tab("c", "Clients", "from:acme.com");
     let shop = tab("s", "Shop", "from:shop.com");

@@ -1,0 +1,553 @@
+Mail that carries a fact, in the shapes real senders use. Companies, people and
+numbers are made up. Format: see `corpus` in `tests.rs`. All of it was received
+on Tuesday, 29 December 2026.
+
+=== code: a bank, inline
+from: Halden Bank <no-reply@halden.example>
+subject: Your verification code
+want: code 482913 10m
+---
+Hi Nora,
+Your verification code is 482913. It expires in 10 minutes.
+If you didn't request this, you can ignore this email.
+Halden Bank AB, Box 7014, 103 86 Stockholm. Org. no. 556016-0680
+
+=== code: on a line of its own
+from: Fernway <accounts@fernway.example>
+subject: Sign in to Fernway
+want: code 730185
+---
+<div style="display:none">Use this code to finish signing in</div><h1>Sign in to Fernway</h1><p>Enter this code on the sign-in page:</p><div style="font-size:32px;letter-spacing:6px">730185</div><p>We received this request from Chrome on Windows near Malmö, 27 December, 14:02.</p><p>© 2026 Fernway Inc., 548 Market St, San Francisco, CA 94104</p>
+
+=== code: split by a space, bold
+from: Kestrel <hello@kestrel.example>
+subject: 551 204 is your Kestrel code
+want: code 551204 15m
+---
+<p>Your login code</p><p><b>551 204</b></p><p>This code is valid for 15 minutes and can only be used once.</p><p>Never share this code with anyone.</p>
+
+=== code: split by a hyphen
+from: Ledgerly <security@ledgerly.example>
+subject: Ledgerly security code
+want: code 204771
+---
+Use the security code below to confirm it's you.
+
+204-771
+
+Need help? Call +1 (415) 555-0133.
+
+=== code: digits in cells
+from: Parcelio <no-reply@parcelio.example>
+subject: Confirm your email address
+want: code 904416 30m
+---
+<p>Enter this verification code in the app:</p><table><tr><td>9</td><td>0</td><td>4</td><td>4</td><td>1</td><td>6</td></tr></table><p>It works for 30 minutes.</p>
+
+=== code: digits in boxes of their own
+from: Opal <team@opal.example>
+subject: Your one-time passcode
+want: code 318842
+---
+<p>Your one-time passcode</p><div>3</div><div>1</div><div>8</div><div>8</div><div>4</div><div>2</div><p>Opal, 12 Rue de Lille, 75007 Paris</p>
+
+=== code: a letter and a hyphen in front
+from: Gale <noreply@gale.example>
+subject: Gale Verification Code
+want: code G-604219
+---
+Dear Gale user,
+G-604219 is your Gale verification code. Don't share your code with anyone.
+
+=== code: letters and digits in two groups
+from: Tidepool <login@tidepool.example>
+subject: Your Tidepool sign-in code
+want: code KQ7P-3XMD
+---
+<p>Copy and paste this temporary sign-in code:</p><pre>KQ7P-3XMD</pre><p>If you didn’t try to sign in, you can safely ignore this email.</p>
+
+=== code: letters alone for a device
+from: Coder Hub <noreply@coderhub.example>
+subject: Finish signing in on your new device
+want: code WDJB-MJHT 15m
+---
+<p>Your device code:</p><h2>WDJB-MJHT</h2><p>The code expires in 15 minutes.</p>
+
+=== code: six letters and digits
+from: Marlow <hi@marlow.example>
+subject: Marlow login code: X7K2Q9
+want: code X7K2Q9 5m
+---
+Your Marlow login code is X7K2Q9. It will expire in 5 minutes.
+
+=== code: four digits
+from: Tram <ride@tram.example>
+subject: Your Tram login code
+want: code 4418
+---
+<p>Welcome back!</p><p>Your login code is <strong>4418</strong></p><p>Tram Technologies, 2261 Market Street 4672, San Francisco CA 94114</p>
+
+=== code: eight digits
+from: Ironvault <no-reply@ironvault.example>
+subject: Verify your identity
+want: code 48291377 60m
+---
+Hello,
+To complete your sign in, enter the following verification code: 48291377
+The code is good for one hour.
+Request ID: 7c1e4482-0c1f
+
+=== code: after a colon in the subject only
+from: Pinecone Pay <pay@pinecone.example>
+subject: Pinecone Pay verification code: 667120
+want: code 667120
+---
+Somebody is trying to sign in to your account. If this was you, enter the code from the subject.
+
+=== code: use it to
+from: Studio Nine <no-reply@studionine.example>
+subject: Your one-time code
+want: code 119934 10m
+---
+Hi there! Use 119934 to sign in to Studio Nine. This one-time code expires in 10 minutes.
+Order questions? Write to orders@studionine.example.
+
+=== code: a payment
+from: Halden Card <card@halden.example>
+subject: OTP for your purchase
+want: code 726401 5m
+---
+Dear customer, 726401 is the OTP for your transaction of INR 4,250.00 at LAMPA STORES on card ending 8832. It is valid for 5 minutes. Do not share this OTP with anyone, including bank staff.
+
+=== code: a new address
+from: Notable <notify@notable.example>
+subject: Confirm your email address
+want: code 083152
+---
+<h2>Confirm your email address</h2><p>Your confirmation code is below. Enter it in your open browser window and we’ll help you get signed in.</p><p style="font-size:36px">083152</p><p>If you didn’t request this email, there’s nothing to worry about, you can safely ignore it.</p>
+
+=== code: with a link as well
+from: Quillo <auth@quillo.example>
+subject: Log in to Quillo
+want: code 920617
+---
+Click here to log in with this magic link: https://quillo.example/auth?token=558812a7f39&uid=77123456
+Or, copy and paste this temporary login code:
+920617
+
+=== code: German bank
+from: Nordlicht Bank <service@nordlicht.example>
+subject: Ihr Bestätigungscode
+want: code 551209 10m
+---
+Guten Tag Frau Lindqvist,
+Ihr Bestätigungscode lautet: 551209
+Der Code ist 10 Minuten gültig. Geben Sie ihn niemals weiter.
+Nordlicht Bank AG, Hafenstraße 12, 20457 Hamburg, HRB 123456
+
+=== code: German shop, short
+from: Möbelei <konto@moebelei.example>
+subject: 804 377 ist dein Anmeldecode
+want: code 804377
+---
+<p>Hallo Nora,</p><p>gib diesen Code ein, um dich anzumelden:</p><p>804 377</p><p>Du hast dich nicht angemeldet? Dann kannst du diese E-Mail ignorieren.</p>
+
+=== code: French
+from: Banque Azur <noreply@azur.example>
+subject: Votre code de vérification
+want: code 673015 10m
+---
+Bonjour,
+Votre code de vérification est : 673015
+Ce code est valable 10 minutes. Ne le communiquez à personne.
+
+=== code: French, below
+from: Marché Vert <bonjour@marchevert.example>
+subject: Connexion à votre compte
+want: code 290846 15m
+---
+<p>Voici votre code de connexion :</p><p><strong>290846</strong></p><p>Il expire dans 15 minutes.</p><p>Service client : 01 44 55 66 77</p>
+
+=== code: Spanish
+from: Banco Sol <avisos@bancosol.example>
+subject: Tu código de verificación
+want: code 415508 5m
+---
+Hola, Nora:
+Tu código de verificación es 415508. Caduca en 5 minutos.
+Si no has solicitado este código, ignora este mensaje.
+
+=== code: Portuguese
+from: Banco Maré <nao-responda@mare.example>
+subject: Seu código de segurança
+want: code 736290 10m
+---
+Olá, Nora
+Use o código de segurança abaixo para entrar na sua conta:
+736290
+Ele é válido por 10 minutos. Não compartilhe com ninguém.
+
+=== code: Italian
+from: Poste Blu <noreply@posteblu.example>
+subject: Codice di verifica
+want: code 582034 10m
+---
+Gentile cliente,
+il tuo codice di verifica è 582034. Scade tra 10 minuti.
+Non condividere questo codice.
+
+=== code: Dutch
+from: Fietspunt <account@fietspunt.example>
+subject: Je verificatiecode
+want: code 903271 20m
+---
+Hallo Nora,
+Je verificatiecode is 903271. De code is 20 minuten geldig.
+Heb je dit niet aangevraagd? Dan hoef je niets te doen.
+
+=== code: Swedish
+from: Sjöbanken <noreply@sjobanken.example>
+subject: Din verifieringskod
+want: code 640218 10m
+---
+Hej Nora!
+Din verifieringskod är 640218. Koden är giltig i 10 minuter.
+Dela inte koden med någon.
+
+=== code: Danish
+from: Havnens Bank <noreply@havnen.example>
+subject: Din engangskode
+want: code 118205 5m
+---
+Hej Nora
+Din engangskode er 118205
+Koden udløber om 5 minutter.
+
+=== code: Polish
+from: Bank Wisła <powiadomienia@wisla.example>
+subject: Kod weryfikacyjny
+want: code 774903 15m
+---
+Dzień dobry,
+Twój kod weryfikacyjny to: 774903
+Kod jest ważny przez 15 minut. Nie udostępniaj go nikomu.
+
+=== code: Hindi
+from: सूर्य बैंक <alerts@surya.example>
+subject: आपका सत्यापन कोड
+want: code 356817 10m
+---
+नमस्ते नोरा,
+आपका सत्यापन कोड 356817 है। यह 10 मिनट तक मान्य है।
+इसे किसी के साथ साझा न करें।
+
+=== code: Japanese
+from: みなと銀行 <no-reply@minato.example>
+subject: 認証コードのお知らせ
+want: code 204816 10m
+---
+いつもご利用いただきありがとうございます。
+認証コード：204816
+有効期限は10分です。このコードを他人に教えないでください。
+
+=== code: Japanese, full-width digits
+from: 本の森 <info@honnomori.example>
+subject: ログイン確認
+want: code 739162
+---
+ログインを続けるには、以下の確認コードを入力してください。
+７３９１６２
+心当たりのない場合は、このメールを破棄してください。
+
+=== code: Chinese
+from: 云上商城 <service@yunshang.example>
+subject: 登录验证码
+want: code 618240 5m
+---
+您好，您的验证码是618240，5分钟内有效。请勿将验证码告知他人。
+
+=== code: Traditional Chinese
+from: 海港電信 <noreply@haigang.example>
+subject: 您的驗證碼
+want: code 447190 10m
+---
+親愛的用戶：
+您的驗證碼為 447190，請於 10 分鐘內輸入，逾時失效。
+
+=== code: a long mail around it
+from: Beacon <no-reply@beacon.example>
+subject: Beacon: verify this login
+want: code 260495
+---
+<p>Hi Nora,</p><p>We noticed a login from a new device.</p><p>Device: MacBook Pro<br>Location: Göteborg, SE<br>IP address: 192.0.2.44<br>Time: 2026-12-27 14:22 UTC</p><p>If this was you, enter this verification code to continue:</p><p>260495</p><p>If this wasn’t you, <a href="https://beacon.example/reset">reset your password</a>.</p><p>Beacon Labs, 88 Colin P Kelly Jr St, San Francisco, CA 94107</p>
+
+=== code: lines broken in the middle
+from: Halden Bank <no-reply@halden.example>
+subject: Halden Bank
+want: code 482913 120m
+---
+Hello Nora, you asked for a code on our website. Your sign-in code is
+482 913. It is valid for 2 hours. Write to us if you have any questions
+about it.
+
+=== code: lines broken behind it
+from: Gale <noreply@gale.example>
+subject: Hello
+want: code 604219
+---
+Somebody wants to use your address with Gale. If that was you: 604219 is your
+verification code. Please enter it soon.
+
+=== parcel: UPS in words
+from: Hearth & Loom <orders@hearthloom.example>
+subject: Your order has shipped
+want: parcel 1Z999AA10123456784 UPS 2026-12-31 sent
+---
+Good news, Nora. Your order #48213 has shipped.
+Carrier: UPS
+Tracking number: 1Z999AA10123456784
+Estimated delivery: Thursday, December 31
+
+=== parcel: a post office
+from: Royal Mail <no-reply@royalmail.example>
+subject: Your item is on its way
+want: parcel RR123456785GB "Royal Mail" - sent
+---
+Your item RR123456785GB from Paper Lantern Ltd is on its way.
+You can follow it online or in our app.
+
+=== parcel: out for delivery
+from: UPS My Choice <updates@ups-choice.example>
+subject: Out for delivery: your package arrives today
+want: parcel 1Z999AA10123456784 UPS 2026-12-29 out
+---
+Your package is out for delivery.
+Arriving today between 1:15 PM and 5:15 PM
+Tracking number 1Z 999 AA1 01 2345 6784
+
+=== parcel: FedEx
+from: Lumen Lamps <shipping@lumenlamps.example>
+subject: Shipment notification
+want: parcel 986578788855 FedEx 2027-01-04 sent
+---
+Your lamp has been shipped with FedEx.
+Tracking #: 986578788855
+Scheduled delivery: Mon, 4 January 2027
+
+=== parcel: DHL in German
+from: Bücherstube <versand@buecherstube.example>
+subject: Deine Bestellung ist unterwegs
+want: parcel 00340434161094042557 DHL 2026-12-31 sent
+---
+Hallo Nora,
+dein Paket ist unterwegs und wird voraussichtlich am 31.12.2026 zugestellt.
+Sendungsnummer: 00340434161094042557
+Viele Grüße, deine Bücherstube
+
+=== parcel: DHL Express
+from: Atelier Nord <info@ateliernord.example>
+subject: DHL Express shipment on demand
+want: parcel 3318810025 DHL 2026-12-30 sent
+---
+Your DHL Express shipment with waybill number 3318810025 is on its way.
+Expected delivery: tomorrow by end of day
+
+=== parcel: delivered
+from: Hearth & Loom <orders@hearthloom.example>
+subject: Delivered: your order from Hearth & Loom
+want: parcel 1Z999AA10123456784 UPS - delivered
+---
+Your parcel was delivered at 14:12 and left at the front door.
+UPS 1Z999AA10123456784
+
+=== parcel: USPS
+from: Prairie Seeds <hello@prairieseeds.example>
+subject: Your seeds have shipped!
+want: parcel 9400111202555842332669 USPS 2027-01-02 sent
+---
+We just shipped your order via USPS.
+Expected Delivery by Saturday, January 2
+Tracking: 9400 1112 0255 5842 3326 69
+
+=== parcel: Swedish pickup
+from: PostNord <noreply@postnord.example>
+subject: Ditt paket är klart att hämta
+want: parcel RR123456785SE PostNord - pickup
+---
+Hej! Ditt paket RR123456785SE är klar att hämta hos ICA Nära Möllan.
+Ta med legitimation.
+
+=== parcel: French
+from: La Lanterne <commande@lalanterne.example>
+subject: Votre colis est en route
+want: parcel RR123456785FR "La Poste" 2027-01-05 sent
+---
+Bonjour Nora,
+Votre colis a été expédié. Livraison prévue le 5 janvier.
+Numéro de suivi : RR123456785FR
+
+=== parcel: markup
+from: Hearth & Loom <orders@hearthloom.example>
+subject: On its way
+want: parcel 1Z999AA10123456784 UPS 2026-12-30 sent
+---
+<html><head><script type="application/ld+json">{"@context":"http://schema.org","@type":"ParcelDelivery","carrier":{"@type":"Organization","name":"UPS"},"trackingNumber":"1Z999AA10123456784","trackingUrl":"https://hearthloom.example/track/48213","expectedArrivalFrom":"2026-12-30T13:00:00+01:00","expectedArrivalUntil":"2026-12-30T15:00:00+01:00","itemShipped":{"@type":"Product","name":"Linen tablecloth"},"partOfOrder":{"@type":"Order","orderNumber":"48213","merchant":{"@type":"Organization","name":"Hearth & Loom"},"orderStatus":"http://schema.org/OrderInTransit"},}</script></head><body><p>Your linen tablecloth is on its way and arrives on Wednesday between 13:00 and 15:00.</p></body></html>
+
+=== parcel: microdata in an order
+from: Lumen Lamps <shipping@lumenlamps.example>
+subject: Order 7731 shipped
+want: parcel LP00518274413 Swiftly 2027-01-02 sent
+---
+<div itemscope itemtype="http://schema.org/Order"><meta itemprop="orderNumber" content="7731"/><link itemprop="orderStatus" href="http://schema.org/OrderInTransit"/><div itemprop="merchant" itemscope itemtype="http://schema.org/Organization"><meta itemprop="name" content="Lumen Lamps"/></div><div itemprop="orderDelivery" itemscope itemtype="http://schema.org/ParcelDelivery"><div itemprop="carrier" itemscope itemtype="http://schema.org/Organization"><meta itemprop="name" content="Swiftly"/></div><meta itemprop="trackingNumber" content="LP00518274413"/><link itemprop="trackingUrl" href="https://swiftly.example/t/LP00518274413"/><meta itemprop="expectedArrivalUntil" content="2027-01-02T00:00:00Z"/></div></div><p>Your lamp comes on Saturday.</p>
+
+=== trip: a flight
+from: Lufthansa <online@lufthansa.example>
+subject: Booking confirmation
+want: trip flight K7PWQX FRA>LIS 2027-01-03T09:05
+---
+<script type="application/ld+json">{"@context":"http://schema.org","@type":"FlightReservation","reservationNumber":"K7PWQX","reservationStatus":"http://schema.org/Confirmed","underName":{"@type":"Person","name":"Nora Lindqvist"},"reservedTicket":{"@type":"Ticket","ticketedSeat":{"@type":"Seat","seatNumber":"14C"}},"reservationFor":{"@type":"Flight","flightNumber":"1166","airline":{"@type":"Airline","name":"Lufthansa","iataCode":"LH"},"departureAirport":{"@type":"Airport","name":"Frankfurt Airport","iataCode":"FRA"},"departureTime":"2027-01-03T09:05:00+01:00","departureTerminal":"Terminal 1","arrivalAirport":{"@type":"Airport","name":"Lisbon Airport","iataCode":"LIS"},"arrivalTime":"2027-01-03T11:05:00+00:00"}}</script><p>Your flight LH1166 on 3 January leaves Frankfurt at 09:05.</p>
+
+=== trip: there and back, sloppy
+from: SkyHop <bookings@skyhop.example>
+subject: Your trip to Barcelona
+want: trip flight SH88Q2 CPH>BCN 2027-02-12T06:40
+---
+<SCRIPT TYPE="application/ld+json">
+<!--
+{"@context":"https://schema.org/","@graph":[
+{"@type":"flightReservation","ReservationNumber":"SH88Q2","reservationFor":{"@type":"Flight","flightNumber":"SH 0410","departureAirport":{"iataCode":"cph"},"departureTime":"2027-02-12T06:40","arrivalAirport":{"iataCode":"bcn"},"arrivalTime":"2027-02-12T09:45",},},
+{"@type":"flightReservation","ReservationNumber":"SH88Q2","reservationFor":{"@type":"Flight","flightNumber":"SH 0411","departureAirport":{"iataCode":"bcn"},"departureTime":"2027-02-15T10:30","arrivalAirport":{"iataCode":"cph"},"arrivalTime":"2027-02-15T13:35",},},
+]};
+-->
+</SCRIPT><p>See you on board!</p>
+
+=== trip: local time called Greenwich
+from: Azzurra Air <noreply@azzurra.example>
+subject: Your e-ticket
+want: trip flight PLM3KD FCO>JFK 2027-01-20T10:15
+---
+<script type='application/ld+json'>[{"@type":"FlightReservation","reservationNumber":"PLM3KD","reservationFor":{"@type":"Flight","flightNumber":"608","airline":{"iataCode":"AZ"},"departureAirport":{"iataCode":"FCO"},"departureTime":"2027-01-20T10:15:00Z","arrivalAirport":{"iataCode":"JFK"},"arrivalTime":"2027-01-20T13:55:00Z"}}]</script><p>Rome 10:15 to New York 13:55</p>
+
+=== trip: a train
+from: Nordtåg <biljett@nordtag.example>
+subject: Din biljett till Malmö
+want: trip train NTX4410 "Stockholm C">"Malmö C" 2027-01-08T08:20
+---
+<script type="application/ld+json">{"@context":"http://schema.org","@type":"TrainReservation","reservationNumber":"NTX4410","reservedTicket":{"@type":"Ticket","ticketedSeat":{"@type":"Seat","seatNumber":"42","seatSection":"3"}},"reservationFor":{"@type":"TrainTrip","departureStation":{"@type":"TrainStation","name":"Stockholm C"},"departureTime":"2027-01-08T08:20:00+01:00","arrivalStation":{"@type":"TrainStation","name":"Malmö C"},"arrivalTime":"2027-01-08T12:52:00+01:00","trainNumber":"529"}}</script><p>Avgång 08:20</p>
+
+=== trip: a bus, microdata
+from: Linie Grün <tickets@liniegruen.example>
+subject: Deine Buchung 3001 4477
+want: trip bus 30014477 "Berlin ZOB">"Praha Florenc" 2027-01-16T14:00
+---
+<div itemscope itemtype="http://schema.org/BusReservation"><meta itemprop="reservationNumber" content="30014477"><div itemprop="reservationFor" itemscope itemtype="http://schema.org/BusTrip"><div itemprop="departureBusStop" itemscope itemtype="http://schema.org/BusStop"><span itemprop="name">Berlin ZOB</span></div><time itemprop="departureTime" datetime="2027-01-16T14:00:00+01:00">16.01. 14:00</time><div itemprop="arrivalBusStop" itemscope itemtype="http://schema.org/BusStop"><span itemprop="name">Praha Florenc</span></div><time itemprop="arrivalTime" datetime="2027-01-16T18:30:00+01:00">18:30</time></div></div>
+
+=== trip: a hotel
+from: Staywell <confirm@staywell.example>
+subject: Your booking is confirmed
+want: trip stay 2204817733 "Casa do Rio" 2027-01-03T15:00
+---
+<script type="application/ld+json">{"@context":"http://schema.org","@type":"LodgingReservation","reservationNumber":"2204817733","reservationStatus":"http://schema.org/Confirmed","reservationFor":{"@type":"LodgingBusiness","name":"Casa do Rio","address":{"@type":"PostalAddress","streetAddress":"Rua das Flores 18","postalCode":"1200-195","addressLocality":"Lisboa"}},"checkinDate":"2027-01-03T15:00:00+00:00","checkoutDate":"2027-01-06T11:00:00+00:00"}</script><p>Check-in from 15:00, check-out until 11:00</p>
+
+=== trip: a car
+from: Rolla <no-reply@rolla.example>
+subject: Your rental car
+want: trip car RL-552190 "Rolla Faro Airport" 2027-02-02T12:30
+---
+<script type="application/ld+json">{"@type":"RentalCarReservation","reservationNumber":"RL-552190","reservationFor":{"@type":"RentalCar","name":"VW Polo or similar","rentalCompany":{"name":"Rolla"}},"pickupLocation":{"@type":"Place","name":"Rolla Faro Airport"},"pickupTime":"2027-02-02T12:30:00+00:00","dropoffLocation":{"@type":"Place","name":"Rolla Faro Airport"},"dropoffTime":"2027-02-09T10:00:00+00:00"}</script><p>Pick-up 12:30, return 10:00</p>
+
+=== booking: a table
+from: Tavolo <reservations@tavolo.example>
+subject: Osteria Lume: your table for 2
+want: booking table "Osteria Lume" 2027-01-01T19:30
+---
+<script type="application/ld+json">{"@context":"http://schema.org","@type":"FoodEstablishmentReservation","reservationNumber":"TVL-9921","partySize":"2","startTime":"2027-01-01T19:30:00+01:00","reservationFor":{"@type":"FoodEstablishment","name":"Osteria Lume","address":{"@type":"PostalAddress","streetAddress":"Kungsgatan 4","addressLocality":"Göteborg"}}}</script><p>Friday, 1 January at 19:30</p>
+
+=== booking: a concert
+from: Bilett <tickets@bilett.example>
+subject: Your tickets for Low Tide
+want: booking event "Low Tide" 2027-03-05T20:00
+---
+<script type="application/ld+json">{"@type":"EventReservation","reservationNumber":"E123456789","reservedTicket":{"@type":"Ticket","ticketedSeat":{"seatNumber":"21","seatRow":"C"}},"reservationFor":{"@type":"Event","name":"Low Tide","startDate":"2027-03-05T20:00:00+01:00","location":{"@type":"Place","name":"Kulturhuset","address":"Sergels torg 3, Stockholm"}}}</script><p>Doors at 19:00, start 20:00</p>
+
+=== bill: electricity
+from: Halden Energy <faktura@haldenenergy.example>
+subject: Your electricity bill for December
+want: bill €84.20 2027-01-04 2026-1183
+---
+<p>Hi Nora, your bill for December is ready.</p><table><tr><td>Invoice number</td><td>2026-1183</td></tr><tr><td>Amount due</td><td>€84.20</td></tr><tr><td>Due date</td><td>4 January 2027</td></tr></table><p>You can pay by bank transfer.</p>
+
+=== bill: a freelancer, in a sentence
+from: Studio Kvist <hej@studiokvist.example>
+subject: Invoice INV-0042
+want: bill €1,250.00 2027-01-14 INV-0042
+---
+Hi Nora,
+Thanks for the great collaboration! Invoice INV-0042 for €1,250.00 is due on January 14, 2027.
+Let me know if you have any questions.
+Emil
+
+=== bill: German
+from: Stadtwerke Elbe <rechnung@swelbe.example>
+subject: Ihre Rechnung Nr. 90077123
+want: bill "1.250,40 EUR" 2027-01-15 90077123
+---
+Sehr geehrte Frau Lindqvist,
+Rechnungsnummer: 90077123
+Rechnungsbetrag: 1.250,40 EUR
+Fällig am: 15.01.2027
+Bitte geben Sie bei der Überweisung die Rechnungsnummer an.
+
+=== bill: French
+from: Eau du Lac <facture@eaudulac.example>
+subject: Votre facture est disponible
+want: bill "62,15 €" 2027-01-20 F2026-8871
+---
+Bonjour,
+Numéro de facture : F2026-8871
+Montant à payer : 62,15 €
+Date d’échéance : 20/01/2027
+
+=== bill: Swedish
+from: Bredband Syd <faktura@bredbandsyd.example>
+subject: Din faktura
+want: bill "399 kr" 2027-01-31 55120934
+---
+Hej!
+Fakturanummer 55120934
+Att betala 399 kr
+Förfallodatum 2027-01-31
+
+=== bill: Dutch
+from: Waternet <factuur@waternet.example>
+subject: Je factuur van december
+want: bill "€ 41,90" 2027-01-12 88120077
+---
+Factuurnummer: 88120077
+Te betalen: € 41,90
+Vervaldatum: 12 januari 2027
+
+=== bill: Spanish
+from: Luz Clara <facturas@luzclara.example>
+subject: Tu factura de la luz
+want: bill "58,33 €" 2027-01-18 -
+---
+Hola, Nora:
+Importe total: 58,33 €
+Fecha de vencimiento: 18 de enero de 2027
+
+=== bill: Japanese
+from: みなと電力 <billing@minatopower.example>
+subject: 12月分のご請求書
+want: bill 8,420円 2027-01-25 -
+---
+12月分のご請求金額をお知らせします。
+ご請求金額：8,420円
+お支払期限：2027年1月25日
+
+=== bill: markup
+from: Fjord Mobil <billing@fjordmobil.example>
+subject: Your statement
+want: bill 29.90 2027-01-10 4471120
+---
+<script type="application/ld+json">{"@context":"http://schema.org","@type":"Invoice","broker":{"@type":"LocalBusiness","name":"Fjord Mobil"},"accountId":"4471120","paymentDueDate":"2027-01-10T00:00:00+01:00","minimumPaymentDue":{"@type":"PriceSpecification","price":"29.90","priceCurrency":"EUR"},"totalPaymentDue":{"@type":"PriceSpecification","price":"29.90","priceCurrency":"EUR"},"paymentStatus":"PaymentDue"}</script><p>Your statement is ready.</p>

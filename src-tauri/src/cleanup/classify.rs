@@ -5,6 +5,7 @@
 //! get rid of one.
 
 use crate::unsubscribe::{domain_of, post_is_one_click};
+use std::collections::HashSet;
 
 /// The stored headers a decision needs.
 #[derive(Debug, Clone, Copy, Default)]
@@ -32,7 +33,7 @@ pub struct Source {
 
 /// The bulk sender behind a message, or nothing when it has none, when it is
 /// somebody writing, or when leaving would only mute one conversation.
-pub fn source(h: &Headers<'_>, own_domain: &str) -> Option<Source> {
+pub fn source(h: &Headers<'_>, own: &HashSet<String>) -> Option<Source> {
     if h.list_unsubscribe.trim().is_empty() {
         return None;
     }
@@ -54,7 +55,7 @@ pub fn source(h: &Headers<'_>, own_domain: &str) -> Option<Source> {
     if is_person(
         h.from_name,
         &from,
-        own_domain,
+        own,
         post_is_one_click(Some(h.post_value)),
     ) {
         return None;
@@ -211,14 +212,14 @@ fn is_personal_domain(domain: &str) -> bool {
 
 /// Is this somebody's own address? `one_click` says that the mail carries the
 /// header only mailing software writes.
-fn is_person(name: &str, email: &str, own_domain: &str, one_click: bool) -> bool {
+fn is_person(name: &str, email: &str, own: &HashSet<String>, one_click: bool) -> bool {
     let domain = domain_of(email);
     if is_personal_domain(&domain) {
         return true;
     }
     // A colleague writing to a company list, or anyone whose address is their
     // own name, unless mailing software sent it.
-    (!one_click || domain == own_domain)
+    (!one_click || own.contains(&domain))
         && !is_role_address(email)
         && is_named_after(name, email, &domain)
 }
@@ -497,7 +498,7 @@ mod tests {
         }
     }
     fn key(h: &Headers<'_>) -> Option<String> {
-        source(h, "harbor.example").map(|s| s.key)
+        source(h, &HashSet::from(["harbor.example".to_string()])).map(|s| s.key)
     }
 
     #[test]
@@ -576,7 +577,7 @@ mod tests {
                     list_unsubscribe: header,
                     ..from(person.0, person.1)
                 };
-                let found = source(&h, "harbor.example").expect(header);
+                let found = source(&h, &HashSet::from(["harbor.example".to_string()])).expect(header);
                 assert_eq!(found.key, format!("list:{list}"), "{header}");
                 assert!(found.is_list);
             }

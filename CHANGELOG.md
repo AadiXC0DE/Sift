@@ -1,5 +1,57 @@
 # Changelog
 
+## v2.4.0 (2026-12-29)
+
+Your mail knows a lot about your life: codes, parcels, trips, bills, what was agreed. Now Sift knows it too, shows it where you need it, and uses it when it writes.
+
+### New: at hand
+
+- **Sign-in codes** stand in the list, ready to copy with one click or `⇧C`, and lead their notification.
+- **Parcels, flights, trains, hotels, tables and bills** show what you need above the message: the day, the seat, the amount. Boarding passes and tickets can be shown large. All of it is read on your computer, without AI.
+- **The calendar shows what your mail says is coming**, also if you never connected a calendar.
+- **Logos.** Companies show their own logo, so you see at a glance who wrote. Each comes from the company's own website, never from an avatar service, and only when Gmail confirmed the sender and you've had mail from them before.
+
+### New: your AI
+
+- **Texts look things up.** When a reply needs a fact that isn't in the conversation, Sift finds it in your other mail or its files. What it took from there is underlined, and one click shows the sentence it is from. A number that isn't there says “Check this”.
+- **It knows when you're taken.** If somebody proposes a time and you added your calendar, the reply takes it into account.
+- **Big questions.** “How much did we pay Print Works this year?” becomes a list with a line for each payment. An invoice and its receipt count once, and Sift adds up, not the AI. Leave a line out, and the sum follows. Copy it into a spreadsheet.
+- **What you said you would do.** “I'll send you the list by Friday” waits in “For you” until you did.
+- **It learns from what you change**, and keeps a short list of it that you can read, change and add to.
+- **Follow-ups wait for the right day** when somebody said they're away until then.
+- **Rules in your own words.** “When a client asks for an invoice, label it and have a reply ready.” Try it on recent mail before you turn it on: Sift shows what it fits, what it just missed, and why. Every rule lists what it did, with one click to take it back. Rules never send or delete.
+- **Sign-in codes are kept from your AI.** Sift takes them out of whatever it sends.
+
+### New: writing
+
+- **Every address you own.** Add your other addresses to an account, each with a name and a signature, and choose one in From. Replies go out from the address that was written to. If Gmail doesn't know an address and changes it, Sift tells you what to do and sends nothing more from it until it is right.
+- **A signature editor**, in Settings, Accounts.
+- **Drafts with files from your phone** appear in Sift, with their files.
+
+### Faster
+
+- **Fast with a very large mailbox.** With 100,000 messages, lists, tabs, searches and archiving answer many times faster than before, most of them within a few thousandths of a second. [How it was measured](docs/perf.md).
+- New mail is stored much faster, so the first download of a large mailbox takes far less time.
+- When Sift has nothing to do, it does even less.
+- The first start after this update can take a few seconds longer.
+
+### Fixed
+
+- If you pressed Send while a version of the same draft from your phone was still arriving, that version could be lost, or the message sent twice. The one you sent goes out once, and the other stays in Gmail.
+- Moving a draft to another account left its copy in the first one.
+- After emptying the trash, a conversation could stand in the wrong tab.
+
+### Changed
+
+- A search for one or two letters finds words that begin with them, not every word that contains them.
+- Choose for each inbox tab whether it announces new mail.
+- Use any font that is installed on your computer.
+- Rules read as a sentence, can snooze, remind you and tell you, and come along when you export your setup.
+- “For you” clears away old codes.
+- Reply all never includes your own other addresses, and invitations are answered as the address that was invited.
+- When another app moved a conversation before Sift could, Sift says so.
+- After this update Sift asks once what your AI may do by itself: remember what you promised, learn from what you change, and use other mail and your free hours for the replies it prepares. Until you say yes, none of that happens.
+
 ## v2.3.0 (2026-12-28)
 
 Connect the AI you already have, and it gets to work. And the mail itself: what you send is there at once, and what you get looks the way it was made.

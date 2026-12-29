@@ -23,6 +23,11 @@ const IN_INBOX: &str = "t.in_inbox=1 AND t.in_trash=0 AND t.in_spam=0 AND t.snoo
 pub(crate) const ROW_COLUMNS: &str = "(SELECT p.line FROM prepared_now p WHERE p.account_id=t.account_id AND p.thread_id=t.id) AS prepared_line,
    (SELECT p.waiting FROM prepared_now p WHERE p.account_id=t.account_id AND p.thread_id=t.id) AS prepared_waiting";
 
+/// The rows that may wait for the user, with their conversations. From the few
+/// that were prepared (`CROSS JOIN` keeps that order) and not from the inbox.
+const WAITING: &str = "(SELECT * FROM prepared_now WHERE needs<>'nothing') p
+   CROSS JOIN threads t ON t.account_id=p.account_id AND t.id=p.thread_id";
+
 pub(super) fn db_error(e: anyhow::Error) -> SiftError {
     SiftError::app("db", e.to_string(), false)
 }
@@ -78,17 +83,17 @@ pub(super) async fn next(
                AND (p.done_at IS NOT NULL OR p.answer_op IS NOT NULL)) AS settled
          FROM (
            SELECT t.account_id, t.id AS thread_id, m.id AS message_id, m.internal_date AS at
-           FROM since s JOIN accounts a ON a.id=s.account_id JOIN threads t ON t.account_id=s.account_id
-           JOIN messages m ON m.account_id=t.account_id AND m.id={NEWEST}
+           FROM since s CROSS JOIN accounts a ON a.id=s.account_id CROSS JOIN threads t ON t.account_id=s.account_id
+           CROSS JOIN messages m ON m.account_id=t.account_id AND m.id={NEWEST}
            WHERE {IN_INBOX} AND t.split='people' AND t.last_message_at>max(s.at, a.created_at)
              AND m.internal_date>max(s.at, a.created_at) AND m.is_sent_by_me=0 AND {BY_A_PERSON}
              AND NOT EXISTS (SELECT 1 FROM prepared p
                WHERE p.account_id=t.account_id AND p.thread_id=t.id AND p.message_id=m.id)
            UNION ALL
            SELECT t.account_id, t.id, m.id, m.internal_date
-           FROM since s JOIN prepared p ON p.account_id=s.account_id
-           JOIN threads t ON t.account_id=p.account_id AND t.id=p.thread_id
-           JOIN messages m ON m.account_id=p.account_id AND m.id=p.message_id
+           FROM since s CROSS JOIN prepared p ON p.account_id=s.account_id
+           CROSS JOIN threads t ON t.account_id=p.account_id AND t.id=p.thread_id
+           CROSS JOIN messages m ON m.account_id=p.account_id AND m.id=p.message_id
            WHERE p.state='waiting' AND p.tries<{MAX_TRIES}
              AND {IN_INBOX} AND t.split='people' AND m.is_sent_by_me=0 AND {BY_A_PERSON} AND m.id={NEWEST}
          ) x ORDER BY at DESC LIMIT {limit}"
@@ -207,6 +212,7 @@ pub async fn mark_done(db: &Db, targets: Vec<GestureTarget>, done: bool) -> Resu
             thread_id,
         } in &targets
         {
+            crate::promises::mark_done(c, account_id, thread_id, done)?;
             if !done {
                 c.execute(
                     "UPDATE prepared SET done_at=NULL WHERE account_id=? AND thread_id=?",
@@ -272,6 +278,17 @@ pub(super) async fn taken_back(db: &Db, op: i64) -> Result<Option<(String, Strin
     .map_err(db_error)
 }
 
+const OF_THREAD: &str =
+    "SELECT replies, waiting FROM prepared_now WHERE account_id=? AND thread_id=?";
+
+fn prepared(r: &rusqlite::Row) -> rusqlite::Result<crate::dto::Prepared> {
+    let replies: String = r.get(0)?;
+    Ok(crate::dto::Prepared {
+        replies: serde_json::from_str::<Vec<ReplyIdea>>(&replies).unwrap_or_default(),
+        waiting: r.get(1)?,
+    })
+}
+
 /// What was prepared for a conversation. When somebody wrote again since, only
 /// whether it still waits for the user.
 pub async fn of_thread(
@@ -281,18 +298,26 @@ pub async fn of_thread(
 ) -> Result<Option<crate::dto::Prepared>, SiftError> {
     let (account, thread) = (account.to_string(), thread.to_string());
     db.read(move |c| {
-        Ok(c.query_row(
-            "SELECT replies, waiting FROM prepared_now WHERE account_id=? AND thread_id=?",
-            params![account, thread],
-            |r| {
-                let replies: String = r.get(0)?;
-                Ok(crate::dto::Prepared {
-                    replies: serde_json::from_str::<Vec<ReplyIdea>>(&replies).unwrap_or_default(),
-                    waiting: r.get(1)?,
-                })
-            },
-        )
-        .optional()?)
+        let found = c.query_row(OF_THREAD, params![account, thread], prepared);
+        Ok(found.optional()?)
+    })
+    .await
+    .map_err(db_error)
+}
+
+/// The replies for each of these conversations, in their order.
+pub async fn replies(
+    db: &Db,
+    threads: Vec<(String, String)>,
+) -> Result<Vec<Vec<ReplyIdea>>, SiftError> {
+    db.read(move |c| {
+        let mut s = c.prepare(OF_THREAD)?;
+        let mut out = Vec::with_capacity(threads.len());
+        for (account, thread) in &threads {
+            let found = s.query_row([account, thread], prepared).optional()?;
+            out.push(found.map(|p| p.replies).unwrap_or_default());
+        }
+        Ok(out)
     })
     .await
     .map_err(db_error)
@@ -302,7 +327,7 @@ pub async fn of_thread(
 pub(crate) fn count_waiting(c: &Connection, accounts: &[String]) -> Result<i64> {
     Ok(c.query_row(
         &format!(
-            "SELECT count(*) FROM prepared_now p JOIN threads t ON t.account_id=p.account_id AND t.id=p.thread_id
+            "SELECT count(*) FROM {WAITING}
              WHERE p.waiting AND p.account_id IN ({}) AND {IN_INBOX}",
             holes(accounts.len())
         ),
@@ -334,16 +359,19 @@ pub async fn waiting(db: &Db, accounts: &[String]) -> Result<Vec<ThreadRow>, Sif
     if accounts.is_empty() {
         return Ok(vec![]);
     }
-    let unanswered = mail::unanswered(db, accounts, MAX_UNANSWERED, true).await?;
+    let mut unanswered = mail::unanswered(db, accounts, MAX_UNANSWERED, true).await?;
+    for one in crate::follow_ups::after_a_long_wait(db, accounts).await? {
+        if !unanswered.contains(&one) {
+            unanswered.push(one);
+        }
+    }
     let accounts = accounts.to_vec();
     db.read(move |c| {
         let row = crate::db::threads::thread_row_from;
-        let columns = format!(
-            "t.*, (SELECT r.remind_at FROM reminders r WHERE r.account_id=t.account_id
-               AND r.thread_id=t.id AND r.completed_at IS NULL) AS reminder_at, {ROW_COLUMNS}"
-        );
+        let columns = "t.*, (SELECT r.remind_at FROM reminders r WHERE r.account_id=t.account_id
+               AND r.thread_id=t.id AND r.completed_at IS NULL) AS reminder_at";
         let mut s = c.prepare(&format!(
-            "SELECT {columns} FROM prepared_now p JOIN threads t ON t.account_id=p.account_id AND t.id=p.thread_id
+            "SELECT {columns}, p.line AS prepared_line, p.waiting AS prepared_waiting FROM {WAITING}
              WHERE p.waiting AND p.account_id IN ({}) AND {IN_INBOX}
              ORDER BY t.last_message_at, t.account_id, t.id",
             holes(accounts.len())
@@ -352,7 +380,7 @@ pub async fn waiting(db: &Db, accounts: &[String]) -> Result<Vec<ThreadRow>, Sif
             .query_map(params_from_iter(&accounts), row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut s = c.prepare(&format!(
-            "SELECT {columns}, m.to_json AS sent_to FROM threads t
+            "SELECT {columns}, {ROW_COLUMNS}, m.to_json AS sent_to FROM threads t
              JOIN messages m ON m.account_id=t.account_id AND m.id={NEWEST}
              WHERE t.account_id=? AND t.id=?"
         ))?;

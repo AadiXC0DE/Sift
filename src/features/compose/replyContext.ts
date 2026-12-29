@@ -1,4 +1,6 @@
+import type { AiFact } from '../ai/ipc';
 import type { Address, MessageMeta } from '../../app/ipc/types';
+import { mailboxOf } from '../addresses/senders';
 import { isValidEmail, parseAddress } from './recipients';
 
 /**
@@ -26,6 +28,8 @@ export interface ComposeRequest {
   suggested?: string;
   /** A reply the user chose, written into the message. Never sent by itself. */
   chosen?: string;
+  /** What in it is from other mail. */
+  facts?: AiFact[];
   /** Open with free times from the calendar, ready to insert. */
   offer?: boolean;
   /** Open the choice of a time for Send Later. */
@@ -67,10 +71,10 @@ export function prefixedSubject(subject: string, prefix: 'Re' | 'Fwd'): string {
   return `${prefix}: ${s}`;
 }
 
-/** True when `a` is one of the sending account's own addresses. */
+/** True when mail to `a` is mail to one of the user's own addresses. */
 export function isIdentity(a: Address | string, identities: string[]): boolean {
-  const email = (typeof a === 'string' ? a : a.e).trim().toLowerCase();
-  return !!email && identities.some((id) => id.trim().toLowerCase() === email);
+  const email = (typeof a === 'string' ? a : a.e).trim();
+  return !!email && identities.some((id) => mailboxOf(id) === mailboxOf(email));
 }
 
 /**

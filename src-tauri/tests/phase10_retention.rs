@@ -190,6 +190,7 @@ async fn p10_4_the_sweep_spares_drafts_pending_sends_and_saved_files() {
                 mime: "application/octet-stream".into(),
                 size: 17,
                 path: draft_file.to_string_lossy().to_string(),
+                gmail: None,
             }],
             ..Default::default()
         },

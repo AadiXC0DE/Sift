@@ -17,13 +17,20 @@
  *   duplicates.
  */
 import { aiCommands, aiControl, aiStatus } from './ai';
+import { faceOf, facesCommands, facesControl } from './faces';
 import { preparedControl, preparedInbox } from './prepared';
+import type { Ready } from '../../src/features/for-you/ipc';
+import { rulesInbox } from './rules';
 import { sortingControl, sortingInbox } from './sorting';
 import { calendarCommands, calendarControl } from './calendar';
+import { atHandControl, atHandInbox } from './atHand';
 import { cleanupCommands } from './cleanup';
 import { peopleCommands } from './people';
+import { addressCommands, addressControl, replyFrom } from './addresses';
 import type { AgendaEvent } from '../../src/features/calendar/ipc';
 import { demoDatabase } from './demo';
+import { many, manyPage, ownId, seededId } from './many';
+import { download, phoneDraft } from './phoneDraft';
 import type {
   InboxTab,
   Account,
@@ -103,6 +110,8 @@ const delays: Record<string, (args: Args) => number> = {};
 let failAppPassword = false;
 /** Remaining `drafts_upsert` calls the fixture must reject (P5.1 storage failure). */
 let failDraftSaves = 0;
+/** The same for the files of a draft that was written on a phone. */
+let failDraftFiles = 0;
 /**
  * Remaining `message_body` rejections per `${accountId}:${messageId}` (P9.2):
  * a provider can fail the same message twice before it answers.
@@ -456,9 +465,13 @@ function foundRow(t: FixtureThread, q: string): ThreadRow {
 // ---------------------------------------------------------------------------
 
 const isPerson = (t: FixtureThread) =>
-  splitOf(t) === 'people' && !messagesOf(t.accountId, t.id).some((m) => m.listUnsubscribe);
+  splitOf(t) === 'people' &&
+  !messagesOf(t.accountId, t.id).some((m) => m.listUnsubscribe) &&
+  // A code comes from a program, whatever its address.
+  t.id !== 'h-code';
 const prepared = preparedInbox(database, isPerson, aiStatus);
 if (new URLSearchParams(window.location.search).has('ready')) prepared.all();
+const atHand = atHandInbox(database);
 const setTabs = (next: InboxTab[]) => {
   tabs = next;
   localStorage.setItem('fixture:tabs', JSON.stringify(tabs));
@@ -468,6 +481,20 @@ const sorting = sortingInbox(
   (t) => viewMatches(t, { kind: 'inbox' }),
   { get: () => tabs, set: setTabs },
   aiStatus,
+);
+
+const rules = rulesInbox(
+  database,
+  (rule, t) => ruleMatches(rule, t),
+  (t, labels) => {
+    t.labelIds = labels;
+    t.isStarred = labels.includes('STARRED');
+    if (!labels.includes('UNREAD')) t.unreadCount = 0;
+    for (const m of messagesOf(t.accountId, t.id)) m.labelIds = labels;
+    afterMutation([t.accountId], [t.id]);
+  },
+  aiStatus,
+  () => persist(),
 );
 
 function threadRows(): FixtureThread[] {
@@ -529,6 +556,7 @@ function toThreadRow(t: FixtureThread): ThreadRow {
     labelIds: t.labelIds,
   };
   if (t.snoozedUntil !== undefined) row.snoozedUntil = t.snoozedUntil;
+  if (t.face !== undefined) row.face = t.face;
   if (t.serverOnly !== undefined) row.serverOnly = t.serverOnly;
   return row;
 }
@@ -591,6 +619,7 @@ function stripMessage(m: FixtureMessage): MessageMeta {
     isDraft: m.isDraft,
     isSentByMe: m.isSentByMe,
     labelIds: m.labelIds,
+    ...faceOf(m.from.e, m.labelIds),
     hasAttachments: m.hasAttachments,
     attachments: m.attachments,
     bodyState: m.bodyState,
@@ -734,6 +763,12 @@ function uniqueDestination(name: string): string {
 }
 
 function threadDetail(accountId: string, threadId: string): ThreadDetail {
+  const copied = seededId(threadId);
+  if (copied) {
+    const detail = threadDetail(accountId, copied.id);
+    const messages = detail.messages.map((m) => ({ ...m, id: ownId(copied.copy, m.id) }));
+    return { ...detail, id: threadId, messages };
+  }
   const t = findThread(accountId, threadId);
   if (!t) throw new Error('thread_not_found');
   return {
@@ -741,9 +776,17 @@ function threadDetail(accountId: string, threadId: string): ThreadDetail {
     id: t.id,
     subject: t.subject,
     labelIds: [...t.labelIds],
-    messages: messagesOf(accountId, threadId).map(stripMessage),
+    messages: messagesOf(accountId, threadId).map((m) => ({
+      ...stripMessage(m),
+      replyFrom: replyFrom(
+        database().accounts.find((a) => a.id === accountId),
+        m,
+      ),
+    })),
     ...prepared.detail(t),
     ...sorting.detail(t, tabOf(t)),
+    ...atHand.detail(t),
+    ...rules.detail(t),
   };
 }
 
@@ -981,6 +1024,16 @@ const handlers: Record<string, (args: Args) => unknown> = {
   ...aiCommands(threadRows, prepared.changed),
   ...prepared.commands,
   ...sorting.commands,
+  ...atHand.commands,
+  ...rules.commands,
+  for_you: (args) => {
+    const { items, reading } = prepared.commands.for_you(args);
+    return { items: rules.forYou(items as Ready[], toThreadRow), reading };
+  },
+  prepared_done: (args) => {
+    rules.done(args.targets as { accountId: string; threadId: string }[]);
+    return prepared.commands.prepared_done(args);
+  },
   ...calendarCommands({
     enqueue: (accountId, subject, to) => {
       const localId = `answer-${database().nextOpId}`;
@@ -1023,8 +1076,11 @@ const handlers: Record<string, (args: Args) => unknown> = {
     state: (opId) => database().outbox.find((o) => o.op_id === opId)?.state,
   }),
   ...cleanupCommands(database),
+  ...facesCommands(database),
+  ...addressCommands(database, () => persist()),
   ...peopleCommands(database, (range) => handlers.calendar_agenda(range) as AgendaEvent[]),
-  accounts_list: () => database().accounts,
+  // New objects each time, as they come from Rust.
+  accounts_list: () => database().accounts.map((a) => ({ ...a })),
   accounts_add_google: (args) => {
     const loginHint = typeof args.loginHint === 'string' ? args.loginHint : 'demo@example.test';
     const existing = database().accounts.find((a) => a.email === loginHint);
@@ -1146,7 +1202,11 @@ const handlers: Record<string, (args: Args) => unknown> = {
     emit('store:labels', { account_id });
     return l;
   },
-  threads_query: (args) => pageOf(args.query as ThreadsQuery, threadRows(), args.tab as string | null),
+  threads_query: (args) => {
+    const query = args.query as ThreadsQuery;
+    if (many(query)) return manyPage(query, () => threadRows().map(toThreadRow));
+    return pageOf(query, threadRows(), args.tab as string | null);
+  },
   tabs_get: () => tabs,
   tabs_set: (args) => {
     setTabs(args.tabs as InboxTab[]);
@@ -1156,6 +1216,12 @@ const handlers: Record<string, (args: Args) => unknown> = {
     threadRows().filter((t) => viewMatches(t, { kind: 'inbox' }) && inTab(t, args.query as string)).length,
   thread_get: (args) => threadDetail(String(args.accountId), String(args.threadId)),
   message_body: (args) => {
+    const copied = seededId(String(args.messageId));
+    if (copied) {
+      const { html, text } = database().messages.find((m) => m.id === copied.id)!;
+      const plain = { remoteImageCount: 0, trackerCount: 0, darkSafe: true, remoteImagesAllowed: true };
+      return { messageId: String(args.messageId), state: 'ready', html: html || undefined, text, ...plain };
+    }
     const id = String(args.messageId);
     const accountId = typeof args.accountId === 'string' ? args.accountId : '';
     // The account is part of the lookup: two accounts can hold the same
@@ -1368,6 +1434,15 @@ const handlers: Record<string, (args: Args) => unknown> = {
     if (!d) throw new Error('draft_not_found');
     return toDraftDto(d);
   },
+  drafts_files: (args) => {
+    if (failDraftFiles > 0) {
+      failDraftFiles -= 1;
+      throw { code: 'imap_offline', message: 'Gmail can’t be reached.', retryable: true };
+    }
+    const files = download(database().drafts.find((d) => d.localId === String(args.localId))!);
+    persist();
+    return files;
+  },
   drafts_list: (args) => {
     const ids = (args.accountIds as string[]) ?? [];
     const limit = Math.min(100, Math.max(1, Number(args.limit ?? 30)));
@@ -1400,6 +1475,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
         return {
           accountId: o.accountId,
           localId: d.localId,
+          fromEmail: d.fromEmail,
           opId: o.op_id,
           state,
           at: o.notBefore,
@@ -1733,6 +1809,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
     const patch = (args.patch ?? {}) as Partial<Settings>;
     db.settings = { ...database().settings, ...patch };
     persist();
+    if ('atHand' in patch) emit('facts:changed', null);
     return db.settings;
   },
   storage_usage: () => usageSnapshot(),
@@ -1838,7 +1915,10 @@ const handlers: Record<string, (args: Args) => unknown> = {
   reminders_list: (args) => reminderRows((args.accountIds as string[]) ?? [], Boolean(args.includeCompleted)),
 
   // --- P8.3 Rules -----------------------------------------------------------
-  rules_list: (args) => database().rules.filter((r) => r.accountId === args.accountId),
+  rules_list: (args) =>
+    database()
+      .rules.filter((r) => r.accountId === args.accountId)
+      .sort((a, b) => a.sortOrder - b.sortOrder),
   rules_upsert: (args) => {
     const incoming = args.rule as Omit<FixtureRule, 'id' | 'revision' | 'lastError'> & { id?: string };
     const expected = args.expectedRevision;
@@ -1858,13 +1938,14 @@ const handlers: Record<string, (args: Args) => unknown> = {
       match: incoming.match,
       conditions: incoming.conditions,
       actions: incoming.actions,
-      sortOrder: Number(incoming.sortOrder ?? 0),
+      sortOrder: existing?.sortOrder ?? database().rules.length,
       revision: (existing?.revision ?? 0) + 1,
       lastError: null,
     };
     if (existing) Object.assign(existing, saved);
     else database().rules.push(saved);
     persist();
+    rules.saved(args);
     return saved;
   },
   rules_delete: (args) => {
@@ -2084,6 +2165,10 @@ export interface FixtureControl {
     drafts: () => FixtureDraft[];
     /** Reject the next N draft saves, to exercise the storage-failure path. */
     failDraftSaves: (times: number) => void;
+    /** A draft with files comes from the phone; downloading them fails `times` times. */
+    phoneDraft: (times: number) => void;
+    /** The sync finds that another app moved this many conversations first. */
+    movedElsewhere: (count: number) => void;
     /**
      * Reject the next `times` body fetches of one message, so the reader's
      * provider-error path is reachable (P9.2). Defaults to the first account,
@@ -2121,6 +2206,10 @@ export interface FixtureControl {
     calendar: typeof calendarControl;
     prepared: typeof preparedControl;
     sorting: typeof sortingControl;
+    atHand: typeof atHandControl;
+    rulesInWords: (typeof rules)['control'];
+    faces: ReturnType<typeof facesControl>;
+    addresses: ReturnType<typeof addressControl>;
     mutateThread: (accountId: string, threadId: string, patch: Partial<FixtureThread>) => void;
     injectNewMail: (accountId: string, id: string, subject: string, html?: string) => void;
     /** Gmail files its copy of a sent message, in its conversation or a new one. */
@@ -2171,6 +2260,14 @@ export function installControl(): void {
       drafts: () => database().drafts.map((d) => ({ ...d })),
       failDraftSaves: (times) => {
         failDraftSaves = Math.max(0, Math.floor(times));
+      },
+      movedElsewhere: (count) => emit('outbox:moved', { account_id: ACCOUNT_A, count }),
+      phoneDraft: (times) => {
+        failDraftFiles = times;
+        const accountId = database().accounts[0].id;
+        database().drafts.push(phoneDraft(accountId, FIXED_NOW));
+        persist();
+        emit('store:drafts', { account_id: accountId });
       },
       failBody: (messageId, times, accountId) => {
         const account = accountId ?? database().accounts[0]?.id ?? ACCOUNT_A;
@@ -2259,6 +2356,10 @@ export function installControl(): void {
       calendar: calendarControl,
       prepared: preparedControl,
       sorting: sortingControl,
+      atHand: atHandControl,
+      rulesInWords: rules.control,
+      faces: facesControl(emit),
+      addresses: addressControl(database, () => persist()),
       mutateThread: (accountId, threadId, patch) => {
         const t = findThread(accountId, threadId);
         if (!t) throw new Error('thread_not_found');
@@ -2279,7 +2380,7 @@ export function installControl(): void {
           id: `sent-${opId}-m`,
           threadId,
           internalDate: lastMessageAt,
-          from: { e: from.email },
+          from: { e: d.fromEmail ?? from.email },
           to: d.toJson,
           cc: d.ccJson,
           bcc: [],
@@ -2371,6 +2472,7 @@ export function installControl(): void {
         afterMutation([accountId], [id]);
         prepared.arrived();
         sorting.arrived(t);
+        rules.arrived(t);
         // The runtime notifies after the metadata commit, exactly once per
         // message unless a burst was grouped (P8.4).
         notifyThread(accountId, t);

@@ -108,14 +108,9 @@ pub async fn run_full_sync(
             match res {
                 Ok(m) => {
                     let labels = m.label_ids.clone().unwrap_or_default();
-                    let hdrs: std::collections::HashMap<String, String> = m
-                        .payload
-                        .as_ref()
-                        .and_then(|p| p.headers.clone())
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|h| (h.name.to_lowercase(), h.value))
-                        .collect();
+                    let hdrs = super::mime::header_fields(
+                        m.payload.as_ref().and_then(|p| p.headers.clone()),
+                    );
                     let headers = crate::sync::headers::Headers::read(&hdrs);
                     let up = MsgUpsert {
                         id: id.clone(),
@@ -154,6 +149,7 @@ pub async fn run_full_sync(
                         is_starred: labels.contains(&"STARRED".to_string()),
                         is_draft: labels.contains(&"DRAFT".to_string()),
                         is_sent_by_me: labels.contains(&"SENT".to_string()),
+                        delivered_to: crate::addresses::reply::delivered_to(&hdrs),
                         label_ids: labels,
                     };
                     let _ = sink.upsert_message(up).await;

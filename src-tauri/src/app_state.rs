@@ -93,6 +93,14 @@ pub struct AppState {
     /// The same for the loop that sorts it into tabs.
     pub sorting: crate::ai::background::Control,
     pub follow_ups: crate::ai::background::Control,
+    /// And for the one that does what rules need an AI for.
+    pub rules: crate::ai::background::Control,
+    pub promises: crate::ai::background::Control,
+    pub lessons: crate::ai::background::Control,
+    /// New mail that is announced once its tab is known.
+    pub waiting: crate::notify::arrived::Waiting,
+    /// Which of the user's changes were looked for in Gmail again.
+    pub compared: crate::outbox::moved::Compared,
 }
 
 impl AppState {
@@ -126,6 +134,11 @@ impl AppState {
             prepared: Default::default(),
             sorting: Default::default(),
             follow_ups: Default::default(),
+            rules: Default::default(),
+            promises: Default::default(),
+            lessons: Default::default(),
+            waiting: Default::default(),
+            compared: Default::default(),
         }
     }
 

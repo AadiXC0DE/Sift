@@ -25,10 +25,20 @@ pub use replies::ReplyIdea;
 use replies::Writing;
 mod prepare_inbox;
 pub use prepare_inbox::prepare_inbox;
+mod rules;
+pub use rules::{check_rules, reply_for_rule, Asked, Condition, Fit, Verdict};
 mod sort_mail;
 pub use sort_mail::{sort_mail, usable_reason, Described, Sorted};
 mod follow_up;
-pub use follow_up::follow_up;
+pub use follow_up::{follow_up, FollowUp};
+mod look_up;
+pub use look_up::Fact;
+mod promises;
+pub use promises::promises;
+mod ledger;
+pub use ledger::Ledger;
+mod learn;
+pub use learn::learn;
 
 /// Most messages a question may read, and most conversations in a catch-up.
 const MAX_SOURCES: usize = 12;
@@ -143,13 +153,24 @@ pub struct Exchange {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Event {
-    Text { delta: String },
-    Searching { searches: Vec<String> },
-    Sources { sources: Vec<Source> },
+    Text {
+        delta: String,
+    },
+    Searching {
+        searches: Vec<String>,
+    },
+    Sources {
+        sources: Vec<Source>,
+    },
+    /// How far a question that reads many messages has got.
+    Reading {
+        done: usize,
+        total: usize,
+    },
 }
 
 /// A message, or a file in one, that an answer may point to as `[n]`.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
     pub n: usize,
@@ -160,7 +181,7 @@ pub struct Source {
     pub subject: String,
     pub at: i64,
     /// The attachment it is, when it is not the message itself.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
 }
 
@@ -206,7 +227,11 @@ pub struct ConditionIdea {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActionIdea {
     pub kind: String,
+    /// The name of a label. One that isn't there yet was in the sentence.
     pub label: String,
+    /// See `RuleAction::value`.
+    #[serde(default)]
+    pub value: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -215,6 +240,12 @@ pub struct Output {
     pub text: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<Source>,
+    /// For a text to send: what in it is from other mail.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub facts: Vec<Fact>,
+    /// For a question about many messages: the list it became.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ledger: Option<Ledger>,
     /// For an answer: the conversations it came from, as the list shows them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rows: Vec<ThreadRow>,
@@ -280,6 +311,7 @@ pub async fn run(
                     thread_id: thread_id.as_deref(),
                     to: &to,
                     subject: &subject,
+                    by_itself: false,
                 })
                 .await?;
             data["wish"] = json!(wish);
@@ -288,8 +320,14 @@ pub async fn run(
                 data["free_times"] = free;
             }
             let private = people::Private::of(&data);
+            let replying = thread_id.is_some();
             let draft = runner
-                .text(prompt::draft(thread_id.is_some()), data, false)
+                .write_with_facts(
+                    |step| prompt::draft(replying, step),
+                    data,
+                    &account_id,
+                    thread_id.as_deref(),
+                )
                 .await?;
             private.check(draft)
         }
@@ -312,6 +350,7 @@ pub async fn run(
                 thread_id: thread_id.as_deref(),
                 to: &to,
                 subject: &subject,
+                by_itself: false,
             };
             if brief {
                 runner.next_words(about, &current_text).await
@@ -399,10 +438,16 @@ impl Runner<'_> {
             .await
             .map_err(|e| SiftError::app("db", e.to_string(), false))?
             .ok_or_else(|| SiftError::NotFound("account".into()))?;
-        Ok(match account.display_name.filter(|n| !n.is_empty()) {
+        let mut me = match account.display_name.filter(|n| !n.is_empty()) {
             Some(name) => format!("{name} <{}>", account.email),
             None => account.email,
-        })
+        };
+        // Mail to one of these is mail to the user.
+        for (i, other) in account.addresses.iter().enumerate() {
+            me += if i == 0 { ", also " } else { ", " };
+            me += &other.email;
+        }
+        Ok(me)
     }
 
     async fn request(&self, request: &Request, stream: bool) -> Result<String, SiftError> {
@@ -480,6 +525,10 @@ impl Runner<'_> {
         #[derive(Deserialize)]
         struct Searches {
             searches: Vec<String>,
+            #[serde(default)]
+            every: bool,
+            #[serde(default)]
+            amounts: bool,
         }
         let plan = self
             .request(
@@ -497,12 +546,18 @@ impl Runner<'_> {
                 false,
             )
             .await?;
-        let mut searches: Vec<String> = parse_json::<Searches>(&plan)?.searches;
+        let plan: Searches = parse_json(&plan)?;
+        let mut searches = plan.searches;
         searches.retain(|s| !s.trim().is_empty() && !query::parse(s).is_fatal());
         searches.truncate(3);
         (self.on_event)(Event::Searching {
             searches: searches.clone(),
         });
+        if plan.every {
+            return self
+                .ledger(&accounts, question, &searches, plan.amounts)
+                .await;
+        }
 
         let mut found = self.search(&accounts, &searches).await?;
         if found.is_empty() {
@@ -642,9 +697,9 @@ impl Runner<'_> {
                 false,
             )
             .await?;
-        let rule = usable_rule(parse_json(&answer)?, labels).ok_or_else(|| {
+        let rule = usable_rule(parse_json(&answer)?, labels, wish).ok_or_else(|| {
             failed(
-                "Rules can look at the sender, the recipient, the subject and attachments. Try naming one of those.",
+                "It isn’t clear which mail that is. Say who it is from or what it is about.",
                 false,
             )
         })?;
@@ -761,17 +816,50 @@ fn catch_up_items(answer: Lines, newest: &[mail::Mail]) -> Vec<CatchUpItem> {
 }
 
 /// Keep only what the rule editor can show. None when nothing useful is left.
-fn usable_rule(mut rule: RuleIdea, labels: &[String]) -> Option<RuleIdea> {
+fn usable_rule(mut rule: RuleIdea, labels: &[String], wish: &str) -> Option<RuleIdea> {
+    let mut in_words = 0;
     rule.conditions
         .retain(|c| match (c.field.as_str(), c.op.as_str()) {
             ("sender", "contains" | "is" | "domain")
             | ("recipient", "contains" | "is")
             | ("subject", "contains") => !c.value.trim().is_empty(),
             ("hasAttachment", "isTrue") => true,
+            ("about", "means") => {
+                in_words += 1;
+                in_words == 1 && !c.value.trim().is_empty()
+            }
             _ => false,
         });
-    rule.actions
-        .retain(|a| a.kind != "addLabel" || labels.contains(&a.label));
+    let wish = wish.to_lowercase();
+    let mut seen = HashSet::new();
+    rule.actions.retain_mut(|a| {
+        let value = a.value.trim().to_string();
+        let usable = match a.kind.as_str() {
+            "addLabel" => {
+                let name = a.label.trim().to_string();
+                let same = |l: &&String| l.to_lowercase() == name.to_lowercase();
+                // A new label only when the user named it.
+                let named = !name.is_empty() && wish.contains(&name.to_lowercase());
+                let known = labels.iter().find(same).cloned();
+                a.label = known.or(named.then_some(name)).unwrap_or_default();
+                !a.label.is_empty()
+            }
+            "snooze" => crate::rules::when::parse(&value).is_some(),
+            "remind" => value
+                .parse()
+                .is_ok_and(|days: i64| (1..=60).contains(&days)),
+            "draftReply" => !value.is_empty(),
+            "junk" => in_words == 0,
+            "archive" | "markRead" | "star" | "notify" => true,
+            _ => false,
+        };
+        a.value = value;
+        usable && seen.insert((a.kind.clone(), a.label.clone()))
+    });
+    if rule.actions.iter().any(|a| a.kind == "snooze") {
+        rule.actions
+            .retain(|a| a.kind != "archive" && a.kind != "junk");
+    }
     (!rule.conditions.is_empty()).then_some(rule)
 }
 
@@ -912,9 +1000,12 @@ mod tests {
     mod act;
     mod calendar;
     mod follow_up;
+    mod ledger;
+    mod look_up;
     mod people;
     mod prepare_inbox;
     mod replies;
+    mod rules;
     mod sort_mail;
 
     use wiremock::{Mock, MockServer, Request as Seen, ResponseTemplate};
@@ -964,6 +1055,7 @@ mod tests {
             self.config.prepare_inbox = true;
             self.config.prepare_with = self.config.provider;
             self.config.prepare_at = self.config.base_url.clone();
+            self.config.accept_more();
         }
 
         /// The real program behind a model's name, for judging prompts.
@@ -1092,7 +1184,8 @@ mod tests {
             {"field":"subject","op":"contains","value":"invoice"},
             {"field":"subject","op":"domain","value":"x.com"},
             {"field":"sender","op":"is","value":" "}],
-            "actions":[{"kind":"addLabel","label":"Invoices"},{"kind":"addLabel","label":"Made up"},{"kind":"archive","label":""}]}"#;
+            "actions":[{"kind":"addLabel","label":"invoices"},{"kind":"addLabel","label":"Made up"},{"kind":"archive","label":""},
+              {"kind":"snooze","label":"","value":"some day"},{"kind":"remind","label":"","value":"3"},{"kind":"forward","label":"","value":"x@y"}]}"#;
         let fake = fake(&[
             answer,
             r#"{"name":"x","match":"all","conditions":[],"actions":[]}"#,
@@ -1110,7 +1203,19 @@ mod tests {
             .rule
             .unwrap();
         assert_eq!(rule.conditions.len(), 1);
-        assert_eq!(rule.actions.len(), 2);
+        let actions: Vec<_> = rule
+            .actions
+            .iter()
+            .map(|a| (a.kind.as_str(), a.label.as_str(), a.value.as_str()))
+            .collect();
+        assert_eq!(
+            actions,
+            [
+                ("addLabel", "Invoices", ""),
+                ("archive", "", ""),
+                ("remind", "", "3")
+            ]
+        );
         assert!(fake.run(wish("hide boring mail")).await.0.is_err());
         let sent = fake.sent().await[0].1.to_string();
         assert!(

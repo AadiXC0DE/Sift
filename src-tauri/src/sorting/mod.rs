@@ -322,6 +322,21 @@ pub async fn step(state: &AppState, session: &Session) -> Result<Step, SiftError
     }
 }
 
+/// Whether the AI will still say which tab this conversation belongs in.
+pub async fn will_decide(db: &Db, account: &str, thread: &str) -> Result<bool, SiftError> {
+    let tabs = tabs::load(db).await.map_err(db_error)?;
+    let config = AiConfig::load(db).await?;
+    if !config.sorts()
+        || !config.allowed(db).await?.iter().any(|id| id == account)
+        || ALLOWANCE.failures(db).await?.is_none()
+        || ALLOWANCE.today(db).await?.used >= LIMIT
+    {
+        return Ok(false);
+    }
+    let since = (config.sorts_since(account), account.to_string());
+    store::is_next(db, since, &tabs, thread).await
+}
+
 /// Don't ask about these again.
 async fn give_up(db: &Db, own: Vec<Tab>, batch: Vec<Conversation>) -> Result<(), SiftError> {
     for _ in 0..store::MAX_TRIES {
@@ -334,6 +349,13 @@ async fn give_up(db: &Db, own: Vec<Tab>, batch: Vec<Conversation>) -> Result<(),
 pub async fn run(app: AppHandle) {
     let state = app.state::<AppState>();
     let ai = app.state::<crate::commands::ai::AiState>();
-    let next = || -> futures::future::BoxFuture<_> { Box::pin(step(&state, ai.session())) };
+    let host = crate::runtime::RuntimeHost::for_app(&app);
+    let next = || -> futures::future::BoxFuture<_> {
+        Box::pin(async {
+            let step = step(&state, ai.session()).await;
+            crate::notify::arrived::sorted(&state, &host).await;
+            step
+        })
+    };
     state.sorting.run(&app, CHANGED, next).await;
 }

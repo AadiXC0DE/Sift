@@ -180,25 +180,52 @@ struct Reader {
     sent_by_me: bool,
 }
 
+/// The user on the list of guests.
+struct Invited<'a> {
+    account: &'a Account,
+    /// The one of its addresses that was invited.
+    address: &'a str,
+    /// As the organizer wrote it down, unless a group was invited.
+    person: Option<&'a Person>,
+}
+
+impl<'a> Invited<'a> {
+    fn of(account: &'a Account, event: &'a Event) -> Option<Self> {
+        let others = account.addresses.iter().map(|a| a.email.as_str());
+        let mut all = std::iter::once(account.email.as_str()).chain(others);
+        all.find_map(|address| {
+            let person = Some(event.has(address)?);
+            Some(Self {
+                account,
+                address,
+                person,
+            })
+        })
+    }
+}
+
 impl Reader {
     /// The account that was invited: this one, or another one whose mail is
     /// forwarded here.
-    fn invited<'a>(&'a self, event: &'a Event) -> Option<(&'a Account, Option<&'a Person>)> {
+    fn invited<'a>(&'a self, event: &'a Event) -> Option<Invited<'a>> {
         let this = &self.accounts[self.account];
-        if let Some(person) = event.has(&this.email) {
-            return Some((this, Some(person)));
-        }
-        let other = (self.accounts.iter()).find_map(|a| Some((a, Some(event.has(&a.email)?))));
+        let own = Invited::of(this, event);
+        let other = own.or_else(|| self.accounts.iter().find_map(|a| Invited::of(a, event)));
         // A guest list can hold a group the user is in. Then the organizer
         // wrote directly; a friend who passed the invitation on did not.
         other.or_else(|| {
             let organizer = event.organizer.as_ref()?;
-            same_address(&organizer.email, &self.from).then_some((this, None))
+            same_address(&organizer.email, &self.from).then_some(Invited {
+                account: this,
+                address: &this.email,
+                person: None,
+            })
         })
     }
 
     fn is_me(&self, email: &str) -> bool {
-        self.accounts.iter().any(|a| same_address(&a.email, email))
+        let others = |a: &Account| a.addresses.iter().any(|o| same_address(&o.email, email));
+        (self.accounts.iter()).any(|a| same_address(&a.email, email) || others(a))
     }
 }
 
@@ -367,7 +394,7 @@ async fn look(
         .map(|(_, i)| i)
         .collect();
     let given = match reader.invited(event) {
-        Some((account, _)) => {
+        Some(Invited { account, .. }) => {
             store::answer(&state.db, &account.id, &event.uid, &invite.occurrence()).await?
         }
         None => None,
@@ -433,7 +460,8 @@ fn card(
         reader.sent_by_me || (event.organizer.as_ref()).is_some_and(|o| reader.is_me(&o.email));
     let invited = reader.invited(event).filter(|_| !mine);
     let listed = invited
-        .and_then(|(_, person)| person)
+        .as_ref()
+        .and_then(|i| i.person)
         .map(|p| p.answer)
         .unwrap_or_default();
     let given_now = given.filter(|g| g.sequence >= event.sequence);
@@ -457,8 +485,8 @@ fn card(
         people: event.people.clone(),
         others: invite.others,
         before,
-        invited: invited
-            .map(|(account, person)| person.map_or(account.email.clone(), |p| p.email.clone())),
+        invited: (invited.as_ref())
+            .map(|i| i.person.map_or(i.address, |p| p.email.as_str()).to_string()),
         can_answer: invite.kind == Kind::Request
             && !outdated
             && !over
@@ -491,7 +519,7 @@ fn organizer(event: &Event) -> Result<outgoing::Mailbox, SiftError> {
 /// The file that tells the organizer's calendar.
 fn reply(
     invite: &Invite,
-    me: &Account,
+    me: &Identity,
     listed: Option<&Person>,
     answer: Answer,
     now: i64,
@@ -614,9 +642,13 @@ pub async fn answer(
             "A newer message changed this invitation. Answer that one.",
         ));
     }
-    let Some((account, listed)) = reader.invited(&invite.event).filter(|_| card.can_answer) else {
+    let Some(asked) = reader.invited(&invite.event).filter(|_| card.can_answer) else {
         return Err(refused("There is nothing to answer here."));
     };
+    let Invited {
+        account, address, ..
+    } = asked;
+    crate::addresses::check(&state.db, &account.id, address).await?;
     let to = organizer(&invite.event)?;
     // Changing an answer that has not left yet replaces it.
     let occurrence = invite.occurrence();
@@ -637,15 +669,12 @@ pub async fn answer(
         }
     }
 
-    let identity = Identity {
-        email: account.email.clone(),
-        display_name: account.display_name.clone(),
-    };
+    let identity = account.identity(Some(address));
     let name = (identity.display_name.clone())
         .filter(|n| !n.trim().is_empty())
         .unwrap_or(identity.email.clone());
     let now = crate::db::now_ms();
-    let file = reply(&invite, account, listed, answer, now);
+    let file = reply(&invite, &identity, asked.person, answer, now);
     let (subject, text) = words(&invite, &name, answer, user);
     let html = format!("<p>{}</p>", html_escape(&text).replace('\n', "<br>"));
 
@@ -661,6 +690,7 @@ pub async fn answer(
             &Draft {
                 local_id,
                 account_id: account.id.clone(),
+                from_email: Some(identity.email.clone()),
                 in_reply_to_message_id: own_mail.then(|| message.message_id.clone()),
                 to_json: vec![Address {
                     n: to.name.clone(),
@@ -674,6 +704,7 @@ pub async fn answer(
                     mime: "text/calendar; method=REPLY; charset=UTF-8".into(),
                     size: file.len() as i64,
                     path: path.to_string_lossy().into_owned(),
+                    gmail: None,
                 }],
                 ..Default::default()
             },

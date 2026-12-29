@@ -562,6 +562,18 @@ async fn p6_4_deletion_queues_identities_before_removing_rows() {
     let a = account(&db, "a@x.com").await;
     seed(&db, &a.id, "t1", &[("m9", &["TRASH", "UNREAD"])]).await;
     seed(&db, &a.id, "t2", &[("m8", &["INBOX"])]).await;
+    db.write({
+        let aid = a.id.clone();
+        move |c| {
+            c.execute(
+                "INSERT OR IGNORE INTO fts_rows (account_id,message_id) VALUES (?,'m9')",
+                [aid],
+            )?;
+            Ok(())
+        }
+    })
+    .await
+    .unwrap();
     // Location hints: the message is in Trash with a known epoch.
     db.write({
         let aid = a.id.clone();
@@ -603,7 +615,9 @@ async fn p6_4_deletion_queues_identities_before_removing_rows() {
             let aid = a.id.clone();
             move |c| {
                 Ok(c.query_row(
-                    "SELECT count(*) FROM messages WHERE account_id=? AND id='m9'",
+                    // Also not in what the tabs and the search go by.
+                    "SELECT (SELECT count(*) FROM messages WHERE account_id=?1 AND id='m9')
+                       + (SELECT count(*) FROM fts_rows WHERE account_id=?1 AND message_id='m9')",
                     rusqlite::params![aid],
                     |r| r.get(0),
                 )?)

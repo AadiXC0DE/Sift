@@ -45,7 +45,8 @@ export function PrepareSettings({ status }: { status: AiStatus }) {
           <small>
             Sends new mail from people to {aiName(status.provider!)} as it arrives, starting with your 25
             newest unread, and other recent mail from people when you open it. The list then says what each
-            one wants, and replies are ready.
+            one wants, and replies are ready. If a reply needs it, other mail with the fact and the hours
+            you’re taken go along.
           </small>
         </span>
         <Switch

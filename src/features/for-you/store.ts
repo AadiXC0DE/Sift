@@ -19,6 +19,8 @@ interface ForYouState {
   gone: ReadonlySet<string>;
   load: (accountIds: string[]) => Promise<void>;
   drop: (item: Ready) => () => void;
+  /** It isn't dealt with after all, whether or not the backend noticed. */
+  restore: (item: Ready) => void;
 }
 
 let asked = 0;
@@ -42,7 +44,11 @@ export const useForYou = create<ForYouState>((set) => ({
   drop: (item) => {
     const key = keyOf(refOf(item));
     set((s) => ({ gone: new Set([...s.gone, key]) }));
-    return () => set((s) => ({ gone: new Set([...s.gone].filter((k) => k !== key)) }));
+    return () => useForYou.getState().restore(item);
+  },
+  restore: (item) => {
+    const key = keyOf(refOf(item));
+    set((s) => ({ gone: new Set([...s.gone].filter((k) => k !== key)) }));
   },
 }));
 
@@ -61,11 +67,15 @@ export function useReady(): Ready[] {
 export const helps = (status: AiStatus | null): boolean =>
   status?.provider != null && (status.prepareInbox || status.followUps);
 
+/** The same, or a rule may have something ready. */
+const hasReady = (status: AiStatus | null): boolean =>
+  helps(status) || (status?.provider != null && status.provider === status.rulesWith);
+
 const COALESCE_MS = 150;
 
 /** Keeps the list, and the number beside its name, current. Mounted once. */
 export function useFollowForYou(accountIds: string[]): void {
-  const on_ = useAi((s) => helps(s.status));
+  const on_ = useAi((s) => hasReady(s.status));
   const key = accountIds.join('\n');
   useEffect(() => {
     if (!on_ || !key) return useForYou.setState({ items: [], reading: 0, loaded: false });
@@ -77,7 +87,7 @@ export function useFollowForYou(accountIds: string[]): void {
       timer = setTimeout(() => void useForYou.getState().load(key.split('\n')), COALESCE_MS);
     };
     look();
-    for (const event of ['store:threads', 'prepared:changed'] as const) {
+    for (const event of ['store:threads', 'prepared:changed', 'rules:changed'] as const) {
       void on(event, look)
         .then((off) => (ended ? off() : offs.push(off)))
         .catch(() => {});

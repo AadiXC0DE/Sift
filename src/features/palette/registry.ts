@@ -1,6 +1,7 @@
 import { api } from '../../app/ipc/commands';
 import { runGlobalAction } from '../../app/useGlobalShortcuts';
 import { SUMMARIZE, useAi } from '../ai/aiStore';
+import { newestCode } from '../at-hand/store';
 import { ABOUT_SENDER } from '../people/personStore';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
 import { showsForYou } from '../prepared/state';
@@ -242,6 +243,14 @@ registerCommand({
       .getState()
       .setCompose(thread ? { mode: 'reply', thread, offer: true } : { mode: 'new', offer: true });
   },
+});
+registerCommand({
+  id: 'copy-code',
+  title: 'Copy the newest code',
+  section: 'App',
+  binding: 'global:copyCode',
+  when: () => newestCode() != null,
+  run: () => runGlobalAction('copyCode'),
 });
 registerCommand({
   id: 'toggle-split',

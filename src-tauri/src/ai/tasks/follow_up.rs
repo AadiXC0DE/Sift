@@ -14,14 +14,22 @@ const EARLIER_CHARS: usize = 600;
 const MAX_CHARS: usize = 1_500;
 const DAY: i64 = 86_400_000;
 
-/// What to write, for each conversation the answer was about. Empty when nobody
-/// owes one.
+/// What to write, and from which day on that makes sense.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct FollowUp {
+    /// Empty when nobody owes an answer.
+    pub text: String,
+    /// `YYYY-MM-DD`
+    pub not_before: Option<String>,
+}
+
+/// What to write, for each conversation the answer was about.
 pub async fn follow_up(
     state: &AppState,
     config: &AiConfig,
     session: &Session,
     batch: &[Conversation],
-) -> Result<Vec<(Conversation, String)>, Failed> {
+) -> Result<Vec<(Conversation, FollowUp)>, Failed> {
     let runner = Runner {
         state,
         config,
@@ -92,7 +100,7 @@ impl Runner<'_> {
             instructions: prompt::follow_up(),
             data: json!({
                 "today": mail::local_date(now),
-                "style": self.config.style,
+                "style": self.voice().await?,
                 "conversations": conversations,
             }),
             schema: Some(prompt::follow_up_schema()),
@@ -105,7 +113,7 @@ impl Runner<'_> {
 /// An item with a number that was not sent and a second one for the same
 /// conversation don't count. A text that is too long, has a gap in it or has
 /// something from another conversation is as good as none.
-fn read(answer: &str, asked: &[Asked]) -> Result<Vec<(Conversation, String)>, SiftError> {
+fn read(answer: &str, asked: &[Asked]) -> Result<Vec<(Conversation, FollowUp)>, SiftError> {
     #[derive(Deserialize)]
     struct Items {
         items: Vec<Value>,
@@ -116,6 +124,8 @@ fn read(answer: &str, asked: &[Asked]) -> Result<Vec<(Conversation, String)>, Si
         expects: bool,
         #[serde(default)]
         text: String,
+        #[serde(default)]
+        not_before: String,
     }
     let sent: Vec<&str> = asked.iter().map(|a| a.sent.as_str()).collect();
     let mut seen = HashSet::new();
@@ -132,8 +142,14 @@ fn read(answer: &str, asked: &[Asked]) -> Result<Vec<(Conversation, String)>, Si
                 && text.chars().count() <= MAX_CHARS
                 && !text.contains(['[', ']'])
                 && !tells_on(text, own, &sent);
-            let text = if fits { text } else { "" };
-            Some((asked[own].about.clone(), text.to_string()))
+            let found = FollowUp {
+                text: text.to_string(),
+                not_before: super::promises::day(&item.not_before),
+            };
+            Some((
+                asked[own].about.clone(),
+                if fits { found } else { FollowUp::default() },
+            ))
         })
         .collect())
 }
@@ -173,7 +189,7 @@ mod tests {
         let read = read(&answer.to_string(), &asked).unwrap();
         let texts: Vec<_> = read
             .iter()
-            .map(|(c, text)| (c.thread_id.as_str(), text.as_str()))
+            .map(|(c, found)| (c.thread_id.as_str(), found.text.as_str()))
             .collect();
         assert_eq!(
             texts,
@@ -196,6 +212,6 @@ mod tests {
             { "n": 1, "expects": true, "text": "Please pay to 4711-0815." },
         ] });
         let read = read(&answer.to_string(), &asked).unwrap();
-        assert_eq!(read[0].1, "");
+        assert_eq!(read[0].1.text, "");
     }
 }

@@ -13,7 +13,7 @@
 //! remotely, an operation that creates it is queued first and the label
 //! operations depend on it — an invented provider id is never sent.
 
-use crate::actions::{GestureFailure, PreviousState, PriorMessage};
+use crate::actions::{GestureFailure, PreviousState};
 use crate::db::outbox::{NewOp, Op};
 use crate::db::Db;
 use crate::dto::GestureTarget;
@@ -55,24 +55,6 @@ fn message_ids_conn(
         .query_map(rusqlite::params![account_id, thread_id], |r| r.get(0))?
         .collect::<Result<Vec<String>, _>>()?;
     Ok(rows)
-}
-
-fn prior_of(
-    conn: &rusqlite::Connection,
-    account_id: &str,
-    message_id: &str,
-) -> anyhow::Result<PriorMessage> {
-    let (labels, unread, starred): (String, i64, i64) = conn.query_row(
-        "SELECT label_ids, is_unread, is_starred FROM messages WHERE account_id=? AND id=?",
-        rusqlite::params![account_id, message_id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-    )?;
-    Ok(PriorMessage {
-        id: message_id.to_string(),
-        labels: serde_json::from_str(&labels).unwrap_or_default(),
-        unread: unread != 0,
-        starred: starred != 0,
-    })
 }
 
 /// Apply add/remove to one message inside the caller's transaction.
@@ -225,7 +207,7 @@ pub async fn snooze_set(
     Ok((outcome, failures))
 }
 
-fn snooze_set_account(
+pub(crate) fn snooze_set_account(
     tx: &rusqlite::Transaction<'_>,
     account_id: &str,
     targets: &[GestureTarget],
@@ -248,7 +230,7 @@ fn snooze_set_account(
         }
         let mut thread_previous: Vec<serde_json::Value> = vec![];
         for id in &mids {
-            let prior = prior_of(tx, account_id, id)?;
+            let prior = crate::actions::read_prior(tx, account_id, id)?;
             thread_previous.push(serde_json::to_value(&prior)?);
             let mut add: Vec<String> = vec![];
             let mut remove: Vec<String> = vec![];
@@ -389,7 +371,7 @@ fn snooze_clear_account(
             .ok();
         let saved = PreviousState::parse(saved.as_deref());
         for id in message_ids_conn(tx, account_id, &target.thread_id)? {
-            let prior = prior_of(tx, account_id, &id)?;
+            let prior = crate::actions::read_prior(tx, account_id, &id)?;
             let saved_msg = saved.messages.iter().find(|m| m.id == id);
             // Restore the Inbox policy exactly as it was when snoozed.
             let want_inbox = saved_msg
@@ -535,7 +517,9 @@ fn wake_account(
             messages: vec![],
         };
         for id in message_ids_conn(tx, account_id, thread_id)? {
-            previous.messages.push(prior_of(tx, account_id, &id)?);
+            previous
+                .messages
+                .push(crate::actions::read_prior(tx, account_id, &id)?);
             apply_labels(tx, account_id, &id, &add, &remove)?;
             ids.push(id);
         }

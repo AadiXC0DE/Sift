@@ -19,6 +19,9 @@ pub struct Account {
     /// The scope the provider actually granted, when it reports one (P6.4).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub granted_scope: Option<String>,
+    /// The others it writes from. See `addresses`.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub addresses: Vec<crate::addresses::OwnAddress>,
 }
 
 impl Account {
@@ -278,6 +281,9 @@ pub struct ThreadRow {
     pub waiting: Option<Waiting>,
     #[serde(default, rename = "serverOnly")]
     pub server_only: bool,
+    /// The organization whose logo this conversation may carry. See `faces`.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub face: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -658,6 +664,12 @@ pub struct MessageMeta {
     pub body_state: String,
     #[serde(rename = "listUnsubscribe", skip_serializing_if = "Option::is_none")]
     pub list_unsubscribe: Option<ListUnsub>,
+    /// The organization whose logo this message may carry. See `faces`.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub face: Option<String>,
+    /// Which of several own addresses an answer goes out from.
+    #[serde(rename = "replyFrom", skip_serializing_if = "Option::is_none", default)]
+    pub reply_from: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -675,6 +687,15 @@ pub struct ThreadDetail {
     /// Only for a tab that is described in words.
     #[serde(rename = "inTab", skip_serializing_if = "Option::is_none", default)]
     pub in_tab: Option<InTab>,
+    /// What the user's rules did here, and can say why.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub rules: Vec<crate::rules::log::Entry>,
+    /// Replies a rule had written, under the name of the rule.
+    #[serde(rename = "ruleReplies", skip_serializing_if = "Vec::is_empty", default)]
+    pub rule_replies: Vec<crate::ai::tasks::ReplyIdea>,
+    /// Codes, parcels, trips, bookings and bills, each on its message.
+    #[serde(rename = "atHand", skip_serializing_if = "Vec::is_empty", default)]
+    pub at_hand: Vec<crate::at_hand::cards::Card>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1197,7 +1218,26 @@ pub struct AttachmentRef {
     pub name: String,
     pub mime: String,
     pub size: i64,
+    /// Empty until it was downloaded: see `outgoing::files`.
     pub path: String,
+    /// The part of a message in Gmail it comes from, when it was attached
+    /// somewhere else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gmail: Option<MessagePartRef>,
+}
+
+impl AttachmentRef {
+    /// It is in Gmail and not here yet.
+    pub fn is_waiting(&self) -> bool {
+        self.path.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessagePartRef {
+    pub message_id: String,
+    pub part_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1230,6 +1270,9 @@ pub struct Settings {
     pub reading_pane: String,
     #[serde(rename = "avatarsInList")]
     pub avatars_in_list: bool,
+    /// Logos of organizations, each fetched from its own site.
+    #[serde(rename = "showLogos", default = "settings_true")]
+    pub show_logos: bool,
     #[serde(rename = "snippetLines")]
     pub snippet_lines: i64,
     #[serde(rename = "sidebarLabels")]
@@ -1325,6 +1368,9 @@ pub struct Settings {
     /// P11.1: the exact reason the last check failed, empty when it did not.
     #[serde(rename = "updatesLastCheckError", default)]
     pub updates_last_check_error: String,
+    /// Codes, parcels, trips, bookings and bills are looked for in mail.
+    #[serde(rename = "atHand", default = "settings_true")]
+    pub at_hand: bool,
 }
 
 /// A `bool` setting that defaults to on. `#[serde(default)]` alone would make
@@ -1353,6 +1399,7 @@ impl Default for Settings {
             density: "default".into(),
             reading_pane: "right".into(),
             avatars_in_list: true,
+            show_logos: true,
             snippet_lines: 1,
             sidebar_labels: "collapse".into(),
             message_font: "system".into(),
@@ -1388,6 +1435,7 @@ impl Default for Settings {
             updates_last_check_state: String::new(),
             updates_last_check_version: String::new(),
             updates_last_check_error: String::new(),
+            at_hand: true,
         }
     }
 }
@@ -1453,13 +1501,15 @@ pub struct StorageUsage {
 /// One local rule (P8.3).
 ///
 /// The vocabulary is closed: conditions are sender/recipient/subject/has
-/// attachment, actions are add label, archive, mark read, star and move to
-/// Junk. There is deliberately no script, regex, auto-reply, forward, permanent
-/// delete or URL action, and no field here could express one.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// attachment and what the mail is about in the user's own words; actions are
+/// add label, archive, mark read, star, move to Junk, snooze, remind, notify
+/// and have a reply ready. There is deliberately no script, regex, auto-reply,
+/// forward, permanent delete or URL action, and no field here could express one.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MailRule {
-    #[serde(default)]
+    /// Empty, absent or `null` for one that is still to be made.
+    #[serde(default, deserialize_with = "null_is_empty")]
     pub id: String,
     #[serde(default)]
     pub account_id: String,
@@ -1487,12 +1537,16 @@ fn rule_match_default() -> String {
     "all".into()
 }
 
+fn null_is_empty<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuleCondition {
-    /// `sender` | `recipient` | `subject` | `hasAttachment`.
+    /// `sender` | `recipient` | `subject` | `hasAttachment` | `about`.
     pub field: String,
-    /// `contains` | `is` | `domain` | `isTrue`.
+    /// `contains` | `is` | `domain` | `isTrue` | `means`.
     pub op: String,
     #[serde(default)]
     pub value: String,
@@ -1501,10 +1555,15 @@ pub struct RuleCondition {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuleAction {
-    /// `addLabel` | `archive` | `markRead` | `star` | `junk`.
+    /// `addLabel` | `archive` | `markRead` | `star` | `junk` | `snooze` |
+    /// `remind` | `notify` | `draftReply`.
     pub kind: String,
     #[serde(rename = "labelId", skip_serializing_if = "Option::is_none", default)]
     pub label_id: Option<String>,
+    /// Until when to snooze, after how many days to remind, or what the reply
+    /// should say.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub value: Option<String>,
 }
 
 /// One row of a rule preview. The user sees what would happen before anything

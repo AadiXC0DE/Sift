@@ -95,6 +95,7 @@ select:focus-visible,
   font-variant-numeric: tabular-nums;
 }
 .sift-avatar {
+  position: relative;
   display: flex;
   flex-shrink: 0;
   align-items: center;

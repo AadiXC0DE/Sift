@@ -25,8 +25,14 @@ export interface AiStatus {
   complete: boolean;
   /** Write to people who haven't answered. */
   followUps: boolean;
+  /** Keep in sight what the user said they would do. */
+  promises: boolean;
+  /** Learn from what the user changes in texts written for them. */
+  learn: boolean;
   /** The user has yet to say what this AI may do by itself. */
   needsSetup: boolean;
+  /** Whose AI may read new mail for the rules that need one. */
+  rulesWith?: AiProvider | null;
   prepared: {
     /** Messages prepared today. */
     used: number;
@@ -112,6 +118,24 @@ export interface AiSource {
   file?: string;
 }
 
+/** Words in a text to send that are from other mail. */
+export interface AiFact {
+  /** As they stand in the text. */
+  text: string;
+  /** Every number in it is in that mail. */
+  sure: boolean;
+  /** What that mail says. */
+  said: string;
+  source: AiSource;
+}
+
+/** How the user writes, learned from what they change. */
+export interface Lesson {
+  id: number;
+  text: string;
+  seen: boolean;
+}
+
 export interface CatchUpItem {
   accountId: string;
   threadId: string;
@@ -122,23 +146,25 @@ export interface CatchUpItem {
   needs: 'reply' | 'action' | 'followUp' | 'nothing';
 }
 
-/** A mail rule to look at and save; `label` is a name, not an id. */
+/** A mail rule to look at and save; `label` is a name, not an id, and may be a new one. */
 export interface RuleIdea {
   name: string;
   match: 'all' | 'any';
   conditions: RuleCondition[];
-  actions: { kind: RuleActionKind; label: string }[];
+  actions: { kind: RuleActionKind; label: string; value: string }[];
 }
 
 export type AiEvent =
   | { kind: 'text'; delta: string }
   | { kind: 'searching'; searches: string[] }
-  | { kind: 'sources'; sources: AiSource[] };
+  | { kind: 'sources'; sources: AiSource[] }
+  | { kind: 'reading'; done: number; total: number };
 
 /** One way to answer: what it does, and the whole message. */
 export interface ReplyIdea {
   label: string;
   text: string;
+  facts?: AiFact[];
 }
 
 export interface AiStep {
@@ -160,14 +186,45 @@ export type AiPlan =
     }
   | { kind: 'write'; open: boolean; to: string; subject: string; say: string }
   | { kind: 'find'; search: string }
+  /** It is about mail that is still to come. */
+  | { kind: 'rule' }
   | { kind: 'answer' };
+
+/** One thing in the list a question about many messages became. */
+export interface LedgerLine {
+  what: string;
+  who: string;
+  /** `YYYY-MM-DD` */
+  day: string;
+  /** In hundredths. */
+  amount?: number;
+  currency?: string;
+  /** The amount stands in the message like that. */
+  sure: boolean;
+  source: AiSource;
+  /** Other messages about the same thing, not counted again. */
+  also?: AiSource[];
+  /** Why it is probably not meant. */
+  out?: string;
+}
+
+export interface Ledger {
+  title: string;
+  lines: LedgerLine[];
+  sum: boolean;
+  /** Messages read for it. */
+  read: number;
+  more: boolean;
+}
 
 export interface AiOutput {
   text: string;
+  ledger?: Ledger;
   plan?: AiPlan;
   /** For an answer: the conversations it came from. */
   rows?: ThreadRow[];
   replies?: ReplyIdea[];
+  facts?: AiFact[];
   sources?: AiSource[];
   items?: CatchUpItem[];
   rule?: RuleIdea;
@@ -193,7 +250,15 @@ export const ai = {
     preferences: Partial<
       Pick<
         AiStatus,
-        'model' | 'style' | 'excludedAccounts' | 'prepareInbox' | 'prepareLimit' | 'complete' | 'followUps'
+        | 'model'
+        | 'style'
+        | 'excludedAccounts'
+        | 'prepareInbox'
+        | 'prepareLimit'
+        | 'complete'
+        | 'followUps'
+        | 'promises'
+        | 'learn'
       > & { setUp: true }
     >,
   ) => call<AiStatus>('ai_update', { preferences }),
@@ -203,4 +268,14 @@ export const ai = {
     return call<AiOutput>('ai_run', { id, task, onEvent: channel });
   },
   cancel: (id: string) => call<void>('ai_cancel', { id }),
+  /** The user sent a text the AI had written, as it is now. */
+  draftSent: (accountId: string, written: string, sent: string) =>
+    call<void>('ai_draft_sent', { accountId, written, sent }),
+};
+
+export const lessons = {
+  list: () => call<Lesson[]>('lessons_list'),
+  /** Without an id it is a new one; an empty text takes it out. */
+  put: (id: number | null, text: string) => call<Lesson[]>('lessons_put', { id, text }),
+  seen: () => call<void>('lessons_seen'),
 };

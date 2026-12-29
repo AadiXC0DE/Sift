@@ -2,20 +2,24 @@ import { Paperclip } from 'lucide-react';
 import type { OnTheWay } from '../../app/ipc/types';
 import { Avatar } from '../../ui/Avatar';
 import { useAccounts } from '../../stores/accountsStore';
+import { senderOf } from '../addresses/senders';
 import { MailFrame } from '../thread-view/MailFrame';
 import { readerId, undoSend, useOnTheWay } from './onTheWay';
 import { stateWord } from './OnTheWayRows';
 
 /** A message the user has just sent, as it stands in a conversation. */
 export function OnTheWayMessage({ row }: { row: OnTheWay }) {
-  const from = useAccounts((s) => s.accounts.find((a) => a.id === row.accountId));
+  const accounts = useAccounts((s) => s.accounts);
+  const main = accounts.find((a) => a.id === row.accountId);
+  const from = main && senderOf(accounts, main.id, row.fromEmail || main.email);
+  const email = from?.email ?? row.fromEmail ?? '';
   return (
     <div className="sift-message" data-open data-testid={`sent-${row.localId}`}>
       <div className="sift-message-top">
         <div className="sift-message-head">
-          <Avatar email={from?.email ?? '?'} name={from?.display_name} size={32} />
+          <Avatar email={email || '?'} name={from?.name} size={32} />
           <span className="sift-message-from">
-            <span>{from?.display_name || from?.email}</span>
+            <span>{from?.name || email}</span>
           </span>
           {row.state === 'waiting' && (
             <button className="sift-text-btn" onClick={() => void undoSend(row.opId)}>

@@ -197,6 +197,25 @@ impl Db {
         .await
     }
 
+    /// The file in one part of a message.
+    pub async fn attachment_of_part(
+        &self,
+        account_id: &str,
+        message_id: &str,
+        part_id: &str,
+    ) -> Result<Option<AttachmentRecord>> {
+        let key = [account_id, message_id, part_id].map(str::to_string);
+        self.read(move |c| {
+            let mut s = c.prepare(&format!(
+                "SELECT {REC_COLS} FROM attachments a JOIN messages m ON m.id=a.message_id AND m.account_id=a.account_id
+                 WHERE a.account_id=? AND a.message_id=? AND a.part_id=?"
+            ))?;
+            let mut rows = s.query_map(key, raw_from_row)?;
+            Ok(rows.next().transpose()?.map(finish))
+        })
+        .await
+    }
+
     /// Resolve a UI-supplied key within one message. The key may be the local
     /// row id, the stored MIME section, or a Content-ID (with or without the
     /// angle brackets Gmail adds). It selects a row only: it never becomes a

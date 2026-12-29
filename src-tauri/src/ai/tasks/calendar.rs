@@ -40,6 +40,26 @@ pub(super) async fn free_times(
         .map(|days| slots::as_data(&days, user)))
 }
 
+/// When the user is taken in the coming days, for an answer to somebody who
+/// names a time. None without a calendar that is up to date.
+pub(super) async fn taken(state: &AppState, asked: &str) -> Option<serde_json::Value> {
+    if !slots::names_a_time(asked) {
+        return None;
+    }
+    let user = crate::calendar::system_zone();
+    let busy = feed::busy_time(&state.db, user).await.ok()??;
+    Some(slots::taken_as_data(&busy, crate::db::now_ms(), user))
+}
+
+/// The next meeting with the person a text is for.
+pub(super) async fn next_meeting(state: &AppState, email: &str) -> Option<serde_json::Value> {
+    let user = crate::calendar::system_zone();
+    let next = crate::people::meeting_with(&state.db, email, user)
+        .await
+        .ok()??;
+    Some(json!({ "title": next.title, "when": mail::local_date(next.when.start) }))
+}
+
 impl Runner<'_> {
     /// What is open with the people in a meeting. The searches are Sift's own:
     /// recent mail with each address, and nothing the event asks for.
@@ -62,15 +82,19 @@ impl Runner<'_> {
         let all = self.state.db.accounts_list().await;
         let mine = all.map_err(|e| SiftError::app("db", e.to_string(), false))?;
         let everyone = || event.organizer.iter().chain(&event.people);
+        let is = |account: &crate::dto::Account, p: &Person| {
+            let mut others = account.addresses.iter().map(|a| &a.email);
+            same_address(&p.email, &account.email) || others.any(|a| same_address(&p.email, a))
+        };
         // A meeting of an account that is off belongs to that account.
         for account in &mine {
-            if everyone().any(|p| same_address(&p.email, &account.email)) {
+            if everyone().any(|p| is(account, p)) {
                 self.config.check_account(&account.id)?;
             }
         }
         let mut people: Vec<&Person> = vec![];
         for person in everyone() {
-            let is_me = mine.iter().any(|a| same_address(&a.email, &person.email));
+            let is_me = mine.iter().any(|a| is(a, person));
             let known = people.iter().any(|p| same_address(&p.email, &person.email));
             if !is_me && !known && person.email.contains('@') {
                 people.push(person);

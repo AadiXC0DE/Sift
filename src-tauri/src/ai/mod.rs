@@ -9,6 +9,7 @@ pub mod files;
 pub mod mail;
 pub mod prompt;
 pub mod providers;
+pub mod secret;
 pub mod tasks;
 pub mod text;
 
@@ -76,8 +77,25 @@ pub fn parse_json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, SiftE
         .filter(|(start, end)| start < end)
         .map(|(start, end)| &text[start..=end]);
     object
-        .and_then(|json| serde_json::from_str(json).ok())
+        .and_then(|json| {
+            serde_json::from_str(json)
+                .ok()
+                .or_else(|| last_object(json))
+        })
         .ok_or_else(|| interrupted("The answer came back in a form Sift can’t read. Try again."))
+}
+
+/// Some models answer, think better of it and answer again: the last one counts.
+fn last_object<T: serde::de::DeserializeOwned>(mut text: &str) -> Option<T> {
+    let mut last = None;
+    while let Some(start) = text.find('{') {
+        let mut values = serde_json::Deserializer::from_str(&text[start..]).into_iter::<Value>();
+        let value = values.next().and_then(Result::ok);
+        let read = values.byte_offset().max(1);
+        last = value.and_then(|v| serde_json::from_value(v).ok()).or(last);
+        text = &text[start + read..];
+    }
+    last
 }
 
 #[cfg(test)]
@@ -94,6 +112,11 @@ mod tests {
             "{\"n\":1}",
             "```json\n{\"n\":1}\n```",
             "Here you go: {\"n\":1}.",
+            "{\"n\":2}
+
+Wait, {that} was wrong. Corrected:
+
+{\"n\":1}",
         ] {
             assert_eq!(parse_json::<A>(text).unwrap().n, 1, "{text}");
         }

@@ -6,6 +6,7 @@
 use sift::db::messages::MsgUpsert;
 use sift::db::Db;
 use sift::dto::{Label, SavedSearchInput, ThreadsQuery, View};
+use sift::search::compile::Scope;
 use sift::search::{local, query};
 
 #[derive(Default)]
@@ -1030,14 +1031,14 @@ async fn p7_t29_query_plans_use_indexes_and_never_offset() {
     let accounts = vec![a.clone(), b.clone()];
 
     let parsed = query::parse("quarterly from:ada is:read before:2030-01-01 has:attachment");
-    let compiled = sift::search::compile::candidate_query(
-        parsed.ast.as_ref(),
-        &accounts,
-        sift::search::compile::default_mailbox_scope(parsed.ast.as_ref()),
-        None,
-        51,
-    )
-    .unwrap();
+    let scope = Scope {
+        node: parsed.ast.as_ref(),
+        accounts: &accounts,
+        exclude_trash_and_junk: true,
+        start: None,
+        lists: None,
+    };
+    let compiled = sift::search::compile::candidate_query(&scope, None, 51).unwrap();
     assert!(!compiled.sql.contains("OFFSET"), "{}", compiled.sql);
     let plan = explain(&db, &compiled).await;
     eprintln!("search candidate plan:\n{plan}");
@@ -1410,19 +1411,17 @@ async fn p7_t34_a_saved_mailbox_never_builds_a_mailbox_sized_result() {
 
     // The candidate query is one statement, applies the limit in SQL, and
     // never offsets into the mailbox.
-    let compiled = sift::search::compile::candidate_query(
-        parsed.ast.as_ref(),
-        &saved.account_scope,
-        true,
-        None,
-        101,
-    )
-    .unwrap();
+    let scope = Scope {
+        node: parsed.ast.as_ref(),
+        accounts: &saved.account_scope,
+        exclude_trash_and_junk: true,
+        start: None,
+        lists: None,
+    };
+    let compiled = sift::search::compile::candidate_query(&scope, None, 101).unwrap();
     assert!(compiled.sql.starts_with("WITH matched AS (SELECT"));
     assert!(!compiled.sql.contains("OFFSET"));
-    let counted =
-        sift::search::compile::count_query(parsed.ast.as_ref(), &saved.account_scope, true)
-            .unwrap();
+    let counted = sift::search::compile::count_query(&scope).unwrap();
     assert!(counted.sql.starts_with("WITH matched AS (SELECT"));
     assert!(counted.sql.ends_with("SELECT COUNT(*) FROM matched"));
 }

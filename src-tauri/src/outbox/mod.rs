@@ -17,9 +17,10 @@
 //! operation to `uncertain` and leaves the decision to a reconciliation by
 //! RFC Message-ID and, after that, to the user (P6.1).
 
+pub mod moved;
+
 use crate::db::outbox::Op;
 use crate::db::Db;
-use crate::dto::Draft;
 use crate::errors::SiftError;
 use crate::provider::{ApplyOutcome, OutboxOp, Provider, SendRequest};
 
@@ -130,7 +131,7 @@ pub async fn apply_draft_sync(
     if local_id.is_empty() {
         return Err(SiftError::app("op", "draft_sync without a draft", false));
     }
-    let Some(mut draft) = db.drafts_get(&local_id).await.map_err(db_error)? else {
+    let Some(draft) = db.drafts_get(&local_id).await.map_err(db_error)? else {
         // The draft was discarded; its remote copy, if any, is gone with it.
         return Ok(ApplyOutcome::Done);
     };
@@ -138,18 +139,24 @@ pub async fn apply_draft_sync(
         // Superseded by a newer sync; that op owns the remote copy now.
         return Ok(ApplyOutcome::AlreadyApplied);
     }
+    if behind_gmail(&draft) {
+        return Err(SiftError::app(
+            "draft_changed",
+            "This draft was changed in Gmail. Sift reads that first.",
+            true,
+        ));
+    }
+    // The copy in Gmail is about to be replaced: first everything in it.
+    let mut draft = crate::outgoing::files::bring(db, provider, draft).await?;
+    if draft.revision != revision {
+        return Ok(ApplyOutcome::AlreadyApplied);
+    }
     let account = db
         .accounts_get(account_id)
         .await
         .map_err(db_error)?
         .ok_or_else(|| SiftError::NotFound("account".into()))?;
-    let identity = crate::outgoing::Identity {
-        email: draft
-            .from_email
-            .clone()
-            .unwrap_or_else(|| account.email.clone()),
-        display_name: account.display_name.clone(),
-    };
+    let identity = account.identity(draft.from_email.as_deref());
     let rfc_message_id = match draft.rfc_message_id.as_deref().map(str::trim) {
         Some(id) if !id.is_empty() => id.to_string(),
         _ => {
@@ -185,6 +192,17 @@ pub async fn apply_draft_sync(
     Ok(ApplyOutcome::Done)
 }
 
+/// Whether Gmail has a newer version of a draft than the one that was read. The
+/// comparison with Gmail's drafts keeps both, and saving now would lose one.
+fn behind_gmail(draft: &crate::dto::Draft) -> bool {
+    let locator = draft.remote_draft_id.as_deref();
+    let copy = locator.and_then(crate::provider::imap::ops::decode_draft_locator);
+    match (copy, draft.remote_message_id.as_deref()) {
+        (Some((_, _, id)), Some(read)) => !id.is_empty() && id != read,
+        _ => false,
+    }
+}
+
 /// Import remote drafts that are not local yet and reconcile the ones that are
 /// (P5.2).
 ///
@@ -201,6 +219,7 @@ pub async fn sync_remote_drafts(
     if remote.is_empty() {
         return Ok(Default::default());
     }
+    fetch_texts(db, provider, account_id, &remote).await?;
     let report = db
         .drafts_reconcile_remote(account_id, &remote)
         .await
@@ -211,6 +230,34 @@ pub async fn sync_remote_drafts(
         remove_remote_draft(db, provider, account_id, id).await;
     }
     Ok(report)
+}
+
+/// Fetch what is written in drafts that are new here. They are taken over only
+/// with all of their text and the names of their files.
+async fn fetch_texts(
+    db: &Db,
+    provider: &dyn Provider,
+    account_id: &str,
+    remote: &[crate::dto::RemoteDraft],
+) -> Result<(), SiftError> {
+    /// In one go; the next look goes on.
+    const AT_ONCE: usize = 10;
+    let ids: Vec<String> = remote.iter().filter_map(|r| r.message_id.clone()).collect();
+    let missing = db.drafts_without_text(account_id, ids).await;
+    let sink = crate::provider::DbSink::new(db.clone());
+    for id in missing.map_err(db_error)?.into_iter().take(AT_ONCE) {
+        let message = crate::dto::MessageRef::new(account_id, &id);
+        let stored = match provider.fetch_body(&id).await {
+            Ok(parsed) => crate::provider::store_parsed(&sink, &message, &parsed)
+                .await
+                .map_err(db_error),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = stored {
+            log::info!("the text of a draft could not be fetched yet: {e}");
+        }
+    }
+    Ok(())
 }
 
 /// What executing one claimed operation produced, before it is written down.
@@ -498,6 +545,11 @@ async fn execute_send(
         // was never submitted and never will be.
         Err(e) => return Outcome::failed(&e),
     };
+    // It may have waited for days, and Gmail would change the address without
+    // a word.
+    if let Err(e) = crate::addresses::check(db, account_id, &req.from).await {
+        return Outcome::failed(&e);
+    }
     match provider.send(&req).await {
         Ok(info) => Outcome::Done {
             already: false,
@@ -577,9 +629,11 @@ async fn finish_send(db: &Db, provider: &dyn Provider, op: &Op) {
     if let Err(e) = db.drafts_mark_sent(&draft_id, revision).await {
         log::warn!("draft {draft_id} could not be marked sent: {e}");
     }
-    // The remote draft is now a duplicate of a sent message.
+    // The remote draft is now a duplicate of a sent message, unless somebody
+    // went on writing there: that is nowhere else.
     if let Ok(Some(draft)) = db.drafts_get(&draft_id).await {
-        if let Some(remote) = draft.remote_draft_id.clone() {
+        let sent_as_it_was = !behind_gmail(&draft);
+        if let Some(remote) = draft.remote_draft_id.clone().filter(|_| sent_as_it_was) {
             remove_remote_draft(db, provider, &op.account_id, &remote).await;
         }
     }
@@ -714,25 +768,6 @@ pub fn archive_operation_key(draft_id: &str, revision: i64) -> String {
 /// asked for it first.
 pub fn label_operation_key(account_id: &str, name: &str) -> String {
     format!("label-create:{account_id}:{name}")
-}
-
-/// A draft's send identity, resolved from its account.
-pub async fn draft_identity(
-    db: &Db,
-    draft: &Draft,
-) -> Result<crate::outgoing::Identity, SiftError> {
-    let account = db
-        .accounts_get(&draft.account_id)
-        .await
-        .map_err(db_error)?
-        .ok_or_else(|| SiftError::NotFound("account".into()))?;
-    Ok(crate::outgoing::Identity {
-        email: draft
-            .from_email
-            .clone()
-            .unwrap_or_else(|| account.email.clone()),
-        display_name: account.display_name.clone(),
-    })
 }
 
 #[cfg(test)]

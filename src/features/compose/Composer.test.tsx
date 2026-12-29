@@ -83,6 +83,17 @@ const ATT: AttachmentRef = {
   path: '/cache/staged/Report.pdf',
 };
 
+/** Choose another address, the way the keyboard does. */
+async function writeFrom(email: string): Promise<void> {
+  const field = screen.getByRole('combobox', { name: 'From' });
+  field.focus();
+  fireEvent.keyDown(field, { key: 'ArrowDown' });
+  const option = await screen.findByRole('option', { name: new RegExp(email) });
+  fireEvent.pointerDown(option);
+  fireEvent.pointerUp(option);
+  fireEvent.click(option);
+}
+
 function renderComposer(onClose = vi.fn(), props: Record<string, unknown> = {}) {
   render(<ComposerSheet mode="new" onClose={onClose} {...props} />);
   return onClose;
@@ -382,7 +393,7 @@ describe('P5.5 reply and sender scope', () => {
     render(<ComposerSheet mode="reply" thread={{ accountId: 'a2', threadId: 't1' }} onClose={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByLabelText('Remove Boss')).toBeTruthy());
-    expect((screen.getByLabelText('From account') as HTMLSelectElement).value).toBe('a2');
+    expect(screen.getByRole('combobox', { name: 'From' })).toHaveTextContent('alt@x.com');
     await waitFor(() => expect(document.querySelector('.tiptap')?.innerHTML ?? '').toContain('Sig Two'));
     expect(document.querySelector('.tiptap')?.innerHTML ?? '').not.toContain('Sig One');
 
@@ -395,7 +406,7 @@ describe('P5.5 reply and sender scope', () => {
     renderComposer();
     await waitFor(() => expect(document.querySelector('.tiptap')?.innerHTML ?? '').toContain('Sig One'));
 
-    fireEvent.change(screen.getByLabelText('From account'), { target: { value: 'a2' } });
+    await writeFrom('alt@x.com');
 
     await waitFor(() => expect(document.querySelector('.tiptap')?.innerHTML ?? '').toContain('Sig Two'));
     const html = document.querySelector('.tiptap')?.innerHTML ?? '';
@@ -431,7 +442,7 @@ describe('P5.5 reply and sender scope', () => {
     renderComposer();
 
     await waitFor(() =>
-      expect((screen.getByLabelText('From account') as HTMLSelectElement).value).toBe('a2'),
+      expect(screen.getByRole('combobox', { name: 'From' })).toHaveTextContent('alt@x.com'),
     );
     await waitFor(() => expect(document.querySelector('.tiptap')?.innerHTML ?? '').toContain('Sig Two'));
   });
@@ -505,7 +516,7 @@ describe('P5.1 one identity and every-edit persistence', () => {
 
   it('persists a From switch with the new account and the same id', async () => {
     renderComposer();
-    fireEvent.change(screen.getByLabelText('From account'), { target: { value: 'a2' } });
+    await writeFrom('alt@x.com');
 
     await waitFor(() => expect(lastSavedDraft().accountId).toBe('a2'));
     expect(new Set(savedDrafts().map((d) => d.localId)).size).toBe(1);
@@ -564,7 +575,7 @@ describe('P5.2 reopening a stored draft', () => {
     expect((screen.getByLabelText('Subject') as HTMLInputElement).value).toBe('Re: Quarterly report');
     expect(screen.getByLabelText('Remove cara@z.org')).toBeTruthy();
     expect(screen.getByLabelText('Remove Report.pdf')).toBeTruthy();
-    expect((screen.getByLabelText('From account') as HTMLSelectElement).value).toBe('a2');
+    expect(screen.getByRole('combobox', { name: 'From' })).toHaveTextContent('alt@x.com');
     await waitFor(() =>
       expect(document.querySelector('.tiptap')?.innerHTML ?? '').toContain('my drafted reply'),
     );

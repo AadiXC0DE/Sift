@@ -73,3 +73,41 @@ test('themes: one can be made, renamed, shared and pasted', async ({ page }) => 
     'true',
   );
 });
+
+test('themes: a font of the user’s own is taken when it is installed, and only then', async ({ page }) => {
+  await openDemo(page);
+  const dialog = await appearance(page);
+  await dialog.getByRole('button', { name: 'Other…' }).click();
+  const field = dialog.getByLabel('Name of the font');
+  await expect(field).toBeFocused();
+  await field.fill('Nobody Has This');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText('“Nobody Has This” isn’t installed here.');
+  expect(await token(page, '--font-ui')).not.toContain('Nobody');
+  await shot(page, 'font-missing');
+  await field.fill("x'; color: red");
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('alert')).toContainText('only letters');
+
+  // Every system has another set. One of these is on each of them.
+  let own = '';
+  for (const name of ['Georgia', 'DejaVu Serif', 'Liberation Serif', 'Noto Serif']) {
+    await field.fill(name);
+    await page.keyboard.press('Enter');
+    if ((await token(page, '--font-ui')).includes(name)) {
+      own = name;
+      break;
+    }
+  }
+  expect(own).not.toBe('');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await shot(page, 'font-own');
+  await page.reload();
+  await page.locator('[role=option]').first().waitFor();
+  expect(await token(page, '--font-ui')).toContain(own);
+  const again = await appearance(page);
+  await expect(again.getByLabel('Name of the font')).toHaveValue(own);
+  await again.getByRole('button', { name: 'System', exact: true }).last().click();
+  await expect(again.getByLabel('Name of the font')).toHaveCount(0);
+  expect(await token(page, '--font-ui')).not.toContain(own);
+});

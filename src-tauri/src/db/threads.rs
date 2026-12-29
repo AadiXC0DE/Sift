@@ -1,7 +1,10 @@
+use super::pages::{Labeled, Page};
 use super::Db;
 use crate::dto::{Address, ThreadRow, ThreadsPage, ThreadsQuery, View};
 use crate::errors::SiftError;
 use crate::search::cursor::{self, Cursor, SortKind};
+use crate::search::found::Search;
+use crate::tabs::Condition;
 use anyhow::Result;
 use rusqlite::params;
 
@@ -36,6 +39,7 @@ pub(crate) fn thread_row_from(r: &rusqlite::Row<'_>) -> rusqlite::Result<ThreadR
             .unwrap_or(false)
             .then_some(crate::dto::Waiting::You),
         server_only: false,
+        face: None,
     })
 }
 
@@ -80,7 +84,10 @@ pub(crate) fn recompute_thread_conn(c: &rusqlite::Connection, a: &str, t: &str) 
         )?;
         return Ok(());
     }
-    let in_inbox: i64 = c.query_row("SELECT EXISTS(SELECT 1 FROM messages m JOIN message_labels ml ON ml.account_id=m.account_id AND ml.message_id=m.id WHERE m.account_id=? AND m.thread_id=? AND ml.label_id='INBOX')", params![a,t], |r| r.get(0))?;
+    // From the few messages of the conversation to their labels (`CROSS JOIN`
+    // keeps that order). SQLite would rather go through all that is in the
+    // inbox: 40 ms for each message stored, with 100,000 of them.
+    let in_inbox: i64 = c.query_row("SELECT EXISTS(SELECT 1 FROM messages m CROSS JOIN message_labels ml ON ml.account_id=m.account_id AND ml.message_id=m.id WHERE m.account_id=? AND m.thread_id=? AND ml.label_id='INBOX')", params![a,t], |r| r.get(0))?;
     let all_trash: i64 = c.query_row("SELECT CASE WHEN EXISTS(SELECT 1 FROM messages m LEFT JOIN message_labels ml ON ml.account_id=m.account_id AND ml.message_id=m.id AND ml.label_id='TRASH' WHERE m.account_id=? AND m.thread_id=? AND ml.label_id IS NULL) THEN 0 ELSE 1 END", params![a,t], |r| r.get(0))?;
     let all_spam: i64 = c.query_row("SELECT CASE WHEN EXISTS(SELECT 1 FROM messages m LEFT JOIN message_labels ml ON ml.account_id=m.account_id AND ml.message_id=m.id AND ml.label_id='SPAM' WHERE m.account_id=? AND m.thread_id=? AND ml.label_id IS NULL) THEN 0 ELSE 1 END", params![a,t], |r| r.get(0))?;
     let subject: String = c.query_row("SELECT subject FROM messages WHERE account_id=? AND thread_id=? AND subject<>'' ORDER BY internal_date LIMIT 1", params![a,t], |r| r.get(0)).unwrap_or_default();
@@ -118,9 +125,9 @@ pub(crate) fn recompute_thread_conn(c: &rusqlite::Connection, a: &str, t: &str) 
     recipients.into_iter().for_each(&mut add);
     let parts_json = serde_json::to_string(&parts)?;
     // union labels
-    let mut ls = c.prepare("SELECT DISTINCT label_id FROM message_labels WHERE account_id=? AND message_id IN (SELECT id FROM messages WHERE account_id=? AND thread_id=?)")?;
+    let mut ls = c.prepare("SELECT DISTINCT ml.label_id FROM messages m CROSS JOIN message_labels ml ON ml.account_id=m.account_id AND ml.message_id=m.id WHERE m.account_id=? AND m.thread_id=?")?;
     let labels: Vec<String> = ls
-        .query_map(params![a, a, t], |r| r.get(0))?
+        .query_map(params![a, t], |r| r.get(0))?
         .collect::<Result<Vec<_>, _>>()?;
     let labels_json = serde_json::to_string(&labels)?;
     c.execute("INSERT INTO threads (account_id,id,subject,snippet,last_message_at,first_message_at,message_count,unread_count,is_starred,has_attachments,participants,label_ids,in_inbox,in_trash,in_spam,is_draft_only) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -196,30 +203,45 @@ impl Db {
         self.write(move |c| recompute_thread_conn(c, &a, &t)).await
     }
 
-    fn view_where(view: &View) -> (&'static str, Vec<String>) {
-        match view {
-      View::Inbox => ("t.in_inbox=1 AND t.in_trash=0 AND t.in_spam=0 AND t.snoozed_until IS NULL", vec![]),
-      View::Starred => ("t.is_starred=1 AND t.in_trash=0 AND t.in_spam=0", vec![]),
-      View::Snoozed => ("t.snoozed_until IS NOT NULL", vec![]),
-      // Sent/Drafts read the thread's label union (kept by `recompute_thread`)
-      // instead of joining messages per row: the same membership ("at least
-      // one message carries SENT/DRAFT") without a correlated EXISTS over two
-      // tables for every scanned thread, which is what made Sent crawl on
-      // large mailboxes.
-      View::Sent => ("EXISTS (SELECT 1 FROM json_each(t.label_ids) WHERE value='SENT')", vec![]),
-      View::Drafts => ("EXISTS (SELECT 1 FROM json_each(t.label_ids) WHERE value='DRAFT')", vec![]),
-      View::Archive => ("t.in_inbox=0 AND t.in_trash=0 AND t.in_spam=0 AND t.is_draft_only=0", vec![]),
-      // P3.6: All Mail is message-level membership - a thread appears when at
-      // least one of its messages carries neither TRASH nor SPAM. It is NOT
-      // the unified account scope: `accountIds` still filters rows.
-      View::AllMail => ("EXISTS (SELECT 1 FROM messages m WHERE m.account_id=t.account_id AND m.thread_id=t.id AND NOT EXISTS (SELECT 1 FROM message_labels ml WHERE ml.account_id=m.account_id AND ml.message_id=m.id AND ml.label_id IN ('TRASH','SPAM')))", vec![]),
-      View::Spam => ("t.in_spam=1", vec![]),
-      View::Trash => ("t.in_trash=1", vec![]),
-      View::Label { label_id } => ("EXISTS (SELECT 1 FROM json_each(t.label_ids) WHERE value=?) AND t.in_trash=0 AND t.in_spam=0", vec![label_id.clone()]),
-      // The Search view is served by the compiled candidate query; this arm
-      // exists only so the mailbox filter stays exhaustive.
-      View::Search { .. } => ("t.in_trash=0 AND t.in_spam=0", vec![]),
+    /// The labels whose conversations a view shows, in Trash and Spam or not.
+    /// `thread_labels` has them in the order of the list.
+    fn view_labels(view: &View, accounts: &[String]) -> Vec<Labeled> {
+        let (label, away): (&str, &[u8]) = match view {
+            View::Sent => ("SENT", &[0, 1]),
+            View::Drafts => ("DRAFT", &[0, 1]),
+            View::Spam => ("SPAM", &[1]),
+            View::Trash => ("TRASH", &[1]),
+            View::Label { label_id } => (label_id, &[0]),
+            _ => return vec![],
+        };
+        let of = |account: &String, away: &u8| Labeled {
+            account: account.clone(),
+            label: label.to_string(),
+            away: *away,
+        };
+        (accounts.iter())
+            .flat_map(|account| away.iter().map(move |away| of(account, away)))
+            .collect()
     }
+
+    /// What else is asked of a conversation `t` in a view.
+    fn view_where(view: &View) -> &'static str {
+        match view {
+            View::Inbox => "t.in_inbox=1 AND t.in_trash=0 AND t.in_spam=0 AND t.snoozed_until IS NULL",
+            View::Starred => "t.is_starred=1 AND t.in_trash=0 AND t.in_spam=0",
+            View::Snoozed => "t.snoozed_until IS NOT NULL",
+            View::Archive => "t.in_inbox=0 AND t.in_trash=0 AND t.in_spam=0 AND t.is_draft_only=0",
+            // P3.6: All Mail is message-level membership - a thread appears when at
+            // least one of its messages carries neither TRASH nor SPAM. It is NOT
+            // the unified account scope: `accountIds` still filters rows.
+            View::AllMail => "EXISTS (SELECT 1 FROM messages m WHERE m.account_id=t.account_id AND m.thread_id=t.id AND NOT EXISTS (SELECT 1 FROM message_labels ml WHERE ml.account_id=m.account_id AND ml.message_id=m.id AND ml.label_id IN ('TRASH','SPAM')))",
+            View::Spam => "t.in_spam=1",
+            View::Trash => "t.in_trash=1",
+            View::Sent | View::Drafts | View::Label { .. } => "1",
+            // The Search view is served by the compiled candidate query; this arm
+            // exists only so the mailbox filter stays exhaustive.
+            View::Search { .. } => "t.in_trash=0 AND t.in_spam=0",
+        }
     }
 
     /// One page of a thread list or of a local search (P7.3).
@@ -285,85 +307,67 @@ impl Db {
                 generation: 0,
             });
         }
-        let (where_c, wparams) = Self::view_where(&q.view);
         // A part of the split inbox leaves out what is in a tab of the user.
-        let in_tab = if matches!(q.view, View::Inbox) && (tab.is_some() || q.split.is_some()) {
-            let tabs = crate::tabs::load(self).await.map_err(internal)?;
-            crate::tabs::condition(&tabs, tab.as_deref())
+        let tabs = if matches!(q.view, View::Inbox) && (tab.is_some() || q.split.is_some()) {
+            crate::tabs::load(self).await.map_err(internal)?
         } else {
-            Default::default()
+            vec![]
         };
-        // The keyset predicate compares exactly the ORDER BY tuple.
-        let (order, keyset) = match sort {
-            SortKind::Snoozed => (
-                "t.snoozed_until ASC, t.account_id ASC, t.id ASC",
-                "(t.snoozed_until, t.account_id, t.id) > (?,?,?)",
-            ),
-            _ => (
-                "t.last_message_at DESC, t.account_id DESC, t.id DESC",
-                "(t.last_message_at, t.account_id, t.id) < (?,?,?)",
-            ),
-        };
-        let placeholders = q
-            .account_ids
-            .iter()
-            .map(|_| "?")
-            .collect::<Vec<_>>()
-            .join(",");
-        let extra_unread = if q.unread_only {
-            " AND t.unread_count>0"
-        } else {
-            ""
-        };
-        let extra_att = if q.has_attachment {
-            " AND t.has_attachments=1"
-        } else {
-            ""
-        };
-        // The value comes from an enum, never from the caller's text.
-        let extra_split = q
-            .split
-            .map(|split| format!(" AND t.split='{}'", split.as_str()))
-            .unwrap_or_default();
-        let keyset_clause = if cursor.is_some() {
-            format!(" AND {keyset}")
-        } else {
-            String::new()
-        };
-        let sql = format!(
-            "SELECT t.*, (SELECT r.remind_at FROM reminders r WHERE r.account_id=t.account_id \
-                AND r.thread_id=t.id AND r.completed_at IS NULL) AS reminder_at, {} \
-         FROM threads t WHERE t.account_id IN ({placeholders}) AND {where_c}{extra_unread}{extra_att}{extra_split}{}{keyset_clause} ORDER BY {order} LIMIT ?",
-            crate::prepared::ROW_COLUMNS,
-            in_tab.sql
-        );
-        let account_ids = q.account_ids.clone();
+        let shown = tabs.iter().find(|t| Some(&t.id) == tab.as_ref()).cloned();
+        // An empty value or a constant from here, never the caller's text.
+        let mut filter = Self::view_where(&q.view).to_string();
+        if q.unread_only {
+            filter.push_str(" AND t.unread_count>0");
+        }
+        if q.has_attachment {
+            filter.push_str(" AND t.has_attachments=1");
+        }
+        if let Some(split) = q.split {
+            filter.push_str(&format!(" AND t.split='{}'", split.as_str()));
+        }
+        let (mut accounts, view) = (q.account_ids, q.view);
+        // An account that is there twice has its conversations once.
+        accounts.sort_unstable();
+        accounts.dedup();
         let key = cursor.map(|c| c.key);
         self.read(move |c| {
-            let mut stmt = c.prepare(&sql)?;
-            let mut idx = 1usize;
-            for a in &account_ids {
-                stmt.raw_bind_parameter(idx, a)?;
-                idx += 1;
+            let found = Search::new(c);
+            let mut filter = Condition {
+                sql: filter,
+                values: vec![],
+            };
+            filter.extend(crate::tabs::condition(&tabs, tab.as_deref(), Some(&found))?);
+            // A tab that is a label is read like one. For another one the few
+            // conversations it can have are named, if they are few.
+            let labels = shown
+                .as_ref()
+                .map(|tab| crate::tabs::labels(c, &accounts, tab));
+            let labels = labels.transpose()?.flatten();
+            let start = match &shown {
+                Some(tab) if labels.is_none() => crate::tabs::start(&found, tab)?,
+                _ => None,
+            };
+            let labels = labels.unwrap_or_else(|| Self::view_labels(&view, &accounts));
+            let columns = format!(
+                "(SELECT r.remind_at FROM reminders r WHERE r.account_id=t.account_id
+                   AND r.thread_id=t.id AND r.completed_at IS NULL) AS reminder_at, {}",
+                crate::prepared::ROW_COLUMNS
+            );
+            let page = Page {
+                accounts,
+                labels,
+                filter: &filter,
+                start: start.as_ref(),
+                snoozed: sort == SortKind::Snoozed,
+                after: key.as_ref(),
+                // One row past the page: only its existence makes nextCursor real.
+                limit: limit + 1,
+            };
+            let page = page.statement(&columns);
+            let mut stmt = c.prepare(&page.sql)?;
+            for (at, value) in page.values.iter().enumerate() {
+                stmt.raw_bind_parameter(at + 1, value)?;
             }
-            for w in &wparams {
-                stmt.raw_bind_parameter(idx, w)?;
-                idx += 1;
-            }
-            for value in &in_tab.values {
-                stmt.raw_bind_parameter(idx, value)?;
-                idx += 1;
-            }
-            if let Some((date, account, id)) = &key {
-                stmt.raw_bind_parameter(idx, *date)?;
-                idx += 1;
-                stmt.raw_bind_parameter(idx, account)?;
-                idx += 1;
-                stmt.raw_bind_parameter(idx, id)?;
-                idx += 1;
-            }
-            // One row past the page: only its existence makes nextCursor real.
-            stmt.raw_bind_parameter(idx, limit + 1)?;
             let mut rows_iter = stmt.raw_query();
             let mut rows: Vec<ThreadRow> = vec![];
             while let Some(r) = rows_iter.next()? {
@@ -405,7 +409,7 @@ impl Db {
 impl Db {
     /// What is in the inbox, as a condition on `threads t` without values.
     pub(crate) fn inbox_condition() -> &'static str {
-        Self::view_where(&View::Inbox).0
+        Self::view_where(&View::Inbox)
     }
 
     /// Unread inbox conversations per split and tab, for the badges.
@@ -418,27 +422,12 @@ impl Db {
                 return Ok(counts);
             }
             counts.waiting = crate::prepared::count_waiting(c, &ids)?;
-            let holes = vec!["?"; ids.len()].join(",");
-            let inbox = Self::inbox_condition();
-            let place = crate::tabs::placed(&tabs, "t.split");
-            let mut stmt = c.prepare(&format!(
-                "SELECT CAST({} AS TEXT) AS place, count(*) FROM threads t
-                 WHERE t.account_id IN ({holes}) AND {inbox} AND t.unread_count>0 GROUP BY place",
-                place.sql
-            ))?;
-            let ids = ids.into_iter().map(rusqlite::types::Value::Text);
-            let values = rusqlite::params_from_iter(place.values.into_iter().chain(ids));
-            let rows = stmt.query_map(values, |r| {
-                Ok((r.get::<_, Option<String>>(0)?, r.get::<_, i64>(1)?))
-            })?;
-            for row in rows {
-                let (place, n) = row?;
-                let place = place.unwrap_or_default();
-                if let Some(tab) = place.parse().ok().and_then(|at: usize| tabs.get(at)) {
-                    counts.tabs.insert(tab.id.clone(), n);
-                    continue;
-                }
-                match place.as_str() {
+            let (each, left) = crate::tabs::unread(c, &tabs, &ids)?;
+            for (at, n) in each {
+                counts.tabs.insert(tabs[at].id.clone(), n);
+            }
+            for (split, n) in left {
+                match split.as_str() {
                     "notifications" => counts.notifications = n,
                     "newsletters" => counts.newsletters = n,
                     _ => counts.people += n,

@@ -9,6 +9,7 @@
 //! (account, mailbox, read state, labels, dates) instead of to a cut-down hit
 //! list.
 
+use super::found::Lists;
 use super::query::{names_mailbox, Mailbox, Node, Pred};
 use anyhow::Result;
 
@@ -19,21 +20,30 @@ pub enum Param {
     Int(i64),
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Compiled {
     pub sql: String,
     pub params: Vec<Param>,
 }
 
-/// Column filter used for free text and phrases. `from_text` holds
-/// `name email`, so a sender search covers both.
-const ALL_COLUMNS: &str = "{subject from_text to_text body}";
+/// A query for the ids of messages in the full-text indexes.
+type Ids = Compiled;
+
+/// Where words are looked up as words. The names of recipients are only in
+/// `names_fts`: this index has them as the JSON they are stored as.
+const WORD_COLUMNS: &str = "{subject from_text body}";
+
+/// The id of message `m` in the full-text indexes.
+const FTS_ID: &str =
+    "(SELECT f.id FROM fts_rows f WHERE f.account_id=m.account_id AND f.message_id=m.id)";
 
 struct Builder {
     sql: String,
     params: Vec<Param>,
     /// Whether words may also be in an attached file.
     files: bool,
+    /// Where to look words up. Without it each statement does that itself.
+    lists: Option<Lists>,
 }
 
 impl Builder {
@@ -42,6 +52,21 @@ impl Builder {
             sql: String::with_capacity(256),
             params: Vec::new(),
             files: true,
+            lists: None,
+        }
+    }
+
+    fn with(lists: Option<&Lists>) -> Self {
+        Self {
+            lists: lists.cloned(),
+            ..Self::new()
+        }
+    }
+
+    fn done(self) -> Compiled {
+        Compiled {
+            sql: self.sql,
+            params: self.params,
         }
     }
 
@@ -83,16 +108,6 @@ fn word_like(value: &str) -> bool {
     !value.is_empty() && value.chars().all(char::is_alphanumeric)
 }
 
-/// `EXISTS` fragment for one FTS expression, correlated to the message row.
-fn fts_exists(b: &mut Builder, expression: String) {
-    b.raw(
-        "EXISTS (SELECT 1 FROM fts_rows f WHERE f.account_id=m.account_id AND f.message_id=m.id \
-         AND f.id IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ",
-    );
-    b.text(expression);
-    b.raw("))");
-}
-
 /// How a word or phrase is looked up in the full-text indexes. A partly typed
 /// word is found by its start. The `*` belongs directly after the quotes.
 fn fts_leaf(node: &Node) -> Option<String> {
@@ -103,15 +118,129 @@ fn fts_leaf(node: &Node) -> Option<String> {
     }
 }
 
-/// The same for the files of the message. Not tied to the message row, so the
-/// files are looked up once: with 100,000 messages 6 ms instead of 500.
-fn file_exists(b: &mut Builder, expression: String) {
+/// What is found in names, addresses and subjects by any part of a word. That
+/// index is made of three letters each, so it knows nothing shorter.
+fn names_leaf(columns: &str, value: &str) -> Option<String> {
+    (value.chars().count() >= 3).then(|| format!("{columns} : {}", fts_quote(value)))
+}
+
+/// Too short for `names_leaf`, and still a word: found by its start alone. In
+/// the middle of words two letters are everywhere.
+fn short_word(value: &str) -> bool {
+    value.chars().count() < 3 && value.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+/// A full-text index and what it is asked for.
+struct Lookup {
+    index: Index,
+    leaf: String,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Index {
+    Words,
+    Names,
+    /// The text of attached files.
+    Files,
+}
+
+impl Lookup {
+    /// All messages it names.
+    fn all(self) -> Ids {
+        let sql = match self.index {
+            Index::Words => "SELECT rowid AS id FROM messages_fts WHERE messages_fts MATCH ?",
+            Index::Names => "SELECT rowid AS id FROM names_fts WHERE names_fts MATCH ?",
+            Index::Files => {
+                "SELECT f.id AS id FROM attachment_text x \
+                 JOIN fts_rows f ON f.account_id=x.account_id AND f.message_id=x.message_id \
+                 WHERE x.id IN (SELECT rowid FROM attachment_fts WHERE attachment_fts MATCH ?)"
+            }
+        };
+        Compiled {
+            sql: sql.into(),
+            params: vec![Param::Text(self.leaf)],
+        }
+    }
+
+    /// Whether it names message `m`. For a few messages that is less work than
+    /// all it names.
+    fn this_one(self, b: &mut Builder) {
+        b.raw(&match self.index {
+            Index::Words => format!("EXISTS (SELECT 1 FROM messages_fts WHERE rowid={FTS_ID} AND messages_fts MATCH "),
+            Index::Names => format!("EXISTS (SELECT 1 FROM names_fts WHERE rowid={FTS_ID} AND names_fts MATCH "),
+            Index::Files => "EXISTS (SELECT 1 FROM attachment_text x CROSS JOIN attachment_fts i ON i.rowid=x.id \
+                 WHERE x.account_id=m.account_id AND x.message_id=m.id AND attachment_fts MATCH "
+                .into(),
+        });
+        b.text(self.leaf);
+        b.raw(")");
+    }
+}
+
+/// Where a word or phrase is looked up.
+fn lookups(node: &Node, value: &str) -> Vec<Lookup> {
+    let words = fts_leaf(node).map(|leaf| Lookup {
+        index: Index::Words,
+        leaf: format!("{WORD_COLUMNS} : ({leaf})"),
+    });
+    let names = names_leaf("{subject sender recipients}", value).map(|leaf| Lookup {
+        index: Index::Names,
+        leaf,
+    });
+    let files = fts_leaf(node).map(|leaf| Lookup {
+        index: Index::Files,
+        leaf,
+    });
+    words.into_iter().chain(names).chain(files).collect()
+}
+
+/// The indexes together name every message this can match. Otherwise it is also
+/// looked for where no index knows of it.
+fn in_index(value: &str) -> bool {
+    names_leaf("", value).is_some() || short_word(value)
+}
+
+/// The queries whose results together have every message that a word, a phrase
+/// or a name matches. `None` for everything else.
+pub(super) fn lists_of(node: &Node) -> Option<Vec<Ids>> {
+    let lookups = match node {
+        Node::Term(value) | Node::Phrase(value) if in_index(value) => lookups(node, value),
+        Node::Pred(pred) => vec![name_lookup(pred)?],
+        _ => return None,
+    };
+    Some(lookups.into_iter().map(Lookup::all).collect())
+}
+
+fn name_lookup(pred: &Pred) -> Option<Lookup> {
+    let (column, value) = field(pred)?;
+    let index = Index::Names;
+    names_leaf(column, value).map(|leaf| Lookup { index, leaf })
+}
+
+/// Some of the messages with a label.
+pub(super) fn label_ids(name: &str, limit: usize) -> Ids {
+    let mut b = Builder::new();
     b.raw(
-        "(m.account_id, m.id) IN (SELECT x.account_id, x.message_id FROM attachment_text x \
-         WHERE x.id IN (SELECT rowid FROM attachment_fts WHERE attachment_fts MATCH ",
+        "SELECT f.id AS id FROM labels l \
+         CROSS JOIN message_labels ml ON ml.account_id=l.account_id AND ml.label_id=l.id \
+         CROSS JOIN fts_rows f ON f.account_id=ml.account_id AND f.message_id=ml.message_id \
+         WHERE l.name COLLATE NOCASE = ",
     );
-    b.text(expression);
-    b.raw("))");
+    b.text(name);
+    b.raw(" OR l.id COLLATE NOCASE = ");
+    b.text(name);
+    b.raw(" LIMIT ");
+    b.int(limit as i64);
+    b.done()
+}
+
+/// Message `m` is one that a lookup names.
+fn one_of(b: &mut Builder, lookup: Lookup) {
+    let Some(lists) = &b.lists else {
+        return lookup.this_one(b);
+    };
+    let number = lists.number(lookup.all());
+    b.raw(&format!("sift_found({number}, {FTS_ID})"));
 }
 
 /// Literal substring comparison over the message columns that can be reached
@@ -134,20 +263,38 @@ fn substring_any(b: &mut Builder, value: &str, include_to: bool) {
 
 /// A word or a phrase, anywhere in a message or in its files.
 fn compile_text(b: &mut Builder, node: &Node, value: &str) {
+    let mut first = true;
     b.raw("(");
-    if let Some(leaf) = fts_leaf(node) {
-        fts_exists(b, format!("{ALL_COLUMNS} : ({leaf})"));
-        b.raw(" OR ");
-        if b.files {
-            file_exists(b, leaf);
-            b.raw(" OR ");
+    for lookup in lookups(node, value) {
+        if lookup.index == Index::Files && !b.files {
+            continue;
         }
+        b.raw(if first { "" } else { " OR " });
+        one_of(b, lookup);
+        first = false;
     }
-    substring_any(b, value, true);
+    if !in_index(value) {
+        b.raw(if first { "" } else { " OR " });
+        substring_any(b, value, true);
+    }
     b.raw(")");
 }
 
+/// The column of `names_fts` for a field, and what is searched for in it.
+fn field(pred: &Pred) -> Option<(&'static str, &str)> {
+    match pred {
+        Pred::From(value) => Some(("{sender}", value)),
+        Pred::To(value) => Some(("{recipients}", value)),
+        Pred::Cc(value) => Some(("{copied}", value)),
+        Pred::Subject(value) => Some(("{subject}", value)),
+        _ => None,
+    }
+}
+
 fn compile_pred(b: &mut Builder, pred: &Pred) {
+    if let Some(lookup) = name_lookup(pred) {
+        return one_of(b, lookup);
+    }
     match pred {
         Pred::From(value) => {
             b.raw(
@@ -290,61 +437,83 @@ fn compile_node(b: &mut Builder, node: &Node) {
 
 /// Compile an AST into a SQL boolean expression over the alias `m`.
 pub fn compile(node: &Node) -> Compiled {
-    let mut builder = Builder::new();
-    compile_node(&mut builder, node);
-    Compiled {
-        sql: builder.sql,
-        params: builder.params,
+    let mut b = Builder::new();
+    compile_node(&mut b, node);
+    b.done()
+}
+
+/// The same for a statement that runs within a `found::Search`.
+pub(crate) fn compile_with(node: &Node, lists: &Lists) -> Compiled {
+    let mut b = Builder::with(Some(lists));
+    compile_node(&mut b, node);
+    b.done()
+}
+
+/// Which messages a query is about: those of some accounts that match a search.
+#[derive(Clone, Copy)]
+pub struct Scope<'a> {
+    pub node: Option<&'a Node>,
+    pub accounts: &'a [String],
+    pub exclude_trash_and_junk: bool,
+    /// Look at these messages only, instead of at the whole mailbox: their ids
+    /// in the full-text indexes, as JSON.
+    pub start: Option<&'a str>,
+    /// See `found`.
+    pub lists: Option<&'a Lists>,
+}
+
+fn condition(b: &mut Builder, scope: &Scope) {
+    if let Some(node) = scope.node {
+        b.raw(" AND ");
+        compile_node(b, node);
+    }
+    if scope.exclude_trash_and_junk {
+        b.raw(" AND NOT ");
+        label_exists(b, &["TRASH", "SPAM"]);
     }
 }
 
 /// The grouped candidate CTE: unique `(account_id, thread_id)` pairs with the
 /// date of their newest matching message, after every filter.
-fn matched_cte(
-    b: &mut Builder,
-    node: Option<&Node>,
-    account_ids: &[String],
-    exclude_trash_and_junk: bool,
-) {
+fn matched_cte(b: &mut Builder, scope: &Scope) {
     b.raw(
         "WITH matched AS (SELECT m.account_id AS account_id, m.thread_id AS thread_id, \
-         MAX(m.internal_date) AS matched_date FROM messages m WHERE m.account_id IN (",
+         MAX(m.internal_date) AS matched_date FROM ",
     );
-    for (index, account) in account_ids.iter().enumerate() {
+    if let Some(ids) = scope.start {
+        b.raw("json_each(");
+        b.text(ids);
+        b.raw(
+            ") s CROSS JOIN fts_rows f ON f.id=s.value \
+             CROSS JOIN ",
+        );
+    }
+    b.raw("messages m");
+    if scope.start.is_some() {
+        b.raw(" ON m.account_id=f.account_id AND m.id=f.message_id");
+    }
+    b.raw(" WHERE m.account_id IN (");
+    for (index, account) in scope.accounts.iter().enumerate() {
         if index > 0 {
             b.raw(",");
         }
         b.text(account.clone());
     }
     b.raw(")");
-    if let Some(node) = node {
-        b.raw(" AND ");
-        compile_node(b, node);
-    }
-    if exclude_trash_and_junk {
-        b.raw(" AND NOT ");
-        label_exists(b, &["TRASH", "SPAM"]);
-    }
+    condition(b, scope);
     b.raw(" GROUP BY m.account_id, m.thread_id)");
 }
 
 /// `SELECT COUNT(*)` over the same candidate set, for a lazy saved-search
 /// count. It never returns the rows themselves.
-pub fn count_query(
-    node: Option<&Node>,
-    account_ids: &[String],
-    exclude_trash_and_junk: bool,
-) -> Result<Compiled> {
-    if account_ids.is_empty() {
+pub fn count_query(scope: &Scope) -> Result<Compiled> {
+    if scope.accounts.is_empty() {
         anyhow::bail!("a count needs at least one account");
     }
-    let mut b = Builder::new();
-    matched_cte(&mut b, node, account_ids, exclude_trash_and_junk);
+    let mut b = Builder::with(scope.lists);
+    matched_cte(&mut b, scope);
     b.raw(" SELECT COUNT(*) FROM matched");
-    Ok(Compiled {
-        sql: b.sql,
-        params: b.params,
-    })
+    Ok(b.done())
 }
 
 /// The bounded, grouped candidate query for one search page.
@@ -357,17 +526,15 @@ pub fn count_query(
 ///   ORDER BY, so a page boundary can never skip or repeat a thread;
 /// * there is no OFFSET.
 pub fn candidate_query(
-    node: Option<&Node>,
-    account_ids: &[String],
-    exclude_trash_and_junk: bool,
+    scope: &Scope,
     cursor: Option<&(i64, String, String)>,
     limit: i64,
 ) -> Result<Compiled> {
-    if account_ids.is_empty() {
+    if scope.accounts.is_empty() {
         anyhow::bail!("search needs at least one account");
     }
-    let mut b = Builder::new();
-    matched_cte(&mut b, node, account_ids, exclude_trash_and_junk);
+    let mut b = Builder::with(scope.lists);
+    matched_cte(&mut b, scope);
     b.raw(" SELECT account_id, thread_id, matched_date FROM matched");
     if let Some((date, account, thread)) = cursor {
         b.raw(" WHERE (matched_date, account_id, thread_id) < (");
@@ -380,10 +547,51 @@ pub fn candidate_query(
     }
     b.raw(" ORDER BY matched_date DESC, account_id DESC, thread_id DESC LIMIT ");
     b.int(limit);
-    Ok(Compiled {
-        sql: b.sql,
-        params: b.params,
-    })
+    Ok(b.done())
+}
+
+/// The matching messages of one account from a moment back, newest first, for a
+/// search that finds so many that a page is full long before the end. With
+/// `later_pages`, what matched after that moment too was on an earlier page.
+pub fn walk_query(scope: &Scope, account: &str, from: i64, later_page: bool) -> Compiled {
+    let mut b = Builder::with(scope.lists);
+    b.raw("SELECT m.thread_id, m.internal_date FROM messages m WHERE m.account_id=");
+    b.text(account.to_string());
+    b.raw(" AND m.internal_date<=");
+    b.int(from);
+    condition(&mut b, scope);
+    if later_page {
+        let mut newer = Builder::with(scope.lists);
+        condition(&mut newer, scope);
+        b.raw(
+            " AND NOT EXISTS (SELECT 1 FROM messages n WHERE n.account_id=m.account_id \
+             AND n.thread_id=m.thread_id AND n.internal_date>",
+        );
+        b.int(from);
+        b.raw(&about(&newer.sql, "n"));
+        b.params.extend(newer.params);
+        b.raw(")");
+    }
+    b.raw(" ORDER BY m.internal_date DESC");
+    b.done()
+}
+
+/// The same condition on a message with another name than `m`. All of the text is
+/// written here: what the user typed is in the parameters.
+fn about(sql: &str, name: &str) -> String {
+    let mut out = String::with_capacity(sql.len());
+    let mut before = ' ';
+    let mut rest = sql.chars().peekable();
+    while let Some(c) = rest.next() {
+        let alone = !before.is_alphanumeric() && before != '_' && before != '.';
+        if c == 'm' && alone && rest.peek() == Some(&'.') {
+            out.push_str(name);
+        } else {
+            out.push(c);
+        }
+        before = c;
+    }
+    out
 }
 
 /// The words and phrases that a match can be about; an excluded one cannot.
@@ -398,8 +606,10 @@ fn wanted<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
 /// `(account_id, thread_id)` of some conversations.
 type Threads = [(String, String)];
 
-fn within(b: &mut Builder, threads: &Threads) {
-    b.raw("(m.account_id, m.thread_id) IN (VALUES ");
+/// ` FROM` their messages `m`. `CROSS JOIN` starts with the few conversations:
+/// asked with `IN`, SQLite goes through all messages instead.
+fn from_messages_of(b: &mut Builder, threads: &Threads) {
+    b.raw(" FROM (VALUES ");
     for (index, (account, thread)) in threads.iter().enumerate() {
         b.raw(if index > 0 { ",(" } else { "(" });
         b.text(account.clone());
@@ -407,31 +617,58 @@ fn within(b: &mut Builder, threads: &Threads) {
         b.text(thread.clone());
         b.raw(")");
     }
+    b.raw(") v CROSS JOIN messages m ON m.account_id=v.column1 AND m.thread_id=v.column2");
+}
+
+/// Which of these conversations have a file that says one of the words.
+pub fn with_file_query(node: &Node, threads: &Threads) -> Option<Compiled> {
+    let mut words = Vec::new();
+    wanted(node, &mut words);
+    let leaves: Vec<String> = words.into_iter().filter_map(fts_leaf).collect();
+    if leaves.is_empty() {
+        return None;
+    }
+    let mut b = Builder::new();
+    b.raw("SELECT DISTINCT m.account_id, m.thread_id");
+    from_messages_of(&mut b, threads);
+    b.raw(
+        " CROSS JOIN attachment_text x ON x.account_id=m.account_id AND x.message_id=m.id \
+         WHERE x.id IN (SELECT rowid FROM attachment_fts WHERE attachment_fts MATCH ",
+    );
+    b.text(leaves.join(" OR "));
     b.raw(")");
+    Some(b.done())
 }
 
 /// Which of these conversations match by what their messages say, without a
 /// look at the files.
-pub fn without_files_query(node: &Node, threads: &Threads, no_trash: bool) -> Compiled {
-    let mut b = Builder::new();
+pub fn without_files_query(
+    node: &Node,
+    threads: &Threads,
+    no_trash: bool,
+    lists: &Lists,
+) -> Compiled {
+    let mut b = Builder::with(Some(lists));
     b.files = false;
-    b.raw("SELECT DISTINCT m.account_id, m.thread_id FROM messages m WHERE ");
-    within(&mut b, threads);
-    b.raw(" AND ");
+    b.raw("SELECT DISTINCT m.account_id, m.thread_id");
+    from_messages_of(&mut b, threads);
+    b.raw(" WHERE ");
     compile_node(&mut b, node);
     if no_trash {
         b.raw(" AND NOT ");
         label_exists(&mut b, &["TRASH", "SPAM"]);
     }
-    Compiled {
-        sql: b.sql,
-        params: b.params,
-    }
+    b.done()
 }
 
 /// For each word of a search, the files in the matching messages of these
 /// conversations that say it, newest message first.
-pub fn file_queries(node: &Node, threads: &Threads, no_trash: bool) -> Vec<Compiled> {
+pub fn file_queries(
+    node: &Node,
+    threads: &Threads,
+    no_trash: bool,
+    lists: &Lists,
+) -> Vec<Compiled> {
     /// More words than this do not make the choice of a file any better.
     const WORDS: usize = 8;
     let mut words = Vec::new();
@@ -439,15 +676,15 @@ pub fn file_queries(node: &Node, threads: &Threads, no_trash: bool) -> Vec<Compi
     let leaves = words.into_iter().filter_map(fts_leaf).take(WORDS);
     leaves
         .map(|leaf| {
-            let mut b = Builder::new();
+            let mut b = Builder::with(Some(lists));
+            b.raw("SELECT m.account_id, m.thread_id, a.filename");
+            from_messages_of(&mut b, threads);
             b.raw(
-                "SELECT m.account_id, m.thread_id, a.filename FROM messages m \
-                 JOIN attachment_text x ON x.account_id=m.account_id AND x.message_id=m.id \
-                 JOIN attachments a ON a.account_id=x.account_id AND a.id=x.attachment_id \
-                 WHERE a.filename IS NOT NULL AND ",
+                " CROSS JOIN attachment_text x ON x.account_id=m.account_id AND x.message_id=m.id \
+                 CROSS JOIN attachments a ON a.account_id=x.account_id AND a.id=x.attachment_id \
+                 WHERE a.filename IS NOT NULL \
+                 AND x.id IN (SELECT rowid FROM attachment_fts WHERE attachment_fts MATCH ",
             );
-            within(&mut b, threads);
-            b.raw(" AND x.id IN (SELECT rowid FROM attachment_fts WHERE attachment_fts MATCH ");
             b.text(leaf);
             b.raw(") AND ");
             compile_node(&mut b, node);
@@ -456,10 +693,7 @@ pub fn file_queries(node: &Node, threads: &Threads, no_trash: bool) -> Vec<Compi
                 label_exists(&mut b, &["TRASH", "SPAM"]);
             }
             b.raw(" ORDER BY m.internal_date DESC, a.rowid");
-            Compiled {
-                sql: b.sql,
-                params: b.params,
-            }
+            b.done()
         })
         .collect()
 }
@@ -519,12 +753,13 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(expressions.len(), 4, "{expressions:?}");
+        // Each word as a word and, from three letters on, as a part of a name.
+        assert_eq!(expressions.len(), 7, "{expressions:?}");
         for expected in [
-            r#"{subject from_text to_text body} : ("AND"*)"#,
-            r#"{subject from_text to_text body} : ("hello"*)"#,
-            r#"{subject from_text to_text body} : ("world"*)"#,
-            r#"{subject from_text to_text body} : ("c"*)"#,
+            r#"{subject from_text body} : ("AND"*)"#,
+            r#"{subject from_text body} : ("hello"*)"#,
+            r#"{subject from_text body} : ("world"*)"#,
+            r#"{subject from_text body} : ("c"*)"#,
         ] {
             assert!(expressions.contains(&expected), "{expected} missing");
         }
@@ -544,23 +779,24 @@ mod tests {
         else {
             unreachable!()
         };
-        assert_eq!(expression, r#"{subject from_text to_text body} : ("C++")"#);
+        assert_eq!(expression, r#"{subject from_text body} : ("C++")"#);
         assert!(!expression.contains('*'));
-        assert!(compiled.sql.contains("instr("));
+        let names = Param::Text(r#"{subject sender recipients} : "C++""#.into());
+        assert!(compiled.params.contains(&names));
     }
 
     #[test]
     fn p7_t14_candidate_query_puts_one_message_under_all_predicates() {
         let parsed = parse("from:a has:attachment");
         let accounts = vec!["a1".to_string()];
-        let compiled = candidate_query(
-            parsed.ast.as_ref(),
-            &accounts,
-            default_mailbox_scope(parsed.ast.as_ref()),
-            None,
-            51,
-        )
-        .unwrap();
+        let scope = Scope {
+            node: parsed.ast.as_ref(),
+            accounts: &accounts,
+            exclude_trash_and_junk: true,
+            start: None,
+            lists: None,
+        };
+        let compiled = candidate_query(&scope, None, 51).unwrap();
         assert!(compiled.sql.contains("GROUP BY m.account_id, m.thread_id"));
         assert!(!compiled.sql.contains("HAVING"));
         assert!(compiled.sql.contains("m.has_attachments=1"));
@@ -578,14 +814,14 @@ mod tests {
         assert!(!default_mailbox_scope(parse("in:trash").ast.as_ref()));
         assert!(default_mailbox_scope(parse("from:a").ast.as_ref()));
         let parsed = parse("in:inbox");
-        let compiled = candidate_query(
-            parsed.ast.as_ref(),
-            &["a1".to_string()],
-            default_mailbox_scope(parsed.ast.as_ref()),
-            None,
-            10,
-        )
-        .unwrap();
+        let scope = Scope {
+            node: parsed.ast.as_ref(),
+            accounts: &["a1".to_string()],
+            exclude_trash_and_junk: default_mailbox_scope(parsed.ast.as_ref()),
+            start: None,
+            lists: None,
+        };
+        let compiled = candidate_query(&scope, None, 10).unwrap();
         assert!(!compiled.sql.contains("'TRASH','SPAM'"));
     }
 }

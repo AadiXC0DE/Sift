@@ -26,12 +26,15 @@ export function PersonName({
   address,
   accountId,
   messageId,
+  face,
   className = '',
   children,
 }: {
   address: Address;
   accountId: string;
   messageId: string;
+  /** The organization whose logo the message may carry. */
+  face?: string;
   className?: string;
   children: ReactNode;
 }) {
@@ -120,6 +123,7 @@ export function PersonName({
                 name={address.n ?? ''}
                 person={found.person}
                 failed={found.failed}
+                face={face}
                 accountId={accountId}
                 messageId={messageId}
                 onClose={close}

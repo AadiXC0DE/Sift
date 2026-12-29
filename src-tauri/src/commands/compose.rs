@@ -29,33 +29,6 @@ fn drafts_changed(state: &AppState, account_id: &str, local_id: &str) {
     );
 }
 
-/// Sending identity for a draft: the account's own address unless the user
-/// picked one of its verified aliases.
-async fn identity_for(state: &AppState, draft: &Draft) -> Result<outgoing::Identity, SiftError> {
-    let account = state
-        .db
-        .accounts_get(&draft.account_id)
-        .await
-        .map_err(db_error)?
-        .ok_or_else(|| SiftError::NotFound("account".into()))?;
-    let selected = draft
-        .from_email
-        .as_deref()
-        .map(str::trim)
-        .filter(|f| !f.is_empty());
-    match selected {
-        Some(from) if !from.eq_ignore_ascii_case(&account.email) => Err(SiftError::app(
-            "from_not_authorized",
-            format!("{from} is not a sending identity of {}", account.email),
-            false,
-        )),
-        _ => Ok(outgoing::Identity {
-            email: account.email.clone(),
-            display_name: account.display_name.clone(),
-        }),
-    }
-}
-
 #[tauri::command]
 pub async fn drafts_get(state: State<'_, AppState>, local_id: String) -> Result<Draft, SiftError> {
     state
@@ -78,6 +51,26 @@ pub async fn drafts_list(
         .drafts_list(&account_ids, cursor.as_deref(), limit.unwrap_or(50))
         .await
         .map_err(db_error)
+}
+
+/// Download the files of a draft that were attached somewhere else, when it is
+/// opened. Returns all of its files.
+#[tauri::command]
+pub async fn drafts_files(
+    state: State<'_, AppState>,
+    local_id: String,
+) -> Result<Vec<crate::dto::AttachmentRef>, SiftError> {
+    let draft = state.db.drafts_get(&local_id).await.map_err(db_error)?;
+    let draft = draft.ok_or_else(|| SiftError::NotFound("draft".into()))?;
+    Ok(with_files(&state, draft).await?.attachments_json)
+}
+
+async fn with_files(state: &AppState, draft: Draft) -> Result<Draft, SiftError> {
+    if !draft.attachments_json.iter().any(|f| f.is_waiting()) {
+        return Ok(draft);
+    }
+    let provider = state.provider_for(&draft.account_id).await?;
+    outgoing::files::bring(&state.db, &*provider, draft).await
 }
 
 /// Save a draft. Local commit is immediate; the remote copy is queued behind a
@@ -271,14 +264,23 @@ async fn queue_send(
         .await
         .map_err(db_error)?
         .ok_or_else(|| SiftError::NotFound("draft".into()))?;
-    if revision.is_some_and(|r| r != draft.revision) {
-        return Err(SiftError::app(
+    let conflict = || {
+        SiftError::app(
             "draft_conflict",
             "This draft changed since you hit send. Reopen it and send again.",
             false,
-        ));
+        )
+    };
+    if revision.is_some_and(|r| r != draft.revision) {
+        return Err(conflict());
     }
-    let identity = identity_for(state, &draft).await?;
+    let pressed_at = draft.revision;
+    let draft = with_files(state, draft).await?;
+    // Bringing its files takes a while, and it can have changed on the phone.
+    if draft.revision != pressed_at {
+        return Err(conflict());
+    }
+    let identity = crate::addresses::identity_for(&state.db, &draft).await?;
     let data_dir = state.data_dir.clone();
     let snapshot = draft.clone();
     // Reading attachment files, encoding MIME and writing the raw file are all
@@ -522,6 +524,7 @@ fn stage_paths(
                 name,
                 size: meta.len() as i64,
                 path: dest.to_string_lossy().into_owned(),
+                gmail: None,
             });
         }
         Ok(())
@@ -591,6 +594,7 @@ pub async fn attachments_stage_from_message(
         mime: info.mime,
         size,
         path: dest.to_string_lossy().into_owned(),
+        gmail: None,
     })
 }
 

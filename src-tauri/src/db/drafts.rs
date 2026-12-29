@@ -8,7 +8,7 @@
 //! can never claim a newer revision was saved.
 
 use super::Db;
-use crate::dto::{Draft, DraftPage, RemoteDraft};
+use crate::dto::{AttachmentRef, Draft, DraftPage, MessagePartRef, RemoteDraft};
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -182,24 +182,12 @@ struct DraftContext {
     references: Vec<String>,
 }
 
-fn account_email(
-    c: &Connection,
-    account_id: &str,
-) -> Result<Option<(String, String)>, rusqlite::Error> {
-    c.query_row(
-        "SELECT id,email FROM accounts WHERE id=?",
-        params![account_id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )
-    .optional()
-}
-
 /// Resolve which account a save lands in, and the threading fields that follow
 /// from it.
 ///
 /// * The incoming account is the default.
-/// * A `fromEmail` that belongs to a different configured account is an
-///   intentional From switch: the draft moves with it.
+/// * A `fromEmail` that is none of its addresses but one of another account is
+///   an intentional From switch: the draft moves with it.
 /// * A `fromEmail` that matches no account is rejected — From is always an
 ///   authorized identity, never an arbitrary header.
 /// * `in_reply_to_message_id` is resolved inside the target account so the
@@ -211,25 +199,18 @@ fn resolve_context(c: &Connection, incoming: &Draft) -> Result<DraftContext, any
     if account_id.trim().is_empty() {
         anyhow::bail!("draft has no account");
     }
-    let account_email_value: String = match account_email(c, &account_id)? {
-        Some((_, email)) => email,
-        None => anyhow::bail!("draft account not found"),
-    };
+    let exists = "SELECT EXISTS(SELECT 1 FROM accounts WHERE id=?)";
+    if !c.query_row(exists, [&account_id], |r| r.get::<_, bool>(0))? {
+        anyhow::bail!("draft account not found");
+    }
     if let Some(from) = incoming
         .from_email
         .as_deref()
         .map(str::trim)
         .filter(|f| !f.is_empty())
     {
-        if !from.eq_ignore_ascii_case(&account_email_value) {
-            let switched: Option<String> = c
-                .query_row(
-                    "SELECT id FROM accounts WHERE lower(email)=lower(?)",
-                    params![from],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            match switched {
+        if !crate::addresses::belongs(c, &account_id, from)? {
+            match crate::addresses::account_writing_as(c, from)? {
                 // Intentional From switch: the draft follows the identity, and
                 // its threading context is rebuilt for the new account below.
                 Some(id) => account_id = id,
@@ -309,6 +290,19 @@ fn cancel_send(tx: &rusqlite::Transaction<'_>, op_id: i64, code: &str) -> Result
         params![now, op_id],
     )?;
     Ok(())
+}
+
+/// A file that arrived while the draft was open: the composer that saves it now
+/// may not have heard of that.
+fn keep_paths(files: &mut [AttachmentRef], stored: &[AttachmentRef]) {
+    for file in files
+        .iter_mut()
+        .filter(|f| f.is_waiting() && f.gmail.is_some())
+    {
+        if let Some(here) = stored.iter().find(|s| s.gmail == file.gmail) {
+            *file = here.clone();
+        }
+    }
 }
 
 impl Db {
@@ -417,6 +411,7 @@ impl Db {
                         }
                     }
                     let mut row = incoming.clone();
+                    keep_paths(&mut row.attachments_json, &current.attachments_json);
                     row.account_id = ctx.account_id.clone();
                     row.thread_id = ctx.thread_id.clone();
                     row.parent_rfc_message_id = ctx.parent_rfc_message_id.clone();
@@ -425,6 +420,21 @@ impl Db {
                     row.remote_message_id = current.remote_message_id.clone();
                     row.saved_revision = current.saved_revision;
                     row.remote_revision = current.remote_revision;
+                    if row.account_id != current.account_id {
+                        // Its copy is in the other mailbox, and what says where
+                        // could name somebody else's draft in this one.
+                        if let Some(copy) = &current.remote_draft_id {
+                            crate::db::outbox::enqueue_draft_delete(
+                                &tx,
+                                &current.account_id,
+                                copy,
+                            )?;
+                        }
+                        row.remote_draft_id = None;
+                        row.remote_message_id = None;
+                        row.saved_revision = 0;
+                        row.remote_revision = 0;
+                    }
                     // The send lineage identity is the server's to keep: a
                     // client that echoes back an older value must not reset it.
                     row.rfc_message_id = current
@@ -1240,18 +1250,75 @@ impl Db {
         .await
     }
 
+    /// Which of these drafts in Gmail are stored without what is written in
+    /// them, and are not a copy that Sift saved itself.
+    pub async fn drafts_without_text(
+        &self,
+        account_id: &str,
+        message_ids: Vec<String>,
+    ) -> Result<Vec<String>> {
+        let account = account_id.to_string();
+        self.read(move |c| {
+            let mut missing = c.prepare(
+                "SELECT EXISTS(SELECT 1 FROM messages m WHERE m.account_id=?1 AND m.id=?2
+                   AND NOT EXISTS(SELECT 1 FROM bodies b WHERE b.account_id=?1 AND b.message_id=?2)
+                   AND NOT EXISTS(SELECT 1 FROM drafts d WHERE d.account_id=?1 AND d.remote_message_id=?2))",
+            )?;
+            let mut out = Vec::new();
+            for id in message_ids {
+                if missing.query_row([&account, &id], |r| r.get(0))? {
+                    out.push(id);
+                }
+            }
+            Ok(out)
+        })
+        .await
+    }
+
+    /// A file of a draft was downloaded. It is the same draft as before.
+    pub async fn drafts_file_arrived(
+        &self,
+        local_id: &str,
+        file: &AttachmentRef,
+        path: &std::path::Path,
+        size: i64,
+    ) -> Result<()> {
+        let (id, file) = (local_id.to_string(), file.clone());
+        let path = path.to_string_lossy().into_owned();
+        self.write(move |c| {
+            let find = "SELECT attachments_json FROM drafts WHERE local_id=?";
+            let stored: Option<String> = c.query_row(find, [&id], |r| r.get(0)).optional()?;
+            let mut files: Vec<AttachmentRef> = stored.map(json_vec).unwrap_or_default();
+            for f in files
+                .iter_mut()
+                .filter(|f| f.is_waiting() && f.gmail == file.gmail)
+            {
+                f.path = path.clone();
+                f.size = size;
+            }
+            c.execute(
+                "UPDATE drafts SET attachments_json=? WHERE local_id=?",
+                params![serde_json::to_string(&files)?, id],
+            )?;
+            Ok(())
+        })
+        .await
+    }
+
     /// Does any *other* draft reference files under this directory? A
     /// "Recovered copy" shares the staged files of the draft it was recovered
     /// from, so discarding one must not delete the other's attachments.
     pub async fn drafts_share_staging_dir(&self, dir: &str, excluding: &str) -> Result<bool> {
-        let (d, e) = (format!("%{dir}%"), excluding.to_string());
+        let (dir, e) = (dir.to_string(), excluding.to_string());
         self.read(move |c| {
-            let n: i64 = c.query_row(
-                "SELECT count(*) FROM drafts WHERE local_id<>? AND attachments_json LIKE ?",
-                params![e, d],
+            // The decoded paths: in the text of the JSON every backslash of a
+            // path on Windows is there twice.
+            Ok(c.query_row(
+                "SELECT EXISTS(SELECT 1 FROM drafts d, json_each(d.attachments_json) f
+                   WHERE d.local_id<>? AND instr(f.value->>'path', ?)>0)",
+                params![e, dir],
                 |r| r.get(0),
-            )?;
-            Ok(n > 0)
+            )?)
         })
         .await
     }
@@ -1332,7 +1399,9 @@ impl Db {
                         let remote_message = r.message_id.as_deref();
                         let changed_remotely = remote_message
                             .is_some_and(|m| l.remote_message_id.as_deref() != Some(m));
-                        if !changed_remotely {
+                        // One that is on its way stays what the user sent. The
+                        // other version stays in Gmail: see `finish_send`.
+                        if !changed_remotely || l.state != crate::dto::DRAFT_STATE_EDITING {
                             continue;
                         }
                         let Some(content) = message_content(&tx, &account, remote_message.unwrap())
@@ -1344,7 +1413,8 @@ impl Db {
                         };
                         if l.has_unsaved_revision() && !content.same_content(&l) {
                             // Conflict. Keep the local work under a new id.
-                            let recovered = recovered_copy(&l, now);
+                            let mut recovered = recovered_copy(&l, now);
+                            content.replaces(&mut recovered.attachments_json);
                             insert_draft(&tx, &recovered)?;
                             report.recovered.push(recovered.local_id.clone());
                             locals.push(recovered);
@@ -1425,14 +1495,45 @@ struct MessageContent {
     html: String,
     rfc_message_id: Option<String>,
     thread_id: Option<String>,
+    /// Only when it is one of the user's own.
+    from: Option<String>,
+    files: Vec<AttachmentRef>,
 }
 
+/// The files of a message, also pictures in its text: the editor doesn't show
+/// those in place, and as files they are at least not lost.
+fn files_of(c: &Connection, account_id: &str, message_id: &str) -> Result<Vec<AttachmentRef>> {
+    let mut s = c.prepare(
+        "SELECT filename, mime, COALESCE(decoded_size, size), part_id FROM attachments
+         WHERE account_id=? AND message_id=? ORDER BY is_inline, part_id",
+    )?;
+    let rows = s.query_map([account_id, message_id], |r| {
+        let (name, mime): (Option<String>, String) = (r.get(0)?, r.get(1)?);
+        let part_id: String = r.get(3)?;
+        let named = name.filter(|n| !n.trim().is_empty());
+        let unnamed = || crate::attachments::naming::basename(None, &mime, &part_id);
+        Ok(AttachmentRef {
+            name: named.unwrap_or_else(unnamed),
+            size: r.get(2)?,
+            path: String::new(),
+            gmail: Some(MessagePartRef {
+                message_id: message_id.into(),
+                part_id,
+            }),
+            mime,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// `None` until all of it is here: an empty text or a missing file would
+/// replace what was written the next time the draft is saved.
 fn message_content(c: &Connection, account_id: &str, message_id: &str) -> Option<MessageContent> {
     let row = c
         .query_row(
             "SELECT m.subject, m.to_json, m.cc_json, m.bcc_json, m.rfc_message_id, m.thread_id, \
-             b.html_z, b.text_z \
-             FROM messages m LEFT JOIN bodies b ON b.account_id=m.account_id AND b.message_id=m.id \
+             b.html_z, b.text_z, m.from_email, m.has_attachments \
+             FROM messages m JOIN bodies b ON b.account_id=m.account_id AND b.message_id=m.id \
              WHERE m.account_id=? AND m.id=?",
             params![account_id, message_id],
             |r| {
@@ -1445,11 +1546,17 @@ fn message_content(c: &Connection, account_id: &str, message_id: &str) -> Option
                     r.get::<_, Option<String>>(5)?,
                     r.get::<_, Option<Vec<u8>>>(6)?,
                     r.get::<_, Option<Vec<u8>>>(7)?,
+                    r.get::<_, Option<String>>(8)?,
+                    r.get::<_, bool>(9)?,
                 ))
             },
         )
         .optional()
         .ok()??;
+    let files = files_of(c, account_id, message_id).ok()?;
+    if row.9 && files.is_empty() {
+        return None;
+    }
     let html = row
         .6
         .as_deref()
@@ -1471,6 +1578,8 @@ fn message_content(c: &Connection, account_id: &str, message_id: &str) -> Option
         rfc_message_id: row.4,
         thread_id: row.5,
         html,
+        from: (row.8).filter(|f| crate::addresses::belongs(c, account_id, f).unwrap_or(false)),
+        files,
     })
 }
 
@@ -1482,6 +1591,18 @@ impl MessageContent {
             && self.to == l.to_json
             && self.cc == l.cc_json
             && self.bcc == l.bcc_json
+            && self.files.len() == l.attachments_json.len()
+            && (self.files.iter().zip(&l.attachments_json)).all(|(a, b)| same_file(a, b))
+    }
+
+    /// Where files that a draft still waits for can be found now: the message
+    /// they were in is gone, and this one took its place.
+    fn replaces(&self, files: &mut [AttachmentRef]) {
+        for file in files.iter_mut().filter(|f| f.is_waiting()) {
+            if let Some(new) = self.files.iter().find(|f| same_file(f, file)) {
+                file.gmail = new.gmail.clone();
+            }
+        }
     }
 
     /// Project the remote content onto a draft row.
@@ -1498,7 +1619,9 @@ impl MessageContent {
             to_json: self.to,
             cc_json: self.cc,
             bcc_json: self.bcc,
+            attachments_json: self.files,
             body_html: self.html,
+            from_email: self.from.or(base.from_email.clone()),
             thread_id: self.thread_id.or(base.thread_id.clone()),
             rfc_message_id: self.rfc_message_id.or(base.rfc_message_id.clone()),
             remote_draft_id: Some(remote_draft_id.to_string()),
@@ -1514,6 +1637,10 @@ impl MessageContent {
             ..base.clone()
         }
     }
+}
+
+fn same_file(a: &AttachmentRef, b: &AttachmentRef) -> bool {
+    (&a.name, a.size) == (&b.name, b.size)
 }
 
 /// The local content of `l`, preserved verbatim as an editable new draft.
@@ -1579,7 +1706,7 @@ fn insert_draft(c: &Connection, d: &Draft) -> Result<()> {
 fn write_draft(c: &Connection, d: &Draft) -> Result<()> {
     let dirty = i64::from(d.revision > d.saved_revision);
     c.execute(
-        "UPDATE drafts SET subject=?,to_json=?,cc_json=?,bcc_json=?,body_html=?,thread_id=?,\
+        "UPDATE drafts SET subject=?,to_json=?,cc_json=?,bcc_json=?,body_html=?,         attachments_json=?,from_email=?,thread_id=?,\
          rfc_message_id=?,remote_draft_id=?,remote_message_id=?,revision=?,saved_revision=?,\
          remote_revision=?,state=?,not_before=?,updated_at=?,dirty=? WHERE local_id=?",
         params![
@@ -1588,6 +1715,8 @@ fn write_draft(c: &Connection, d: &Draft) -> Result<()> {
             serde_json::to_string(&d.cc_json)?,
             serde_json::to_string(&d.bcc_json)?,
             d.body_html,
+            serde_json::to_string(&d.attachments_json)?,
+            d.from_email,
             d.thread_id,
             d.rfc_message_id,
             d.remote_draft_id,
@@ -1998,6 +2127,104 @@ mod tests {
         );
         assert_eq!(current.remote_message_id.as_deref(), Some("m2"));
         assert!(!current.has_unsaved_revision());
+    }
+
+    /// Pressing Send while the phone's version is still coming: what was sent
+    /// stays what it was, and nothing makes it look unsent.
+    #[tokio::test]
+    async fn a_draft_on_its_way_is_not_replaced_by_another_version() {
+        let (_d, db, acc) = db().await;
+        put_message(&db, &acc, "m1", "Draft", "<p>v1</p>").await;
+        put_message(&db, &acc, "m2", "Draft", "<p>from the phone</p>").await;
+        let local = db
+            .drafts_upsert(
+                &Draft {
+                    account_id: acc.clone(),
+                    body_html: "<p>v1</p>".into(),
+                    remote_draft_id: Some("r1".into()),
+                    remote_message_id: Some("m1".into()),
+                    ..Default::default()
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        let id = local.local_id.clone();
+        db.write(move |c| {
+            c.execute("UPDATE drafts SET state='queued' WHERE local_id=?", [id])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let report = db
+            .drafts_reconcile_remote(
+                &acc,
+                &[RemoteDraft {
+                    remote_draft_id: "r1".into(),
+                    message_id: Some("m2".into()),
+                    thread_id: None,
+                    rfc_message_id: None,
+                }],
+            )
+            .await
+            .unwrap();
+        assert!(report.adopted.is_empty() && report.recovered.is_empty());
+        let kept = db.drafts_get(&local.local_id).await.unwrap().unwrap();
+        assert_eq!(
+            (kept.state.as_str(), kept.body_html.as_str()),
+            ("queued", "<p>v1</p>")
+        );
+        assert_eq!(kept.revision, local.revision);
+    }
+
+    #[tokio::test]
+    async fn a_draft_that_moves_to_another_account_leaves_no_copy_and_names_none() {
+        let (_d, db, acc) = db().await;
+        let other = db
+            .new_account("other@example.com", None, None)
+            .await
+            .unwrap()
+            .id;
+        let local = db
+            .drafts_upsert(
+                &Draft {
+                    account_id: acc.clone(),
+                    subject: "Hello".into(),
+                    remote_draft_id: Some("r1".into()),
+                    remote_message_id: Some("m1".into()),
+                    ..Default::default()
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        let moved = db
+            .drafts_upsert(
+                &Draft {
+                    account_id: other.clone(),
+                    ..local.clone()
+                },
+                Some(local.revision),
+            )
+            .await
+            .unwrap();
+        assert_eq!(moved.account_id, other);
+        assert_eq!(
+            (moved.remote_draft_id, moved.remote_message_id),
+            (None, None)
+        );
+        let queued: (String, String) = db
+            .read(|c| {
+                Ok(c.query_row(
+                    "SELECT account_id, payload FROM outbox_ops WHERE kind='draft_delete'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?)
+            })
+            .await
+            .unwrap();
+        assert_eq!(queued.0, acc);
+        assert!(queued.1.contains("r1"));
     }
 
     #[tokio::test]

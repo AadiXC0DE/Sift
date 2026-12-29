@@ -397,6 +397,46 @@ async fn only_somebody_who_was_invited_can_answer() {
     assert_eq!(op.account_id, home.id);
 }
 
+/// Invited under another address, the user answers under that one: the calendar
+/// of the organizer has no other guest to put it to.
+#[tokio::test]
+async fn an_answer_comes_from_the_address_that_was_invited() {
+    let mailbox = Mailbox::new().await;
+    let studio = crate::addresses::Change {
+        email: "studio@studio.example".into(),
+        name: Some("The Studio".into()),
+        is_new: true,
+        ..Default::default()
+    };
+    crate::addresses::save(&mailbox.state.db, &mailbox.account, studio)
+        .await
+        .unwrap();
+    let file = GOOGLE.replace("Nora@Studio.example", "Studio@studio.example");
+    let message = mailbox
+        .message("m1", "priya@studio.example", 1, &file)
+        .await;
+    let card = mailbox.card(&message).await;
+    assert!(card.can_answer && !card.mine);
+    assert_eq!(card.invited.as_deref(), Some("Studio@studio.example"));
+    let (handle, card) = answer(&mailbox.state, &message, Answer::Accepted, STOCKHOLM)
+        .await
+        .unwrap();
+    assert_eq!(card.answer, Answer::Accepted);
+    let (payload, raw) = mailbox.queued(handle.op_id).await;
+    assert_eq!(payload["from"], "studio@studio.example");
+    let mail = mail_parser::MessageParser::new().parse(&raw).unwrap();
+    let from = mail.from().unwrap().first().unwrap();
+    assert_eq!(
+        (from.name(), from.address()),
+        (Some("The Studio"), Some("studio@studio.example"))
+    );
+    assert!(String::from_utf8_lossy(&raw).contains("mailto:Studio@studio.example"));
+    let db = &mailbox.state.db;
+    let op = db.outbox_get(handle.op_id).await.unwrap().unwrap();
+    let draft = db.drafts_get(&op.draft_id.unwrap()).await.unwrap().unwrap();
+    assert_eq!(draft.from_email.as_deref(), Some("studio@studio.example"));
+}
+
 #[tokio::test]
 async fn what_cannot_be_answered_has_no_buttons() {
     let mailbox = Mailbox::new().await;

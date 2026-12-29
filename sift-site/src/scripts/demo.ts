@@ -224,13 +224,13 @@ const PLAYS: Record<string, { ms: number; do: (p: Player) => Promise<void> }> = 
     do: async (p) => {
       await p.press('/', '/');
       const field = await p.find('input[aria-label="Search"]');
-      await p.type(field, 'How long do I have to terminate the contract?');
+      await p.type(field, 'How much did we pay Print Works in the last year?');
       await p.pause(300);
       await p.press('Enter', 'Enter');
-      await p.find('body', /It can miss things/);
-      await p.pause(900);
-      // Where it says so.
-      (await p.find('.sift-cite')).click();
+      await p.find('.sift-ledger');
+      await p.pause(1400);
+      // The message one of them is from.
+      (await p.find('.sift-ledger-line', /Posters/)).click();
       await p.pause(900);
     },
   },

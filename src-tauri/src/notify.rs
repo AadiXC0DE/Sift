@@ -13,6 +13,8 @@
 //! [`Notice::title_body`] answers "what does the banner say", including the
 //! hidden-subject mode that keeps mailbox content off a lock screen.
 
+pub mod arrived;
+
 use crate::db::Db;
 use crate::dto::Settings;
 
@@ -35,6 +37,8 @@ pub struct Notice {
     pub in_inbox: bool,
     /// The sender is on this account's VIP list.
     pub is_vip: bool,
+    /// The code it brings, while that works.
+    pub code: Option<String>,
 }
 
 /// The user's notification choices, resolved once per delivery.
@@ -96,6 +100,11 @@ impl Notice {
         } else {
             self.from.clone()
         };
+        // The one thing somebody waits for, so it comes first. A code is as
+        // private as a subject.
+        if let Some(code) = self.code.as_deref().filter(|_| !policy.hide_subject) {
+            return (code.to_string(), format!("Your code from {title}"));
+        }
         let body = if policy.hide_subject {
             "New message".to_string()
         } else {
@@ -236,6 +245,42 @@ pub async fn deliver_new_mail(
     out
 }
 
+/// Tell the user about mail one of their rules says to tell them about, also
+/// when other notifications are off: that is what the rule is for. A message
+/// they heard of already is not announced twice.
+pub async fn deliver_by_rule(
+    db: &Db,
+    host: &crate::runtime::RuntimeHost,
+    notices: Vec<Notice>,
+) -> usize {
+    let policy = Policy::from_settings(&db.settings_get().await.unwrap_or_default());
+    let mut fresh = Vec::new();
+    for n in notices {
+        let claimed = db.notify_claim(&n.account_id, &n.message_id, &n.thread_id);
+        if claimed.await.unwrap_or(false) {
+            fresh.push(n);
+        }
+    }
+    let mut shown = 0;
+    for batch in group(fresh) {
+        let (title, body, account_id, thread_id) = match &batch[..] {
+            [n] => {
+                let (title, body) = n.title_body(&policy);
+                (title, body, n.account_id.clone(), n.thread_id.clone())
+            }
+            all => summary(all, &policy),
+        };
+        shown += usize::from((host.notify_os)(NotificationRequest {
+            title,
+            body,
+            account_id,
+            thread_id,
+            sound: policy.sound,
+        }));
+    }
+    shown
+}
+
 /// Deliver one due reminder.
 ///
 /// Order matters and is the point: permission is checked first, the durable
@@ -332,6 +377,7 @@ mod tests {
             subject: subject.into(),
             in_inbox: inbox,
             is_vip: vip,
+            code: None,
         }
     }
 

@@ -25,6 +25,7 @@ export const siftKeymap: Keymap = {
   'list:label': ['l'],
   'list:move': ['v'],
   'global:undo': ['z', '⌘z'],
+  'global:copyCode': ['⇧c'],
   'thread:reply': ['r'],
   'thread:draftReply': ['⇧r'],
   'thread:useReply1': ['1'],

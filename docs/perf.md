@@ -1,4 +1,58 @@
-# Performance measurements — Phase 10 budget table
+# Performance measurements
+
+## A mailbox with 100,000 messages (29 December 2026)
+
+`just bench-100k`, or without `just`:
+`cargo bench --manifest-path src-tauri/Cargo.toml --bench mailbox`. Nothing in
+it is made for one system, but so far it only ran on Windows. The first run fills a folder under `target/` with
+made-up mail: 100,000 messages in 74,126 conversations of three accounts, 24,924
+of them in the inbox. No real mail is read and nothing is sent. It then calls the
+Rust functions behind the commands, each 40 times on a warm database, in the
+release profile. What it leaves out is the way to the window and the drawing.
+
+Measured on an AMD Ryzen 9 8940HX (32 threads, 23 GB) with Windows 11 and little
+else running. Both columns are p95 in milliseconds; “before” is the code that came
+before migration 0035, built without link-time optimization (which changes nothing
+in the other column).
+
+| What                                                 |    Before |         Now | Budget |
+| ---------------------------------------------------- | --------: | ----------: | -----: |
+| Inbox, All Mail, Archive, Starred, Trash, a label    |     3–263 |     1.6–2.5 |      3 |
+| Sent                                                 |        50 |     **3.1** |      3 |
+| Notifications, Newsletters, the rest of an own split |    75–227 |     2.4–2.6 |      3 |
+| People, and an own tab                               |   107–234 | **3.2–9.2** |      3 |
+| The first tab after new mail                         |         – |     **9.8** |      3 |
+| Numbers on the tabs (four own ones)                  |       148 |      **19** |     10 |
+| The same right after new mail                        |         – |      **27** |     10 |
+| Numbers in the sidebar, three accounts               |        76 |         0.3 |     10 |
+| Number on the icon                                   |        44 |        0.02 |     10 |
+| For you, 300 waiting                                 |       116 |         9.3 |     10 |
+| Open a stored conversation                           |        13 |         6.6 |     20 |
+| Archive, and undo                                    |        36 |         1.3 |     10 |
+| 14 searches, first page                              |   109–360 |      0.4–18 |     30 |
+| The same, third page                                 |   108–385 |      1.9–17 |     30 |
+| A new message with rules, tabs and notification      |       105 |          29 |     50 |
+| Everything that looks for work by itself, per minute | 114 (p50) |    12 (p50) |      – |
+
+Over budget is what is **bold**. An own tab and its number depend on how much mail
+its search finds: these find several thousand. After new mail their words are
+looked up again; after that they are kept.
+
+The interface was measured in Chromium with the fixture backend and 5,000
+conversations: `SIFT_SPEED=1 pnpm e2e speed --project chromium`, against a built
+bundle.
+
+- **`j` held down**, 40 a second for 150 rows, five times: 60 frames a second
+  (p50 16.7 ms, p95 16.8 ms) and no task over 50 ms. In each run 6 to 14 of 400
+  frames took 50 to 83 ms. An empty page in the same browser has some of these
+  too, and in a trace no task of the main thread took more than 18 ms.
+- **Opening**, 100 times: the first rows after 69 to 73 ms (p50), 81 to 114 ms
+  (p95), and one task that took 50 ms.
+
+`src-tauri/tests/speed.rs` keeps it that way without a clock: it counts the steps
+SQLite takes with 12,000 messages.
+
+## Launch, memory and idle (14 September 2026)
 
 Every number below comes from a script in `scripts/` reading a running Sift
 process. Nothing is estimated or simulated. Rows that need a native interaction
@@ -179,8 +233,8 @@ method that would produce the number are recorded in
 | List focus change p95 ≤ 16 ms                       | No native interaction harness. Playwright drives a browser engine, not the Tauri webview, and the app has no keydown→paint marker.                | Add a `perf_mark` after the rAF that follows a list-keydown; drive the real window with Accessibility/`osascript` key codes (needs macOS Accessibility permission); 30 iterations, nearest-rank p95.                                          |
 | Cached thread body open p95 ≤ 50 ms                 | Same harness; no body-open marker exists.                                                                                                         | Marker after the body's first text paint; click a thread row through the same driver.                                                                                                                                                         |
 | Archive response p95 ≤ 30 ms                        | Same harness.                                                                                                                                     | Click Archive, time the local list update with a marker.                                                                                                                                                                                      |
-| Local search at 100k p95 ≤ 30 ms                    | `fixtures/mailbox-100k/` is empty (`scripts/gen-mailbox.ts` only prints).                                                                         | Generate the 100k fixture, then time the query (criterion bench `search`, which measures query execution only) or instrument the in-app path.                                                                                                 |
-| List page 100 rows p95 ≤ 3 ms warm DB               | Not run by this task.                                                                                                                             | `cargo bench --manifest-path src-tauri/Cargo.toml --bench threads_query` against a warm 100k DB.                                                                                                                                              |
+| Local search at 100k p95 ≤ 30 ms                    | Measured since, see the top.                                                                                                                      | Generate the 100k fixture, then time the query (criterion bench `search`, which measures query execution only) or instrument the in-app path.                                                                                                 |
+| List page 100 rows p95 ≤ 3 ms warm DB               | Measured since, see the top.                                                                                                                      | `cargo bench --manifest-path src-tauri/Cargo.toml --bench threads_query` against a warm 100k DB.                                                                                                                                              |
 | Download working memory ≤ 8 MiB / 25 MiB attachment | Needs a live account and a real 25 MiB attachment; the fixture is credential-free by design.                                                      | Start the download, sample `footprint`/`vmmap` at 1 Hz for the app process, report max − baseline; also assert no whole-attachment copy remains.                                                                                              |
 | IPC payload sizes                                   | Not attempted.                                                                                                                                    | Instrument the IPC boundary (or the diagnostics channel) and record serialized sizes.                                                                                                                                                         |
 | IMAP connections ≤ 3 per account                    | Needs a live signed-in account; no socket is opened against the fixture.                                                                          | `scripts/check-connections.sh <pid> <accounts>` — it now really counts established `imap.gmail.com` sockets via lsof and exits non-zero above `2 × accounts` (both branches verified against a local listener; unrun against a live account). |
