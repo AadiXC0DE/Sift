@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   applyLocalSearch,
   cancelSearchTimer,
@@ -11,8 +11,7 @@ import {
 import { useView } from '../../stores/viewStore';
 import { useAiConnected } from '../ai/aiStore';
 import { askMail, isQuestion } from './answerStore';
-
-const SearchPanel = lazy(() => import('./SearchPanel').then((m) => ({ default: m.SearchPanel })));
+import { SearchPanel } from './lazySearch';
 
 /**
  * The search field edits the shared search state only (P7.2). It owns no query

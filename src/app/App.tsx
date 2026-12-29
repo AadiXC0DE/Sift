@@ -9,6 +9,7 @@ import { useCalendar } from '../features/calendar/calendarStore';
 import { useAi } from '../features/ai/aiStore';
 import { ConnectivityStrip } from '../features/sync/ConnectivityStrip';
 import { LabelPicker } from '../features/actions/lazyLabelPicker';
+import { NothingFound, SearchLine, SearchPanel } from '../features/search/lazySearch';
 import { useScheduled } from '../features/send-later/scheduledStore';
 import { useFollowForYou } from '../features/for-you/store';
 import { useFollowSends } from '../features/on-the-way/onTheWay';
@@ -199,6 +200,7 @@ function usePrefetchedOverlays(): void {
       Palette.preload();
       ComposerSheet.preload();
       LabelPicker.preload();
+      for (const Part of [SearchPanel, SearchLine, NothingFound]) Part.preload();
       for (const View of [
         ForYouView,
         AgendaView,

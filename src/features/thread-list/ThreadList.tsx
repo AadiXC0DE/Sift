@@ -26,6 +26,7 @@ import { Skeleton } from '../../ui/Skeleton';
 import { SyncPanel, SyncInlineBar, useSyncProgress } from '../sync/SyncPanel';
 import { useScopedConnectivity } from '../sync/ConnectivityStrip';
 import { relativeTime } from '../../lib/dates';
+import { NothingFound, SearchLine } from '../search/lazySearch';
 import { SearchInput } from '../search/SearchInput';
 import { useAiConnected } from '../ai/aiStore';
 import { OnTheWayRows } from '../on-the-way/OnTheWayRows';
@@ -59,10 +60,6 @@ import type { Draft } from '../../app/ipc/types';
  * weigh down the eager inbox bundle.
  */
 const DraftsList = React.lazy(() => import('../drafts/DraftsList').then((m) => ({ default: m.DraftsList })));
-
-// Only a search needs these, so they load with the first one.
-const SearchLine = React.lazy(() => import('../search/Results').then((m) => ({ default: m.SearchLine })));
-const NothingFound = React.lazy(() => import('../search/Results').then((m) => ({ default: m.NothingFound })));
 
 export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => void }) {
   const view = useView((s) => s.view);

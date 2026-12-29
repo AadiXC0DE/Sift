@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import type { ThreadRow } from '../../app/ipc/types';
 import type { TargetGroup } from './listCommands';
+import { onIdle } from '../../lib/idle';
 import { lazyNow } from '../../lib/lazyNow';
 
 const load = () => import('./RowMenu');
@@ -35,7 +36,12 @@ export function RowMenuHost() {
       });
     };
     document.addEventListener('contextmenu', look);
-    return () => document.removeEventListener('contextmenu', look);
+    // The first right click must not wait for it either.
+    const cancel = onIdle(RowMenu.preload);
+    return () => {
+      cancel();
+      document.removeEventListener('contextmenu', look);
+    };
   }, []);
   if (!open) return null;
   return (
