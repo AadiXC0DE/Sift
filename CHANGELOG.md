@@ -28,8 +28,16 @@ Your mail knows a lot about your life: codes, parcels, trips, bills, what was ag
 - **A signature editor**, in Settings, Accounts.
 - **Drafts with files from your phone** appear in Sift, with their files.
 
+### Faster
+
+- **Fast with a very large mailbox.** With 100,000 messages, lists, tabs, searches and archiving answer many times faster than before, most of them within a few thousandths of a second. [How it was measured](docs/perf.md).
+- New mail is stored much faster, so the first download of a large mailbox takes far less time.
+- When Sift has nothing to do, it does even less.
+- The first start after this update can take a few seconds longer.
+
 ### Changed
 
+- A search for one or two letters finds words that begin with them, not every word that contains them.
 - Choose for each inbox tab whether it announces new mail.
 - Use any font that is installed on your computer.
 - Rules read as a sentence, can snooze, remind you and tell you, and come along when you export your setup.

@@ -49,8 +49,9 @@ Everything here is data, never code: small JSON files that Sift checks, and a se
 - [x] **Keys in a file**, with a warning for conflicts, and all settings exported and imported without secrets.
 - [x] **A brief** at a time you choose: what needs you, who wrote, and today's meetings.
 - [x] **Templates** with a subject and gaps to fill in.
-- [ ] **Mail notifications for chosen tabs**, any installed font, and formatting in templates.
-- [ ] **Speed that is measured.** Opening the app, moving in a list, opening a message, archiving and searching 100,000 messages, each with a limit that a build can't break.
+- [x] **Mail notifications for chosen tabs**, and any installed font.
+- [ ] Formatting in templates.
+- [x] **Speed that is measured.** Opening the app, moving in a list, opening a message, archiving and searching 100,000 messages, each with a limit that a build can't break.
 
 ## 2.3: ready when you are
 
