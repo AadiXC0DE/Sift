@@ -50,9 +50,11 @@ function say(what: string, { frames, tasks }: Watched) {
   );
 }
 
-test.beforeEach(({ browserName }) => {
+test.beforeEach(async ({ browserName, page }) => {
   // The others don't report long tasks.
   test.skip(browserName !== 'chromium');
+  // Where the keys come to rest, a mail may open that has pictures on the web.
+  await page.route(/\.example\//, (route) => route.fulfill({ status: 204 }));
 });
 
 test('speed: j held down moves through a long list without a stutter', async ({ page }) => {

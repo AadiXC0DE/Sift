@@ -25,6 +25,19 @@ network; everything the user sees is read from a local database.
   not at all. `Db::write_manual` is for the few callers that manage their own.
   Reads use a four-connection pool. Search rows are found through `fts_rows`,
   because an FTS5 table can only be looked up by rowid.
+- **No list reads the mailbox.** What a list, a number or a search needs is kept
+  by triggers, so it can't differ from the mail (`0035_quick_lists_and_searches`):
+  `thread_labels` has the conversations of each label in list order,
+  `label_counts` how many there are, and `names_fts` every three letters of names,
+  addresses and subjects. SQLite gets fixed statistics from the same migration.
+  Without any it takes all indexes to be equally good; with ones it gathers itself
+  its plans would differ from one computer to the next. `CROSS JOIN` in a query
+  means: in this order.
+- **Two ways through a search** (`search/local.rs`). The indexes say which
+  messages have the words. When they are few, each is looked at. When they are
+  many, Sift reads back from the newest message until the page is full.
+  `search/found.rs` keeps these lists in memory until an index changes, for the
+  next page, the next tab and the numbers on the tabs.
 - **Small IPC payloads.** List rows are paged at 100 and never include bodies.
   Attachment bytes move over account-qualified
   `sift-att://<account>/<message>/<key>` URLs rather than JSON, and inline
@@ -48,6 +61,14 @@ of the app does not care which one is in use. An IMAP account holds at most
 three connections: the sync worker, the IDLE slot, and one bounded foreground
 lease that user-initiated fetches borrow and release after a short idle period.
 See [`oauth.md`](oauth.md) if you want to enable the Google sign-in button.
+
+## Drafts from elsewhere
+
+A draft somebody began on a phone or on the web is listed with its text and the
+names of its files. `outgoing/files.rs` brings the files when it is opened, and at
+the latest before Sift writes to it: saving a draft puts a new message in place of
+the old one, so a file that is missing would be gone. When one can't be brought,
+the save waits and the draft in Gmail stays as it is.
 
 ## Calendar
 
@@ -126,10 +147,18 @@ name or a signature uses those of the main one.
 All of it is data that Sift checks, never code.
 
 - **Inbox tabs** (`tabs.rs`, `src/features/tabs/`). A tab is a search with a name. `tabs::condition` turns the list of tabs into a condition on a row of `threads`: in this one and in none before it. The built-in parts of the split inbox ask for “in none of them”. So a conversation is in exactly one tab, and lists and counts stay one query each.
+  Each can be quiet: `notify/arrived.rs` asks which tab new mail is in before it shows a banner. A tab in words gets its mail when the AI has answered, so a message that may still land in a quiet one waits for that, two minutes at most. Codes are always shown.
 - **Actions** (`src/features/own-actions/`, `src/features/actions/steps.ts`). Steps run as one gesture with one undo, the same way a sentence in the command palette does. The list of steps is closed: nothing in it sends, deletes for good or opens anything. An action or a step that Sift doesn't know is left out when the settings are read.
 - **Rules** (`rules.rs`, `rules/`, `src/features/rules/`). When mail arrives, then label, star, archive and so on. New mail is noted in `rule_queue` in the transaction that stores it, and looked at a moment later. What a rule does is one entry in the outbox under an undo group of its own, so its log can take it back the way a gesture is undone. A condition in words is one more condition, decided by the user's AI: see [AI in Sift](ai.md).
 - **Themes** (`src/features/themes/`). Four colors. `tokens()` works out the others in OKLab and moves each until it has enough contrast on every surface it is used on. Colors are parsed, so nothing somebody pasted reaches a stylesheet. Message frames can't see the app's variables and get theirs from `MailFrame`.
 - **The setup as a file** (`portable.rs`). Everything above with settings, shortcuts and snippets, and the addresses with their signatures, which wait for their account when it isn’t connected yet. What belongs to a computer stays behind. A file is checked completely before the first change.
+
+## When another app was first
+
+`outbox/moved.rs` remembers for a while what Sift asked of the server. When the
+next sync shows a conversation somewhere else than Sift put it, another app
+decided, and what it did stays. The user is told once, because the list now looks
+different from what they did. A rule that comes too late says nothing.
 
 ## Without the window
 
