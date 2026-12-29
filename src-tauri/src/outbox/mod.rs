@@ -629,9 +629,11 @@ async fn finish_send(db: &Db, provider: &dyn Provider, op: &Op) {
     if let Err(e) = db.drafts_mark_sent(&draft_id, revision).await {
         log::warn!("draft {draft_id} could not be marked sent: {e}");
     }
-    // The remote draft is now a duplicate of a sent message.
+    // The remote draft is now a duplicate of a sent message, unless somebody
+    // went on writing there: that is nowhere else.
     if let Ok(Some(draft)) = db.drafts_get(&draft_id).await {
-        if let Some(remote) = draft.remote_draft_id.clone() {
+        let sent_as_it_was = !behind_gmail(&draft);
+        if let Some(remote) = draft.remote_draft_id.clone().filter(|_| sent_as_it_was) {
             remove_remote_draft(db, provider, &op.account_id, &remote).await;
         }
     }

@@ -420,6 +420,21 @@ impl Db {
                     row.remote_message_id = current.remote_message_id.clone();
                     row.saved_revision = current.saved_revision;
                     row.remote_revision = current.remote_revision;
+                    if row.account_id != current.account_id {
+                        // Its copy is in the other mailbox, and what says where
+                        // could name somebody else's draft in this one.
+                        if let Some(copy) = &current.remote_draft_id {
+                            crate::db::outbox::enqueue_draft_delete(
+                                &tx,
+                                &current.account_id,
+                                copy,
+                            )?;
+                        }
+                        row.remote_draft_id = None;
+                        row.remote_message_id = None;
+                        row.saved_revision = 0;
+                        row.remote_revision = 0;
+                    }
                     // The send lineage identity is the server's to keep: a
                     // client that echoes back an older value must not reset it.
                     row.rfc_message_id = current
@@ -1384,7 +1399,9 @@ impl Db {
                         let remote_message = r.message_id.as_deref();
                         let changed_remotely = remote_message
                             .is_some_and(|m| l.remote_message_id.as_deref() != Some(m));
-                        if !changed_remotely {
+                        // One that is on its way stays what the user sent. The
+                        // other version stays in Gmail: see `finish_send`.
+                        if !changed_remotely || l.state != crate::dto::DRAFT_STATE_EDITING {
                             continue;
                         }
                         let Some(content) = message_content(&tx, &account, remote_message.unwrap())
@@ -2110,6 +2127,104 @@ mod tests {
         );
         assert_eq!(current.remote_message_id.as_deref(), Some("m2"));
         assert!(!current.has_unsaved_revision());
+    }
+
+    /// Pressing Send while the phone's version is still coming: what was sent
+    /// stays what it was, and nothing makes it look unsent.
+    #[tokio::test]
+    async fn a_draft_on_its_way_is_not_replaced_by_another_version() {
+        let (_d, db, acc) = db().await;
+        put_message(&db, &acc, "m1", "Draft", "<p>v1</p>").await;
+        put_message(&db, &acc, "m2", "Draft", "<p>from the phone</p>").await;
+        let local = db
+            .drafts_upsert(
+                &Draft {
+                    account_id: acc.clone(),
+                    body_html: "<p>v1</p>".into(),
+                    remote_draft_id: Some("r1".into()),
+                    remote_message_id: Some("m1".into()),
+                    ..Default::default()
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        let id = local.local_id.clone();
+        db.write(move |c| {
+            c.execute("UPDATE drafts SET state='queued' WHERE local_id=?", [id])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let report = db
+            .drafts_reconcile_remote(
+                &acc,
+                &[RemoteDraft {
+                    remote_draft_id: "r1".into(),
+                    message_id: Some("m2".into()),
+                    thread_id: None,
+                    rfc_message_id: None,
+                }],
+            )
+            .await
+            .unwrap();
+        assert!(report.adopted.is_empty() && report.recovered.is_empty());
+        let kept = db.drafts_get(&local.local_id).await.unwrap().unwrap();
+        assert_eq!(
+            (kept.state.as_str(), kept.body_html.as_str()),
+            ("queued", "<p>v1</p>")
+        );
+        assert_eq!(kept.revision, local.revision);
+    }
+
+    #[tokio::test]
+    async fn a_draft_that_moves_to_another_account_leaves_no_copy_and_names_none() {
+        let (_d, db, acc) = db().await;
+        let other = db
+            .new_account("other@example.com", None, None)
+            .await
+            .unwrap()
+            .id;
+        let local = db
+            .drafts_upsert(
+                &Draft {
+                    account_id: acc.clone(),
+                    subject: "Hello".into(),
+                    remote_draft_id: Some("r1".into()),
+                    remote_message_id: Some("m1".into()),
+                    ..Default::default()
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        let moved = db
+            .drafts_upsert(
+                &Draft {
+                    account_id: other.clone(),
+                    ..local.clone()
+                },
+                Some(local.revision),
+            )
+            .await
+            .unwrap();
+        assert_eq!(moved.account_id, other);
+        assert_eq!(
+            (moved.remote_draft_id, moved.remote_message_id),
+            (None, None)
+        );
+        let queued: (String, String) = db
+            .read(|c| {
+                Ok(c.query_row(
+                    "SELECT account_id, payload FROM outbox_ops WHERE kind='draft_delete'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?)
+            })
+            .await
+            .unwrap();
+        assert_eq!(queued.0, acc);
+        assert!(queued.1.contains("r1"));
     }
 
     #[tokio::test]

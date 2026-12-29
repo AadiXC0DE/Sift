@@ -1018,10 +1018,15 @@ fn enqueue_deletions(
     // Only now are the display rows removed: the operations own the identities.
     let mut touched: Vec<(String, String)> = Vec::new();
     for i in identities {
-        tx.execute(
+        let id = i.value["id"].as_str().unwrap_or_default();
+        // What the tabs and the search know of it goes too.
+        for sql in [
+            "DELETE FROM messages_fts WHERE rowid IN (SELECT id FROM fts_rows WHERE account_id=? AND message_id=?)",
+            "DELETE FROM fts_rows WHERE account_id=? AND message_id=?",
             "DELETE FROM messages WHERE account_id=? AND id=?",
-            rusqlite::params![account_id, i.value["id"].as_str().unwrap_or_default()],
-        )?;
+        ] {
+            tx.execute(sql, rusqlite::params![account_id, id])?;
+        }
         if !touched.iter().any(|(_, t)| t == &i.thread_id) {
             touched.push((account_id.to_string(), i.thread_id.clone()));
         }

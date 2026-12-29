@@ -35,6 +35,12 @@ Your mail knows a lot about your life: codes, parcels, trips, bills, what was ag
 - When Sift has nothing to do, it does even less.
 - The first start after this update can take a few seconds longer.
 
+### Fixed
+
+- If you pressed Send while a version of the same draft from your phone was still arriving, that version could be lost, or the message sent twice. The one you sent goes out once, and the other stays in Gmail.
+- Moving a draft to another account left its copy in the first one.
+- After emptying the trash, a conversation could stand in the wrong tab.
+
 ### Changed
 
 - A search for one or two letters finds words that begin with them, not every word that contains them.

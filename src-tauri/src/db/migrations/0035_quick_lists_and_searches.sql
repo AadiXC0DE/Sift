@@ -84,6 +84,11 @@ INSERT INTO names_fts (rowid, subject, sender, recipients, copied)
 SELECT id, subject, sender, recipients, copied FROM message_names;
 
 -- From a conversation straight to what the full-text indexes know of it.
+-- Deleting for good used to leave these behind.
+DELETE FROM messages_fts WHERE rowid IN (SELECT f.id FROM fts_rows f
+  WHERE NOT EXISTS (SELECT 1 FROM messages m WHERE m.account_id=f.account_id AND m.id=f.message_id));
+DELETE FROM fts_rows WHERE NOT EXISTS (
+  SELECT 1 FROM messages m WHERE m.account_id=fts_rows.account_id AND m.id=fts_rows.message_id);
 ALTER TABLE fts_rows ADD COLUMN thread_id TEXT NOT NULL DEFAULT '';
 UPDATE fts_rows SET thread_id=COALESCE(
   (SELECT m.thread_id FROM messages m WHERE m.account_id=fts_rows.account_id AND m.id=fts_rows.message_id), '');

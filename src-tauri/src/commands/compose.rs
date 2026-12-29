@@ -264,14 +264,22 @@ async fn queue_send(
         .await
         .map_err(db_error)?
         .ok_or_else(|| SiftError::NotFound("draft".into()))?;
-    if revision.is_some_and(|r| r != draft.revision) {
-        return Err(SiftError::app(
+    let conflict = || {
+        SiftError::app(
             "draft_conflict",
             "This draft changed since you hit send. Reopen it and send again.",
             false,
-        ));
+        )
+    };
+    if revision.is_some_and(|r| r != draft.revision) {
+        return Err(conflict());
     }
+    let pressed_at = draft.revision;
     let draft = with_files(state, draft).await?;
+    // Bringing its files takes a while, and it can have changed on the phone.
+    if draft.revision != pressed_at {
+        return Err(conflict());
+    }
     let identity = crate::addresses::identity_for(&state.db, &draft).await?;
     let data_dir = state.data_dir.clone();
     let snapshot = draft.clone();
