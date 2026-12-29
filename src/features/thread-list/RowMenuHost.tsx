@@ -16,13 +16,19 @@ export function RowMenuHost() {
   useEffect(() => {
     const look = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
-      const option = target.closest?.('[data-testid="list-scroller"] [data-row-key]');
+      const list = target.closest?.('[data-testid="list-scroller"]');
+      // The menu key goes to the list itself, which has the focus for its rows.
+      const active = target.getAttribute?.('aria-activedescendant');
+      const byKey = list && active ? document.getElementById(active) : null;
+      const option = byKey ?? (list && target.closest('[data-row-key]'));
       if (!option) return;
       e.preventDefault();
       // From the keyboard there is no place: under the row then.
       const box = option.getBoundingClientRect();
       const at =
-        e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: box.left + 56, y: box.bottom - 8 };
+        !byKey && (e.clientX || e.clientY)
+          ? { x: e.clientX, y: e.clientY }
+          : { x: box.left + 56, y: box.bottom - 8 };
       void load().then(({ aimAt }) => {
         const aim = aimAt(option);
         setOpen(aim && { at, ...aim });
