@@ -290,7 +290,7 @@ async fn mail_in_a_quiet_tab_is_not_announced_also_after_a_restart() {
 async fn a_quiet_tab_in_words_never_announces_its_mail_first() {
     let answer = json!({ "items": [
         { "n": 1, "tab": "t1", "reason": "asks for your deck" },
-        { "n": 2, "tab": null, "reason": "" },
+        { "n": 2, "tab": "none", "reason": "" },
     ] });
     let ctx = Ctx::new(answer).await;
     ctx.sorts_into("Investors", "Who wants to invest").await;
