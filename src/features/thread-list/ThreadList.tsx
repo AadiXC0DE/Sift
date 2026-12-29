@@ -9,6 +9,7 @@ import {
   advanceFrom,
   resolveCommandTargets,
   runMailCommand,
+  toggleMute,
   setListContext,
   type ListPickerKind,
   type TargetGroup,
@@ -340,6 +341,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
     markUnread: () => void runMailCommand('markUnread', 'list'),
     markRead: () => void runMailCommand('markRead', 'list'),
     snooze: () => openPicker('snooze'),
+    mute: () => toggleMute('list'),
     label: () => openPicker('label'),
     move: () => openPicker('move'),
   };
