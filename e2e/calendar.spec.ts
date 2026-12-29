@@ -38,14 +38,14 @@ test('an invitation is answered, taken back and answered differently', async ({ 
     'https://meet.google.com/off-site-may',
   );
 
-  await card.getByRole('button', { name: 'Accept', exact: true }).click();
-  await expect(card.getByRole('button', { name: 'Accept', exact: true })).toHaveAttribute(
+  await card.getByRole('button', { name: 'Yes', exact: true }).click();
+  await expect(card.getByRole('button', { name: 'Yes', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await expect(card).toContainText('You accepted.');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(card.getByRole('button', { name: 'Accept', exact: true })).toHaveAttribute(
+  await expect(card.getByRole('button', { name: 'Yes', exact: true })).toHaveAttribute(
     'aria-pressed',
     'false',
   );
@@ -53,7 +53,7 @@ test('an invitation is answered, taken back and answered differently', async ({ 
 
   await card.getByRole('button', { name: 'Maybe' }).click();
   await expect(card).toContainText('You said maybe.');
-  await card.getByRole('button', { name: 'Decline' }).click();
+  await card.getByRole('button', { name: 'No', exact: true }).click();
   await expect(card).toContainText('You declined.');
   // The answer that had not left yet was replaced, so one mail goes out.
   expect((await outbox(page)).filter((o) => o.state === 'pending')).toHaveLength(1);
@@ -74,7 +74,7 @@ test('a changed invitation says what was before, and the old one points to it', 
   await page.locator('[data-testid="msg-w-kickoff-1"]').click();
   const old = page.getByRole('region', { name: 'Invitation' }).first();
   await expect(old).toContainText('A newer message changed this invitation.');
-  await expect(old.getByRole('button', { name: 'Accept' })).toHaveCount(0);
+  await expect(old.getByRole('button', { name: 'Yes', exact: true })).toHaveCount(0);
 });
 
 test('states that cannot be answered say why', async ({ page }) => {
@@ -92,7 +92,7 @@ test('states that cannot be answered say why', async ({ page }) => {
   await patch({ canAnswer: true, answer: 'accepted', delivery: 'failed', invited: 'x@y.example' });
   const card = await reopened();
   await expect(card.getByRole('alert')).toContainText('Your answer wasn’t sent.');
-  await expect(card.getByRole('button', { name: 'Accept', exact: true })).toBeEnabled();
+  await expect(card.getByRole('button', { name: 'Yes', exact: true })).toBeEnabled();
 });
 
 test('the agenda shows the week, now, and an event with its call', async ({ page }) => {

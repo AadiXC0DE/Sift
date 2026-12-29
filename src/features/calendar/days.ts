@@ -64,6 +64,34 @@ export function byDay<T extends Times>(
   });
 }
 
+/** The seven days of the week a day is in, from the day weeks begin with here. */
+export function weekOf(day: string): string[] {
+  const date = dateOf(day);
+  const back = (date.getDay() - (firstWeekday() % 7) + 7) % 7;
+  return Array.from({ length: 7 }, (_, i) => dayKey(new Date(startOfDay(date.getTime(), i - back))));
+}
+
+type Week = { firstDay: number };
+/** 1 is Monday and 7 is Sunday. */
+function firstWeekday(): number {
+  try {
+    const locale = new Intl.Locale(new Intl.DateTimeFormat().resolvedOptions().locale) as Intl.Locale & {
+      getWeekInfo?: () => Week;
+      weekInfo?: Week;
+    };
+    return (locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay ?? 1;
+  } catch {
+    return 1;
+  }
+}
+
+/** `45 min`, `1 h` or `1 h 30 min`, begun minutes counted. */
+export function lengthText(ms: number): string {
+  const minutes = Math.ceil(ms / 60_000);
+  const [h, m] = [Math.floor(minutes / 60), minutes % 60];
+  return [h && `${h} h`, (m || !h) && `${m} min`].filter(Boolean).join(' ');
+}
+
 /** Where the line for now goes: before the first event that is still to come. */
 export function nowIndex(events: Times[], now: number): number {
   const next = events.findIndex((e) => !e.allDay && e.start > now);

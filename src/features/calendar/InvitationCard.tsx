@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
+import { Check, HelpCircle, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../app/ipc/commands';
 import { on } from '../../app/ipc/events';
 import { readSiftError } from '../../lib/siftError';
 import { useSettings } from '../../stores/settingsStore';
-import { guestText, nameOf, theirText, whenText } from './days';
+import { dateOf, guestText, nameOf, theirText, whenText } from './days';
 import { calendar, type Answer, type Invitation } from './ipc';
 
-const ANSWERS: { answer: Answer; label: string; said: string }[] = [
-  { answer: 'accepted', label: 'Accept', said: 'You accepted' },
-  { answer: 'tentative', label: 'Maybe', said: 'You said maybe' },
-  { answer: 'declined', label: 'Decline', said: 'You declined' },
+const ANSWERS: { answer: Answer; label: string; Icon: typeof Check; said: string }[] = [
+  { answer: 'accepted', label: 'Yes', Icon: Check, said: 'You accepted' },
+  { answer: 'tentative', label: 'Maybe', Icon: HelpCircle, said: 'You said maybe' },
+  { answer: 'declined', label: 'No', Icon: X, said: 'You declined' },
 ];
 const said = (answer: Answer): string => ANSWERS.find((a) => a.answer === answer)?.said ?? '';
 
@@ -73,19 +74,27 @@ export function InvitationCard({ accountId, messageId }: { accountId: string; me
   };
 
   return (
-    <section className="sift-invite" aria-label="Invitation" data-kind={i.kind}>
+    <section
+      className="sift-invite"
+      aria-label="Invitation"
+      data-kind={i.kind}
+      data-old={i.outdated || undefined}
+    >
       <header>
-        <h2>{i.title || '(No title)'}</h2>
+        <Leaf day={i.when.firstDay} />
+        <div>
+          <h2>{i.title || '(No title)'}</h2>
+          <p>{whenText(i.when, now)}</p>
+          {i.theirs && <p data-quiet>{theirText(i.theirs, i.when)}</p>}
+          {i.before && <p data-quiet>{beforeText(i, now)}</p>}
+        </div>
         <span>{stateText(i)}</span>
       </header>
-      <p>{whenText(i.when, now)}</p>
-      {i.theirs && <p data-quiet>{theirText(i.theirs, i.when)}</p>}
-      {i.before && <p data-quiet>{beforeText(i, now)}</p>}
       <Facts invitation={i} />
       {i.canAnswer ? (
         <footer>
           <div role="group" aria-label="Your answer">
-            {ANSWERS.map(({ answer: choice, label }) => (
+            {ANSWERS.map(({ answer: choice, label, Icon }) => (
               <button
                 key={choice}
                 className="sift-chip-btn"
@@ -94,6 +103,7 @@ export function InvitationCard({ accountId, messageId }: { accountId: string; me
                 disabled={busy || (i.answer === choice && i.delivery !== 'failed')}
                 onClick={() => void answer(choice)}
               >
+                <Icon size={15} strokeWidth={1.75} aria-hidden />
                 {label}
               </button>
             ))}
@@ -104,6 +114,17 @@ export function InvitationCard({ accountId, messageId }: { accountId: string; me
         <Closed invitation={i} now={now} />
       )}
     </section>
+  );
+}
+
+/** The day as a leaf of a calendar. The text beside it says the same in full. */
+function Leaf({ day }: { day: string }) {
+  const date = dateOf(day);
+  return (
+    <span className="sift-leaf" aria-hidden>
+      <small>{date.toLocaleDateString(undefined, { month: 'short' })}</small>
+      <b>{date.getDate()}</b>
+    </span>
   );
 }
 

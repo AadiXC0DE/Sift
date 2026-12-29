@@ -339,10 +339,6 @@ button.sift-row-code:hover {
 }
 
 /* In the calendar --------------------------------------------------------- */
-.sift-agenda-row > svg {
-  margin: 0 -3px;
-  color: var(--fg-row-meta);
-}
 .sift-agenda .sift-agenda-more {
   padding: 18px 22px 24px;
   margin: 0;

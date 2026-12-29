@@ -1,0 +1,342 @@
+/* The calendar, in the list column: a week on top, the days below it. */
+
+.sift-week {
+  flex-shrink: 0;
+  padding: 0 12px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.sift-week-head {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  height: 32px;
+  padding-left: 10px;
+}
+.sift-week-head > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+.sift-week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+.sift-week-days button {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  padding: 6px 0 5px;
+  color: var(--fg);
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r-md);
+  transition: background-color 80ms ease;
+}
+.sift-week-days button:hover {
+  background: var(--bg-row-hover);
+}
+.sift-week-days button[aria-pressed='true'] {
+  background: var(--bg-row-selected);
+}
+.sift-week-days button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.sift-week-days small {
+  font-size: 11px;
+  color: var(--fg-row-meta);
+}
+.sift-week-days b {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border-radius: 50%;
+}
+.sift-week-days [data-past] b {
+  font-weight: 400;
+  color: var(--fg-2);
+}
+.sift-week-days [aria-current] b {
+  color: var(--fg-on-accent);
+  background: var(--accent-strong);
+}
+.sift-week-days button > span {
+  display: flex;
+  gap: 3px;
+  height: 5px;
+}
+.sift-week-days i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+
+/* A day ------------------------------------------------------------------- */
+.sift-agenda .sift-ai-scroll section {
+  padding: 16px 14px 4px;
+}
+.sift-agenda h3 {
+  padding: 0 8px;
+}
+.sift-agenda h3 small {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--fg-3);
+}
+.sift-agenda section > p {
+  padding: 0 8px;
+  margin: 4px 0 6px;
+  font-size: 13px;
+  color: var(--fg-3);
+}
+.sift-agenda section > ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+}
+.sift-agenda section > ul[data-whole] + ul {
+  margin-top: 4px;
+}
+.sift-agenda-event {
+  position: relative;
+}
+.sift-agenda-row {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr);
+  width: 100%;
+  padding: 0;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r-md);
+}
+.sift-agenda-row:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.sift-agenda-row > .num {
+  padding: 7px 8px 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--fg-row-meta);
+  white-space: nowrap;
+}
+.sift-agenda-block {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 6px 12px 6px 14px;
+  overflow: hidden;
+  background: var(--n2);
+  border-radius: var(--r-md);
+  transition: background-color 80ms ease;
+}
+/* The calendar's own color is a thin bar, going on beside the details. */
+.sift-agenda-event .sift-agenda-block::before,
+.sift-agenda-details::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  content: '';
+  background: var(--of-calendar);
+}
+.sift-agenda-block b,
+.sift-agenda-block small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.sift-agenda-block b {
+  font-weight: 600;
+}
+.sift-agenda-block small {
+  font-size: 12.5px;
+  color: var(--fg-row-meta);
+}
+.sift-agenda-row:hover .sift-agenda-block {
+  background: var(--n3);
+}
+.sift-agenda-row[data-over] b,
+.sift-agenda-row[data-declined] b {
+  font-weight: 400;
+  color: var(--fg-2);
+}
+.sift-agenda-row[data-declined] b {
+  text-decoration: line-through;
+}
+.sift-agenda-event:has([data-over], [data-declined]) {
+  --of-calendar: var(--n5) !important;
+}
+@supports (color: color-mix(in oklab, red, blue)) {
+  .sift-agenda-event .sift-agenda-block,
+  .sift-agenda-details {
+    background: color-mix(in oklab, var(--of-calendar) 8%, var(--n0));
+  }
+  .sift-agenda-event .sift-agenda-row:hover .sift-agenda-block {
+    background: color-mix(in oklab, var(--of-calendar) 14%, var(--n0));
+  }
+  .sift-agenda-event[data-on] .sift-agenda-block,
+  .sift-agenda-event[data-on] .sift-agenda-details {
+    background: color-mix(in oklab, var(--of-calendar) 17%, var(--n0));
+  }
+}
+/* It is on right now. */
+.sift-agenda-event[data-on] .num {
+  font-weight: 600;
+  color: var(--fg);
+}
+.sift-agenda-event[data-on] small {
+  color: var(--fg);
+}
+.sift-agenda-event[data-joinable] .sift-agenda-block {
+  padding-right: 68px;
+}
+.sift-agenda-event > .sift-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+/* What mail says is coming: a tile, as on the front page. */
+.sift-agenda-row[data-coming] .sift-agenda-block {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  column-gap: 10px;
+  align-content: center;
+  align-items: center;
+  min-height: 46px;
+  padding: 5px 12px 5px 8px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.sift-agenda-row[data-coming]:hover .sift-agenda-block {
+  background: var(--bg-row-hover);
+}
+.sift-agenda-mark {
+  display: grid;
+  grid-row: 1 / span 2;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-radius: var(--r-md);
+}
+.sift-agenda-row[data-over] .sift-agenda-mark {
+  color: var(--fg-2);
+  background: var(--n2);
+}
+
+/* Between the events ------------------------------------------------------ */
+.sift-agenda-now,
+.sift-agenda-free {
+  display: flex;
+  align-items: center;
+  height: 24px;
+}
+.sift-agenda-now .num,
+.sift-agenda-free .num {
+  flex: 0 0 60px;
+  padding-left: 8px;
+  font-size: 12px;
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+.sift-agenda-now .num {
+  font-weight: 600;
+  color: var(--accent-text);
+}
+.sift-agenda-now::after {
+  flex: 1;
+  order: 1;
+  height: 1px;
+  content: '';
+  background: var(--accent);
+}
+.sift-agenda-now small,
+.sift-agenda-free small {
+  font-size: 12px;
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+.sift-agenda-now small {
+  order: 2;
+  padding-left: 10px;
+}
+.sift-agenda-free small {
+  padding-left: 14px;
+}
+
+/* An event that is open --------------------------------------------------- */
+.sift-agenda-event[data-open] .sift-agenda-block {
+  border-radius: var(--r-md) var(--r-md) 0 0;
+}
+.sift-agenda-details {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 6px 12px 14px 14px;
+  margin-left: 60px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: var(--lh-normal);
+  background: var(--n2);
+  border-radius: 0 0 var(--r-md) var(--r-md);
+  user-select: text;
+  -webkit-user-select: text;
+  animation: sift-agenda-open 140ms var(--ease-out);
+}
+@keyframes sift-agenda-open {
+  from {
+    opacity: 0;
+  }
+}
+.sift-agenda-details dl > div {
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 10px;
+}
+.sift-agenda-details dt,
+.sift-agenda-event .sift-prepare footer {
+  color: var(--fg-2);
+}
+.sift-agenda-details > p {
+  max-height: 200px;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sift-agenda-details > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sift-ai-scroll .sift-agenda-details .sift-prepare {
+  padding: 12px 0 0;
+  border-top: 1px solid var(--border-strong);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sift-agenda-details {
+    animation: none;
+  }
+}
