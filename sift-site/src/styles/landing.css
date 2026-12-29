@@ -414,6 +414,7 @@
 .gate-section,
 .picks,
 .paid,
+.day,
 .pair,
 .also,
 .versus,
@@ -2215,8 +2216,16 @@ button.cap:active > span {
   .wells {
     gap: 18px;
   }
+  /* Room for the longest of both, so nothing below moves. */
+  .desk {
+    align-content: start;
+    min-height: 252px;
+  }
   .verb {
-    min-height: 0;
+    align-content: end;
+  }
+  .card-extra {
+    min-height: 3.2em;
   }
   .card {
     padding: 16px;
@@ -2307,5 +2316,147 @@ button.cap:active > span {
   .landing *::after {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* ---------- The day ---------- */
+.day-sky {
+  position: relative;
+  max-width: 1500px;
+  margin: 8px auto 0;
+}
+.day-sky svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.day-path {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+  stroke-dasharray: 1 7;
+  stroke-linecap: round;
+}
+.day-ground {
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.day-sun circle {
+  fill: var(--accent);
+}
+.day-sun circle:first-child {
+  opacity: 0.12;
+}
+/* The whole sky takes the pointer; what it moves is the sun. */
+.day-sky input {
+  position: absolute;
+  inset: 0;
+  width: 88%;
+  height: 100%;
+  margin: 0 6%;
+  cursor: grab;
+  appearance: none;
+  background: none;
+  opacity: 0;
+  touch-action: pan-y;
+}
+.day-sky input:active {
+  cursor: grabbing;
+}
+.day-sky:has(input:focus-visible) .day-sun circle:first-child {
+  opacity: 1;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.day-says {
+  display: grid;
+  grid-template-columns: 4fr 4fr 4fr;
+  gap: 32px clamp(32px, 5vw, 72px);
+  padding-top: 40px;
+}
+.day-time {
+  margin: 0;
+}
+.day-time time {
+  display: block;
+  font: 600 clamp(56px, 7vw, 104px) / 0.9 var(--display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.05em;
+}
+.day-time span {
+  display: block;
+  margin-top: 12px;
+  font-size: 19px;
+  color: var(--faint);
+}
+.landing .day-says h3 {
+  font: 600 15px / 1.4 var(--font);
+  letter-spacing: 0;
+  color: var(--faint);
+}
+/* Room for three, so nothing below moves. */
+.day-says ul {
+  position: relative;
+  height: 216px;
+  padding: 0;
+  margin: 6px 0 0;
+  list-style: none;
+}
+.day-says li {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 72px;
+  border-top: 1px solid var(--line);
+  transition:
+    transform 320ms var(--ease-out),
+    opacity 200ms ease;
+}
+.day-says li[data-place='1'] {
+  transform: translateY(72px);
+}
+.day-says li[data-place='2'] {
+  transform: translateY(144px);
+}
+.day-says li[data-place='later'] {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(172px);
+}
+.day-says li[data-place='gone'] {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-14px);
+}
+.day-says b {
+  font-size: 19px;
+  font-weight: 600;
+}
+.day-says small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+@media (max-width: 860px) {
+  .day-says {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+    padding-top: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .day-says li {
+    transition: none;
+  }
+}
+@media (max-width: 359px) {
+  .desk {
+    min-height: 304px;
   }
 }

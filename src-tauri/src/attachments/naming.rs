@@ -16,8 +16,14 @@ use std::path::Path;
 /// limit so appending `.part-<uuid>` keeps the temp name legal.
 pub const MAX_BASENAME_BYTES: usize = 180;
 
+/// Marks that turn the direction of text. They can't be seen, and make
+/// "invoice\u{202e}fdp.exe" look like "invoiceexe.pdf".
+fn turns_text(c: char) -> bool {
+    matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
 /// Strip everything that must never reach a filesystem: other path components,
-/// NUL and control characters, then separators. Returns `None` when nothing
+/// NUL, control characters and hidden marks, then separators. Returns `None` when nothing
 /// usable is left (empty, `.`, `..`).
 pub fn sanitize(raw: &str) -> Option<String> {
     sanitize_for(raw, cfg!(windows))
@@ -44,7 +50,7 @@ fn sanitize_for(raw: &str, windows: bool) -> Option<String> {
     let last = raw.rsplit(['/', '\\']).next().unwrap_or(raw);
     let mut cleaned = String::with_capacity(last.len());
     for ch in last.chars() {
-        if ch == '\0' || ch.is_control() {
+        if ch == '\0' || ch.is_control() || turns_text(ch) {
             continue;
         }
         match ch {
@@ -309,6 +315,15 @@ mod tests {
             basename(None, "application/x-weird", "abcd1234"),
             "attachment-abcd1234.bin"
         );
+    }
+
+    #[test]
+    fn a_name_cannot_hide_what_it_ends_in() {
+        let shown = basename(Some("invoice\u{202e}fdp.exe"), "", "x");
+        assert_eq!(shown, "invoicefdp.exe");
+        assert!(is_executable_like(&shown));
+        let marked = basename(Some("setup.exe\u{200f}"), "", "x");
+        assert!(is_executable_like(&marked), "{marked:?}");
     }
 
     #[test]

@@ -106,6 +106,10 @@ select:focus-visible,
   background: var(--n3);
   border-radius: 50%;
 }
+/* A hint that doesn't fit ends in dots, not in half a letter. */
+input:placeholder-shown {
+  text-overflow: ellipsis;
+}
 .sift-btn {
   display: inline-flex;
   align-items: center;
@@ -127,6 +131,9 @@ select:focus-visible,
   background: var(--accent);
   color: var(--fg-on-accent);
   border: 1px solid transparent;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 1px 2px rgb(16 24 48 / 0.18);
   height: 32px;
   padding: 0 14px;
   font-size: 13px;
@@ -135,6 +142,7 @@ select:focus-visible,
   background: var(--bg-raised);
   color: var(--fg);
   border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-press);
   height: 32px;
   padding: 0 14px;
   font-size: 13px;
@@ -166,6 +174,7 @@ select:focus-visible,
   font-weight: 500;
   border: 1px solid var(--border-strong);
   border-radius: 6px;
+  box-shadow: var(--shadow-press);
   background: var(--bg-raised);
   color: var(--fg);
   cursor: pointer;
@@ -321,7 +330,7 @@ select:focus-visible,
   }
   /* A quiet tint with darker initials: a list of faces, not of buttons. */
   .sift-avatar {
-    color: color-mix(in oklab, var(--tone) 55%, var(--n9));
+    color: color-mix(in oklab, var(--tone) 40%, var(--n10));
     background: color-mix(in oklab, var(--tone) 18%, var(--n0));
   }
   :root[data-theme='dark'] .sift-avatar {
@@ -330,5 +339,67 @@ select:focus-visible,
   }
   .sift-chip-btn[aria-pressed='true'] {
     border-color: color-mix(in oklab, var(--accent) 35%, var(--border));
+  }
+}
+
+/* Nothing here, said kindly ------------------------------------------------ */
+.sift-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 48px 24px;
+  text-align: center;
+}
+.sift-empty > div {
+  display: grid;
+  place-items: center;
+  margin-bottom: 10px;
+  color: var(--accent-text);
+}
+/* A single icon sits on a tile; a drawing stands by itself. */
+.sift-empty > div:has(> .lucide) {
+  width: 44px;
+  height: 44px;
+  background: var(--accent-soft);
+  border-radius: var(--r-lg);
+}
+.sift-empty > p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+}
+.sift-empty > small {
+  max-width: 280px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--fg-3);
+}
+.sift-horizon-line,
+.sift-horizon-path {
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.sift-horizon-path {
+  stroke-dasharray: 1 5;
+}
+.sift-horizon-sun circle {
+  fill: var(--accent);
+}
+.sift-horizon-sun circle:first-child {
+  opacity: 0.12;
+}
+.sift-horizon-sun {
+  animation: sift-rise 700ms var(--ease-out);
+}
+@keyframes sift-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
   }
 }

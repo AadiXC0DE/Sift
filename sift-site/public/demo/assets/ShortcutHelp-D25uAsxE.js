@@ -1,0 +1,1 @@
+import{t}from"./ShortcutList-DHvxzuJA.js";import{Pn as e,ra as n}from"./index.e2e-Ct57Fqql.js";var r=n();function i({open:n,onClose:i}){return r.jsx(e,{open:n,onClose:i,title:`Keyboard shortcuts`,width:560,children:r.jsx(`div`,{style:{maxHeight:`60vh`,overflowY:`auto`},children:r.jsx(t,{})})})}export{i as ShortcutHelp};

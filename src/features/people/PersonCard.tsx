@@ -17,6 +17,7 @@ import type { AiSource } from '../ai/ipc';
 import { useAiRun } from '../ai/useAiRun';
 import { inAgenda, showEvent } from '../calendar/openEvent';
 import { whenText } from '../calendar/days';
+import { Leaf } from '../calendar/Leaf';
 import { openMessage } from '../thread-view/showMessage';
 import { LONGEST_NOTE, type Person, type Place } from './ipc';
 import { useNote } from './useNote';
@@ -77,7 +78,7 @@ export function PersonCard({
   return (
     <>
       <header>
-        <Avatar email={person.email} name={name} size={36} face={face} />
+        <Avatar email={person.email} name={name} size={48} face={face} />
         <div>
           <h2>{name || person.email}</h2>
           <p>
@@ -104,14 +105,19 @@ export function PersonCard({
           )}
           {meeting && (
             <Line label="Meeting">
-              {inAgenda(meeting) ? (
-                <button className="sift-person-link" onClick={go(() => showEvent(meeting))}>
-                  {meeting.title || '(No title)'}
-                </button>
-              ) : (
-                meeting.title || '(No title)'
-              )}
-              <small>{whenText(meeting, Date.now())}</small>
+              <div className="sift-person-meeting">
+                <Leaf day={meeting.firstDay} />
+                <span>
+                  {inAgenda(meeting) ? (
+                    <button className="sift-person-link" onClick={go(() => showEvent(meeting))}>
+                      {meeting.title || '(No title)'}
+                    </button>
+                  ) : (
+                    meeting.title || '(No title)'
+                  )}
+                  <small>{whenText(meeting, Date.now())}</small>
+                </span>
+              </div>
             </Line>
           )}
           {ai && person.first && (

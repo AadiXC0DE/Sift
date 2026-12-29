@@ -50,10 +50,17 @@ pub struct Policy {
     pub sound: bool,
 }
 
+/// The user asked for quiet, and it is not over.
+pub fn paused(s: &Settings) -> bool {
+    s.notifications_paused_until > chrono::Utc::now().timestamp_millis()
+}
+
 impl Policy {
     pub fn from_settings(s: &Settings) -> Self {
         Self {
             filter: match s.notifications.as_str() {
+                // Mail that comes meanwhile is in the list, not announced later.
+                _ if paused(s) => FILTER_OFF,
                 FILTER_OFF => FILTER_OFF,
                 FILTER_VIP => FILTER_VIP,
                 // An unknown value behaves like the documented default rather
@@ -246,20 +253,25 @@ pub async fn deliver_new_mail(
 }
 
 /// Tell the user about mail one of their rules says to tell them about, also
-/// when other notifications are off: that is what the rule is for. A message
-/// they heard of already is not announced twice.
+/// when other notifications are off: that is what the rule is for. Only a pause
+/// silences it, and what came during one is not announced later. A message they
+/// heard of already is not announced twice.
 pub async fn deliver_by_rule(
     db: &Db,
     host: &crate::runtime::RuntimeHost,
     notices: Vec<Notice>,
 ) -> usize {
-    let policy = Policy::from_settings(&db.settings_get().await.unwrap_or_default());
+    let settings = db.settings_get().await.unwrap_or_default();
+    let policy = Policy::from_settings(&settings);
     let mut fresh = Vec::new();
     for n in notices {
         let claimed = db.notify_claim(&n.account_id, &n.message_id, &n.thread_id);
         if claimed.await.unwrap_or(false) {
             fresh.push(n);
         }
+    }
+    if paused(&settings) {
+        return 0;
     }
     let mut shown = 0;
     for batch in group(fresh) {
@@ -379,6 +391,22 @@ mod tests {
             is_vip: vip,
             code: None,
         }
+    }
+
+    #[test]
+    fn nothing_is_announced_during_a_pause() {
+        let now = chrono::Utc::now().timestamp_millis();
+        let of = |until| {
+            Policy::from_settings(&Settings {
+                notifications: FILTER_VIP.into(),
+                notifications_paused_until: until,
+                ..Settings::default()
+            })
+            .filter
+        };
+        assert_eq!(of(now + 60_000), FILTER_OFF);
+        assert_eq!(of(now - 1), FILTER_VIP);
+        assert_eq!(of(0), FILTER_VIP);
     }
 
     fn policy(filter: &str) -> Policy {

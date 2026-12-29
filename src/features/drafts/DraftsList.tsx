@@ -1,13 +1,17 @@
-import React, { useMemo } from 'react';
-import type { Draft } from '../../app/ipc/types';
+import { useMemo } from 'react';
+import { FileText, Paperclip, PencilLine } from 'lucide-react';
+import type { Address, Draft } from '../../app/ipc/types';
 import { useAccounts } from '../../stores/accountsStore';
+import { useUi } from '../../stores/uiStore';
 import { formatAddressList } from '../compose/recipients';
 import { htmlToPlainText } from '../compose/plainText';
 import { relativeTime } from '../../lib/dates';
-import { EmptyState } from '../../ui/EmptyState';
+import { Avatar } from '../../ui/Avatar';
+import { Button } from '../../ui/Button';
+import { NothingHere } from '../../ui/Panel';
 import { Spinner } from '../../ui/Spinner';
 import { Chip } from '../../ui/Chip';
-import { FileText, Paperclip } from 'lucide-react';
+import { dateHeadings } from '../thread-list/dateGroups';
 import { useDrafts } from './useDrafts';
 
 // Only non-`editing` states carry a chip; `editing` is the default and says
@@ -24,49 +28,20 @@ const STATE_COLOR: Record<string, string> = {
   failed: 'var(--danger)',
 };
 
-const ROW: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 3,
-  width: '100%',
-  padding: '9px 12px',
-  border: 'none',
-  borderBottom: '1px solid var(--border)',
-  background: 'transparent',
-  color: 'inherit',
-  font: 'inherit',
-  textAlign: 'left',
-  cursor: 'pointer',
-};
-
-const LINE1: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  fontSize: 12,
-  color: 'var(--fg-2)',
-  minWidth: 0,
-};
-
-const ELLIPSIS: React.CSSProperties = {
-  whiteSpace: 'nowrap',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-};
+const nameOf = (a: Address): string => a.n || a.e;
 
 /**
- * Recipient summary. `To:` leads when present; otherwise the first non-empty
+ * Recipient summary. `To` leads when present; otherwise the first non-empty
  * of Cc/Bcc names the audience so a draft with only a copy list is not blank.
  * More than three addresses in total add a `+N more` count.
  */
-function recipientLine(draft: Draft): { text: string | null; more: number } {
+function recipientLine(draft: Draft): { people: Address[]; field: string; more: number } {
   const { toJson, ccJson, bccJson } = draft;
   const total = toJson.length + ccJson.length + bccJson.length;
   const more = total > 3 ? total - 3 : 0;
-  if (toJson.length) return { text: `To: ${formatAddressList(toJson)}`, more };
-  if (ccJson.length) return { text: `Cc: ${formatAddressList(ccJson)}`, more };
-  if (bccJson.length) return { text: `Bcc: ${formatAddressList(bccJson)}`, more };
-  return { text: null, more: 0 };
+  if (toJson.length) return { people: toJson, field: '', more };
+  if (ccJson.length) return { people: ccJson, field: 'Cc: ', more };
+  return { people: bccJson, field: 'Bcc: ', more };
 }
 
 function DraftRow({
@@ -75,13 +50,17 @@ function DraftRow({
   onOpen,
 }: {
   draft: Draft;
-  accountEmail: string;
+  /** The address it is sent from, when there are several. */
+  accountEmail?: string;
   onOpen: (d: Draft) => void;
 }) {
   const subject = draft.subject.trim() || '(No subject)';
   const recipients = recipientLine(draft);
   // Body preview: markup flattened, whitespace collapsed, capped for one line.
-  const snippet = htmlToPlainText(draft.bodyHtml).replace(/\s+/g, ' ').trim().slice(0, 140);
+  const snippet = htmlToPlainText(draft.bodyHtml.replace(/<(br|\/p|\/div|\/li)/gi, ' $&'))
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
   const attachments = draft.attachmentsJson.length;
   const scheduled = draft.scheduledAt != null;
   const chipLabel =
@@ -92,49 +71,46 @@ function DraftRow({
         : (STATE_LABEL[draft.state] ?? draft.state);
   const chipColor = STATE_COLOR[draft.state] ?? (scheduled ? 'var(--warning)' : 'var(--accent)');
 
+  const [first] = recipients.people;
   return (
-    <button
-      type="button"
-      data-testid="draft-row"
-      aria-label={`Open draft: ${subject}`}
-      onClick={() => onOpen(draft)}
-      style={ROW}
-    >
-      <div style={LINE1}>
-        <span style={{ ...ELLIPSIS, flex: 1, minWidth: 0 }}>{accountEmail}</span>
-        {attachments > 0 && (
-          <span
-            aria-label={`${attachments} attachments`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}
-          >
-            <Paperclip size={12} />
-            {attachments}
+    <li className="sift-panel-row">
+      <button
+        type="button"
+        className="sift-panel-main"
+        data-testid="draft-row"
+        aria-label={`Open draft: ${subject}`}
+        onClick={() => onOpen(draft)}
+      >
+        {first ? (
+          <Avatar email={first.e} name={first.n} size={28} />
+        ) : (
+          <span className="sift-draft-nobody" aria-hidden>
+            <PencilLine size={14} />
           </span>
         )}
-        {chipLabel && <Chip label={chipLabel} color={chipColor} />}
-        {typeof draft.updatedAt === 'number' && draft.updatedAt > 0 && (
-          <span style={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
-            {relativeTime(draft.updatedAt)}
-          </span>
-        )}
-      </div>
-      {recipients.text && (
-        <div style={{ ...LINE1, color: 'var(--fg-3)' }}>
-          <span style={{ ...ELLIPSIS, minWidth: 0 }}>{recipients.text}</span>
-          {recipients.more > 0 && <span style={{ flexShrink: 0 }}>{`+${recipients.more} more`}</span>}
-        </div>
-      )}
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0 }}>
-        <span style={{ ...ELLIPSIS, fontSize: 13, fontWeight: 600, color: 'var(--fg)', maxWidth: '55%' }}>
-          {subject}
+        <b data-none={!first || undefined} title={formatAddressList(recipients.people)}>
+          {first ? `${recipients.field}${recipients.people.map(nameOf).join(', ')}` : 'No recipients yet'}
+        </b>
+        <span className="sift-panel-side num">
+          {recipients.more > 0 && <span>{`+${recipients.more} more`}</span>}
+          {attachments > 0 && (
+            <span role="img" aria-label={`${attachments} attachments`}>
+              <Paperclip size={12} />
+              {attachments}
+            </span>
+          )}
+          {chipLabel && <Chip label={chipLabel} color={chipColor} />}
+          {typeof draft.updatedAt === 'number' && draft.updatedAt > 0 && (
+            <time>{relativeTime(draft.updatedAt)}</time>
+          )}
         </span>
-        {snippet && (
-          <span style={{ ...ELLIPSIS, flex: 1, minWidth: 0, fontSize: 12, color: 'var(--fg-3)' }}>
-            {snippet}
-          </span>
-        )}
-      </div>
-    </button>
+        <span className="sift-panel-line">
+          <span>{subject}</span>
+          {snippet && <small>{snippet}</small>}
+        </span>
+        {accountEmail && <small className="sift-panel-line">{accountEmail}</small>}
+      </button>
+    </li>
   );
 }
 
@@ -154,83 +130,69 @@ export function DraftsList({
     return map;
   }, [accounts]);
 
+  const several = accountIds.length > 1;
+  const days = useMemo(
+    () => dateHeadings(rows.map((d) => ({ lastMessageAt: d.updatedAt || Date.now() }))),
+    [rows],
+  );
+  const starts = [...days.keys()];
+
   const body = initialLoading ? (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '10px 12px',
-        fontSize: 12.5,
-        color: 'var(--fg-3)',
-      }}
-    >
+    <div className="sift-panel-waiting">
       <Spinner />
       Loading drafts
     </div>
   ) : rows.length === 0 ? (
     error ? null : (
-      <EmptyState
-        icon={<FileText size={24} />}
+      <NothingHere
+        icon={<FileText size={20} strokeWidth={1.6} />}
         line="No drafts"
-        sub="Messages you compose are saved here automatically."
-      />
+        sub="What you write is kept here until you send it."
+      >
+        <Button size="sm" onClick={() => useUi.getState().setCompose({ mode: 'new' })}>
+          Write a message
+        </Button>
+      </NothingHere>
     )
   ) : (
     <>
-      <div role="list" style={{ display: 'flex', flexDirection: 'column' }}>
-        {rows.map((draft) => (
-          <DraftRow
-            key={`${draft.accountId}:${draft.localId}`}
-            draft={draft}
-            accountEmail={draft.fromEmail || emailByAccount.get(draft.accountId) || draft.accountId}
-            onOpen={onOpenDraft}
-          />
-        ))}
-      </div>
+      {starts.map((start, i) => (
+        <section key={start} aria-label={days.get(start)}>
+          <h3>{days.get(start)}</h3>
+          <ul>
+            {rows.slice(start, starts[i + 1]).map((draft) => (
+              <DraftRow
+                key={`${draft.accountId}:${draft.localId}`}
+                draft={draft}
+                accountEmail={
+                  several
+                    ? draft.fromEmail || emailByAccount.get(draft.accountId) || draft.accountId
+                    : undefined
+                }
+                onOpen={onOpenDraft}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
       {nextCursor && (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 8 }}>
-          <button
-            type="button"
-            className="sift-chip-btn"
-            onClick={loadMore}
-            disabled={loadingMore}
-            style={{ minWidth: 120 }}
-          >
-            {loadingMore && <Spinner size={12} />}
-            Load more
-          </button>
+        <div className="sift-panel-more">
+          <Button size="sm" onClick={loadMore} disabled={loadingMore}>
+            {loadingMore ? 'Loading…' : 'Load more'}
+          </Button>
         </div>
       )}
     </>
   );
 
   return (
-    <div
-      style={{
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        overflowY: 'auto',
-      }}
-    >
+    <div className="sift-panel-scroll" style={{ height: '100%' }}>
       {error && (
-        <div
-          role="alert"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '8px 12px',
-            fontSize: 12.5,
-            color: 'var(--fg-2)',
-            borderBottom: '1px solid var(--border)',
-          }}
-        >
-          <span style={{ flex: 1, minWidth: 0 }}>{error}</span>
-          <button type="button" className="sift-chip-btn" onClick={reload}>
+        <div role="alert" className="sift-panel-error">
+          <span>{error}</span>
+          <Button size="sm" onClick={reload}>
             Retry
-          </button>
+          </Button>
         </div>
       )}
       {body}

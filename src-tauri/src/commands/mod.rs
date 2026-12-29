@@ -8,6 +8,7 @@ pub mod calendar;
 pub mod cleanup;
 pub mod compose;
 pub mod faces;
+pub mod files;
 pub mod mailto;
 pub mod mcp;
 pub mod notifications;

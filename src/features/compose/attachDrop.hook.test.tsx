@@ -59,4 +59,21 @@ describe('P2.5 native drag/drop registration', () => {
     webview.handler!({ payload: { type: 'over', position: { x: 50, y: 50 } } });
     expect(onDrop).not.toHaveBeenCalled();
   });
+
+  it('says when files are held over the composer, and when they are gone', async () => {
+    const { ref } = makeTarget();
+    const onOver = vi.fn();
+    renderHook(() => useNativeDropListener(ref, vi.fn(), onOver));
+    await waitFor(() => expect(webview.handler).not.toBeNull());
+    const say = (payload: unknown) => {
+      webview.handler!({ payload });
+      return onOver.mock.lastCall?.[0] as boolean;
+    };
+    expect(say({ type: 'enter', paths: ['/a.pdf'], position: { x: 50, y: 50 } })).toBe(true);
+    expect(say({ type: 'over', position: { x: 900, y: 50 } })).toBe(false);
+    expect(say({ type: 'over', position: { x: 50, y: 50 } })).toBe(true);
+    expect(say({ type: 'leave' })).toBe(false);
+    say({ type: 'over', position: { x: 50, y: 50 } });
+    expect(say({ type: 'drop', paths: ['/a.pdf'], position: { x: 50, y: 50 } })).toBe(false);
+  });
 });

@@ -223,6 +223,7 @@ pub async fn waiting(
     let rows = rows_of(db, threads).await.map_err(db_error)?;
     Ok(rows
         .into_iter()
+        .filter(|row| !row.muted)
         .map(|row| {
             let own = all
                 .iter()

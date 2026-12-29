@@ -34,7 +34,9 @@ fn due(now: DateTime<Local>, settings: &Settings, last: Option<&str>) -> bool {
         minutes(now.hour(), now.minute()),
         minutes(at.hour(), at.minute()),
     );
+    // After a pause it still comes, when it is not too late for it.
     wanted
+        && settings.notifications_paused_until <= now.timestamp_millis()
         && (at_is..at_is + LATE_MINUTES).contains(&now_is)
         && last != Some(now.date_naive().to_string().as_str())
 }
@@ -196,6 +198,12 @@ mod tests {
         assert!(!due(at(26, 9, 0), &weekdays, None));
         assert!(due(at(26, 9, 0), &settings("daily", "08:30"), None));
         assert!(!due(at(25, 9, 0), &settings("off", "08:30"), None));
+        let quiet = Settings {
+            notifications_paused_until: at(25, 9, 0).timestamp_millis(),
+            ..settings("daily", "08:30")
+        };
+        assert!(!due(at(25, 8, 59), &quiet, None));
+        assert!(due(at(25, 9, 0), &quiet, None));
         assert!(!due(at(25, 9, 0), &settings("daily", "late"), None));
     }
 

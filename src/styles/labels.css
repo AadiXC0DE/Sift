@@ -1,0 +1,70 @@
+/* The colors of labels: as text, on a tint of the same color, and as the mark of
+   an icon or a dot, which can be brighter. Text is above 4.5:1 on its tint, also
+   on a highlighted row, and marks are above 3:1: see src/lib/labelColor.test.ts. */
+:root {
+  --label-blue: #1f51cc;
+  --label-cyan: #0a6485;
+  --label-teal: #0b6860;
+  --label-green: #256a35;
+  --label-violet: #6a3fc4;
+  --label-plum: #952c88;
+  --label-rose: #b0244c;
+  --label-slate: #4b586c;
+  --mark-blue: #2f6df6;
+  --mark-cyan: #1286ad;
+  --mark-teal: #108a7e;
+  --mark-green: #2a8f53;
+  --mark-violet: #7c5cdb;
+  --mark-plum: #b845a8;
+  --mark-rose: #d6456d;
+  --mark-slate: #64748b;
+}
+:root[data-theme='dark'] {
+  --label-blue: #94b3ff;
+  --label-cyan: #74cbe8;
+  --label-teal: #66d0c2;
+  --label-green: #88d29f;
+  --label-violet: #bfaaf8;
+  --label-plum: #e8a3dc;
+  --label-rose: #f7a1b6;
+  --label-slate: #b0bccd;
+  --mark-blue: #7ba1ff;
+  --mark-cyan: #4fbde0;
+  --mark-teal: #45c1b1;
+  --mark-green: #66c485;
+  --mark-violet: #a78df2;
+  --mark-plum: #dd86ce;
+  --mark-rose: #f2849f;
+  --mark-slate: #94a3b8;
+}
+.sift-label-swatch {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+
+/* The day above its first row. The list counts on this height: HEADING_HEIGHT. */
+.sift-list-heading {
+  display: flex;
+  align-items: flex-end;
+  height: 30px;
+  padding: 0 14px 5px 22px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg-3);
+}
+/* When a snoozed conversation comes back. */
+.sift-row-wake {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--accent-text);
+}
+.sift-row-body .sift-row-wake svg,
+.sift-row > .sift-row-wake svg {
+  color: inherit;
+}

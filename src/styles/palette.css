@@ -1,0 +1,62 @@
+/* The command palette. It loads with the palette, after the rules of the shell. */
+.sift-palette {
+  width: 600px;
+  animation: sift-palette-in 120ms var(--ease-out);
+}
+@keyframes sift-palette-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.sift-palette-list {
+  max-height: min(420px, 56vh);
+  scroll-padding: 6px;
+}
+.sift-palette-item {
+  justify-content: flex-start;
+  min-height: 34px;
+  padding: 6px 10px;
+  gap: 10px;
+  border-radius: var(--r-md);
+}
+.sift-palette-item > svg {
+  flex-shrink: 0;
+  color: var(--fg-3);
+}
+.sift-palette-item[aria-selected='true'] > svg {
+  color: var(--accent-text);
+}
+.sift-palette-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-palette-name mark {
+  font-weight: 650;
+  color: var(--accent-text);
+  background: none;
+}
+.sift-palette-keys {
+  display: flex;
+  gap: 16px;
+  padding: 8px 16px;
+  font-size: 11.5px;
+  color: var(--fg-3);
+  border-top: 1px solid var(--border);
+}
+.sift-palette-keys span {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.sift-wish-do {
+  justify-content: space-between;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sift-palette {
+    animation: none;
+  }
+}

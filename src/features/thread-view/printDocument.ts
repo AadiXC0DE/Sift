@@ -9,6 +9,7 @@
  */
 import { format } from 'date-fns';
 import { escapeHtml } from '../compose/plainText';
+import { lightOnly } from './mailColors';
 
 /**
  * The quote containers the reader collapses. Kept in lockstep with the frame
@@ -94,7 +95,7 @@ function collapseQuotes(root: HTMLElement, includeQuoted: boolean): void {
 /** The message body: sanitised HTML when the message has a formatted part, otherwise escaped plain text. */
 function buildBody(html: string | undefined, text: string | undefined, includeQuoted: boolean): string {
   if (html && html.trim()) {
-    const parsed = new DOMParser().parseFromString(stripScripts(html), 'text/html');
+    const parsed = new DOMParser().parseFromString(lightOnly(stripScripts(html)), 'text/html');
     for (const script of Array.from(parsed.querySelectorAll('script'))) script.remove();
     collapseQuotes(parsed.body, includeQuoted);
     return `<div class="sift-print-body">${parsed.body.innerHTML}</div>`;

@@ -124,7 +124,91 @@
     });
   }
 
-  [collapseQuotes, closeGaps, fit].forEach(function (step) {
+  // Colors, as [red, green, blue, opacity].
+  function rgba(css) {
+    var n = (/^rgba?\((.*)\)$/.exec(css) || ['', '0 0 0 0'])[1].match(/[\d.]+/g).map(Number);
+    return [n[0], n[1], n[2], n.length > 3 ? n[3] : 1];
+  }
+
+  function luminance(c) {
+    var l = c.slice(0, 3).map(function (v) {
+      v /= 255;
+      return v <= 0.04 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
+  }
+
+  // The color behind the words of an element, pictures left out.
+  function behind(el) {
+    for (var n = el; n; n = n.parentElement) {
+      var c = rgba(getComputedStyle(n).backgroundColor);
+      if (c[3] > 0.5) return c;
+    }
+    return [255, 255, 255, 1];
+  }
+
+  // The luminance of the first words in here that can't be told from what is
+  // behind them, or -1.
+  function lostWords(el) {
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+    for (var node; (node = walker.nextNode());) {
+      var parent = node.parentElement;
+      if (!node.data.trim() || /^(STYLE|SCRIPT)$/.test(parent.nodeName)) continue;
+      var look = getComputedStyle(parent);
+      // Preview lines are hidden on purpose.
+      if (parseFloat(look.fontSize) < 6 || look.visibility === 'hidden' || !parent.offsetHeight) continue;
+      var text = luminance(rgba(look.color));
+      var back = luminance(behind(parent));
+      if ((Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05) < 2) return text;
+    }
+    return -1;
+  }
+
+  // White words on a picture that is blocked or gone would be white on white.
+  function standIn(el) {
+    var words = lostWords(el);
+    if (words >= 0) el.style.setProperty('background-color', words > 0.3 ? '#4b5563' : '#fff', 'important');
+  }
+
+  var BLOCKED = /url\("?data:image\/gif;base64,R0lGODlhAQABAIAAAAAAAP/;
+
+  function mendColors() {
+    var body = document.body;
+    var inverted = body.classList.contains('sift-mail-inverted');
+    var surface = inverted ? 'sift-mail-inverted' : 'sift-mail-light';
+    if (!body.classList.contains(surface)) return;
+    // A message that colors only the root: our white page would lie on top.
+    var root = rgba(getComputedStyle(document.documentElement).backgroundColor);
+    body.classList.remove(surface);
+    var clear = !rgba(getComputedStyle(body).backgroundColor)[3];
+    body.classList.add(surface);
+    if (root[3] && clear) body.style.setProperty('background-color', 'transparent');
+
+    var inStyles = Array.prototype.some.call(document.querySelectorAll('body style'), function (s) {
+      return /url\(/i.test(s.textContent);
+    });
+    var some = inStyles ? '*' : '[background], [style*="url(" i]';
+    [body].concat(Array.prototype.slice.call(body.querySelectorAll(some))).forEach(function (el) {
+      var look = getComputedStyle(el);
+      var image = look.backgroundImage;
+      if (!/url\(/.test(image)) return;
+      if (BLOCKED.test(image)) return standIn(el);
+      if (inverted && el !== body && !el.parentElement.closest('[data-sift-picture]')) {
+        // Turned back as a whole, so its words need the page they were made for.
+        var page = behind(el);
+        el.setAttribute('data-sift-picture', '');
+        el.style.setProperty('background-color', 'rgb(' + page.slice(0, 3).join(',') + ')', 'important');
+      }
+      if (/gradient\(/.test(image) || lostWords(el) < 0) return;
+      var probe = new Image();
+      probe.onerror = function () {
+        standIn(el);
+      };
+      probe.src = /url\("?([^")]*)/.exec(image)[1];
+    });
+  }
+
+  [mendColors, collapseQuotes, closeGaps, fit].forEach(function (step) {
     try {
       step();
     } catch (e) {}
@@ -287,7 +371,7 @@
         mark.className = '__sift-hl';
         mark.setAttribute('data-sift-match', String(found.length + 1));
         mark.style.background = 'var(--sift-mark)';
-        mark.style.color = 'inherit';
+        mark.style.color = 'var(--sift-mark-text, inherit)';
         mid.parentNode.insertBefore(mark, mid);
         mark.appendChild(mid);
         found.push(mark);
@@ -302,7 +386,7 @@
       var active = i === idx;
       findMarks[i].className = active ? '__sift-hl __sift-hl-active' : '__sift-hl';
       findMarks[i].style.background = active ? 'var(--sift-mark-active)' : 'var(--sift-mark)';
-      findMarks[i].style.color = 'inherit';
+      findMarks[i].style.color = 'var(--sift-mark-text, inherit)';
     }
     if (idx >= 0 && findMarks[idx] && findMarks[idx].scrollIntoView) {
       try {

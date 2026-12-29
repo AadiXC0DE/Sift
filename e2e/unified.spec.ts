@@ -22,8 +22,9 @@ test('UI-01 unified list: the unread dot has the colour of its account and touch
     });
   const blue = await read('blue-03');
   expect(blue.colour).toBe('rgb(47, 109, 246)');
-  expect(blue.toAvatar).toBeGreaterThanOrEqual(6);
-  expect(blue.toEdge).toBeGreaterThanOrEqual(6);
+  // In the middle between the edge of the highlight and the picture.
+  expect(blue.toAvatar).toBeGreaterThanOrEqual(4);
+  expect(blue.toEdge).toBeGreaterThanOrEqual(4);
   expect((await read('blue-00')).colour, 'a read row has no mark').toBe('rgba(0, 0, 0, 0)');
 
   const other = await page.evaluate(

@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { Command as Cmdk } from 'cmdk';
+import { MessageCircleQuestion, Search, type LucideIcon } from 'lucide-react';
 import { useKeymapStore } from '../../keymap/keymapStore';
 import { searchFor } from '../../stores/searchStore';
 import { useView } from '../../stores/viewStore';
@@ -12,11 +13,28 @@ import { describeRule } from '../rules/wish';
 import { WishPlan } from './WishPlan';
 import { perform, write, type Change } from './wish';
 import { Kbd } from '../../ui/Kbd';
+import { commandIcon } from './icons';
+import { matchPieces } from './match';
+import { recentCommands, rememberCommand } from './recent';
 import { filterCommands, type Command } from './registry';
+import '../../styles/palette.css';
 // Registers the mail actions; the palette must offer them whoever opened it.
 import '../thread-list/listCommands';
 
 const MAX_RESULTS = 40;
+const RECENT = 'Recent';
+
+function Name({ text, query }: { text: string; query: string }) {
+  return (
+    <span className="sift-palette-name">
+      {matchPieces(text, query).map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : p.text))}
+    </span>
+  );
+}
+
+function Icon({ of: Glyph }: { of: LucideIcon }) {
+  return <Glyph size={16} strokeWidth={1.75} aria-hidden="true" />;
+}
 
 export function Palette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
@@ -27,14 +45,18 @@ export function Palette({ onClose }: { onClose: () => void }) {
   }, []);
   const keymap = useKeymapStore((s) => s.keymap);
   const query = q.trim();
-  const results = useMemo(() => filterCommands(query).slice(0, MAX_RESULTS), [query]);
+  const all = useMemo(() => filterCommands(query), [query]);
+  const results = useMemo(() => all.slice(0, MAX_RESULTS), [all]);
   // Sections group the unfiltered list; ranked results stay in rank order.
   const sections = useMemo(() => {
     if (query) return [{ name: null, commands: results }];
+    const recent = recentCommands().flatMap((id) => all.find((c) => c.id === id) ?? []);
     const groups = new Map<string, Command[]>();
-    for (const c of results) groups.set(c.section, [...(groups.get(c.section) ?? []), c]);
+    if (recent.length) groups.set(RECENT, recent);
+    for (const c of results)
+      if (!recent.includes(c)) groups.set(c.section, [...(groups.get(c.section) ?? []), c]);
     return [...groups].map(([name, commands]) => ({ name, commands }));
-  }, [query, results]);
+  }, [query, all, results]);
 
   const provider = useAi((s) => s.status?.provider);
   // Two words are more likely a command or a search; a sentence is a wish.
@@ -71,7 +93,8 @@ export function Palette({ onClose }: { onClose: () => void }) {
   };
   const wishItem = provider && query && (
     <Cmdk.Item value="wish" className="sift-palette-item" onSelect={() => void understand()}>
-      <span>{query}</span>
+      <Icon of={MessageCircleQuestion} />
+      <span className="sift-palette-name">{query}</span>
       <small>with {aiName(provider)}</small>
     </Cmdk.Item>
   );
@@ -132,9 +155,20 @@ export function Palette({ onClose }: { onClose: () => void }) {
                           key={c.id}
                           value={c.id}
                           className="sift-palette-item"
-                          onSelect={() => run(c.run)}
+                          onSelect={() => {
+                            rememberCommand(c.id);
+                            run(c.run);
+                          }}
                         >
-                          <span>{name || c.section === 'App' ? c.title : `${c.section}: ${c.title}`}</span>
+                          <Icon of={commandIcon(c)} />
+                          <Name
+                            text={
+                              (name && name !== RECENT) || c.section === 'App' || c.section === 'Go to'
+                                ? c.title
+                                : `${c.section}: ${c.title}`
+                            }
+                            query={query}
+                          />
                           {key && <Kbd>{key}</Kbd>}
                         </Cmdk.Item>
                       );
@@ -147,13 +181,26 @@ export function Palette({ onClose }: { onClose: () => void }) {
                     className="sift-palette-item"
                     onSelect={() => run(() => searchFor(query))}
                   >
-                    <span>Search mail for “{query}”</span>
+                    <Icon of={Search} />
+                    <span className="sift-palette-name">Search mail for “{query}”</span>
                   </Cmdk.Item>
                 )}
                 {!isSentence && wishItem}
               </>
             )}
           </Cmdk.List>
+          <footer className="sift-palette-keys" aria-hidden="true">
+            <span>
+              <Kbd>↑</Kbd>
+              <Kbd>↓</Kbd> choose
+            </span>
+            <span>
+              <Kbd>↵</Kbd> run
+            </span>
+            <span>
+              <Kbd>esc</Kbd> close
+            </span>
+          </footer>
         </Cmdk>
       </div>
     </div>

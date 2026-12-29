@@ -68,11 +68,13 @@
         }
         window.Date = FixtureDate;
         window.__SIFT_E2E__ = true;
+        // What is new is only shown where it is asked for: `news=1`.
+        if (!/[?&]news=1/.test(location.search)) localStorage.setItem('sift-news', '2.5');
       })();
     </script>
     <style>html,body{height:100%;margin:0}</style>
-    <script type="module" crossorigin src="/demo/assets/index.e2e-CUOukNgo.js"></script>
-    <link rel="stylesheet" crossorigin href="/demo/assets/index-BBwIAHti.css">
+    <script type="module" crossorigin src="/demo/assets/index.e2e-Ct57Fqql.js"></script>
+    <link rel="stylesheet" crossorigin href="/demo/assets/index-Ccf3QJRx.css">
   </head>
   <body>
     <div id="root"></div>

@@ -18,7 +18,8 @@ const MAX_UNANSWERED: usize = 8;
 /// The newest message of conversation `t`.
 const NEWEST: &str = "(SELECT n.id FROM messages n WHERE n.account_id=t.account_id AND n.thread_id=t.id AND n.is_draft=0
    ORDER BY n.internal_date DESC, n.id DESC LIMIT 1)";
-const IN_INBOX: &str = "t.in_inbox=1 AND t.in_trash=0 AND t.in_spam=0 AND t.snoozed_until IS NULL";
+const IN_INBOX: &str = "t.in_inbox=1 AND t.in_trash=0 AND t.in_spam=0 AND t.snoozed_until IS NULL
+   AND NOT EXISTS (SELECT 1 FROM mutes mu WHERE mu.account_id=t.account_id AND mu.thread_id=t.id)";
 /// What a row of the list shows, for a query over `threads t`.
 pub(crate) const ROW_COLUMNS: &str = "(SELECT p.line FROM prepared_now p WHERE p.account_id=t.account_id AND p.thread_id=t.id) AS prepared_line,
    (SELECT p.waiting FROM prepared_now p WHERE p.account_id=t.account_id AND p.thread_id=t.id) AS prepared_waiting";
@@ -382,7 +383,8 @@ pub async fn waiting(db: &Db, accounts: &[String]) -> Result<Vec<ThreadRow>, Sif
         let mut s = c.prepare(&format!(
             "SELECT {columns}, {ROW_COLUMNS}, m.to_json AS sent_to FROM threads t
              JOIN messages m ON m.account_id=t.account_id AND m.id={NEWEST}
-             WHERE t.account_id=? AND t.id=?"
+             WHERE t.account_id=? AND t.id=? AND NOT {}",
+            crate::mute::IS_MUTED
         ))?;
         for (account, thread) in unanswered.iter().rev() {
             let found = s.query_row(params![account, thread], |r| {

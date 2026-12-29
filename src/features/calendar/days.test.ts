@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { byDay, dayHeading, guestText, nowIndex, offerText, theirText, timeOn, whenText } from './days';
+import {
+  byDay,
+  dayHeading,
+  guestText,
+  lengthText,
+  nowIndex,
+  offerText,
+  theirText,
+  timeOn,
+  weekOf,
+  whenText,
+} from './days';
 import type { Answer, Times } from './ipc';
 
 const at = (text: string): number => new Date(text).getTime();
@@ -94,4 +105,26 @@ it('offers times as plain lines with the zone at the end', () => {
   expect(lines).toHaveLength(3);
   expect(lines[1].split(', ').length).toBeGreaterThan(1);
   expect(lines[2]).toMatch(/^Time zone: America\/New York \(UTC[+−]\d/);
+});
+
+describe('the week and lengths', () => {
+  it('has seven days running, with the asked one among them', () => {
+    // Over the end of a year, and over a change of the clocks.
+    for (const asked of ['2026-01-01', '2026-03-29', '2026-10-25']) {
+      const week = weekOf(asked);
+      expect(week).toHaveLength(7);
+      expect(new Set(week).size).toBe(7);
+      expect(week).toContain(asked);
+      expect(week.map(weekOf)).toEqual(week.map(() => week));
+    }
+  });
+  it('says how long something takes', () => {
+    const minute = 60_000;
+    expect([15, 60, 90, 0.2].map((m) => lengthText(m * minute))).toEqual([
+      '15 min',
+      '1 h',
+      '1 h 30 min',
+      '1 min',
+    ]);
+  });
 });

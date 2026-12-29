@@ -11,7 +11,8 @@ const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const view = (page: Page) => page.locator('.sift-cleanup');
 const row = (page: Page, name: string) => view(page).getByRole('row', { name });
 const numbers = (page: Page, name: string) => row(page, name).locator('.num').allInnerTexts();
-const names = (page: Page) => view(page).locator('[data-id] b').allInnerTexts();
+// Not the inner text: WebKit has none for rows that are not laid out yet.
+const names = (page: Page) => view(page).locator('[data-id] b').allTextContents();
 const openedUrls = (page: Page) => page.evaluate(() => window.__siftFixture!.control.openedUrls());
 
 async function openDemo(page: Page, query = ''): Promise<void> {
@@ -186,7 +187,7 @@ test('it opens from Newsletters and the palette, for the account in the sidebar'
 
   await page.keyboard.press('Meta+2');
   await page.keyboard.press('Meta+k');
-  await page.getByRole('combobox').fill('clean up');
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('clean up');
   await page.keyboard.press('Enter');
   await expect(row(page, 'Cedar & Co')).toBeVisible();
   await expect(row(page, 'Meridian Hotels')).toHaveCount(0);

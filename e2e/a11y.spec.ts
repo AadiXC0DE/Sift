@@ -59,5 +59,5 @@ test('a11y: the list is a named listbox with options and the reader exposes a he
   await expect(list.getByRole('option').first()).toBeVisible();
   await expect(list.getByRole('option', { selected: false }).first()).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Blue run 00');
-  await expect(page.getByRole('textbox', { name: 'Search' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Search' })).toBeVisible();
 });

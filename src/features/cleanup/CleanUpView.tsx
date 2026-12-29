@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { MailMinus, X } from 'lucide-react';
 import { api } from '../../app/ipc/commands';
 import { on } from '../../app/ipc/events';
 import { useKeymap } from '../../keymap/engine';
@@ -8,6 +8,7 @@ import { useKeymapStore } from '../../keymap/keymapStore';
 import { formatRowDate } from '../../lib/dates';
 import { decodeRfc2047 } from '../../lib/rfc2047';
 import { useAccounts } from '../../stores/accountsStore';
+import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { IconButton } from '../../ui/IconButton';
@@ -168,7 +169,12 @@ export function CleanUpView({ accountIds, onClose }: { accountIds: string[]; onC
           <Spinner size={12} /> Counting your mail…
         </p>
       )}
-      {rows?.length === 0 && <EmptyState line="No mailing list wrote to you in the last 90 days." />}
+      {rows?.length === 0 && (
+        <EmptyState
+          icon={<MailMinus size={20} strokeWidth={1.6} />}
+          line="No mailing list wrote to you in the last 90 days."
+        />
+      )}
       {filled && (
         <>
           <div className="sift-cleanup-bar">
@@ -304,6 +310,9 @@ const Row = memo(function Row(props: RowProps) {
     >
       <span role="gridcell">
         <input type="checkbox" tabIndex={-1} aria-label={`Select ${name}`} checked={selected} readOnly />
+      </span>
+      <span className="sift-cleanup-face" aria-hidden>
+        <Avatar email={s.address} name={name} size={28} />
       </span>
       <b role="gridcell" title={name}>
         {name}

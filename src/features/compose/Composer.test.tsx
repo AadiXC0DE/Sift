@@ -108,6 +108,7 @@ beforeEach(() => {
   });
   mocks.api.drafts_get.mockRejectedValue(new Error('not found'));
   mocks.api.drafts_send.mockResolvedValue({ opId: 1, notBefore: 0 });
+  useUi.setState({ compose: null, composeNext: null, composeSmall: false });
   mocks.api.drafts_delete.mockResolvedValue(undefined);
   mocks.api.send_cancel.mockResolvedValue(undefined);
   mocks.api.outbox_get.mockResolvedValue({
@@ -327,7 +328,7 @@ describe('P5.5 suggestions', () => {
     await waitFor(() => expect(screen.getByRole('listbox')).toBeTruthy());
     expect(mocks.api.contacts_suggest).toHaveBeenCalledWith('a1', 'ad', 6);
     const option = within(screen.getByRole('listbox')).getByRole('option');
-    expect(option).toHaveTextContent('Ada <ada@x.com>');
+    expect(option).toHaveAccessibleName('Ada ada@x.com');
     expect(input.getAttribute('aria-expanded')).toBe('true');
     await waitFor(() => expect(document.querySelector('[data-compose-escape="1"]')).toBeTruthy());
 

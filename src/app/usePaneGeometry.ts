@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PaneLayout } from '../stores/viewStore';
 import {
   DEFAULT_PANE_SIZES,
@@ -30,9 +30,12 @@ export function usePaneGeometry(preferred: PaneLayout) {
   const [dragAxis, setDragAxis] = useState<Axis | null>(null);
   const origin = useRef({ pointer: 0, size: 0 });
 
-  useEffect(() => {
+  // Measured before the first paint: in a narrow window the list would start
+  // too wide and jump once the observer reports.
+  useLayoutEffect(() => {
     const el = rowRef.current;
     if (!el) return;
+    setBox({ w: el.clientWidth, h: el.clientHeight });
     const observer = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
       if (rect) setBox({ w: Math.round(rect.width), h: Math.round(rect.height) });

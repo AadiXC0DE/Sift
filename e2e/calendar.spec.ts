@@ -38,14 +38,14 @@ test('an invitation is answered, taken back and answered differently', async ({ 
     'https://meet.google.com/off-site-may',
   );
 
-  await card.getByRole('button', { name: 'Accept', exact: true }).click();
-  await expect(card.getByRole('button', { name: 'Accept', exact: true })).toHaveAttribute(
+  await card.getByRole('button', { name: 'Yes', exact: true }).click();
+  await expect(card.getByRole('button', { name: 'Yes', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await expect(card).toContainText('You accepted.');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(card.getByRole('button', { name: 'Accept', exact: true })).toHaveAttribute(
+  await expect(card.getByRole('button', { name: 'Yes', exact: true })).toHaveAttribute(
     'aria-pressed',
     'false',
   );
@@ -53,7 +53,7 @@ test('an invitation is answered, taken back and answered differently', async ({ 
 
   await card.getByRole('button', { name: 'Maybe' }).click();
   await expect(card).toContainText('You said maybe.');
-  await card.getByRole('button', { name: 'Decline' }).click();
+  await card.getByRole('button', { name: 'No', exact: true }).click();
   await expect(card).toContainText('You declined.');
   // The answer that had not left yet was replaced, so one mail goes out.
   expect((await outbox(page)).filter((o) => o.state === 'pending')).toHaveLength(1);
@@ -74,7 +74,7 @@ test('a changed invitation says what was before, and the old one points to it', 
   await page.locator('[data-testid="msg-w-kickoff-1"]').click();
   const old = page.getByRole('region', { name: 'Invitation' }).first();
   await expect(old).toContainText('A newer message changed this invitation.');
-  await expect(old.getByRole('button', { name: 'Accept' })).toHaveCount(0);
+  await expect(old.getByRole('button', { name: 'Yes', exact: true })).toHaveCount(0);
 });
 
 test('states that cannot be answered say why', async ({ page }) => {
@@ -92,7 +92,7 @@ test('states that cannot be answered say why', async ({ page }) => {
   await patch({ canAnswer: true, answer: 'accepted', delivery: 'failed', invited: 'x@y.example' });
   const card = await reopened();
   await expect(card.getByRole('alert')).toContainText('Your answer wasn’t sent.');
-  await expect(card.getByRole('button', { name: 'Accept', exact: true })).toBeEnabled();
+  await expect(card.getByRole('button', { name: 'Yes', exact: true })).toBeEnabled();
 });
 
 test('the agenda shows the week, now, and an event with its call', async ({ page }) => {
@@ -124,6 +124,60 @@ test('the agenda shows the week, now, and an event with its call', async ({ page
   await expect(today).toContainText('Choir');
   await page.getByTestId('nav-calendar').click();
   await expect(view).toHaveCount(0);
+});
+
+test('what is on says how long it still takes, and its call is one press away', async ({ page }) => {
+  await open(page);
+  const at = (time: string) =>
+    page.evaluate(
+      (t) => {
+        (window as unknown as { __SIFT_CLOCK__: { now: number } }).__SIFT_CLOCK__.now = t;
+      },
+      Date.parse(`2026-01-15T${time}:00Z`),
+    );
+  await at('11:20');
+  const view = await agenda(page);
+  const today = view.getByRole('region', { name: 'Today' });
+  await expect(today.getByRole('button', { name: /Booking screens with Tern 25 min left/ })).toBeVisible();
+  // The gap after it is said, not the one before the day began.
+  await expect(today.locator('.sift-agenda-free')).toHaveText([
+    /11:45 AM\s*Free until 3:00 PM/,
+    /Free until 7:00 PM/,
+  ]);
+  await today.getByRole('button', { name: 'Join Booking screens with Tern' }).click();
+  expect(await page.evaluate(() => window.__siftFixture!.control.openedUrls())).toContain(
+    'https://us02web.zoom.us/j/5550100200',
+  );
+});
+
+test('the week above the days leads to each of them, and back to today', async ({ page }) => {
+  await open(page);
+  const view = await agenda(page);
+  const week = view.getByRole('group', { name: 'Week' });
+  const today = week.getByRole('button', { name: /^Thursday, January 15, 4 things/ });
+  await expect(today).toHaveAttribute('aria-current', 'date');
+  await expect(view.getByRole('button', { name: 'Today', exact: true })).toHaveCount(0);
+
+  await today.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(week.getByRole('button', { name: /^Friday, January 16/ })).toBeFocused();
+  await expect(week.getByRole('button', { name: /^Friday, January 16/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  await view.getByRole('button', { name: 'Next week' }).click();
+  await expect(week.getByRole('button')).toHaveCount(7);
+  await expect(week.getByRole('button', { name: /January 19/ })).toBeVisible();
+  await expect(view.getByRole('region', { name: 'Today' })).toHaveCount(0);
+  await expect(view.getByRole('region', { name: /January 19/ })).toContainText('Leila is away');
+
+  await view.getByRole('button', { name: 'Today', exact: true }).click();
+  await expect(today).toHaveAttribute('aria-pressed', 'true');
+  await expect(view.getByRole('region', { name: 'Today' })).toContainText('Choir');
+  // A day that is over can be looked at too.
+  await week.getByRole('button', { name: /^Wednesday, January 14/ }).click();
+  await expect(view.getByRole('region', { name: /January 14/ })).toContainText('Nothing planned');
 });
 
 test('preparing is asked for, and its sources open', async ({ page }) => {

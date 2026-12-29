@@ -17,6 +17,8 @@ interface State {
   keymap: Keymap;
   load: () => Promise<void>;
   setPreset: (preset: PresetName) => Promise<void>;
+  /** Back to exactly what was there before a preset was chosen. */
+  restore: (before: { preset: PresetName; overrides: Keymap }) => Promise<void>;
   /** Give `id` exactly these keys, taking them away from any clashing action. */
   bind: (id: string, keys: string[]) => Promise<void>;
   reset: (id?: string) => Promise<void>;
@@ -72,6 +74,39 @@ export function findConflict(map: Keymap, id: string, key: string): string | nul
   return null;
 }
 
+/** What choosing a preset leaves: its keys, except those the user's own actions hold. */
+function startFrom(preset: PresetName, overrides: Keymap): Keymap {
+  const own = ownKeys(overrides);
+  const next: Keymap = { ...own };
+  const map = resolveKeymap(preset, {});
+  for (const [id, keys] of Object.entries(own)) {
+    for (const other of Object.keys(map)) {
+      const held = next[other] ?? map[other];
+      if (scopesClash(id, other) && held.some((k) => keys.includes(k))) {
+        next[other] = held.filter((k) => !keys.includes(k));
+      }
+    }
+  }
+  return next;
+}
+
+export interface KeyChange {
+  id: string;
+  title: string;
+  before: string[];
+  after: string[];
+}
+
+/** Every action whose keys choosing `preset` would change. */
+export function presetChanges(keymap: Keymap, overrides: Keymap, preset: PresetName): KeyChange[] {
+  const next = resolveKeymap(preset, startFrom(preset, overrides));
+  return actionCatalog.flatMap((a) => {
+    const id = actionId(a);
+    const [before, after] = [keymap[id] ?? [], next[id] ?? []];
+    return before.join('\n') === after.join('\n') ? [] : [{ id, title: a.title, before, after }];
+  });
+}
+
 export const useKeymapStore = create<State>((set, get) => {
   const apply = (preset: PresetName, overrides: Keymap) => {
     const keymap = resolveKeymap(preset, overrides);
@@ -96,7 +131,8 @@ export const useKeymapStore = create<State>((set, get) => {
         /* keep the defaults */
       }
     },
-    setPreset: (preset) => commit(preset, ownKeys(get().overrides)),
+    setPreset: (preset) => commit(preset, startFrom(preset, get().overrides)),
+    restore: ({ preset, overrides }) => commit(preset, overrides),
     bind: (id, keys) => {
       const { preset, overrides, keymap } = get();
       const next: Keymap = { ...overrides, [id]: keys };
@@ -111,7 +147,7 @@ export const useKeymapStore = create<State>((set, get) => {
     },
     reset: (id) => {
       const { preset, overrides } = get();
-      if (!id) return commit(preset, ownKeys(overrides));
+      if (!id) return commit(preset, startFrom(preset, overrides));
       const next = { ...overrides };
       delete next[id];
       return commit(preset, next);

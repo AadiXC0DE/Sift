@@ -1,0 +1,62 @@
+.sift-news {
+  display: grid;
+  gap: 2px;
+  padding: 10px 6px 10px 12px;
+  margin: 8px;
+  font-size: 12.5px;
+  background: var(--bg-elevated);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-card);
+}
+.sift-news header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sift-news h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+.sift-news header button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--fg-3);
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r-sm);
+}
+.sift-news > button:not(.sift-link),
+.sift-news > p {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 26px;
+  padding: 0;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--fg-2);
+  text-align: left;
+  border: none;
+}
+.sift-news > button:not(.sift-link) {
+  cursor: pointer;
+}
+.sift-news > button:not(.sift-link):hover,
+.sift-news header button:hover {
+  color: var(--fg);
+}
+.sift-news svg {
+  flex-shrink: 0;
+}
+.sift-news > :is(button, p) svg {
+  color: var(--accent-text);
+}
+.sift-news > .sift-link {
+  justify-self: start;
+  margin-top: 4px;
+  font-size: 12.5px;
+}

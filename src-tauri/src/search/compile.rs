@@ -350,6 +350,9 @@ fn compile_pred(b: &mut Builder, pred: &Pred) {
                 "m.is_starred=0"
             });
         }
+        Pred::IsMuted => b.raw(
+            "EXISTS (SELECT 1 FROM mutes mu WHERE mu.account_id=m.account_id AND mu.thread_id=m.thread_id)",
+        ),
         Pred::Before(ts) => {
             b.raw("m.internal_date < ");
             b.int(*ts);

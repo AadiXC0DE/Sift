@@ -1,5 +1,8 @@
 import type { Draft } from '../../app/ipc/types';
 
+/** On the document, when a draft was thrown away outside the composer. */
+export const DRAFT_DISCARDED = 'sift:draft-discarded';
+
 /**
  * The fields the composer owns. Everything the storage layer answers for
  * (`revision`, `savedRevision`, `remoteRevision`, `state`, `updatedAt`) is

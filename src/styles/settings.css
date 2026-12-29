@@ -1,0 +1,212 @@
+/* Settings. It loads with the dialog, after the rules of the shell. */
+.sift-settings {
+  height: min(660px, 74vh);
+}
+.sift-settings > nav {
+  gap: 0;
+  width: 196px;
+  padding: 2px 10px 8px 2px;
+  border-right: 1px solid var(--border);
+}
+.sift-settings > nav h3 {
+  margin: 14px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-3);
+}
+.sift-settings > nav [role='group'] {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.sift-settings > nav .sift-nav-row svg,
+.sift-settings-hit svg {
+  flex-shrink: 0;
+  color: var(--fg-3);
+}
+.sift-settings > nav .sift-nav-row:hover {
+  background: var(--bg-row-hover);
+}
+.sift-settings > nav .sift-nav-row[aria-current] {
+  background: var(--bg-row-focus);
+  box-shadow: none;
+}
+.sift-settings > nav .sift-nav-row[aria-current] svg {
+  color: var(--accent-text);
+}
+.sift-settings-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  align-items: center;
+  height: 32px;
+  padding: 0 10px;
+  color: var(--fg-3);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  /* Nothing that scrolls by shows above it. */
+  box-shadow: 0 -6px 0 2px var(--bg-elevated);
+}
+.sift-settings-search:focus-within {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 1px var(--accent),
+    0 -6px 0 2px var(--bg-elevated);
+}
+.sift-settings-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font-size: 13px;
+  color: var(--fg);
+  background: transparent;
+  border: none;
+  outline: none;
+}
+.sift-settings-search input:focus-visible {
+  box-shadow: none;
+}
+.sift-settings-search + [role='group'] {
+  padding-top: 8px;
+}
+.sift-settings-search + [role='group'] > h3 {
+  margin-top: 6px;
+}
+.sift-settings-hit {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 7px 10px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: var(--r-md);
+}
+.sift-settings-hit:hover,
+.sift-settings-hit:focus-visible {
+  background: var(--bg-row-hover);
+}
+.sift-settings-hit small {
+  display: block;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-settings > nav p {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--fg-3);
+}
+.sift-settings > [role='region'] {
+  padding: 2px 10px 16px 4px;
+}
+.sift-settings > [role='region'] > h2 {
+  margin: 2px 0 4px;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: var(--tracking-tight);
+}
+
+/* The setting that was searched for. */
+[data-found] {
+  position: relative;
+}
+[data-found]::after {
+  position: absolute;
+  inset: -6px -8px;
+  pointer-events: none;
+  content: '';
+  background: var(--accent);
+  border-radius: var(--r-md);
+  opacity: 0.14;
+  animation: sift-found 1600ms var(--ease-out) both;
+}
+@keyframes sift-found {
+  0% {
+    opacity: 0;
+  }
+  12%,
+  60% {
+    opacity: 0.14;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The keys of another app, before they are taken. */
+.sift-preset {
+  margin-bottom: 12px;
+}
+.sift-preset-changes {
+  margin-top: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+}
+.sift-preset-changes header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 8px 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--n1);
+  border-bottom: 1px solid var(--border);
+}
+.sift-preset-changes header > span {
+  flex: 1;
+}
+.sift-preset-changes ul {
+  max-height: 260px;
+  margin: 0;
+  padding: 4px 12px;
+  overflow-y: auto;
+  list-style: none;
+}
+.sift-preset-changes li {
+  display: grid;
+  grid-template-columns: 1fr minmax(76px, auto) 16px 148px;
+  gap: 8px;
+  align-items: center;
+  min-height: 30px;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.sift-preset-changes li > span:first-child {
+  color: var(--fg);
+}
+.sift-preset-changes li > span:not(:first-child) {
+  display: flex;
+  gap: 4px;
+}
+.sift-preset-changes li > .sift-preset-before {
+  justify-content: flex-end;
+}
+.sift-preset-changes small {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+@media (max-width: 900px) {
+  .sift-settings {
+    gap: 16px;
+  }
+  .sift-settings > nav {
+    width: 166px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-found]::after {
+    animation: none;
+  }
+}

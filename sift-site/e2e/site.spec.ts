@@ -120,6 +120,27 @@ test('what is in a message ends up on its card, and a sum follows its lines', as
   await expect(paid.locator('output')).toHaveText('€4,697.50');
 });
 
+test('the sun decides what the day still holds', async ({ page }) => {
+  await page.goto('/');
+  const day = page.locator('.day');
+  await day.scrollIntoViewIfNeeded();
+  const sun = day.getByRole('slider', { name: 'Time of day' });
+  await sun.fill('480');
+  await expect(day.locator('time')).toHaveText('8:00');
+  await expect(day.getByText('Morning round')).toBeVisible();
+  await expect(day.getByText('Priya Raman')).toBeVisible();
+  await expect(day.getByText('Nobody')).toBeHidden();
+  await sun.fill('1110');
+  await expect(day.getByText('Morning round')).toBeHidden();
+  await expect(day.getByText('Choir')).toBeVisible();
+  await expect(day.getByText('Nobody')).toBeVisible();
+  // Every press of a key says another time.
+  await sun.press('ArrowRight');
+  await expect(day.locator('time')).toHaveText('18:35');
+  await sun.press('ArrowRight');
+  await expect(day.locator('time')).toHaveText('18:40');
+});
+
 test('a small screen gets pictures and never loads the app', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const asked: string[] = [];
@@ -265,6 +286,22 @@ test('the keyboard on the page answers to the one on the desk', async ({ page })
   await expect(from).not.toHaveText(first!);
   await page.keyboard.press('z');
   await expect(from).toHaveText(first!);
+});
+
+test('nothing below the keyboard moves while its keys are shown on a phone', async ({ page }) => {
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    const desk = page.locator('.desk');
+    await desk.scrollIntoViewIfNeeded();
+    const heights = new Set<number>();
+    for (const key of ['e', 's', 'm', 'h', 'l', 'r', 'z', 'x']) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(80);
+      heights.add(await desk.evaluate((el) => el.offsetHeight));
+    }
+    expect([...heights], `${width}px`).toHaveLength(1);
+  }
 });
 
 test('mail drops into the tab it fits, and another description starts anew', async ({ page }) => {

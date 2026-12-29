@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { DRAFT_DISCARDED } from '../compose/draftQueue';
 import { api } from '../../app/ipc/commands';
 import { on } from '../../app/ipc/events';
 import type { Draft, MessageMeta } from '../../app/ipc/types';
@@ -51,6 +52,7 @@ export function ThreadDrafts({
     setDrafts((all) => all.filter((d) => d.localId !== draft.localId));
     try {
       await api.drafts_delete(draft.localId);
+      document.dispatchEvent(new CustomEvent(DRAFT_DISCARDED));
     } catch (e) {
       setDrafts((all) => [...all, draft]);
       toast.error(readSiftError(e).message);

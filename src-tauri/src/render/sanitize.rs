@@ -17,6 +17,8 @@ pub fn sanitize(url_path: &str, raw_html: &str) -> SanitizeOut {
     // Document-level presentation (bgcolor/background/inline style on <body>)
     // is otherwise discarded when ammonia parses the message as a fragment.
     let body_css = body_presentation(raw_html);
+    let inner = inner_pages(raw_html);
+    let content = inner.as_deref().unwrap_or(raw_html);
 
     // First pass: ammonia with custom config
     let mut builder = Builder::default();
@@ -167,13 +169,17 @@ pub fn sanitize(url_path: &str, raw_html: &str) -> SanitizeOut {
         )
         .link_rel(Some("noopener noreferrer"));
     // style filtering is done post-pass
-    let mut html = builder.clean(raw_html).to_string();
+    let mut html = builder.clean(content).to_string();
 
     // Re-apply the message's page background/colors as the first stylesheet so
     // the email's own <style> rules still win on equal specificity.
     if let Some(css) = body_css {
-        html = format!("<style>body{{{css}}}</style>{html}");
+        html = format!("<style>{css}</style>{html}");
     }
+
+    // Styles may be about the page itself, as in `.dark { background: #111 }`.
+    // The reader gives these names to its own page.
+    let names = body_names(raw_html);
 
     let mut remote_images = 0i64;
 
@@ -226,11 +232,33 @@ pub fn sanitize(url_path: &str, raw_html: &str) -> SanitizeOut {
         }
     }
 
+    if let Some((classes, id)) = names {
+        html = format!("<style data-body=\"{classes}\" data-body-id=\"{id}\"></style>{html}");
+    }
+
     SanitizeOut {
         html,
         remote_images,
         dark_safe,
     }
+}
+
+/// The class and the id of `<body>`, when the message has styles that could use
+/// them. Only what a name can be made of, so neither can end the attribute.
+fn body_names(raw_html: &str) -> Option<(String, String)> {
+    let start = find_body_tag(raw_html)?;
+    let tag = &raw_html[start..];
+    let tag = &tag[..tag.find('>')?];
+    let safe = |name: &str| -> String {
+        let value = extract_attr(tag, name).unwrap_or_default();
+        let kept = value
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_'));
+        kept.take(200).collect::<String>().trim().to_string()
+    };
+    let (classes, id) = (safe("class"), safe("id"));
+    let styled = raw_html.to_ascii_lowercase().contains("<style");
+    (styled && !(classes.is_empty() && id.is_empty())).then_some((classes, id))
 }
 
 fn extract_attr(tag: &str, name: &str) -> Option<String> {
@@ -514,9 +542,68 @@ fn is_active_css(declaration: &str) -> bool {
 fn body_presentation(raw_html: &str) -> Option<String> {
     let start = find_body_tag(raw_html)?;
     let tag = &raw_html[start..];
-    let end = tag.find('>')?;
-    let tag = &tag[..end];
+    let tag = &tag[..tag.find('>')?];
+    let (attributes, style) = page_colors(tag);
+    let mut css = String::new();
+    // As in a browser: any style beats an attribute, and what stands in the tag
+    // beats the message's stylesheet, which comes after this one.
+    if !attributes.is_empty() {
+        css.push_str(&format!("body{{{attributes}}}"));
+    }
+    if !style.is_empty() {
+        css.push_str(&format!("body:not(#_){{{style}}}"));
+    }
+    if let Some(link) = extract_attr(tag, "link") {
+        let link = attr_color(&clean_css_value(&link));
+        if !link.is_empty() && !link.contains(';') {
+            css.push_str(&format!(":where(a){{color:{link}}}"));
+        }
+    }
+    (!css.is_empty()).then_some(css)
+}
+
+/// A forwarded message can bring its own page along, inside the first one. As
+/// part of a message `<body>` is dropped, and its dark page with it, but not the
+/// light text on it. Such a page becomes a block.
+fn inner_pages(raw_html: &str) -> Option<String> {
+    let first = find_body_tag(raw_html)?;
+    let mut at = first + raw_html[first..].find('>')? + 1;
+    let mut out = String::new();
+    let mut done = 0;
+    let mut open = 0;
+    while let Some(start) = find_body_tag(&raw_html[at..]).map(|i| at + i) {
+        let Some(end) = raw_html[start..].find('>').map(|i| start + i + 1) else {
+            break;
+        };
+        let (attributes, style) = page_colors(&raw_html[start..end - 1]);
+        let css = format!("{attributes};{style}").replace('"', "&quot;");
+        out.push_str(&raw_html[done..start]);
+        out.push_str(&format!("<div style=\"{}\">", css.trim_matches(';')));
+        (at, done, open) = (end, end, open + 1);
+    }
+    if open == 0 {
+        return None;
+    }
+    // The first pages to end are the inner ones.
+    let mut rest = &raw_html[done..];
+    while open > 0 {
+        let Some(i) = rest.to_ascii_lowercase().find("</body") else {
+            break;
+        };
+        let end = rest[i..].find('>').map_or(rest.len(), |e| i + e + 1);
+        out.push_str(&rest[..i]);
+        out.push_str("</div>");
+        rest = &rest[end..];
+        open -= 1;
+    }
+    out.push_str(rest);
+    Some(out)
+}
+
+/// What a `<body>` tag says about its look: in attributes, and in its style.
+fn page_colors(tag: &str) -> (String, String) {
     let mut decls: Vec<String> = Vec::new();
+    let mut style = String::new();
     let attr = |name: &str| extract_attr(tag, name);
     if let Some(v) = attr("style") {
         let cleaned = clean_css_value(&v);
@@ -525,12 +612,10 @@ fn body_presentation(raw_html: &str) -> Option<String> {
             .filter(|d| !is_active_css(d))
             .collect::<Vec<_>>()
             .join(";");
-        if !cleaned.is_empty() {
-            decls.push(cleaned);
-        }
+        style = cleaned;
     }
     if let Some(v) = attr("bgcolor") {
-        let v = clean_css_value(&v);
+        let v = attr_color(&clean_css_value(&v));
         if !v.is_empty() {
             decls.push(format!("background-color:{v}"));
         }
@@ -542,15 +627,22 @@ fn body_presentation(raw_html: &str) -> Option<String> {
         }
     }
     if let Some(v) = attr("text") {
-        let v = clean_css_value(&v);
+        let v = attr_color(&clean_css_value(&v));
         if !v.is_empty() {
             decls.push(format!("color:{v}"));
         }
     }
-    if decls.is_empty() {
-        None
+    (decls.join(";"), style)
+}
+
+/// An attribute may leave out the "#" of a color, which CSS doesn't allow.
+fn attr_color(value: &str) -> String {
+    let v = value.trim();
+    let bare = matches!(v.len(), 3 | 6) && v.bytes().all(|b| b.is_ascii_hexdigit());
+    if bare {
+        format!("#{v}")
     } else {
-        Some(decls.join(";"))
+        v.to_string()
     }
 }
 
@@ -561,6 +653,18 @@ fn find_body_tag(html: &str) -> Option<usize> {
     let mut from = 0;
     while let Some(i) = lower[from..].find("<body") {
         let at = from + i;
+        // One in a comment is for Outlook only.
+        if let Some(open) = lower[from..at].find("<!--") {
+            let inside = from + open + 4;
+            // "<!-->" is a whole comment.
+            let end = if lower[inside..].starts_with('>') {
+                Some(0)
+            } else {
+                lower[inside..].find("-->")
+            };
+            from = inside + end?;
+            continue;
+        }
         let next = lower.as_bytes().get(at + 5).copied();
         if matches!(
             next,
@@ -594,6 +698,42 @@ fn clean_css_value(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_page_color_without_its_sign_is_still_a_color() {
+        let out = sanitize(
+            "m",
+            "<body bgcolor=\"1A1A1A\" text=\"ffffff\"><p>Hi</p></body>",
+        );
+        assert!(
+            out.html.contains("background-color:#1A1A1A;color:#ffffff"),
+            "{}",
+            out.html
+        );
+        let named = sanitize("m", "<body bgcolor=\"beige\"><p>Hi</p></body>");
+        assert!(
+            named.html.contains("background-color:beige"),
+            "{}",
+            named.html
+        );
+    }
+
+    #[test]
+    fn the_page_keeps_the_names_its_styles_are_about() {
+        let out = sanitize(
+            "m",
+            "<style>.night{background:#111}</style><body id='pg' class='night \"x'><p style=\"color:#fff\">Hi</p></body>",
+        );
+        assert!(
+            out.html
+                .starts_with("<style data-body=\"night x\" data-body-id=\"pg\"></style>"),
+            "{}",
+            out.html
+        );
+        assert!(!sanitize("m", "<body class='a'><p>Hi</p></body>")
+            .html
+            .contains("data-body"));
+    }
+
     #[test]
     fn p3_t07_sanitizer_basics() {
         let out = sanitize("m1", "<p>hi</p><script>window.__sift_xss=1</script><a href=\"javascript:alert(1)\">x</a><form><input></form><img src=\"cid:ii_1\" width=\"10\" height=\"10\">");
@@ -820,10 +960,45 @@ mod tests {
         let body = r#"<body style="font-family:&quot;Open Sans&quot;,Arial;color:#123456"><p>x</p></body>"#;
         let html = sanitize("a/m", body).html;
         assert!(
-            html.contains(r#"body{font-family:"Open Sans",Arial;color:#123456}"#),
+            html.contains(r#"body:not(#_){font-family:"Open Sans",Arial;color:#123456}"#),
             "{html}"
         );
     }
+
+    #[test]
+    fn a_style_beats_the_attributes_of_the_page() {
+        let html = sanitize(
+            "m",
+            "<style>body{background:#000}</style><body bgcolor=\"#111\" link=\"ffcc00\" style=\"background:#fff\">x</body>",
+        )
+        .html;
+        assert!(
+            html.starts_with("<style>body{background-color:#111}body:not(#_){background:#fff}:where(a){color:#ffcc00}</style>"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn the_page_for_outlook_only_is_not_the_page() {
+        let html = sanitize(
+            "m",
+            "<!--[if mso]><body bgcolor=\"#ffffff\"><![endif]--><!--[if !mso]><!--><body bgcolor=\"#101828\"><!--<![endif]--><p>x</p></body>",
+        )
+        .html;
+        assert!(html.contains("body{background-color:#101828}"), "{html}");
+        assert!(!html.contains("#ffffff"), "{html}");
+    }
+
+    #[test]
+    fn a_page_inside_a_page_keeps_its_colors() {
+        let html = sanitize(
+            "m",
+            "<html><body><p>Look</p><blockquote><html><body bgcolor=\"#111111\" style='font-family:\"A B\";color:#fff'><p>Night</p></body></html></blockquote><p>Bye</p></body></html>",
+        )
+        .html;
+        assert!(html.contains("<div style=\"background-color:#111111;font-family:&quot;A B&quot;;color:#fff\"><p>Night</p></div></blockquote><p>Bye</p>"), "{html}");
+    }
+
     #[test]
     fn body_presentation_drops_active_css() {
         let out = sanitize(

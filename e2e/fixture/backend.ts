@@ -25,6 +25,7 @@ import { sortingControl, sortingInbox } from './sorting';
 import { calendarCommands, calendarControl } from './calendar';
 import { atHandControl, atHandInbox } from './atHand';
 import { cleanupCommands } from './cleanup';
+import { filesCommands } from './files';
 import { peopleCommands } from './people';
 import { addressCommands, addressControl, replyFrom } from './addresses';
 import type { AgendaEvent } from '../../src/features/calendar/ipc';
@@ -89,7 +90,14 @@ interface CursorPayload {
 }
 
 interface UndoSnapshot {
-  threads: { accountId: string; id: string; labelIds: string[]; isStarred: boolean; snoozedUntil?: number }[];
+  threads: {
+    accountId: string;
+    id: string;
+    labelIds: string[];
+    isStarred: boolean;
+    snoozedUntil?: number;
+    muted?: boolean;
+  }[];
   messages: { accountId: string; id: string; labelIds: string[]; isUnread: boolean; isStarred: boolean }[];
 }
 
@@ -431,7 +439,11 @@ function pageOf(query: ThreadsQuery, source: FixtureThread[], tab?: string | nul
     .filter((t) => (query.has_attachment ? t.hasAttachments : true))
     .filter((t) => (query.split ? splitOf(t) === query.split && tabOf(t) === 'rest' : true))
     .filter((t) => (tab ? tabOf(t) === tab : true))
-    .sort((a, b) => compareTuple(tupleOf(a), tupleOf(b)));
+    .sort((a, b) =>
+      query.view.kind === 'snoozed'
+        ? a.snoozedUntil! - b.snoozedUntil!
+        : compareTuple(tupleOf(a), tupleOf(b)),
+    );
   const after = cursor ? matched.filter((t) => compareTuple(tupleOf(t), cursor) > 0) : matched;
   const rows = after.slice(0, limit);
   const last = rows[rows.length - 1];
@@ -450,12 +462,33 @@ function pageOf(query: ThreadsQuery, source: FixtureThread[], tab?: string | nul
 function searchMatches(t: FixtureThread, q: string): boolean {
   return q
     .split(/\s+/)
-    .every((term) => t.searchText.includes(term) || t.files?.some((f) => f.text.includes(term)));
+    .every(
+      (term) =>
+        filterMatches(t, term) ??
+        (t.searchText.includes(term) || t.files?.some((f) => f.text.includes(term))),
+    );
+}
+
+/** The filters Sift offers itself; null when the word is no filter. */
+function filterMatches(t: FixtureThread, term: string): boolean | null {
+  const [, key, value] = /^(from|is|has|after|in):(.+)$/.exec(term) ?? [];
+  if (key === 'from')
+    return t.participants.some(
+      (p) => p.e.toLowerCase().includes(value) || p.n?.toLowerCase().includes(value),
+    );
+  if (key === 'after') return t.lastMessageAt >= new Date(`${value}T00:00:00`).getTime();
+  if (term === 'is:unread') return t.unreadCount > 0;
+  if (term === 'is:starred') return t.isStarred;
+  if (term === 'is:muted') return !!t.muted;
+  if (term === 'has:attachment') return t.hasAttachments;
+  return term === 'in:anywhere' ? true : null;
 }
 
 /** A row, with the file it was found in when the mail alone does not match. */
 function foundRow(t: FixtureThread, q: string): ThreadRow {
-  const missing = q.split(/\s+/).filter((term) => !t.searchText.includes(term));
+  const missing = q
+    .split(/\s+/)
+    .filter((term) => filterMatches(t, term) === null && !t.searchText.includes(term));
   const file = t.files?.find((f) => missing.some((term) => f.text.includes(term)));
   return file ? { ...toThreadRow(t), matchedFile: file.name } : toThreadRow(t);
 }
@@ -524,10 +557,15 @@ function labelCounts(accountId: string): void {
   const rows = threadRows().filter((t) => t.accountId === accountId);
   for (const l of database().labels.filter((l) => l.account_id === accountId)) {
     l.total_count = rows.filter((t) => t.labelIds.includes(l.id)).length;
-    if (l.id === 'INBOX' || l.id === 'SPAM') {
+    if (l.id === 'INBOX' || l.id === 'SPAM' || l.kind === 'user') {
       l.unread_count = rows.filter((t) => t.labelIds.includes(l.id) && t.unreadCount > 0).length;
     }
   }
+}
+
+/** Without the copies that are kept of what was sent. */
+function draftsOf(accountIds: string[]): FixtureDraft[] {
+  return database().drafts.filter((d) => accountIds.includes(d.accountId) && d.state !== 'sent');
 }
 
 function afterMutation(accountIds: string[], threadIds: string[]): void {
@@ -557,6 +595,7 @@ function toThreadRow(t: FixtureThread): ThreadRow {
   };
   if (t.snoozedUntil !== undefined) row.snoozedUntil = t.snoozedUntil;
   if (t.face !== undefined) row.face = t.face;
+  if (t.muted) row.muted = true;
   if (t.serverOnly !== undefined) row.serverOnly = t.serverOnly;
   return row;
 }
@@ -776,6 +815,7 @@ function threadDetail(accountId: string, threadId: string): ThreadDetail {
     id: t.id,
     subject: t.subject,
     labelIds: [...t.labelIds],
+    muted: t.muted,
     messages: messagesOf(accountId, threadId).map((m) => ({
       ...stripMessage(m),
       replyFrom: replyFrom(
@@ -1077,6 +1117,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
   }),
   ...cleanupCommands(database),
   ...facesCommands(database),
+  ...filesCommands(database),
   ...addressCommands(database, () => persist()),
   ...peopleCommands(database, (range) => handlers.calendar_agenda(range) as AgendaEvent[]),
   // New objects each time, as they come from Rust.
@@ -1180,7 +1221,11 @@ const handlers: Record<string, (args: Args) => unknown> = {
     return null;
   },
   sync_status: () => database().sync,
-  labels_list: (args) => database().labels.filter((l) => l.account_id === args.accountId),
+  labels_list: (args) =>
+    database()
+      .labels.filter((l) => l.account_id === args.accountId)
+      // Counted as the Drafts view lists them.
+      .map((l) => (l.id === 'DRAFT' ? { ...l, total_count: draftsOf([l.account_id]).length } : l)),
   labels_create: (args) => {
     const account_id = String(args.accountId);
     const name = String(args.name ?? 'New label');
@@ -1307,6 +1352,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
       t.labelIds = [...s.labelIds];
       t.isStarred = s.isStarred;
       t.snoozedUntil = s.snoozedUntil;
+      if ('muted' in s) t.muted = s.muted;
     }
     for (const s of snap.messages) {
       const m = database().messages.find((x) => x.accountId === s.accountId && x.id === s.id);
@@ -1323,6 +1369,23 @@ const handlers: Record<string, (args: Args) => unknown> = {
     afterMutation(
       snap.threads.map((s) => s.accountId),
       snap.threads.map((s) => s.id),
+    );
+    return { gestureId, operations: [], failures: [] };
+  },
+  mute_set: (args) => {
+    const targets = args.targets as { accountId: string; threadId: string }[];
+    const threads = targets.flatMap((x) => findThread(x.accountId, x.threadId) ?? []);
+    const before = threads.map((t) => t.muted);
+    let gestureId = `mute-${database().nextOpId++}`;
+    if (args.muted) {
+      const done = handlers.threads_action({ gestureId, targets, action: { kind: 'archive' } });
+      gestureId = (done as { gestureId: string }).gestureId;
+      undoGroups[gestureId].threads.forEach((s, i) => (s.muted = before[i]));
+    }
+    for (const t of threads) t.muted = args.muted === true;
+    afterMutation(
+      threads.map((t) => t.accountId),
+      threads.map((t) => t.id),
     );
     return { gestureId, operations: [], failures: [] };
   },
@@ -1431,7 +1494,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
   drafts_get: (args) => {
     const localId = String(args.localId);
     const d = database().drafts.find((x) => x.localId === localId);
-    if (!d) throw new Error('draft_not_found');
+    if (!d) throw { code: 'not_found', message: 'draft', retryable: false };
     return toDraftDto(d);
   },
   drafts_files: (args) => {
@@ -1447,10 +1510,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
     const ids = (args.accountIds as string[]) ?? [];
     const limit = Math.min(100, Math.max(1, Number(args.limit ?? 30)));
     const cursor = args.cursor === undefined ? 0 : Number(args.cursor);
-    const all = database()
-      .drafts.filter((d) => ids.includes(d.accountId))
-      .slice()
-      .sort((a, b) => b.updatedAt - a.updatedAt || a.localId.localeCompare(b.localId));
+    const all = draftsOf(ids).sort((a, b) => b.updatedAt - a.updatedAt || a.localId.localeCompare(b.localId));
     const page = all.slice(cursor, cursor + limit);
     const next = cursor + limit < all.length ? String(cursor + limit) : undefined;
     return { drafts: page.map(toDraftDto), nextCursor: next } satisfies DraftPage;

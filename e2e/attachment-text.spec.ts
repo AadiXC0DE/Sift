@@ -6,7 +6,7 @@ const open = async (page: Page, query = '') => {
   await page.goto(`/e2e/fixture/index.e2e.html?scenario=demo${query}`);
   await page.locator('[role=option]').first().waitFor();
 };
-const search = (page: Page) => page.getByRole('textbox', { name: 'Search' });
+const search = (page: Page) => page.getByRole('combobox', { name: 'Search' });
 
 test('a search finds words that are only in a file and names the file', async ({ page }) => {
   await open(page);

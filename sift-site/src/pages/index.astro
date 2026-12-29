@@ -59,11 +59,14 @@ const more = [
   'Everything works without a connection',
   'Goes on working with its window closed',
   'Won’t send a template with an open gap',
-  'Gmail’s and Superhuman’s shortcuts, if you prefer',
+  'Shortcuts from Gmail, Superhuman or Outlook',
   'Tracking pixels removed',
   'Every address you own, with its own signature',
   'Rules in your own words, tried on real mail first',
   'Company logos, from their own sites',
+  'Every file anybody sent you, in one place',
+  'Mute a conversation that goes on without you',
+  'Quiet for an hour, or until tomorrow',
 ];
 /** Made-up mail for tabs described in words, and which of them it fits. */
 const tabs = [
@@ -83,6 +86,28 @@ const passing = [
   { from: 'City Water', subject: 'Statement for December', why: { 1: '€64.20, due on the 4th' } },
   { from: 'Shoe Outlet', subject: 'Everything must go', why: {} },
 ];
+/** What the day still holds: each line goes when its hour has passed. */
+const day = {
+  next: [
+    { what: 'Morning round', when: '9:30, Google Meet', until: 9.75 },
+    { what: 'Booking screens with Tern', when: '11:00, Zoom', until: 11.75 },
+    { what: 'Quarter numbers', when: '15:00, small meeting room', until: 16 },
+    { what: 'Choir', when: '19:00', until: 20.5 },
+    { what: 'Linen tablecloth', when: 'Tomorrow, 13:00 to 15:00, with UPS', until: 99 },
+  ],
+  waiting: [
+    { who: 'Priya Raman', what: 'Confirm €12,000 budget before Friday', until: 10 },
+    { who: 'Mei Tanaka', what: 'Is Thursday at three still good?', until: 12.5 },
+    { who: 'Jonas Weber', what: 'Countersign the contract', until: 14.5 },
+    { who: 'Karin Lindqvist', what: 'Lunch at one on Sunday', until: 17.5 },
+    { who: 'Nobody', what: 'You’re all caught up', until: 99 },
+  ],
+};
+/** Where the sun is at an hour, on the drawing. The same in scripts/day.ts. */
+const dayPath = `M${Array.from({ length: 57 }, (_, i) => {
+  const t = i / 56;
+  return `${(60 + t * 880).toFixed(1)} ${(250 - Math.sin(Math.PI * t) * 186).toFixed(1)}`;
+}).join('L')}`;
 /** Mail as it is sent, with what somebody needs from it marked, and the card Sift makes of it. */
 const picks = [
   {
@@ -354,6 +379,38 @@ const faqLd = {
         <output id="letter-says">Press Tab to take the suggestion</output>
       </p>
     </form>
+  </section>
+
+  <section class="day" aria-labelledby="day-title">
+    <div class="wrap">
+      <header>
+        <h2 id="day-title">Your day, before your mail.</h2>
+        <p>While no message is open, Sift shows what comes next and who waits for you. Move the sun.</p>
+      </header>
+    </div>
+    <div class="day-sky">
+      <svg viewBox="0 0 1000 260" aria-hidden="true">
+        <defs><clipPath id="day-above"><rect x="-100" y="-100" width="1200" height="336" /></clipPath></defs>
+        <g clip-path="url(#day-above)"><path class="day-path" d={dayPath} /><g class="day-sun"><circle r="58" /><circle r="30" /></g></g>
+        <path class="day-ground" d="M0 236.500H1000M210 247.500H790M390 258.500H610" />
+      </svg>
+      <input type="range" min="420" max="1260" step="5" value="550" aria-label="Time of day" />
+    </div>
+    <div class="wrap day-says">
+      <p class="day-time"><time>9:10</time><span>Thursday</span></p>
+      <div>
+        <h3>Next</h3>
+        <ul data-day="next">
+          {day.next.map((e) => (<li data-until={e.until}><b>{e.what}</b><small>{e.when}</small></li>))}
+        </ul>
+      </div>
+      <div>
+        <h3>Waiting for you</h3>
+        <ul data-day="waiting">
+          {day.waiting.map((w) => (<li data-until={w.until}><b>{w.who}</b><small>{w.what}</small></li>))}
+        </ul>
+      </div>
+    </div>
   </section>
 
   <section class="wrap picks" aria-labelledby="picks-title">

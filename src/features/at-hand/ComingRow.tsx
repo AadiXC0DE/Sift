@@ -49,9 +49,13 @@ export function ComingRow({
         <span className="num">
           {dated ? shortDay(day) : item.fact.kind === 'bill' ? 'Due' : timeOn(item, day)}
         </span>
-        <Icon size={14} strokeWidth={1.75} aria-hidden />
-        <b>{title}</b>
-        {note && <small>{note}</small>}
+        <span className="sift-agenda-block">
+          <span className="sift-agenda-mark">
+            <Icon size={15} strokeWidth={1.6} aria-hidden />
+          </span>
+          <b>{title}</b>
+          {note && <small>{note}</small>}
+        </span>
       </button>
     </li>
   );

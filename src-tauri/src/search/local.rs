@@ -307,10 +307,11 @@ pub(crate) fn hydrate(
     if pairs.is_empty() {
         return Ok(Vec::new());
     }
-    let mut sql = String::from(
-        "SELECT t.*, (SELECT r.remind_at FROM reminders r WHERE r.account_id=t.account_id \
+    let mut sql = format!(
+        "SELECT t.*, {} AS muted, (SELECT r.remind_at FROM reminders r WHERE r.account_id=t.account_id \
          AND r.thread_id=t.id AND r.completed_at IS NULL) AS reminder_at \
          FROM threads t WHERE (account_id, id) IN (VALUES ",
+        crate::mute::IS_MUTED
     );
     for index in 0..pairs.len() {
         if index > 0 {

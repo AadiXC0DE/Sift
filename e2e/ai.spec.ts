@@ -342,7 +342,7 @@ test('Settings: a described style can be undone, and a rule comes from a sentenc
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await dialog.getByRole('button', { name: 'AI', exact: true }).click();
   await dialog.getByRole('button', { name: 'Describe it from my sent mail' }).click();
-  const style = dialog.getByRole('textbox');
+  const style = dialog.getByRole('textbox', { name: /^How you write/ });
   await expect(style).toHaveValue(/sign off with just my name\.$/);
   await dialog.getByRole('button', { name: 'Undo' }).click();
   await expect(style).toHaveValue('');

@@ -123,6 +123,8 @@ export const api = {
   }) => call<GestureResponse>('snooze_set', a),
   snooze_clear: (a: { gestureId?: string | null; targets: GestureTarget[] }) =>
     call<GestureResponse>('snooze_clear', a),
+  mute_set: (a: { gestureId?: string | null; targets: GestureTarget[]; muted: boolean }) =>
+    call<GestureResponse>('mute_set', a),
   outbox_list: (a: {
     accountIds: string[];
     states?: OperationState[] | null;

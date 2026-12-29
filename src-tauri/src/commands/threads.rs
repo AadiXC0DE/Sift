@@ -70,7 +70,10 @@ pub async fn thread_row_for(
 ) -> Result<Option<ThreadRow>, SiftError> {
     let (a, t) = (account_id.to_string(), thread_id.to_string());
     db.read(move |c| {
-        let mut s = match c.prepare("SELECT * FROM threads WHERE account_id=? AND id=?") {
+        let mut s = match c.prepare(&format!(
+            "SELECT t.*, {} AS muted FROM threads t WHERE account_id=? AND id=?",
+            crate::mute::IS_MUTED
+        )) {
             Ok(s) => s,
             Err(_) => return Ok(None),
         };
@@ -246,7 +249,9 @@ pub async fn thread_detail(
     let rules = crate::rules::log::of_thread(&state.db, &account_id, &thread_id).await?;
     let by_rules = crate::rules::replies::of_thread(&state.db, &account_id, &thread_id).await?;
     let at_hand = crate::at_hand::cards::of_thread(&state.db, &account_id, &thread_id).await?;
+    let muted = crate::mute::is_muted(&state.db, &account_id, &thread_id).await?;
     Ok(ThreadDetail {
+        muted,
         rules,
         rule_replies: by_rules.into_iter().map(|r| r.idea()).collect(),
         prepared,
@@ -485,7 +490,49 @@ pub async fn message_body(
     account_id: String,
     message_id: String,
 ) -> Result<MessageBody, SiftError> {
+    refresh_dated_body(&state, &MessageRef::new(&account_id, &message_id)).await;
     message_body_for(&state, &account_id, &message_id).await
+}
+
+/// Longer than this nobody waits for better colors in a mail that is here.
+const REFRESH_WITHIN: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// Clean a stored message again with what this version knows, when it is opened.
+/// The mail itself is only at Gmail, so it is fetched once more: one try for each
+/// run of the app, and what is stored stays when it fails.
+pub async fn refresh_dated_body(state: &AppState, message: &MessageRef) {
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+    static TRIED: Mutex<Option<HashSet<(String, String)>>> = Mutex::new(None);
+    let away =
+        !state.connectivity.network_reachable() || state.connectivity.stopped(&message.account_id);
+    if away || !state.db.body_is_dated(message).await.unwrap_or(false) {
+        return;
+    }
+    let key = (message.account_id.clone(), message.message_id.clone());
+    let first = TRIED
+        .lock()
+        .map(|mut tried| tried.get_or_insert_with(HashSet::new).insert(key))
+        .unwrap_or(false);
+    if !first {
+        return;
+    }
+    let _foreground = state.gate.enter();
+    let again = async {
+        let provider = state.provider_for(&message.account_id).await.ok()?;
+        provider.fetch_body(&message.message_id).await.ok()
+    };
+    let Ok(Some(parsed)) = tokio::time::timeout(REFRESH_WITHIN, again).await else {
+        return;
+    };
+    // An answer without the text is not a better copy.
+    if parsed.html.is_none() {
+        return;
+    }
+    let sink = crate::provider::DbSink::new(state.db.clone());
+    if let Err(error) = crate::provider::store_parsed(&sink, message, &parsed).await {
+        log::warn!("a stored message could not be cleaned again: {error:#}");
+    }
 }
 
 /// Read one message body under the account's current remote-content policy.

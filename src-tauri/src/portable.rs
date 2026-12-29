@@ -21,7 +21,10 @@ pub const LARGEST: u64 = 4 * 1024 * 1024;
 /// Settings about this computer, these accounts, or what already happened.
 const LEFT_BEHIND: &[&str] = &[
     "keepRunning",
+    // Under the ids of accounts, with the names of their labels.
+    "labelColors",
     "notificationsMutedAccounts",
+    "notificationsPausedUntil",
     "remoteContentChoicePending",
     "updatesLastCheckAt",
     "updatesLastCheckState",
@@ -317,6 +320,8 @@ mod tests {
         old.settings_set(json!({
             "theme": "dark", "keepRunning": false,
             "notificationsMutedAccounts": ["acc-secret"],
+            "notificationsPausedUntil": 4_000_000_000_000i64,
+            "labelColors": { "acc-secret:Divorce": "rose" },
             "customActions": [{ "id": "1", "name": "File it", "steps": [] }],
         }))
         .await
@@ -336,7 +341,14 @@ mod tests {
         clients.quiet = true;
         tabs::save(&old, vec![clients]).await.unwrap();
         let file = export(&old).await.unwrap();
-        for private in ["ada@", "acc-secret", "codex", "keepRunning"] {
+        for private in [
+            "ada@",
+            "acc-secret",
+            "Divorce",
+            "PausedUntil",
+            "codex",
+            "keepRunning",
+        ] {
             assert!(!file.contains(private), "{private}");
         }
 

@@ -22,6 +22,7 @@ export const siftKeymap: Keymap = {
   'list:markRead': ['⇧i'],
   'list:markUnread': ['⇧u'],
   'list:snooze': ['h'],
+  'list:mute': ['⇧m'],
   'list:label': ['l'],
   'list:move': ['v'],
   'global:undo': ['z', '⌘z'],
@@ -53,6 +54,7 @@ export const siftKeymap: Keymap = {
   'global:catchUp': ['g c'],
   'global:cleanUp': ['g u'],
   'global:goCalendar': ['g w'],
+  'global:goFiles': ['g f'],
   'global:accountAll': ['⌘0'],
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`global:account${i + 1}`, [`⌘${i + 1}`]])),
   'global:compose': ['c', '⌘n'],
@@ -82,12 +84,37 @@ export const presets = {
     'thread:back': [],
     'global:goArchive': ['g e'],
   },
+  // Single keys and Ctrl chords of Outlook on the web and the new Outlook.
+  outlook: {
+    'list:focusNext': ['↓'],
+    'list:focusPrev': ['↑'],
+    'list:trash': ['del', '⌫'],
+    'list:spam': ['j'],
+    'list:star': ['Insert'],
+    'list:markRead': ['q'],
+    'list:markUnread': ['u'],
+    'list:label': ['c'],
+    'list:move': ['v', '⌘⇧v'],
+    'thread:back': [],
+    'thread:reply': ['r', '⌘r'],
+    'thread:replyAll': ['⇧r', '⌘⇧r'],
+    'thread:draftReply': [],
+    'thread:forward': ['⇧f', '⌘⇧f'],
+    'thread:nextMsg': [],
+    'thread:prevMsg': [],
+    'global:goStarred': [],
+    'global:goSent': ['g s'],
+    'global:compose': ['n', '⌘n'],
+    'global:search': ['/', '⌘e'],
+    'global:syncNow': ['F9'],
+  },
 } satisfies Record<string, Keymap>;
 export type PresetName = keyof typeof presets;
 export const presetNames: { value: PresetName; label: string }[] = [
   { value: 'sift', label: 'Sift' },
   { value: 'gmail', label: 'Gmail' },
   { value: 'superhuman', label: 'Superhuman' },
+  { value: 'outlook', label: 'Outlook' },
 ];
 
 export function resolveKeymap(preset: PresetName, overrides: Keymap): Keymap {

@@ -2,16 +2,15 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../ui/Button';
 import { Kbd } from '../ui/Kbd';
-import { Segmented } from '../ui/Segmented';
 import { actionCatalog, actionId, type ActionInfo } from './actions';
-import { presetNames } from './defaults';
 import { formatShortcut } from './format';
 import { KeyCapture } from './KeyCapture';
 import { useKeymapStore } from './keymapStore';
+import { PresetPicker } from './PresetPicker';
 
 /** Every shortcut by section. `editable` adds remapping (Settings). */
 export function ShortcutList({ editable = false }: { editable?: boolean }) {
-  const { keymap, overrides, preset, setPreset, reset } = useKeymapStore();
+  const { keymap, overrides, reset } = useKeymapStore();
   const [q, setQ] = useState('');
 
   const sections = useMemo(() => {
@@ -29,20 +28,7 @@ export function ShortcutList({ editable = false }: { editable?: boolean }) {
 
   return (
     <div>
-      {editable && (
-        <div className="sift-shortcut-row" style={{ marginBottom: 10 }}>
-          <span>Start from</span>
-          <Segmented value={preset} onChange={(v) => save(setPreset(v))} options={presetNames} />
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!Object.keys(overrides).some((id) => !id.startsWith('global:own-'))}
-            onClick={() => save(reset())}
-          >
-            Reset all
-          </Button>
-        </div>
-      )}
+      {editable && <PresetPicker />}
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}

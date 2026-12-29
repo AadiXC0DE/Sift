@@ -175,10 +175,10 @@ test('P6.2 double Send creates exactly one operation for the revision', async ({
 test('P5.1 a failed draft save keeps the composer open until it is retried', async ({ page, app }) => {
   await app.gotoApp();
   await app.ready();
+  // Every write fails until the retry. It starts before the composer: a signature alone is saved too.
+  await page.evaluate(() => window.__siftFixture!.control.failDraftSaves(99));
   await openComposer(page);
 
-  // Fail the debounced write and the close flush behind it.
-  await page.evaluate(() => window.__siftFixture!.control.failDraftSaves(3));
   await page.getByLabel('Subject').fill('Must not vanish');
 
   const status = page.getByText('Couldn’t save');
@@ -238,7 +238,11 @@ test('compose: a new message starts at the recipient, and an address stays there
   await expect(page.getByLabel('To recipients')).toBeFocused();
   await page.keyboard.type('ben@example.test');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('group').filter({ has: page.getByLabel('To recipients') })).toContainText(
-    'ben@example.test',
-  );
+  // Somebody known is shown by name once the suggestions are there; the address is in the label.
+  await expect(
+    page
+      .getByRole('group')
+      .filter({ has: page.getByLabel('To recipients') })
+      .getByRole('button', { name: /^(Ben Ortiz <)?ben@example\.test>?$/ }),
+  ).toBeVisible();
 });

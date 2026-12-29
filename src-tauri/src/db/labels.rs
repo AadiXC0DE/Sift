@@ -41,21 +41,31 @@ impl Db {
         .await
     }
     /// The labels with how many conversations have each, and how many of those
-    /// have something unread. Trash and Spam don't count.
+    /// have something unread. Trash and Spam don't count. Drafts are counted
+    /// one by one, as the Drafts view lists them: some are not in Gmail yet, and
+    /// several can answer one conversation.
     pub async fn labels_with_counts(&self, account_id: &str) -> Result<Vec<Label>> {
         let mut labels = self.labels_list(account_id).await?;
         let account = account_id.to_string();
-        let counts: HashMap<String, (i64, i64)> = self
+        let (counts, drafts): (HashMap<String, (i64, i64)>, i64) = self
             .read(move |c| {
+                let drafts = c.query_row(
+                    "SELECT count(*) FROM drafts WHERE account_id=? AND state<>?",
+                    params![account, crate::dto::DRAFT_STATE_SENT],
+                    |r| r.get(0),
+                )?;
                 let mut s = c.prepare(
                     "SELECT label_id, total, unread FROM label_counts WHERE account_id=?",
                 )?;
                 let rows = s.query_map([account], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?;
-                Ok(rows.collect::<rusqlite::Result<_>>()?)
+                Ok((rows.collect::<rusqlite::Result<_>>()?, drafts))
             })
             .await?;
         for l in &mut labels {
             (l.total_count, l.unread_count) = counts.get(&l.id).copied().unwrap_or_default();
+            if l.id == "DRAFT" {
+                (l.total_count, l.unread_count) = (drafts, 0);
+            }
         }
         Ok(labels)
     }
@@ -307,5 +317,40 @@ impl Db {
             Ok(())
         })
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::db::Db;
+    use crate::dto::Label;
+
+    #[tokio::test]
+    async fn the_drafts_number_is_what_the_drafts_view_lists() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path()).unwrap();
+        let me = db.new_account("me@example.com", None, None).await.unwrap();
+        db.labels_upsert(&Label {
+            account_id: me.id.clone(),
+            id: "DRAFT".into(),
+            name: "DRAFT".into(),
+            kind: "system".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        // One that never reached Gmail, and the copy kept of one that was sent.
+        for (id, state) in [("a", "editing"), ("b", "sent")] {
+            let draft = serde_json::json!({ "localId": id, "accountId": me.id, "mode": "new", "state": state });
+            let draft = serde_json::from_value(draft).unwrap();
+            db.drafts_upsert(&draft, None).await.unwrap();
+        }
+        let listed = db
+            .drafts_list(std::slice::from_ref(&me.id), None, 50)
+            .await
+            .unwrap();
+        let labels = db.labels_with_counts(&me.id).await.unwrap();
+        assert_eq!(listed.drafts.len(), 1);
+        assert_eq!(labels[0].total_count, 1);
     }
 }

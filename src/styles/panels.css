@@ -1,0 +1,353 @@
+/* Drafts, Send later, Reminders, Catch up and the outbox: rows like those of
+   the list, one shape for all of them. */
+.sift-panel-scroll {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 20px;
+  overflow-y: auto;
+}
+.sift-ai-view > header > .num {
+  padding-right: 6px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-panel-note {
+  padding: 10px 14px 0 22px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fg-3);
+}
+/* Alone in the window, a time still stands near what it belongs to. */
+.sift-panel-scroll > section {
+  max-width: 760px;
+}
+.sift-panel > header {
+  border-bottom: 1px solid var(--border);
+}
+.sift-ai-view > .sift-ai-connect {
+  padding-top: 16px;
+}
+.sift-ai-view > .sift-ai-connect > .sift-ai-connect-mark {
+  margin-top: 4px;
+}
+.sift-panel-scroll h3 {
+  padding: 12px 14px 5px 22px;
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--fg-3);
+}
+.sift-panel-scroll ul {
+  padding: 0 6px 0 7px;
+  margin: 0;
+  list-style: none;
+}
+.sift-panel-row {
+  position: relative;
+  border-radius: var(--r-md);
+}
+.sift-panel-row:hover,
+.sift-panel-row:focus-within {
+  background: var(--bg-row-hover);
+}
+.sift-panel-main {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 1px 10px;
+  align-items: baseline;
+  width: 100%;
+  padding: 9px 8px 9px 15px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--fg);
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: var(--r-md);
+}
+button.sift-panel-main {
+  cursor: pointer;
+}
+button.sift-panel-main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+/* The picture stands beside the first two lines. */
+.sift-panel-main > :first-child {
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.sift-panel-main > :not(:first-child, b, .sift-panel-side) {
+  grid-column: 2 / -1;
+}
+.sift-panel-main > b,
+.sift-panel-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-panel-main > b {
+  font-weight: 600;
+}
+.sift-panel-main > b[data-none] {
+  font-weight: 400;
+  color: var(--fg-row-meta);
+}
+.sift-panel-side {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--fg-row-meta);
+  white-space: nowrap;
+}
+.sift-panel-side > span {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+.sift-panel-line {
+  color: var(--fg-row-meta);
+}
+.sift-panel-line > span {
+  color: var(--fg);
+}
+.sift-panel-line > span + small {
+  margin-left: 8px;
+}
+.sift-panel-line small,
+small.sift-panel-line {
+  font-size: 12px;
+}
+.sift-panel-main > .sift-panel-when {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--accent-text);
+}
+.sift-panel-when > svg {
+  flex-shrink: 0;
+}
+.sift-panel-when > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-panel-main > .sift-panel-when[data-late] {
+  color: var(--warning-text);
+}
+/* In line with the name, not with the picture. */
+.sift-panel-do {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  padding: 0 8px 10px 53px;
+}
+.sift-panel-do > .sift-btn {
+  margin-right: 4px;
+}
+/* What a row can do takes the place of its time. */
+.sift-panel-over {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  display: flex;
+  gap: 2px;
+  pointer-events: none;
+  opacity: 0;
+}
+.sift-panel-row:is(:hover, :focus-within) > .sift-panel-over {
+  pointer-events: auto;
+  opacity: 1;
+}
+.sift-panel-row:is(:hover, :focus-within):has(> .sift-panel-over) .sift-panel-side {
+  visibility: hidden;
+}
+.sift-panel-row:is(:hover, :focus-within):has(> .sift-panel-over) .sift-panel-main {
+  grid-template-columns: 28px minmax(0, 1fr) minmax(56px, auto);
+}
+@media (hover: none) {
+  .sift-panel-over {
+    position: static;
+    padding: 0 8px 8px 49px;
+    pointer-events: auto;
+    opacity: 1;
+  }
+}
+
+.sift-panel-face[data-named] > .sift-avatar {
+  --tone: var(--accent) !important;
+}
+.sift-panel-face {
+  display: block;
+}
+
+.sift-panel-error {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px 10px 22px;
+  font-size: 13px;
+  color: var(--danger-text);
+}
+.sift-panel-error > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sift-panel-more {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+}
+.sift-panel-waiting {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 14px 12px 22px;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.sift-panel-none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14vh 0 32px;
+}
+.sift-panel-none > .sift-empty {
+  height: auto;
+  padding: 0 24px 16px;
+}
+
+/* The outbox, in its popover. */
+.sift-outbox {
+  display: flex;
+  flex-direction: column;
+  width: 380px;
+  max-width: 86vw;
+}
+.sift-outbox > header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 36px;
+  padding: 0 4px 4px 10px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.sift-outbox > header > strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.sift-outbox > header > button {
+  margin-left: auto;
+}
+.sift-outbox-rows {
+  max-height: 52vh;
+  overflow-y: auto;
+}
+.sift-outbox-rows > .sift-empty {
+  height: auto;
+  padding: 24px 24px 28px;
+}
+.sift-outbox .sift-panel-main {
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  padding: 8px 10px;
+}
+.sift-outbox-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-radius: var(--r-md);
+}
+[data-state='failed'] .sift-outbox-mark {
+  color: var(--danger-text);
+}
+[data-state='uncertain'] .sift-outbox-mark {
+  color: var(--warning-text);
+}
+.sift-outbox .sift-panel-main > small {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--fg-row-meta);
+  overflow-wrap: anywhere;
+}
+.sift-outbox .sift-panel-main > small[role='note'] {
+  color: var(--danger-text);
+}
+.sift-outbox .sift-panel-do {
+  gap: 8px;
+  padding: 0 10px 10px 50px;
+}
+.sift-outbox .sift-panel-do label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--fg-2);
+}
+.sift-outbox .sift-panel-do input {
+  margin: 0;
+  accent-color: var(--accent-strong);
+}
+.sift-outbox .sift-panel-do > .sift-btn {
+  gap: 6px;
+  margin: 0 0 0 auto;
+}
+.sift-outbox > footer {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 32px;
+  padding: 6px 10px 0;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--fg-3);
+  border-top: 1px solid var(--border);
+}
+.sift-outbox > footer > button {
+  margin-left: auto;
+}
+/* A draft for nobody yet. */
+.sift-draft-nobody {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-radius: 50%;
+}
+
+/* Catch up says a whole sentence about each. */
+.sift-panel-scroll > section > ul.sift-catch-up {
+  margin: 0;
+}
+.sift-catch-up .sift-panel-main {
+  display: grid;
+  gap: 1px 10px;
+  padding: 9px 8px 9px 15px;
+}
+.sift-catch-up .sift-panel-main > :first-child {
+  align-self: start;
+  margin-top: 3px;
+}
+.sift-catch-up .sift-panel-main > small {
+  line-height: 1.45;
+}
+.sift-catch-up .sift-panel-main[aria-current] {
+  background: var(--bg-row-selected);
+}
+.sift-panel-scroll section > .sift-panel-do {
+  padding-top: 6px;
+  padding-left: 60px;
+}

@@ -54,9 +54,13 @@ export function stagingFailureMessage(paths: string[], error: unknown): string {
 export function useNativeDropListener(
   targetRef: RefObject<HTMLElement | null>,
   onDropPaths: (paths: string[]) => void,
+  /** Whether files are being held over the target now. */
+  onOver?: (over: boolean) => void,
 ): void {
   const handler = useRef(onDropPaths);
   handler.current = onDropPaths;
+  const over = useRef(onOver);
+  over.current = onOver;
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let disposed = false;
@@ -64,12 +68,13 @@ export function useNativeDropListener(
       try {
         const un = await getCurrentWebview().onDragDropEvent((event) => {
           const payload = event.payload;
-          if (payload.type !== 'drop' || !payload.paths.length) return;
           const el = targetRef.current;
-          if (!el) return;
-          const rect = el.getBoundingClientRect();
-          if (!physicalPointInRect(rect, payload.position, window.devicePixelRatio || 1)) return;
-          handler.current(payload.paths);
+          const inside =
+            payload.type !== 'leave' &&
+            el !== null &&
+            physicalPointInRect(el.getBoundingClientRect(), payload.position, window.devicePixelRatio || 1);
+          over.current?.(inside && payload.type !== 'drop');
+          if (payload.type === 'drop' && inside && payload.paths.length) handler.current(payload.paths);
         });
         if (disposed) un();
         else unlisten = un;

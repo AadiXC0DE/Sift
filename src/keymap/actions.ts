@@ -27,6 +27,7 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'list', action: 'markRead', title: 'Mark as read', section: 'Conversations' },
   { scope: 'list', action: 'markUnread', title: 'Mark as unread', section: 'Conversations' },
   { scope: 'list', action: 'snooze', title: 'Snooze', section: 'Conversations' },
+  { scope: 'list', action: 'mute', title: 'Mute or unmute', section: 'Conversations' },
   { scope: 'list', action: 'label', title: 'Label', section: 'Conversations' },
   { scope: 'list', action: 'move', title: 'Move to a label', section: 'Conversations' },
   { scope: 'global', action: 'undo', title: 'Undo', section: 'Conversations' },
@@ -60,6 +61,7 @@ export const actionCatalog: ActionInfo[] = [
   { scope: 'global', action: 'catchUp', title: 'Catch up', section: 'Go to' },
   { scope: 'global', action: 'cleanUp', title: 'Clean up', section: 'Go to' },
   { scope: 'global', action: 'goCalendar', title: 'Calendar', section: 'Go to' },
+  { scope: 'global', action: 'goFiles', title: 'Files', section: 'Go to' },
   { scope: 'global', action: 'accountAll', title: 'All accounts', section: 'Go to' },
   ...Array.from({ length: 9 }, (_, i) => ({
     scope: 'global' as const,
@@ -95,6 +97,7 @@ export const mirroredInThread = new Set([
   'markRead',
   'markUnread',
   'snooze',
+  'mute',
   'label',
   'move',
 ]);

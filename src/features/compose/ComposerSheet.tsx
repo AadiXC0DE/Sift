@@ -13,23 +13,41 @@ import { useGhost } from './useGhost';
 import { TextSelection } from '@tiptap/pm/state';
 import { findText, LiveRange, ownRange } from './ownText';
 import { AiError } from '../ai/AiError';
+import { FileTile } from './FileTile';
+import { LinkPopover } from './LinkPopover';
 import { isWaiting, useDraftFiles } from './useDraftFiles';
 import { OfferTimes } from '../calendar/OfferTimes';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
 import { sendToast, undoSend } from '../on-the-way/onTheWay';
 import { SnippetMenu } from '../snippets/SnippetMenu';
-import { expandSnippet } from '../snippets/snippetsStore';
+import { expandSnippet, unfilled } from '../snippets/snippetsStore';
 import { formatShortcut, withShortcut } from '../../keymap/format';
 import { useEditor, EditorContent, type ChainedCommands, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Placeholder } from '@tiptap/extensions';
-import { Bold, Italic, List, ListOrdered, Link2, Paperclip, Quote, X } from 'lucide-react';
+import {
+  Bold,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Paperclip,
+  PenLine,
+  Quote,
+  Strikethrough,
+  Underline,
+  X,
+} from 'lucide-react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { toast } from 'sonner';
 import { Sheet } from '../../ui/Sheet';
-import { pushSurface, topSurface } from '../../ui/overlayStack';
+import { hasBlockingSurface, pushSurface, topSurface } from '../../ui/overlayStack';
 import { Button } from '../../ui/Button';
 import { Spinner } from '../../ui/Spinner';
+import { Avatar } from '../../ui/Avatar';
 import { api } from '../../app/ipc/commands';
 import type {
   Address,
@@ -44,7 +62,6 @@ import type {
 } from '../../app/ipc/types';
 import { on } from '../../app/ipc/events';
 import { readSiftError } from '../../lib/siftError';
-import { COLOR_MIX_SUPPORTED } from '../../lib/css';
 import { useAccounts } from '../../stores/accountsStore';
 import { useSettings } from '../../stores/settingsStore';
 import { useUi } from '../../stores/uiStore';
@@ -62,7 +79,7 @@ import {
 import { basename, errorReason, stagingFailureMessage, useNativeDropListener } from './attachDrop';
 import { escapeHtml, htmlToPlainText, ownWords } from './plainText';
 import { readLastSender, rememberLastSender, resolveComposeAccount } from './composeAccount';
-import { DraftSaveQueue, newDraftId, type SaveStatus } from './draftQueue';
+import { DRAFT_DISCARDED, DraftSaveQueue, newDraftId, type SaveStatus } from './draftQueue';
 import {
   forwardSubject,
   pickParent,
@@ -79,8 +96,19 @@ import { ScheduleDialog, scheduleRequest, type ScheduleChoice } from '../send-la
 import { utilities, type ScheduleHandleFields } from '../mail-utilities/ipc';
 import { SEND_LATER_COPY, formatInZone, localWallTime, timezoneName } from '../mail-utilities/time';
 
+import '../../styles/compose.css';
+
 type Field = 'to' | 'cc' | 'bcc';
 const FIELDS: Field[] = ['to', 'cc', 'bcc'];
+
+const LARGE_KEY = 'sift.compose.large';
+const readLarge = (): boolean => {
+  try {
+    return localStorage.getItem(LARGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
 
 /** Nothing the editor owns is written before this debounce quiet period. */
 const AUTOSAVE_MS = 300;
@@ -178,7 +206,8 @@ export function ComposerSheet({
   queuedRef.current = queued;
   const [plainText, setPlainText] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
-  const [linkUrl, setLinkUrl] = useState('');
+  /** Files are held over the message. */
+  const [dropping, setDropping] = useState(false);
   const [escapeOwned, setEscapeOwned] = useState(false);
   const [, bumpToolbar] = useState(0);
   // Reopening a stored draft is a read; the fields stay inert until it lands.
@@ -190,6 +219,22 @@ export function ComposerSheet({
   );
   const [parent, setParent] = useState<MessageMeta | null>(null);
   const [forwardBusy, setForwardBusy] = useState<Record<string, 'loading' | 'error'>>({});
+
+  // ---- the window: a sheet, a large sheet or a bar ------------------------
+  const [large, setLarge] = useState(readLarge);
+  const toggleLarge = () => {
+    setLarge(!large);
+    try {
+      localStorage.setItem(LARGE_KEY, large ? '0' : '1');
+    } catch {
+      /* It is just not remembered. */
+    }
+  };
+  const small = useUi((s) => s.composeSmall);
+  const next = useUi((s) => s.composeNext);
+  const setSmall = useUi((s) => s.setComposeSmall);
+  /** Where the user was writing, to go on there. */
+  const wroteIn = useRef<HTMLElement | null>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const stageSeq = useRef(0);
@@ -626,11 +671,14 @@ export function ComposerSheet({
   /**
    * Put an edited message back in Send Later for the time it had. When that is
    * not possible the user hears why, with the way to choose another time.
+   * As a bar it is still open, and stays the scheduled message it was.
    */
-  const resumeSchedule = useCallback(async () => {
+  const resumeSchedule = useCallback(async (asBar = false) => {
     if (!scheduledRef.current || queueRef.current?.saved?.state !== 'editing') return;
-    scheduledRef.current = null;
-    setScheduled(null);
+    if (!asBar) {
+      scheduledRef.current = null;
+      setScheduled(null);
+    }
     const localId = localIdRef.current;
     try {
       const handle = await api.drafts_resume({ localId });
@@ -643,7 +691,14 @@ export function ComposerSheet({
       const again = { mode: modeRef.current, draftId: localId, schedule: true };
       toast.warning(`This message is no longer scheduled. ${readSiftError(e).message}`, {
         duration: 15_000,
-        action: { label: 'Schedule again', onClick: () => useUi.getState().setCompose(again) },
+        action: {
+          label: 'Schedule again',
+          onClick: () => {
+            useUi.getState().setCompose(again);
+            // Still open as a bar: nothing opens anew that would ask for the time.
+            if (asBar && !closedRef.current) setScheduleOpen(true);
+          },
+        },
       });
     }
   }, []);
@@ -669,6 +724,7 @@ export function ComposerSheet({
     }
     const saved = await q.flush();
     if (!saved && q.currentStatus === 'error' && !leftRef.current) {
+      setSmall(false);
       toast.error('Couldn’t save this draft. Check that the disk isn’t full, then try again.');
       return;
     }
@@ -677,10 +733,79 @@ export function ComposerSheet({
     q.dispose();
     onClose();
     await resumeSchedule();
-  }, [draftId, nothingWritten, onClose, startQueue, resumeSchedule]);
+  }, [draftId, nothingWritten, onClose, startQueue, resumeSchedule, setSmall]);
 
   const closeRef = useRef(close);
   closeRef.current = close;
+
+  const minimizeRef = useRef(() => {});
+  minimizeRef.current = () => {
+    const q = queueRef.current;
+    const saved = q && q.currentRevision > q.acknowledgedRevision ? q.flush() : Promise.resolve(q?.saved);
+    // Out of sight it is easily forgotten: it must not miss its time.
+    void saved.then((draft) => {
+      if (draft && useUi.getState().composeSmall && !closedRef.current) void resumeSchedule(true);
+    });
+    // The keys are for the mail now, not for a field nobody sees.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    setSmall(true);
+  };
+  const wasSmall = useRef(false);
+  useEffect(() => {
+    if (small === wasSmall.current) return;
+    wasSmall.current = small;
+    if (small) return;
+    const field = wroteIn.current;
+    if (field?.isConnected && !field.closest('.ProseMirror')) field.focus();
+    else if (editorRef.current && !editorRef.current.isDestroyed) editorRef.current.view.focus();
+  }, [small]);
+
+  // Another message was asked for. This one is put away first, as if it had
+  // been closed; when it cannot be saved it stays, and the other one does not open.
+  useEffect(() => {
+    if (!next) return;
+    const stay = () => {
+      useUi.setState({ composeNext: null });
+      setSmall(false);
+    };
+    if (next.draftId && next.draftId === localIdRef.current) return stay();
+    const kept = !scheduledRef.current && (draftId != null || !nothingWritten());
+    void closeRef.current().then(() => {
+      if (!closedRef.current) stay();
+      else if (kept) toast('The message you were writing is in Drafts');
+    });
+    // Once for each request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [next]);
+
+  // With the mail usable, its draft can be thrown away there. It must not come back.
+  useEffect(() => {
+    if (!small) return;
+    let ended = false;
+    let off = () => {};
+    const look = async () => {
+      const q = queueRef.current;
+      if (!q?.saved || q.currentRevision > q.acknowledgedRevision) return;
+      const gone = await api.drafts_get({ localId: localIdRef.current }).then(
+        () => false,
+        (e) => readSiftError(e).code === 'not_found',
+      );
+      if (ended || !gone || closedRef.current) return;
+      closedRef.current = true;
+      q.dispose();
+      onClose();
+    };
+    const onDiscard = () => void look();
+    document.addEventListener(DRAFT_DISCARDED, onDiscard);
+    void on('store:drafts', onDiscard)
+      .then((stop) => (ended ? stop() : (off = stop)))
+      .catch(() => {});
+    return () => {
+      ended = true;
+      document.removeEventListener(DRAFT_DISCARDED, onDiscard);
+      off();
+    };
+  }, [small, onClose]);
 
   // Unmount without close (a route change, an error boundary) must still land
   // the pending snapshot, and it must never fire after the sheet is gone.
@@ -810,7 +935,7 @@ export function ComposerSheet({
     }
   };
 
-  useNativeDropListener(rootRef, (paths) => void stage(paths));
+  useNativeDropListener(rootRef, (paths) => void stage(paths), setDropping);
 
   const pickAttachments = async () => {
     if (pending.length) return;
@@ -907,7 +1032,10 @@ export function ComposerSheet({
   }, []);
 
   useEffect(() => {
-    setLayer('link', linkOpen, () => setLinkOpen(false));
+    setLayer('link', linkOpen, () => {
+      setLinkOpen(false);
+      editorRef.current?.commands.focus();
+    });
   }, [linkOpen, setLayer]);
 
   // ---- drafting with AI ---------------------------------------------------
@@ -918,6 +1046,8 @@ export function ComposerSheet({
   const [writeOpen, setWriteOpen] = useState(false);
   /** Gaps the AI left for the user, such as `[date]`. */
   const gaps = useRef<string[]>([]);
+  /** The same in the subject a snippet brought. */
+  const subjectGaps = useRef<string[]>([]);
   const canWrite = aiName != null && bodyReady;
   const toggleWriteRef = useRef(() => {});
   toggleWriteRef.current = () => {
@@ -1140,6 +1270,23 @@ export function ComposerSheet({
       });
       return;
     }
+    const inSubject = subjectGaps.current.find((g) => subjectRef.current.includes(g));
+    if (inSubject) {
+      const field = rootRef.current?.querySelector<HTMLInputElement>('[aria-label="Subject"]');
+      const at = subjectRef.current.indexOf(inSubject);
+      field?.focus();
+      field?.setSelectionRange(at, at + inSubject.length);
+      toast.warning(`Fill in ${inSubject} in the subject first`, {
+        action: {
+          label: 'Send as it is',
+          onClick: () => {
+            subjectGaps.current = [];
+            void sendRef.current(archive, schedule);
+          },
+        },
+      });
+      return;
+    }
     setSending(true);
     const q = startQueue();
     // One successful save first: the queued operation uses the id and revision
@@ -1199,6 +1346,7 @@ export function ComposerSheet({
       }
     } catch (e) {
       const err = readSiftError(e);
+      setSmall(false);
       toast.error(err.code === 'unknown_error' ? 'Send failed. Draft kept' : err.message);
       setSending(false);
     }
@@ -1314,11 +1462,24 @@ export function ComposerSheet({
    * before the sheet does. Reporting itself as `native` keeps the app-level
    * handler from unsubscribing the sheet out from under that flush.
    */
-  useEffect(() => pushSurface({ kind: 'native', owner: 'compose' }), []);
+  useEffect(() => {
+    if (!small) return pushSurface({ kind: 'native', owner: 'compose' });
+  }, [small]);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
+      const isSmall = useUi.getState().composeSmall;
+      if (mod && e.shiftKey && e.key.toLowerCase() === 'm') {
+        if (isSmall ? hasBlockingSurface() : topSurface()?.owner !== 'compose') return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (isSmall) useUi.getState().setComposeSmall(false);
+        else minimizeRef.current();
+        return;
+      }
+      // As a bar it leaves every other key to the mail.
+      if (isSmall) return;
       if (mod && e.key === 'Enter') {
         e.preventDefault();
         void sendRef.current(e.shiftKey);
@@ -1382,276 +1543,323 @@ export function ComposerSheet({
     fn(editor.chain().focus()).run();
   };
 
-  const applyLink = () => {
+  const applyLink = (href: string) => {
     if (!editor) return;
-    const href = linkUrl.trim();
     if (!href) editor.chain().focus().extendMarkRange('link').unsetLink().run();
     else editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
     setLinkOpen(false);
-    setLinkUrl('');
   };
 
-  const openLink = () => {
-    if (!editor) return;
-    setLinkUrl((editor.getAttributes('link').href as string | undefined) ?? '');
-    setLinkOpen((v) => !v);
-  };
-
+  const snippetContext = () => ({
+    to: recipientRef.current.to[0],
+    myName: accounts.find((a) => a.id === from)?.display_name ?? undefined,
+  });
   const attsSize = atts.reduce((n, a) => n + a.size, 0);
   const forwardedMeta = (parent?.attachments ?? []).filter((a) => !a.isInline);
   const title = activeMode === 'new' ? 'New message' : activeMode === 'forward' ? 'Forward' : 'Reply';
+  const saveState = (
+    <SaveStatusLabel
+      status={saveStatus}
+      onRetry={() => {
+        snapshotRecipientsRef.current();
+        void startQueue().retry();
+      }}
+    />
+  );
 
   return (
-    <Sheet>
-      <div
-        ref={rootRef}
-        data-compose-root="1"
-        data-compose-escape={escapeOwned ? '1' : undefined}
-        data-save-status={saveStatus}
-        style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            padding: '12px 16px',
-            borderBottom: '1px solid var(--border)',
-            alignItems: 'center',
-          }}
-        >
-          <span style={{ fontWeight: 600, fontSize: 14, flex: 1 }}>
-            {restoring ? 'Opening draft…' : title}
-          </span>
-          <SaveStatusLabel
-            status={saveStatus}
-            onRetry={() => {
-              snapshotRecipientsRef.current();
-              void startQueue().retry();
-            }}
-          />
+    <>
+      {small && (
+        <section className="sift-compose-bar" aria-label="Message being written">
           <button
             type="button"
+            className="sift-compose-bar-open"
+            onClick={() => setSmall(false)}
+            title={withShortcut('Go on writing', '⌘⇧m')}
+            aria-label={`Go on writing: ${subject.trim() || title}`}
+          >
+            <PenLine size={15} aria-hidden="true" />
+            <span>{subject.trim() || title}</span>
+          </button>
+          {saveState}
+          <button
+            type="button"
+            className="sift-iconbtn"
             onClick={() => void close()}
-            aria-label="Close composer"
-            style={iconButtonStyle}
+            aria-label="Save and close"
+            title="Save and close"
           >
             <X size={16} />
           </button>
-        </div>
+        </section>
+      )}
+      <Sheet large={large} hidden={small}>
+        <div
+          ref={rootRef}
+          onFocusCapture={(e) => {
+            if (!e.target.closest('.sift-compose-window')) wroteIn.current = e.target;
+          }}
+          data-compose-root="1"
+          data-compose-escape={escapeOwned ? '1' : undefined}
+          data-save-status={saveStatus}
+          style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}
+        >
+          {dropping && !locked && (
+            <div className="sift-compose-drop" role="status">
+              <Paperclip size={22} aria-hidden="true" />
+              Drop to attach
+            </div>
+          )}
+          <div
+            style={{
+              display: 'flex',
+              gap: 8,
+              padding: '12px 16px',
+              borderBottom: '1px solid var(--border)',
+              alignItems: 'center',
+            }}
+          >
+            <span style={{ fontWeight: 600, fontSize: 14, flex: 1 }}>
+              {restoring ? 'Opening draft…' : title}
+            </span>
+            {saveState}
+            <div className="sift-compose-window">
+              <button
+                type="button"
+                className="sift-iconbtn"
+                onClick={() => minimizeRef.current()}
+                aria-label="Minimize"
+                title={withShortcut('Minimize', '⌘⇧m')}
+              >
+                <Minus size={16} />
+              </button>
+              <button
+                type="button"
+                className="sift-iconbtn"
+                onClick={toggleLarge}
+                aria-label="Large view"
+                aria-pressed={large}
+                title={large ? 'Smaller' : 'Larger'}
+              >
+                {large ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              </button>
+              <button
+                type="button"
+                className="sift-iconbtn"
+                onClick={() => void close()}
+                aria-label="Close composer"
+                title="Save and close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </div>
 
-        {scheduled && (
-          <ScheduledBar
-            time={scheduled}
-            disabled={sendBlocked}
-            onChangeTime={() => setScheduleOpen(true)}
-            onCancel={() => void unschedule()}
+          {scheduled && (
+            <ScheduledBar
+              time={scheduled}
+              disabled={sendBlocked}
+              onChangeTime={() => setScheduleOpen(true)}
+              onCancel={() => void unschedule()}
+            />
+          )}
+
+          <FromRow
+            from={{ accountId: from, email: fromEmail }}
+            disabled={locked || quoted === 'loading'}
+            onChange={changeFrom}
           />
-        )}
 
-        <FromRow
-          from={{ accountId: from, email: fromEmail }}
-          disabled={locked || quoted === 'loading'}
-          onChange={changeFrom}
-        />
+          {FIELDS.map((field) =>
+            field === 'to' || (field === 'cc' ? showCc : showBcc) ? (
+              <RecipientRow
+                key={field}
+                label={field === 'to' ? 'To' : field === 'cc' ? 'Cc' : 'Bcc'}
+                values={field === 'to' ? to : field === 'cc' ? cc : bcc}
+                text={texts[field]}
+                disabled={locked}
+                onText={(v) => setTexts((t) => ({ ...t, [field]: v }))}
+                onChange={(v) => setRecipients(field, v)}
+                onCommit={() => {
+                  commitField(field);
+                  markChanged();
+                }}
+                accountId={from}
+                onLayer={setLayer}
+              >
+                {field === 'to' && !showCc && (
+                  <button
+                    className="sift-link"
+                    aria-label="Show Cc recipients"
+                    onClick={() => setShowCc(true)}
+                  >
+                    Cc
+                  </button>
+                )}
+                {field === 'to' && !showBcc && (
+                  <button
+                    className="sift-link"
+                    aria-label="Show Bcc recipients"
+                    onClick={() => setShowBcc(true)}
+                  >
+                    Bcc
+                  </button>
+                )}
+              </RecipientRow>
+            ) : null,
+          )}
 
-        {FIELDS.map((field) =>
-          field === 'to' || (field === 'cc' ? showCc : showBcc) ? (
-            <RecipientRow
-              key={field}
-              label={field === 'to' ? 'To' : field === 'cc' ? 'Cc' : 'Bcc'}
-              values={field === 'to' ? to : field === 'cc' ? cc : bcc}
-              text={texts[field]}
-              disabled={locked}
-              onText={(v) => setTexts((t) => ({ ...t, [field]: v }))}
-              onChange={(v) => setRecipients(field, v)}
-              onCommit={() => {
-                commitField(field);
+          <label className="sift-compose-row">
+            <span>Subject</span>
+            <input
+              value={subject}
+              onChange={(e) => {
+                setSubject(e.target.value);
+                subjectRef.current = e.target.value;
                 markChanged();
               }}
-              accountId={from}
-              onLayer={setLayer}
-            >
-              {field === 'to' && !showCc && (
-                <button className="sift-link" aria-label="Show Cc recipients" onClick={() => setShowCc(true)}>
-                  Cc
-                </button>
-              )}
-              {field === 'to' && !showBcc && (
-                <button
-                  className="sift-link"
-                  aria-label="Show Bcc recipients"
-                  onClick={() => setShowBcc(true)}
-                >
-                  Bcc
-                </button>
-              )}
-            </RecipientRow>
-          ) : null,
-        )}
-
-        <label className="sift-compose-row">
-          <span>Subject</span>
-          <input
-            value={subject}
-            onChange={(e) => {
-              setSubject(e.target.value);
-              subjectRef.current = e.target.value;
-              markChanged();
-            }}
-            aria-label="Subject"
-            disabled={locked}
-          />
-        </label>
-
-        <div
-          role="toolbar"
-          aria-label="Formatting"
-          style={{
-            display: 'flex',
-            gap: 2,
-            alignItems: 'center',
-            padding: '6px 12px',
-            borderBottom: '1px solid var(--border)',
-          }}
-        >
-          <ToolbarButton
-            label="Bold"
-            shortcut="⌘B"
-            disabled={plainText || stopWriting != null}
-            active={!!editor?.isActive('bold')}
-            onClick={() => runCmd((c) => c.toggleBold())}
-          >
-            <Bold size={15} />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Italic"
-            shortcut="⌘I"
-            disabled={plainText || stopWriting != null}
-            active={!!editor?.isActive('italic')}
-            onClick={() => runCmd((c) => c.toggleItalic())}
-          >
-            <Italic size={15} />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Bulleted list"
-            disabled={plainText || stopWriting != null}
-            active={!!editor?.isActive('bulletList')}
-            onClick={() => runCmd((c) => c.toggleBulletList())}
-          >
-            <List size={15} />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Numbered list"
-            disabled={plainText || stopWriting != null}
-            active={!!editor?.isActive('orderedList')}
-            onClick={() => runCmd((c) => c.toggleOrderedList())}
-          >
-            <ListOrdered size={15} />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Quote"
-            disabled={plainText || stopWriting != null}
-            active={!!editor?.isActive('blockquote')}
-            onClick={() => runCmd((c) => c.toggleBlockquote())}
-          >
-            <Quote size={15} />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Link"
-            shortcut="⌘K"
-            disabled={plainText || stopWriting != null}
-            active={!!editor?.isActive('link')}
-            onClick={openLink}
-          >
-            <Link2 size={15} />
-          </ToolbarButton>
-          <span style={{ flex: 1 }} />
-          {calendarConnected && (
-            <ToolbarButton
-              label="Offer times"
-              disabled={!canOffer}
-              pressed={offerOpen}
-              onClick={() => setOfferOpen((v) => !v)}
-              text
+              aria-label="Subject"
+              disabled={locked}
             />
-          )}
-          {aiName && (
-            <ToolbarButton
-              label={editor && typed(editor.state.doc) ? 'Rewrite' : 'Draft'}
-              shortcut="⌘J"
-              disabled={!canWrite}
-              pressed={writeOpen}
-              onClick={() => toggleWriteRef.current()}
-              text
-            />
-          )}
-          <ToolbarButton
-            label="Plain text"
-            pressed={plainText}
-            onClick={() => setPlainText((v) => !v)}
-            text
-          />
-        </div>
+          </label>
 
-        {offerOpen && editor && canOffer && (
-          <OfferTimes
-            onInsert={(text) => {
-              editor.chain().focus().insertContent(textToHtml(text)).run();
-              setOfferOpen(false);
-            }}
-            onClose={() => {
-              setOfferOpen(false);
-              editor.commands.focus();
-            }}
-          />
-        )}
-
-        {linkOpen && (
           <div
-            style={{ display: 'flex', gap: 6, padding: '6px 12px', borderBottom: '1px solid var(--border)' }}
+            role="toolbar"
+            aria-label="Formatting"
+            style={{
+              display: 'flex',
+              gap: 2,
+              alignItems: 'center',
+              padding: '6px calc(var(--compose-gutter, 16px) - 6px)',
+              borderBottom: '1px solid var(--border)',
+            }}
           >
-            <input
-              autoFocus
-              value={linkUrl}
-              onChange={(e) => setLinkUrl(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  applyLink();
-                }
+            <ToolbarButton
+              label="Bold"
+              shortcut="⌘B"
+              disabled={plainText || stopWriting != null}
+              active={!!editor?.isActive('bold')}
+              onClick={() => runCmd((c) => c.toggleBold())}
+            >
+              <Bold size={15} />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Italic"
+              shortcut="⌘I"
+              disabled={plainText || stopWriting != null}
+              active={!!editor?.isActive('italic')}
+              onClick={() => runCmd((c) => c.toggleItalic())}
+            >
+              <Italic size={15} />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Underline"
+              shortcut="⌘U"
+              disabled={plainText || stopWriting != null}
+              active={!!editor?.isActive('underline')}
+              onClick={() => runCmd((c) => c.toggleUnderline())}
+            >
+              <Underline size={15} />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Strikethrough"
+              shortcut="⌘⇧S"
+              disabled={plainText || stopWriting != null}
+              active={!!editor?.isActive('strike')}
+              onClick={() => runCmd((c) => c.toggleStrike())}
+            >
+              <Strikethrough size={15} />
+            </ToolbarButton>
+            <i className="sift-compose-gap" />
+            <ToolbarButton
+              label="Bulleted list"
+              disabled={plainText || stopWriting != null}
+              active={!!editor?.isActive('bulletList')}
+              onClick={() => runCmd((c) => c.toggleBulletList())}
+            >
+              <List size={15} />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Numbered list"
+              disabled={plainText || stopWriting != null}
+              active={!!editor?.isActive('orderedList')}
+              onClick={() => runCmd((c) => c.toggleOrderedList())}
+            >
+              <ListOrdered size={15} />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Quote"
+              disabled={plainText || stopWriting != null}
+              active={!!editor?.isActive('blockquote')}
+              onClick={() => runCmd((c) => c.toggleBlockquote())}
+            >
+              <Quote size={15} />
+            </ToolbarButton>
+            <i className="sift-compose-gap" />
+            <span className="sift-link-anchor">
+              <ToolbarButton
+                label="Link"
+                shortcut="⌘K"
+                disabled={plainText || stopWriting != null}
+                active={!!editor?.isActive('link')}
+                onClick={() => setLinkOpen((v) => !v)}
+              >
+                <Link2 size={15} />
+              </ToolbarButton>
+              {linkOpen && editor && (
+                <LinkPopover
+                  href={(editor.getAttributes('link').href as string | undefined) ?? ''}
+                  onApply={applyLink}
+                  onClose={() => setLinkOpen(false)}
+                />
+              )}
+            </span>
+            <span style={{ flex: 1 }} />
+            {calendarConnected && (
+              <ToolbarButton
+                label="Offer times"
+                disabled={!canOffer}
+                pressed={offerOpen}
+                onClick={() => setOfferOpen((v) => !v)}
+                text
+              />
+            )}
+            {aiName && (
+              <ToolbarButton
+                label={editor && typed(editor.state.doc) ? 'Rewrite' : 'Draft'}
+                shortcut="⌘J"
+                disabled={!canWrite}
+                pressed={writeOpen}
+                onClick={() => toggleWriteRef.current()}
+                text
+              />
+            )}
+            <ToolbarButton
+              label="Plain text"
+              pressed={plainText}
+              onClick={() => setPlainText((v) => !v)}
+              text
+            />
+          </div>
+
+          {offerOpen && editor && canOffer && (
+            <OfferTimes
+              onInsert={(text) => {
+                editor.chain().focus().insertContent(textToHtml(text)).run();
+                setOfferOpen(false);
               }}
-              placeholder="https://…"
-              aria-label="Link URL"
-              style={{
-                flex: 1,
-                fontSize: 12,
-                padding: '4px 8px',
-                borderRadius: 6,
-                border: '1px solid var(--border)',
-                background: 'var(--bg-raised)',
-                color: 'var(--fg)',
+              onClose={() => {
+                setOfferOpen(false);
+                editor.commands.focus();
               }}
             />
-            <Button size="sm" onClick={applyLink}>
-              Apply
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                editor?.chain().focus().extendMarkRange('link').unsetLink().run();
-                setLinkOpen(false);
-                setLinkUrl('');
-              }}
-            >
-              Remove
-            </Button>
-          </div>
-        )}
+          )}
 
-        <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px', minHeight: 0 }}>
-          <style>{`
-            .tiptap { min-height: 120px; outline: none; font-size: 14px; line-height: 1.55; color: var(--fg); }
+          <div
+            style={{ flex: 1, overflowY: 'auto', padding: '14px var(--compose-gutter, 16px)', minHeight: 0 }}
+          >
+            <style>{`
+            .tiptap { min-height: 120px; outline: none; font-size: var(--compose-text, 14px); line-height: 1.6; color: var(--fg); }
             .tiptap:focus { outline: none; }
             .tiptap p { margin: 0 0 8px; }
             .tiptap.is-empty::before { content: attr(data-placeholder); color: var(--fg-3); float: left; height: 0; pointer-events: none; }
@@ -1664,257 +1872,257 @@ export function ComposerSheet({
             .tiptap details.sift-quote summary { cursor: pointer; font-size: 12px; color: var(--fg-3); }
             .tiptap details.sift-quote blockquote { margin: 6px 0 0; }
           `}</style>
-          {quoted === 'loading' && (
-            <div
-              role="status"
-              style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, color: 'var(--fg-3)' }}
-            >
-              <Spinner size={12} /> Loading the message being answered…
-            </div>
-          )}
-          {quoted === 'error' && (
-            <div role="status" style={{ fontSize: 12, color: 'var(--fg-3)' }}>
-              The original message couldn’t be loaded, so it isn’t quoted.
-            </div>
-          )}
-          <EditorContent editor={editor} className="sift-editor" />
-          {writeOpen &&
-            editor &&
-            canWrite &&
-            createPortal(
-              <WriteBar
-                editor={editor}
-                replying={replying}
-                context={draftContext}
-                onDone={(text, facts) => {
-                  if (text && facts) {
-                    fromAi.current = text;
-                    mark(facts);
-                  }
-                  written(text);
-                }}
-                onBusy={setWriting}
-                onClose={() => {
-                  setWriteOpen(false);
-                  editor.commands.focus();
-                }}
-              />,
-              prompt,
+            {quoted === 'loading' && (
+              <div
+                role="status"
+                style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, color: 'var(--fg-3)' }}
+              >
+                <Spinner size={12} /> Loading the message being answered…
+              </div>
             )}
-          <span role="status" className="sr-only">
-            {ghost.asking
-              ? 'Writing a suggestion. Escape stops it.'
-              : offered
-                ? 'A suggestion is ready. Tab uses it. Escape, then Tab, moves on without it.'
-                : ''}
-          </span>
-          {ghost.error && <AiError error={ghost.error} onRetry={() => void ghost.ask()} />}
-          {editor && !locked && (
-            <SnippetMenu
-              editor={editor}
-              onPick={(snippet) => {
-                const fill = (text: string) =>
-                  expandSnippet(text, {
-                    to: recipientRef.current.to[0],
-                    myName: accounts.find((a) => a.id === from)?.display_name ?? undefined,
-                  });
-                if (snippet.subject && activeMode === 'new' && !subjectRef.current.trim()) {
-                  setSubject(fill(snippet.subject));
-                }
-                const text = fill(snippet.body);
-                written(text);
-                return textToHtml(text);
+            {quoted === 'error' && (
+              <div role="status" style={{ fontSize: 12, color: 'var(--fg-3)' }}>
+                The original message couldn’t be loaded, so it isn’t quoted.
+              </div>
+            )}
+            <EditorContent editor={editor} className="sift-editor" />
+            {writeOpen &&
+              editor &&
+              canWrite &&
+              createPortal(
+                <WriteBar
+                  editor={editor}
+                  replying={replying}
+                  context={draftContext}
+                  onDone={(text, facts) => {
+                    if (text && facts) {
+                      fromAi.current = text;
+                      mark(facts);
+                    }
+                    written(text);
+                  }}
+                  onBusy={setWriting}
+                  onClose={() => {
+                    setWriteOpen(false);
+                    editor.commands.focus();
+                  }}
+                />,
+                prompt,
+              )}
+            <span role="status" className="sr-only">
+              {ghost.asking
+                ? 'Writing a suggestion. Escape stops it.'
+                : offered
+                  ? 'A suggestion is ready. Tab uses it. Escape, then Tab, moves on without it.'
+                  : ''}
+            </span>
+            {ghost.error && <AiError error={ghost.error} onRetry={() => void ghost.ask()} />}
+            {editor && !locked && (
+              <SnippetMenu
+                editor={editor}
+                context={snippetContext}
+                onLayer={setLayer}
+                onPick={(snippet) => {
+                  const fill = (text: string) => expandSnippet(text, snippetContext());
+                  if (snippet.subject && activeMode === 'new' && !subjectRef.current.trim()) {
+                    // What is saved and sent is read from the ref.
+                    subjectRef.current = fill(snippet.subject);
+                    setSubject(subjectRef.current);
+                    subjectGaps.current = [
+                      ...findPlaceholders(subjectRef.current),
+                      ...unfilled(subjectRef.current),
+                    ];
+                  }
+                  const text = fill(snippet.body);
+                  gaps.current = [...new Set([...gaps.current, ...unfilled(text)])];
+                  written(text);
+                  return textToHtml(text);
+                }}
+                // The first gap is selected, to be typed over.
+                onInserted={() => {
+                  const at = gaps.current.map((g) => findText(editor.state.doc, g)).find(Boolean);
+                  if (at) editor.chain().focus().setTextSelection(at).run();
+                }}
+              />
+            )}
+          </div>
+
+          {(ghost.searches.length > 0 || shownFacts.length > 0) && (
+            <div className="sift-compose-facts">
+              <FactLine facts={shownFacts} searches={ghost.searches} />
+            </div>
+          )}
+
+          {activeMode === 'forward' && forwardedMeta.length > 0 && (
+            <div
+              aria-label="Original attachments"
+              style={{
+                borderTop: '1px solid var(--border)',
+                padding: '8px var(--compose-gutter, 16px)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
               }}
-              // The first gap is selected, to be typed over.
-              onInserted={() => {
-                const at = gaps.current.map((g) => findText(editor.state.doc, g)).find(Boolean);
-                if (at) editor.chain().focus().setTextSelection(at).run();
+            >
+              <span style={{ fontSize: 12, color: 'var(--fg-3)' }}>Include from the original message</span>
+              {forwardedMeta.map((a) => {
+                const busy = forwardBusy[a.id];
+                const included = atts.some((x) => x.name === (a.filename ?? x.name));
+                return (
+                  <label
+                    key={a.id}
+                    style={{
+                      display: 'flex',
+                      gap: 8,
+                      alignItems: 'center',
+                      fontSize: 12,
+                      color: 'var(--fg)',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={included}
+                      disabled={busy === 'loading'}
+                      onChange={(e) => void includeForwarded(a, e.target.checked)}
+                      aria-label={`Include ${a.filename ?? a.id}`}
+                    />
+                    <Paperclip size={12} />
+                    {a.filename ?? a.id}
+                    <span style={{ color: 'var(--fg-3)' }}>{formatBytes(a.size)}</span>
+                    {busy === 'loading' && <Spinner size={12} />}
+                    {busy === 'error' && <span style={{ color: 'var(--danger)' }}>Couldn’t copy</span>}
+                  </label>
+                );
+              })}
+            </div>
+          )}
+
+          {(atts.length > 0 || pending.length > 0) && (
+            <div
+              style={{
+                display: 'flex',
+                gap: 8,
+                padding: '8px var(--compose-gutter, 16px)',
+                borderTop: '1px solid var(--border)',
+                flexWrap: 'wrap',
+                alignItems: 'center',
               }}
+              aria-label="Attachments"
+            >
+              {atts.map((a, i) => (
+                <FileTile
+                  key={`${a.path}:${i}`}
+                  name={a.name}
+                  note={formatBytes(a.size)}
+                  busy={isWaiting(a) && !fromGmail.error}
+                  disabled={sending}
+                  onRemove={() => removeAttachment(i)}
+                />
+              ))}
+              {pending.map((p) => (
+                <FileTile key={p.path} name={p.name} note="Adding…" busy />
+              ))}
+              {atts.length > 1 && (
+                <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>{formatBytes(attsSize)} in total</span>
+              )}
+              {fromGmail.error && (
+                <span role="alert" style={{ flexBasis: '100%', fontSize: 12, color: 'var(--fg-2)' }}>
+                  Not every file of this draft is here yet. {fromGmail.error}{' '}
+                  <button className="sift-link" onClick={fromGmail.retry}>
+                    Try again
+                  </button>
+                </span>
+              )}
+            </div>
+          )}
+
+          {queued && (
+            <QueuedBanner
+              queued={queued}
+              onUndo={() => void undoQueued()}
+              onRetry={() => void retryQueued()}
+              onSendNow={() => void sendQueuedNow()}
+              onEditTime={() => setMovingSchedule(true)}
             />
           )}
-        </div>
 
-        {(ghost.searches.length > 0 || shownFacts.length > 0) && (
-          <div className="sift-compose-facts">
-            <FactLine facts={shownFacts} searches={ghost.searches} />
-          </div>
-        )}
-
-        {activeMode === 'forward' && forwardedMeta.length > 0 && (
-          <div
-            aria-label="Original attachments"
-            style={{
-              borderTop: '1px solid var(--border)',
-              padding: '8px 16px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-            }}
-          >
-            <span style={{ fontSize: 12, color: 'var(--fg-3)' }}>Include from the original message</span>
-            {forwardedMeta.map((a) => {
-              const busy = forwardBusy[a.id];
-              const included = atts.some((x) => x.name === (a.filename ?? x.name));
-              return (
-                <label
-                  key={a.id}
-                  style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, color: 'var(--fg)' }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={included}
-                    disabled={busy === 'loading'}
-                    onChange={(e) => void includeForwarded(a, e.target.checked)}
-                    aria-label={`Include ${a.filename ?? a.id}`}
-                  />
-                  <Paperclip size={12} />
-                  {a.filename ?? a.id}
-                  <span style={{ color: 'var(--fg-3)' }}>{formatBytes(a.size)}</span>
-                  {busy === 'loading' && <Spinner size={12} />}
-                  {busy === 'error' && <span style={{ color: 'var(--danger)' }}>Couldn’t copy</span>}
-                </label>
-              );
-            })}
-          </div>
-        )}
-
-        {(atts.length > 0 || pending.length > 0) && (
           <div
             style={{
               display: 'flex',
               gap: 8,
-              padding: '8px 16px',
+              padding: '12px var(--compose-gutter, 16px)',
               borderTop: '1px solid var(--border)',
-              flexWrap: 'wrap',
               alignItems: 'center',
             }}
-            aria-label="Attachments"
           >
-            {atts.map((a, i) => (
-              <span
-                key={`${a.path}:${i}`}
-                style={isWaiting(a) ? { ...chipStyle, opacity: 0.7 } : chipStyle}
-                aria-busy={(isWaiting(a) && !fromGmail.error) || undefined}
+            <div style={{ display: 'inline-flex' }}>
+              <Button
+                variant="primary"
+                onClick={() => void send()}
+                disabled={sendBlocked}
+                style={{
+                  padding: '0 16px',
+                  fontWeight: 600,
+                  // The caret beside it is the other half of one control (P8.1).
+                  borderTopRightRadius: 0,
+                  borderBottomRightRadius: 0,
+                }}
               >
-                {isWaiting(a) && !fromGmail.error ? <Spinner size={12} /> : <Paperclip size={12} />}
-                {a.name}
-                <span style={{ color: 'var(--fg-3)' }}>{formatBytes(a.size)}</span>
-                <button
-                  onClick={() => removeAttachment(i)}
-                  disabled={sending}
-                  aria-label={`Remove ${a.name}`}
-                  style={chipRemoveStyle}
-                >
-                  <X size={11} />
-                </button>
-              </span>
-            ))}
-            {pending.map((p) => (
-              <span key={p.path} style={{ ...chipStyle, opacity: 0.7 }} aria-busy="true">
-                <Spinner size={12} />
-                {p.name}
-              </span>
-            ))}
-            {atts.length > 1 && (
-              <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>{formatBytes(attsSize)} in total</span>
-            )}
-            {fromGmail.error && (
-              <span role="alert" style={{ flexBasis: '100%', fontSize: 12, color: 'var(--fg-2)' }}>
-                Not every file of this draft is here yet. {fromGmail.error}{' '}
-                <button className="sift-link" onClick={fromGmail.retry}>
-                  Try again
-                </button>
-              </span>
-            )}
+                {sending ? 'Sending…' : `Send ${formatShortcut('⌘↵')}`}
+              </Button>
+              <SendLaterMenu
+                disabled={sendBlocked}
+                onSendNow={() => void send()}
+                onTomorrow={(at) =>
+                  void send(false, {
+                    notBefore: at.getTime(),
+                    localTime: localWallTime(at),
+                    timezone: timezoneName(),
+                    archiveAfterSend: false,
+                  })
+                }
+                onChoose={() => setScheduleOpen(true)}
+              />
+            </div>
+            <Button
+              onClick={() => void send(true)}
+              disabled={sendBlocked}
+              title={withShortcut('Send and archive', '⌘⇧↵')}
+            >
+              Send & archive
+            </Button>
+            <Button
+              onClick={() => void pickAttachments()}
+              disabled={sending || locked || pending.length > 0}
+              title={withShortcut('Attach', '⌘⇧A')}
+            >
+              Attach
+            </Button>
+            <span style={{ flex: 1 }} />
+            <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>Esc saves draft</span>
           </div>
-        )}
-
-        {queued && (
-          <QueuedBanner
-            queued={queued}
-            onUndo={() => void undoQueued()}
-            onRetry={() => void retryQueued()}
-            onSendNow={() => void sendQueuedNow()}
-            onEditTime={() => setMovingSchedule(true)}
+        </div>
+        <ScheduleDialog
+          open={scheduleOpen}
+          initialLocal={
+            scheduled && scheduled.at > Date.now() ? localWallTime(new Date(scheduled.at)) : undefined
+          }
+          archiveDefault={settings.sendAndArchiveDefault}
+          onClose={() => setScheduleOpen(false)}
+          onConfirm={(choice) => void send(false, choice)}
+        />
+        {movingSchedule && queued?.schedule && (
+          <ScheduleDialog
+            open
+            title="Change send time"
+            submitLabel="Move send"
+            initialLocal={queued.schedule.localTime}
+            onClose={() => setMovingSchedule(false)}
+            onConfirm={(choice) => void moveSchedule(choice)}
           />
         )}
-
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            padding: '12px 16px',
-            borderTop: '1px solid var(--border)',
-            alignItems: 'center',
-          }}
-        >
-          <div style={{ display: 'inline-flex' }}>
-            <Button
-              variant="primary"
-              onClick={() => void send()}
-              disabled={sendBlocked}
-              style={{
-                padding: '0 16px',
-                fontWeight: 600,
-                // The caret beside it is the other half of one control (P8.1).
-                borderTopRightRadius: 0,
-                borderBottomRightRadius: 0,
-              }}
-            >
-              {sending ? 'Sending…' : `Send ${formatShortcut('⌘↵')}`}
-            </Button>
-            <SendLaterMenu
-              disabled={sendBlocked}
-              onSendNow={() => void send()}
-              onTomorrow={(at) =>
-                void send(false, {
-                  notBefore: at.getTime(),
-                  localTime: localWallTime(at),
-                  timezone: timezoneName(),
-                  archiveAfterSend: false,
-                })
-              }
-              onChoose={() => setScheduleOpen(true)}
-            />
-          </div>
-          <Button
-            onClick={() => void send(true)}
-            disabled={sendBlocked}
-            title={withShortcut('Send and archive', '⌘⇧↵')}
-          >
-            Send & archive
-          </Button>
-          <Button
-            onClick={() => void pickAttachments()}
-            disabled={sending || locked || pending.length > 0}
-            title={withShortcut('Attach', '⌘⇧A')}
-          >
-            Attach
-          </Button>
-          <span style={{ flex: 1 }} />
-          <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>Esc saves draft</span>
-        </div>
-      </div>
-      <ScheduleDialog
-        open={scheduleOpen}
-        initialLocal={
-          scheduled && scheduled.at > Date.now() ? localWallTime(new Date(scheduled.at)) : undefined
-        }
-        archiveDefault={settings.sendAndArchiveDefault}
-        onClose={() => setScheduleOpen(false)}
-        onConfirm={(choice) => void send(false, choice)}
-      />
-      {movingSchedule && queued?.schedule && (
-        <ScheduleDialog
-          open
-          title="Change send time"
-          submitLabel="Move send"
-          initialLocal={queued.schedule.localTime}
-          onClose={() => setMovingSchedule(false)}
-          onConfirm={(choice) => void moveSchedule(choice)}
-        />
-      )}
-    </Sheet>
+      </Sheet>
+    </>
   );
 }
 
@@ -1952,7 +2160,7 @@ function ScheduledBar({
         flexWrap: 'wrap',
         alignItems: 'center',
         gap: '6px 10px',
-        padding: '8px 16px',
+        padding: '8px var(--compose-gutter, 16px)',
         borderBottom: '1px solid var(--border)',
         background: 'var(--bg-elevated)',
         fontSize: 12.5,
@@ -2103,15 +2311,6 @@ function SaveStatusLabel({ status, onRetry }: { status: SaveStatus; onRetry: () 
   return null;
 }
 
-const iconButtonStyle: React.CSSProperties = {
-  background: 'none',
-  border: 'none',
-  cursor: 'pointer',
-  color: 'var(--fg-2)',
-  display: 'inline-flex',
-  alignItems: 'center',
-};
-
 const linkButtonStyle: React.CSSProperties = {
   background: 'none',
   border: 'none',
@@ -2119,25 +2318,6 @@ const linkButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
   fontSize: 12,
   padding: 0,
-};
-
-const chipStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 4,
-  fontSize: 12,
-  background: 'var(--n2)',
-  borderRadius: 6,
-  padding: '4px 8px',
-};
-
-const chipRemoveStyle: React.CSSProperties = {
-  background: 'none',
-  border: 'none',
-  cursor: 'pointer',
-  color: 'var(--fg-2)',
-  display: 'inline-flex',
-  alignItems: 'center',
 };
 
 function ToolbarButton({
@@ -2168,22 +2348,8 @@ function ToolbarButton({
       aria-label={label}
       aria-pressed={!!on}
       title={withShortcut(label, shortcut)}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 4,
-        height: 26,
-        padding: text ? '0 8px' : 0,
-        width: text ? undefined : 26,
-        justifyContent: 'center',
-        borderRadius: 6,
-        border: '1px solid transparent',
-        background: on ? 'var(--accent-soft, var(--n3))' : 'transparent',
-        color: disabled ? 'var(--fg-3)' : 'var(--fg)',
-        cursor: disabled ? 'default' : 'pointer',
-        fontSize: 12,
-        opacity: disabled ? 0.5 : 1,
-      }}
+      className="sift-format"
+      data-text={text || undefined}
     >
       {children}
       {text ? label : null}
@@ -2348,6 +2514,8 @@ function RecipientRow({
       <div role="group">
         {values.map((a, i) => {
           const invalid = !!a.e && firstInvalid([a]) !== null;
+          // The address says which, when the name does not.
+          const plain = a.n && !invalid && !values.some((b, j) => j !== i && b.n === a.n);
           return (
             <span
               key={`${a.e}:${i}`}
@@ -2360,35 +2528,18 @@ function RecipientRow({
                 e.preventDefault();
                 setSelected(i);
               }}
-              style={{
-                fontSize: 13,
-                background:
-                  selected === i
-                    ? 'var(--accent-soft, var(--n3))'
-                    : invalid
-                      ? COLOR_MIX_SUPPORTED
-                        ? 'color-mix(in oklab, var(--danger) 12%, transparent)'
-                        : 'var(--n3)'
-                      : 'var(--n3)',
-                color: invalid ? 'var(--danger)' : 'var(--fg)',
-                boxShadow: selected === i ? '0 0 0 1px var(--accent)' : undefined,
-                borderRadius: 'var(--r-sm)',
-                padding: '2px 8px',
-                display: 'inline-flex',
-                gap: 4,
-                alignItems: 'center',
-                cursor: 'default',
-              }}
+              className="sift-recipient"
+              title={a.e}
             >
-              {a.n ? `${a.n} <${a.e}>` : a.e}
+              <Avatar email={a.e} name={a.n} size={20} />
+              <span>{plain ? a.n : a.n ? `${a.n} <${a.e}>` : a.e}</span>
               <button
                 type="button"
                 onClick={() => removeAt(i)}
                 disabled={disabled}
                 aria-label={`Remove ${a.n ?? a.e}`}
-                style={chipRemoveStyle}
               >
-                <X size={10} />
+                <X size={12} />
               </button>
             </span>
           );
@@ -2423,22 +2574,7 @@ function RecipientRow({
       </div>
       {children}
       {open && sugs.length > 0 && (
-        <div
-          role="listbox"
-          id={listId}
-          aria-label={`${label} suggestions`}
-          style={{
-            position: 'absolute',
-            top: '100%',
-            left: 76,
-            background: 'var(--bg-elevated)',
-            boxShadow: 'var(--shadow-popover)',
-            borderRadius: 8,
-            padding: 4,
-            zIndex: 10,
-            minWidth: 240,
-          }}
-        >
+        <div role="listbox" id={listId} aria-label={`${label} suggestions`} className="sift-suggestions">
           {sugs.map((s, i) => (
             <div
               key={`${s.email}:${i}`}
@@ -2449,20 +2585,11 @@ function RecipientRow({
                 e.preventDefault();
                 pick(i);
               }}
-              style={{
-                display: 'block',
-                width: '100%',
-                textAlign: 'left',
-                background: active === i ? 'var(--n3)' : 'none',
-                border: 'none',
-                padding: '6px 8px',
-                fontSize: 13,
-                cursor: 'pointer',
-                borderRadius: 6,
-                color: 'var(--fg)',
-              }}
             >
-              {s.name ? `${s.name} <${s.email}>` : s.email}
+              <Avatar email={s.email} name={s.name} size={24} />
+              <b>{s.name || s.email}</b>
+              {s.name && ' '}
+              {s.name && <span>{s.email}</span>}
             </div>
           ))}
         </div>

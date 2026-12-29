@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
+import { Bell, CalendarClock, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { useUi } from '../../stores/uiStore';
 import { Button } from '../../ui/Button';
-import { EmptyState } from '../../ui/EmptyState';
+import { IconButton } from '../../ui/IconButton';
+import { NamedFace, NothingHere } from '../../ui/Panel';
 import { useReminders } from './remindersStore';
 import { ReminderDialog } from './ReminderDialog';
+import { byWhen, timeUnder } from '../mail-utilities/ahead';
 import { utilities, type ReminderRow } from '../mail-utilities/ipc';
 import { formatInZone, timezoneName } from '../mail-utilities/time';
 import { readSiftError } from '../../lib/siftError';
@@ -59,92 +63,82 @@ export function RemindersView({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      <div
-        style={{
-          height: 'var(--toolbar-h)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          padding: '0 12px',
-          borderBottom: '1px solid var(--border)',
-          flexShrink: 0,
-        }}
-      >
-        <span style={{ fontWeight: 600, fontSize: 14, flex: 1 }}>Reminders</span>
-        <span className="num" style={{ fontSize: 12, color: 'var(--fg-2)' }}>
-          {rows.length}
-        </span>
-      </div>
-      <div style={{ flex: 1, overflowY: 'auto', padding: '8px 12px 16px' }}>
+    <div className="sift-ai-view sift-panel">
+      <header>
+        <h2>Reminders</h2>
+        {rows.length > 0 && <span className="num">{rows.length}</span>}
+      </header>
+      <div className="sift-panel-scroll">
         {!loaded && error && (
-          <div role="alert" style={{ fontSize: 12.5, color: 'var(--fg-2)' }}>
-            Could not read reminders: {error}
-            <div style={{ marginTop: 8 }}>
-              <Button size="sm" onClick={() => void refresh(key ? key.split(',') : [])}>
-                Retry
-              </Button>
-            </div>
+          <div role="alert" className="sift-panel-error">
+            <span>Could not read reminders: {error}</span>
+            <Button size="sm" onClick={() => void refresh(key ? key.split(',') : [])}>
+              Retry
+            </Button>
           </div>
         )}
         {loaded && rows.length === 0 && (
-          <EmptyState line="No reminders" sub="Remind me… from a message leaves it in place" />
+          <NothingHere
+            icon={<Bell size={20} strokeWidth={1.6} />}
+            line="No reminders"
+            sub="“Remind me…” in the menu of a message brings it up again, and leaves it where it is."
+          >
+            <Button size="sm" onClick={() => useUi.getState().setUtility(null)}>
+              Back to your mail
+            </Button>
+          </NothingHere>
         )}
-        {rows.map((row) => {
-          const id = `${row.accountId}:${row.threadId}`;
-          return (
-            <div
-              key={id}
-              data-testid={`reminder-${id}`}
-              style={{
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--r-lg)',
-                padding: 10,
-                marginBottom: 8,
-                background: 'var(--n0)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 4,
-              }}
-            >
-              <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-                <span
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    fontSize: 13,
-                    fontWeight: row.unread ? 600 : 550,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {row.subject || '(No subject)'}
-                </span>
-                <span style={{ fontSize: 12, color: 'var(--fg-3)' }}>{row.fromName ?? ''}</span>
-              </div>
-              <span
-                style={{
-                  fontSize: 12,
-                  color: row.state === 'due' ? 'var(--warning)' : 'var(--fg-2)',
-                }}
-              >
-                {formatInZone(row.remindAt, zone)} · {STATE_COPY[row.state]}
-              </span>
-              <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                <Button size="sm" onClick={() => onOpenThread(row)}>
-                  Open
-                </Button>
-                <Button size="sm" disabled={busy === id} onClick={() => setEditing(row)}>
-                  Reschedule
-                </Button>
-                <Button size="sm" variant="ghost" disabled={busy === id} onClick={() => void remove(row)}>
-                  Remove
-                </Button>
-              </div>
-            </div>
-          );
-        })}
+        {byWhen(rows, (row) => row.remindAt).map((group) => (
+          <section key={group.title} aria-label={group.title}>
+            <h3>{group.title}</h3>
+            <ul>
+              {group.items.map((row) => {
+                const id = `${row.accountId}:${row.threadId}`;
+                const subject = row.subject || '(No subject)';
+                return (
+                  <li key={id} className="sift-panel-row" data-testid={`reminder-${id}`}>
+                    <button className="sift-panel-main" onClick={() => onOpenThread(row)}>
+                      <NamedFace who={row.fromName || '?'} />
+                      <b>{row.fromName || subject}</b>
+                      <time
+                        className="sift-panel-side num"
+                        dateTime={new Date(row.remindAt).toISOString()}
+                        title={formatInZone(row.remindAt, zone)}
+                      >
+                        {timeUnder(row.remindAt)}
+                      </time>
+                      <span className="sift-panel-line">{row.fromName ? subject : ''}</span>
+                      {row.state !== 'scheduled' && (
+                        <span className="sift-panel-when" data-late={row.state === 'due' || undefined}>
+                          <Bell size={13} aria-hidden />
+                          <span>{STATE_COPY[row.state]}</span>
+                        </span>
+                      )}
+                    </button>
+                    <div className="sift-panel-over">
+                      <IconButton
+                        tip="Reschedule"
+                        size="sm"
+                        disabled={busy === id}
+                        onClick={() => setEditing(row)}
+                      >
+                        <CalendarClock size={15} />
+                      </IconButton>
+                      <IconButton
+                        tip="Remove"
+                        size="sm"
+                        disabled={busy === id}
+                        onClick={() => void remove(row)}
+                      >
+                        <X size={16} />
+                      </IconButton>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
       </div>
       <ReminderDialog
         target={editing ? { accountId: editing.accountId, threadId: editing.threadId } : null}

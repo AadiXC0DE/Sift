@@ -110,7 +110,8 @@ test('read: marking a row read clears its unread dot and lowers the inbox count'
   const row = app.row('blue-03');
   expect(await showsUnreadDot(row)).toBe(true);
   const inbox = page.locator('nav[aria-label="Mailbox"]').getByRole('button', { name: /^Inbox/ });
-  await expect(inbox).toContainText('21');
+  // One less than was unread at first: the newest is open beside the list.
+  await expect(inbox).toHaveText('Inbox20');
 
   await row.click();
   await pressList(page, 'Shift+i');

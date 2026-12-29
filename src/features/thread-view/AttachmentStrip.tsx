@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import type { AttachmentMeta, AttachmentRefKey } from '../../app/ipc/types';
 import { formatBytes } from '../../lib/bytes';
+import { fileTile, plainName } from '../../lib/fileKind';
 import { Spinner } from '../../ui/Spinner';
 import { Paperclip, Download } from 'lucide-react';
 import { toast } from 'sonner';
@@ -118,18 +119,7 @@ export function AttachmentStrip({
     <div ref={strip} style={{ margin: '0 0 12px' }} data-testid="attachment-strip">
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         {visible.map((a) => (
-          <div
-            key={a.id}
-            style={{
-              display: 'flex',
-              alignItems: 'stretch',
-              height: 40,
-              border: '1px solid var(--border)',
-              borderRadius: 8,
-              background: 'var(--n1)',
-              overflow: 'hidden',
-            }}
-          >
+          <div key={a.id} className="sift-attachment">
             <button
               onClick={() => void open(a)}
               onKeyDown={(e) => {
@@ -147,14 +137,14 @@ export function AttachmentStrip({
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 8,
-                padding: '0 12px',
+                gap: 10,
+                padding: '0 12px 0 7px',
                 border: 'none',
                 background: 'none',
                 color: 'var(--fg)',
                 cursor: 'pointer',
                 fontSize: 12,
-                maxWidth: 280,
+                maxWidth: 300,
               }}
             >
               {busy === a.id ? (
@@ -163,14 +153,14 @@ export function AttachmentStrip({
                 <img
                   src={attachmentUrl(accountId, messageId, a.id)}
                   alt=""
-                  style={{ width: 28, height: 28, objectFit: 'cover', borderRadius: 4 }}
+                  style={{ width: 32, height: 32, objectFit: 'cover', borderRadius: 7 }}
                 />
               ) : (
-                <Paperclip size={16} />
+                <Tile name={attachmentName(a)} />
               )}
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {attachmentName(a)}
-                <span style={{ marginLeft: 6, color: 'var(--fg-3)' }}>{formatBytes(a.size)}</span>
+              <span className="sift-attachment-name">
+                <b>{attachmentName(a)}</b>
+                <small className="num">{formatBytes(a.size)}</small>
               </span>
             </button>
             <button
@@ -270,7 +260,7 @@ export function AttachmentStrip({
  * the label is derived.
  */
 export function attachmentName(a: Pick<AttachmentMeta, 'filename' | 'mime' | 'id'>): string {
-  const named = a.filename?.trim();
+  const named = plainName(a.filename ?? '').trim();
   if (named) return named;
   const short = a.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 8) || '0';
   return `attachment-${short}.${KNOWN_EXTENSIONS[a.mime.split(';')[0].trim().toLowerCase()] ?? 'bin'}`;
@@ -299,3 +289,12 @@ const KNOWN_EXTENSIONS: Record<string, string> = {
   'image/bmp': 'bmp',
   'image/svg+xml': 'svg',
 };
+
+function Tile({ name }: { name: string }) {
+  const { kind, text } = fileTile(name);
+  return (
+    <i data-kind={kind} aria-hidden>
+      {text || <Paperclip size={15} />}
+    </i>
+  );
+}

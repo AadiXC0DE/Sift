@@ -47,6 +47,11 @@ network; everything the user sees is read from a local database.
   a sandboxed iframe with the sender's CSS, tables, and layout preserved. Remote
   images wait for the user's choice. Each read applies the current policy to the
   stored body and removes tracking pixels, so changing a setting needs no re-render.
+- **Mail in its own colors.** Many newsletters carry a second, half-finished set of
+  colors for dark mode, which Gmail ignores. `thread-view/mailColors.ts` answers
+  every `prefers-color-scheme` in a message with “light”, whatever the app looks
+  like. The class and id of the message's `<body>` are kept by `render/sanitize.rs`
+  and put on the frame's own page, because styles may be about them.
 
 ## Transports
 
@@ -117,6 +122,14 @@ its first paint; new ones come with `faces:changed`.
 - **Times** are kept on the clock of their place, with the moment where the zone is known. A card shows the clock of the place, and the calendar the reader's.
 - **One thing, one card.** Mail about the same number or reference is merged, the newest first (`merged`).
 
+## Files
+
+`src-tauri/src/files/` lists every attachment, newest first, for `src/features/files/`. What counts as a file is decided there and nowhere else: small pictures in the text of a message, tiny ones that are attached, invitations and signatures of signed mail are left out, and so are drafts, Trash and Spam. It walks an index of the messages with attachments and stops when a page is full, so nothing is sorted or counted. The next page starts after the last file rather than at a number, so mail that arrives meanwhile moves nothing.
+
+## The day
+
+`src/features/today/` is what the reading pane shows while nothing is open. It has no data of its own: events come from the calendar, who waits from “For you”, and parcels, trips and bills from “At hand”. An event that the calendar and a message both have is shown once.
+
 ## Addresses
 
 `src-tauri/src/addresses/` holds the addresses an account writes from, each with
@@ -159,6 +172,16 @@ All of it is data that Sift checks, never code.
 next sync shows a conversation somewhere else than Sift put it, another app
 decided, and what it did stays. The user is told once, because the list now looks
 different from what they did. A rule that comes too late says nothing.
+
+## Muted, and quiet
+
+Gmail's own mute can't be set over IMAP, so `mute.rs` has one for both transports. Muting archives the conversation and notes it in `mutes`. A message that comes to it later loses the inbox in the transaction that stores it, so it is never shown there or announced, and the server hears of it through the outbox. That happens once for each message: one that the user moves back stays. The note has the id of its gesture, so one undo takes back both halves.
+
+A pause of notifications is a time in the settings. `notify::paused` is the one question about it. Mail that came meanwhile isn't announced afterwards; the daily brief still comes when it isn't too late for it.
+
+## A message set aside
+
+Minimized, the composer is the same component in another shape (`composeSmall` in `uiStore.ts`). It stays mounted, so nothing is saved, closed or loaded again. As a bar it is no longer a surface that holds the keyboard, and leaves every key but `⌘⇧M` to the mail.
 
 ## Without the window
 

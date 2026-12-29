@@ -32,38 +32,72 @@
   flex-direction: column;
   gap: 3px;
   max-width: 560px;
-  padding: 14px 16px;
+  padding: 16px;
   margin: 0 0 14px;
   font-size: 13px;
   line-height: var(--lh-normal);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
+  background: var(--bg-elevated);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-card);
   user-select: text;
   -webkit-user-select: text;
 }
 .sift-invite header {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 0 14px;
+  align-items: start;
+}
+/* The day as a leaf of a calendar. */
+.sift-leaf {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  flex-direction: column;
+  overflow: hidden;
+  text-align: center;
+  background: var(--bg-raised);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-card);
+}
+.sift-leaf small {
+  padding: 2px 0;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--fg-on-accent);
+  background: var(--accent-strong);
+}
+.sift-leaf b {
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 32px;
+  letter-spacing: var(--tracking-tight);
+}
+.sift-invite[data-kind='cancel'] .sift-leaf small,
+.sift-invite[data-old] .sift-leaf small {
+  color: var(--fg-2);
+  background: var(--n3);
+}
+.sift-invite[data-kind='cancel'] .sift-leaf b,
+.sift-invite[data-old] .sift-leaf b {
+  color: var(--fg-3);
 }
 .sift-invite h2 {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font-size: 14px;
+  margin: 0 0 2px;
+  font-size: 15px;
   font-weight: 600;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
-.sift-invite header > span {
+.sift-invite header > span:last-child {
   flex-shrink: 0;
   font-size: 12px;
   color: var(--fg-3);
 }
-.sift-invite[data-kind='cancel'] header > span {
+.sift-invite[data-kind='cancel'] header > span:last-child {
   font-weight: 600;
   color: var(--danger-text);
 }
-.sift-invite[data-kind='cancel'] > p:not([data-quiet]) {
+.sift-invite[data-kind='cancel'] header p:not([data-quiet]) {
   text-decoration: line-through;
 }
 .sift-invite p {
@@ -73,22 +107,45 @@
   color: var(--fg-3);
 }
 .sift-invite dl {
-  margin-top: 9px;
+  margin-top: 12px;
+}
+/* The labels stand under the leaf, the values under the title. */
+.sift-invite dl > div {
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 14px;
 }
 .sift-invite footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  margin-top: 11px;
+  padding-top: 14px;
+  margin-top: 14px;
   color: var(--fg-2);
+  border-top: 1px solid var(--border);
 }
 .sift-invite footer > div {
   display: flex;
   gap: 6px;
 }
 .sift-invite footer .sift-chip-btn {
-  padding: 0 12px;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px 0 11px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg);
+}
+.sift-invite footer .sift-chip-btn svg {
+  color: var(--fg-3);
+}
+.sift-invite footer .sift-chip-btn[aria-pressed='true'],
+.sift-invite footer .sift-chip-btn[aria-pressed='true'] svg {
+  color: var(--fg-on-accent);
+}
+.sift-invite footer .sift-chip-btn[aria-pressed='true'] {
+  background: var(--accent-strong);
+  border-color: transparent;
 }
 .sift-invite footer .sift-chip-btn:disabled {
   cursor: default;
@@ -97,128 +154,11 @@
   color: var(--danger-text);
 }
 
-/* Agenda, in the list column --------------------------------------------- */
-.sift-agenda .sift-ai-scroll section {
-  padding: 14px 14px 6px 22px;
-}
-.sift-agenda h3 small {
-  margin-left: 8px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--fg-3);
-}
-.sift-agenda section > p {
-  margin: 4px 0 6px;
-  font-size: 13px;
-  color: var(--fg-3);
-}
-.sift-agenda section > ul {
-  padding: 0;
-  margin: 4px -8px 0;
-  list-style: none;
-}
-.sift-agenda-row {
-  display: grid;
-  grid-template-columns: 58px 8px minmax(0, 1fr);
-  gap: 1px 10px;
-  align-items: center;
-  width: 100%;
-  padding: 6px 8px;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  border: none;
-  border-radius: var(--r-md);
-}
-.sift-agenda-row:hover {
-  background: var(--bg-row-hover);
-}
-.sift-agenda-row[aria-expanded='true'] {
-  background: var(--bg-row-selected);
-}
-.sift-agenda-row .num {
-  font-size: 12px;
-  color: var(--fg-row-meta);
-  white-space: nowrap;
-}
-.sift-agenda-row i,
+/* Preparing for an event (the agenda itself is in agenda.css) -------------- */
 .sift-calendar-settings li i {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-}
-.sift-agenda-row b,
-.sift-agenda-row small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sift-agenda-row b {
-  font-weight: 600;
-}
-.sift-agenda-row small {
-  grid-column: 3;
-  font-size: 13px;
-  color: var(--fg-row-meta);
-}
-.sift-agenda-row[data-over] b,
-.sift-agenda-row[data-declined] b {
-  font-weight: 400;
-  color: var(--fg-2);
-}
-.sift-agenda-row[data-declined] b {
-  text-decoration: line-through;
-}
-.sift-agenda-now {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 19px;
-  padding: 0 8px;
-}
-.sift-agenda-now .num {
-  flex-shrink: 0;
-  min-width: 58px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent-text);
-  white-space: nowrap;
-}
-.sift-agenda-now::after {
-  flex: 1;
-  height: 1px;
-  content: '';
-  background: var(--accent);
-}
-.sift-agenda-details {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 6px 8px 14px;
-  font-size: 13px;
-  line-height: var(--lh-normal);
-  user-select: text;
-  -webkit-user-select: text;
-}
-/* The labels stand under the times, the values under the titles. */
-.sift-agenda-details dl > div {
-  grid-template-columns: 58px minmax(0, 1fr);
-  gap: 28px;
-}
-.sift-agenda-details > p {
-  max-height: 200px;
-  padding-left: 86px;
-  margin: 0;
-  overflow-y: auto;
-  color: var(--fg-2);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.sift-agenda-details > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-left: 86px;
 }
 .sift-prepare {
   display: flex;

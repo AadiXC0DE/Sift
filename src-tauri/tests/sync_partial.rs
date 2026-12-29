@@ -197,3 +197,68 @@ async fn p3_t12_added_then_deleted_404_skipped() {
         .unwrap();
     std::env::remove_var("SIFT_GMAIL_BASE");
 }
+
+/// Gmail names a new message and then a change to it. The second answer still
+/// says INBOX, because the queue has not told it of the mute yet.
+#[tokio::test]
+async fn muted_mail_does_not_come_back_before_gmail_has_heard() {
+    let _g = lock_env();
+    let server = wiremock::MockServer::start().await;
+    std::env::set_var(
+        "SIFT_GMAIL_BASE",
+        format!("{}/gmail/v1/users/me", server.uri()),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path()).unwrap();
+    let acc = db.new_account("a@x", None, None).await.unwrap();
+    db.messages_upsert(sift::db::messages::MsgUpsert {
+        id: "m1".into(),
+        account_id: acc.id.clone(),
+        thread_id: "t1".into(),
+        internal_date: 1,
+        label_ids: vec!["INBOX".into()],
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let muted = [sift::dto::GestureTarget {
+        account_id: acc.id.clone(),
+        thread_id: "t1".into(),
+    }];
+    sift::mute::mute(&db, "g1", &muted).await.unwrap();
+    let new =
+        serde_json::json!({"message": {"id": "m2", "threadId": "t1"}, "labelIds": ["STARRED"]});
+    wiremock::Mock::given(wiremock::matchers::path_regex(".*/history"))
+        .respond_with(
+            wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+              "history": [
+                {"id": "101", "messagesAdded": [new]},
+                {"id": "102", "labelsAdded": [new]}
+              ],
+              "historyId": "102"
+            })),
+        )
+        .mount(&server)
+        .await;
+    wiremock::Mock::given(wiremock::matchers::path_regex(".*/messages/m2"))
+        .respond_with(
+            wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+              "id": "m2", "threadId": "t1", "internalDate": "1700000000001",
+              "labelIds": ["INBOX", "UNREAD", "STARRED"], "payload": {"headers": []}
+            })),
+        )
+        .mount(&server)
+        .await;
+    let provider = sift::provider::gmail::api::GmailApiProvider::new(
+        acc.id.clone(),
+        sift::provider::gmail::client::GmailClient::new("t".into()),
+    );
+    let from = sift::provider::Cursor::Gmail {
+        history_id: "100".into(),
+    };
+    let sink = sift::provider::DbSink::new(db.clone());
+    provider.partial_sync(&from, &sink).await.unwrap();
+    let (_, in_inbox) = db.notify_context(&acc.id, "m2").await.unwrap();
+    std::env::remove_var("SIFT_GMAIL_BASE");
+    assert!(!in_inbox, "it is neither listed nor announced");
+}

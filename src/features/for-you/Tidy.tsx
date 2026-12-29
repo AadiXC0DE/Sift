@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { on } from '../../app/ipc/events';
 import type { GestureTarget } from '../../app/ipc/types';
 import { useUi } from '../../stores/uiStore';
+import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { dispatchGesture } from '../actions/dispatch';
 import { OldCodes } from '../at-hand/OldCodes';
@@ -89,6 +90,7 @@ function NeverOpened({ accountIds }: { accountIds: string[] }) {
                   })
                 }
               />
+              <Avatar email={s.address} name={s.name} size={24} />
               <span>{s.name || s.address}</span>
               <small className="num">{s.inbox} in the inbox</small>
             </label>

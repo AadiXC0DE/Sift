@@ -1,0 +1,327 @@
+/* The composer. It loads with the composer, after the rules of the shell. */
+.sift-sheet[data-large] {
+  /* A line stays comfortable to read, however wide the window is. */
+  --compose-gutter: max(16px, calc((100% - 740px) / 2));
+  --compose-text: 15.5px;
+
+  bottom: 3vh;
+  width: 1080px;
+  height: 94vh;
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-dialog);
+  animation: sift-sheet-large 160ms var(--ease-out);
+}
+@keyframes sift-sheet-large {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+.sift-sheet[data-large] .sift-compose-row,
+.sift-sheet[data-large] .sift-compose-facts {
+  padding-inline: var(--compose-gutter);
+}
+.sift-compose-window {
+  display: flex;
+  gap: 2px;
+  margin: -4px -6px -4px 4px;
+}
+.sift-compose-window .sift-iconbtn,
+.sift-compose-bar .sift-iconbtn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--fg-2);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: var(--r-md);
+}
+.sift-compose-window .sift-iconbtn:hover,
+.sift-compose-bar .sift-iconbtn:hover {
+  color: var(--fg);
+  background: var(--n3);
+}
+.sift-compose-gap {
+  width: 1px;
+  height: 16px;
+  margin: 0 5px;
+  background: var(--border-strong);
+}
+
+/* Put aside: the mail is usable and the message is one click away. */
+.sift-compose-bar {
+  position: fixed;
+  right: 20px;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: min(340px, calc(100vw - 40px));
+  height: 42px;
+  padding: 0 8px 0 0;
+  background: var(--bg-elevated);
+  border-top: 2px solid var(--accent);
+  border-radius: var(--r-md) var(--r-md) 0 0;
+  box-shadow: var(--shadow-popover);
+  animation: sift-compose-bar 160ms var(--ease-out);
+}
+@keyframes sift-compose-bar {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.sift-compose-bar-open {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: var(--r-md) 0 0 0;
+}
+.sift-compose-bar-open svg {
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+.sift-compose-bar-open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Notices go above the bar, and the end of a mail can be scrolled clear of it. */
+/* In a narrow window the bar would lie over half of the line about the keys. */
+@media (max-width: 1160px) {
+  body:has(.sift-compose-bar) .sift-learn-keys {
+    visibility: hidden;
+  }
+}
+body:has(.sift-compose-bar) [data-sonner-toaster][data-y-position='bottom'] {
+  bottom: 58px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sift-sheet[data-large],
+  .sift-compose-bar {
+    animation: none;
+  }
+}
+.sift-format {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--fg-2);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+}
+.sift-format[data-text] {
+  width: auto;
+  padding: 0 9px;
+}
+.sift-format:hover:not(:disabled) {
+  color: var(--fg);
+  background: var(--n2);
+}
+.sift-format[aria-pressed='true'] {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.sift-format:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Who it goes to ------------------------------------------------------------ */
+.sift-recipient {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 3px;
+  font-size: 13px;
+  color: var(--fg);
+  cursor: default;
+  background: var(--n3);
+  border-radius: var(--r-full);
+}
+.sift-recipient > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-recipient:hover:not([aria-selected='true']) {
+  background: var(--n4);
+}
+.sift-recipient[aria-invalid] {
+  color: var(--danger-text);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+.sift-recipient[aria-selected='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.sift-recipient > button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  margin-left: -3px;
+  color: var(--fg-3);
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: 50%;
+}
+.sift-recipient > button:hover {
+  color: var(--fg);
+  background: var(--n4);
+}
+/* A short row of people leaves the caret beside them. */
+.sift-compose-row > div[role='group'] > input {
+  min-width: 90px;
+}
+.sift-suggestions {
+  position: absolute;
+  top: calc(100% - 2px);
+  left: calc(var(--compose-gutter, 16px) + 56px);
+  z-index: 10;
+  min-width: 300px;
+  max-width: min(460px, calc(100% - 88px));
+  padding: 4px;
+  background: var(--bg-elevated);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-popover);
+}
+.sift-suggestions > [role='option'] {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  height: 36px;
+  padding: 0 10px 0 8px;
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: var(--r-md);
+}
+.sift-suggestions > [aria-selected='true'] {
+  background: var(--bg-row-focus);
+}
+.sift-suggestions b,
+.sift-suggestions span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-suggestions b {
+  flex-shrink: 0;
+  max-width: 60%;
+  font-weight: 550;
+}
+.sift-suggestions span {
+  font-size: 12px;
+  color: var(--fg-row-meta);
+}
+
+/* Links and files ------------------------------------------------------------ */
+.sift-link-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.sift-link-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -8px;
+  z-index: 20;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 360px;
+  padding: 8px;
+  background: var(--bg-elevated);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-popover);
+  animation: sift-compose-fade 120ms ease-out;
+}
+.sift-link-popover .sift-field {
+  flex: 1;
+  min-width: 0;
+}
+.sift-link-popover button {
+  flex-shrink: 0;
+}
+.sift-compose-file {
+  gap: 10px;
+  align-items: center;
+  max-width: 260px;
+  padding-left: 7px;
+  font-size: 12px;
+}
+.sift-compose-file:not(:has(button)) {
+  padding-right: 12px;
+}
+.sift-compose-file > button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  align-self: stretch;
+  width: 32px;
+  color: var(--fg-3);
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+.sift-compose-file > button:hover {
+  color: var(--fg);
+}
+.sift-compose-drop {
+  position: absolute;
+  inset: 8px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent-text);
+  pointer-events: none;
+  background: var(--accent-soft);
+  border: 1.5px dashed var(--accent);
+  border-radius: var(--r-lg);
+  animation: sift-compose-fade 120ms ease-out;
+}
+@keyframes sift-compose-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sift-link-popover,
+  .sift-compose-drop {
+    animation: none;
+  }
+}

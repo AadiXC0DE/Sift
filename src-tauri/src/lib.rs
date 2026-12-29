@@ -16,12 +16,14 @@ pub mod demo;
 pub mod dto;
 pub mod errors;
 pub mod faces;
+pub mod files;
 pub mod follow_ups;
 pub mod labels;
 pub mod lessons;
 pub mod logging;
 pub mod mailto;
 pub mod mcp;
+pub mod mute;
 pub mod notify;
 pub mod outbox;
 pub mod outgoing;
@@ -456,6 +458,7 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::outbox::action_undo,
             commands::outbox::snooze_set,
             commands::outbox::snooze_clear,
+            commands::outbox::mute_set,
             commands::outbox::outbox_list,
             commands::outbox::outbox_get,
             commands::outbox::outbox_retry,
@@ -497,6 +500,7 @@ fn run_inner(with_file_log: bool) -> Result<(), tauri::Error> {
             commands::calendar::invitation_get,
             commands::calendar::invitation_answer,
             commands::calendar::invitation_undo,
+            commands::files::files_list,
             commands::cleanup::cleanup_list,
             commands::cleanup::cleanup_inbox,
             commands::cleanup::cleanup_unsubscribe,

@@ -48,6 +48,9 @@ export function expandSnippet(body: string, { to, myName, now = new Date() }: Sn
   return body.replace(/\{(\w+)\}/g, (whole, key: string) => values[key] || whole);
 }
 
+/** The variables that had no value, which must not be sent unseen. */
+export const unfilled = (text: string): string[] => SNIPPET_VARIABLES.filter((v) => text.includes(v));
+
 /** Best matches first: a name that starts with the text, then one containing it. */
 export function matchSnippets(snippets: Snippet[], query: string): Snippet[] {
   const q = query.toLowerCase();

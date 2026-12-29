@@ -120,7 +120,8 @@
       "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
       "subject": "Notes on the booking screens",
       "labels": ["INBOX", "UNREAD", "L-tern"],
-      "html": "<p>Hi Nora,</p><p>The booking screens are close. Three things from our side:</p><ul><li>The price should be visible before people choose a time.</li><li>“Reserve” reads better than “Submit”.</li><li>On small phones the calendar is hard to tap.</li></ul><p>Is Thursday at three still good for the review?</p><p>Mei</p>"
+      "html": "<p>Hi Nora,</p><p>The booking screens are close. Three things from our side:</p><ul><li>The price should be visible before people choose a time.</li><li>“Reserve” reads better than “Submit”.</li><li>On small phones the calendar is hard to tap.</li></ul><p>Is Thursday at three still good for the review?</p><p>Mei</p>",
+      "attachments": [{ "name": "booking-screens-notes.docx", "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "size": 38912 }]
     },
     {
       "id": "w-numbers-1", "thread": "w-numbers", "account": "work", "hoursAgo": 9,
@@ -128,7 +129,8 @@
       "to": [["Samuel Osei", "samuel@harborstudio.example"]],
       "subject": "Q4 numbers",
       "labels": ["SENT"],
-      "html": "<p>Hi Samuel,</p><p>I fixed the hours for December. Can you check the totals again?</p><p>Nora</p>"
+      "html": "<p>Hi Samuel,</p><p>I fixed the hours for December. Can you check the totals again?</p><p>Nora</p>",
+      "attachments": [{ "name": "q4-numbers.xlsx", "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "size": 57344 }]
     },
     {
       "id": "w-numbers-2", "thread": "w-numbers", "account": "work", "hoursAgo": 7,
@@ -161,7 +163,8 @@
       "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
       "subject": "Photos for the case study",
       "labels": ["INBOX", "STARRED", "L-tern"],
-      "html": "<p>I picked twelve photos for the Tern case study. The ferry at sunrise should go first, I think.</p><p>Leila</p>"
+      "html": "<p>I picked twelve photos for the Tern case study. The ferry at sunrise should go first, I think.</p><p>Leila</p>",
+      "attachments": [{ "name": "ferry-at-sunrise.jpg", "mime": "image/jpeg", "size": 3355443 }, { "name": "harbor-crew.jpg", "mime": "image/jpeg", "size": 2726297 }, { "name": "booking-desk.jpg", "mime": "image/jpeg", "size": 1887436 }]
     },
     {
       "id": "w-lease-1", "thread": "w-lease", "account": "work", "hoursAgo": 40,
@@ -169,7 +172,8 @@
       "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
       "subject": "Your lease renewal",
       "labels": [],
-      "html": "<p>Dear tenant,</p><p>Your lease ends on 30 June. Please let us know by the end of the month if you would like to renew it at the same rent.</p>"
+      "html": "<p>Dear tenant,</p><p>Your lease ends on 30 June. Please let us know by the end of the month if you would like to renew it at the same rent.</p>",
+      "attachments": [{ "name": "lease-renewal-2026.docx", "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "size": 71680 }]
     },
     {
       "id": "w-digest-1", "thread": "w-digest", "account": "work", "hoursAgo": 12,
@@ -373,6 +377,42 @@
       "subject": "551204 is your verification code",
       "labels": ["INBOX"],
       "html": "<p>Enter this verification code to finish signing in:</p><h1>551204</h1><p>It works for 30 minutes.</p>"
+    },
+    {
+      "id": "w-fonts-1", "thread": "w-fonts", "account": "work", "hoursAgo": 520,
+      "from": ["Ines Duarte", "ines@foundrynorth.example"],
+      "to": [["Nora Lindqvist", "nora@harborstudio.example"]],
+      "subject": "Your font files",
+      "labels": [],
+      "html": "<p>Hello Nora,</p><p>Here are the desktop and web files for four people, with the license.</p><p>Ines</p>",
+      "attachments": [{ "name": "sund-grotesk-family.zip", "mime": "application/zip", "size": 4823449 }, { "name": "license.pdf", "mime": "application/pdf", "size": 102400 }]
+    },
+    {
+      "id": "w-guide-1", "thread": "w-guide", "account": "work", "hoursAgo": 860,
+      "from": ["Nora Lindqvist", "nora@harborstudio.example"],
+      "to": [["Ravi Menon", "ravi@northline.example"]],
+      "subject": "The brand guide for Northline",
+      "labels": ["SENT"],
+      "html": "<p>Hi Ravi,</p><p>The final guide, and the list of everything that still has the old logo.</p><p>Nora</p>",
+      "attachments": [{ "name": "northline-brand-guide.pdf", "mime": "application/pdf", "size": 8808038 }, { "name": "places-with-the-old-logo.xlsx", "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "size": 29696 }]
+    },
+    {
+      "id": "h-boiler-1", "thread": "h-boiler", "account": "home", "hoursAgo": 980,
+      "from": ["Lund Heating", "service@lundheating.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "Your boiler was serviced",
+      "labels": [],
+      "html": "<p>Dear customer,</p><p>The report of today's visit is attached. The next service is due in twelve months.</p>",
+      "attachments": [{ "name": "service-report.pdf", "mime": "application/pdf", "size": 143360 }]
+    },
+    {
+      "id": "h-cabin-1", "thread": "h-cabin", "account": "home", "hoursAgo": 1530,
+      "from": ["Elin Berg", "elin@post.example"],
+      "to": [["Nora Lindqvist", "nora.lindqvist@post.example"]],
+      "subject": "The cabin in the snow",
+      "labels": [],
+      "html": "<p>Two from the weekend. You have the ones with the dog.</p><p>Elin</p>",
+      "attachments": [{ "name": "cabin-morning.jpg", "mime": "image/jpeg", "size": 4089446 }, { "name": "lake-path.jpg", "mime": "image/jpeg", "size": 3670016 }]
     }
   ]
 }

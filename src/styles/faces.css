@@ -21,7 +21,7 @@
   background: #fff;
 }
 .sift-face[data-look='dark'] {
-  background: #2a2a29;
+  background: #262b35;
 }
 :root[data-theme='dark'] .sift-face[data-look='any'],
 :root[data-theme='dark'] .sift-face[data-look='dark'] {
@@ -73,4 +73,87 @@
   .sift-avatar > .sift-face {
     animation: none;
   }
+}
+
+/* What kind of file it is, by its color and its letters. */
+:is(.sift-file, .sift-attachment, .sift-search-has-tile) i {
+  --kind: var(--swatch-graphite);
+  display: grid;
+  grid-row: 1 / 3;
+  place-items: center;
+  align-self: center;
+  width: 36px;
+  height: 36px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--fg-2);
+  letter-spacing: 0.02em;
+  background: var(--n2);
+  border-radius: var(--r-md);
+}
+:is(.sift-file, .sift-attachment, .sift-search-has-tile) i[data-kind='pdf'] {
+  --kind: var(--swatch-rose);
+}
+:is(.sift-file, .sift-attachment, .sift-search-has-tile) i[data-kind='picture'] {
+  --kind: var(--swatch-violet);
+}
+:is(.sift-file, .sift-attachment, .sift-search-has-tile) i[data-kind='document'] {
+  --kind: var(--swatch-blue);
+}
+:is(.sift-file, .sift-attachment, .sift-search-has-tile) i[data-kind='sheet'] {
+  --kind: var(--swatch-green);
+}
+@supports (color: color-mix(in oklab, red, blue)) {
+  :is(.sift-file, .sift-attachment, .sift-search-has-tile) i {
+    color: color-mix(in oklab, var(--kind) 72%, black);
+    background: color-mix(in oklab, var(--kind) 13%, var(--n0));
+  }
+  :root[data-theme='dark'] :is(.sift-file, .sift-attachment, .sift-search-has-tile) i {
+    color: color-mix(in oklab, var(--kind) 50%, white);
+    background: color-mix(in oklab, var(--kind) 24%, var(--n0));
+  }
+}
+
+/* A file of the open message ----------------------------------------------- */
+.sift-attachment {
+  display: flex;
+  align-items: stretch;
+  height: 48px;
+  overflow: hidden;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: var(--shadow-press);
+}
+.sift-attachment > button {
+  transition: background-color 80ms ease;
+}
+.sift-attachment > button:hover {
+  background: var(--bg-row-hover) !important;
+}
+.sift-attachment i {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  font-size: 9.5px;
+  border-radius: 7px;
+}
+.sift-attachment-name {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+}
+.sift-attachment-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-attachment-name b {
+  font-weight: 600;
+}
+.sift-attachment-name small {
+  font-size: 11.5px;
+  color: var(--fg-2);
 }

@@ -52,7 +52,8 @@ async function takeMailto(): Promise<void> {
   const pending = await utilities.mailto_take().catch(() => null);
   if (!pending) return;
   // An open message is never replaced; the link opens after it.
-  if (useUi.getState().compose) {
+  const { compose, composeSmall } = useUi.getState();
+  if (compose && !composeSmall) {
     toast('Finish the open message first, then click the link again.');
     return;
   }

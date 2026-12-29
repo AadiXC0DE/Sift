@@ -137,6 +137,7 @@ pub(crate) fn messages_upsert_conn(c: &rusqlite::Connection, m: &MsgUpsert) -> R
     // the queue row is written here, in the same transaction, and drained
     // later by the rule worker, outside the first-page path. Only genuinely
     // new mail that arrives after the account's first sync is queued.
+    crate::mute::keep_out_conn(c, m, was_known)?;
     if !was_known {
         if !m.is_sent_by_me && !m.is_draft {
             crate::db::reminders::complete_on_reply_conn(

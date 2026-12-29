@@ -19,18 +19,28 @@ const sections = [...new Set(actionCatalog.map((a) => a.section))].map((title) =
     .filter((a) => a.section === title && !/^account[4-9]$/.test(a.action))
     .map((a) => ({ title: a.title, keys: siftKeymap[actionId(a)].slice(0, 2).map(parts) })),
 }));
+/** Keys of the message being written. They are fixed, so the keymap doesn't have them: see ComposerSheet.tsx. */
+const writing = [
+  ['Send', '⌘↩'],
+  ['Send and archive', '⌘⇧↩'],
+  ['Send later', '⌘⇧l'],
+  ['Minimize, and go on writing', '⌘⇧m'],
+  ['Attach a file', '⌘⇧a'],
+  ['Draft or rewrite with your AI', '⌘j'],
+].map(([title, key]) => ({ title, keys: [parts(key)] }));
+sections.push({ title: 'Writing', rows: writing });
 ---
 
 <SiteLayout
   title="Keyboard shortcuts"
-  description="Every keyboard shortcut in Sift for Mac, Windows and Linux. All can be changed, and Gmail’s and Superhuman’s are built in."
+  description="Every keyboard shortcut in Sift for Mac, Windows and Linux. All can be changed, and Gmail’s, Superhuman’s and Outlook’s are built in."
   path="/shortcuts"
   crumb="Shortcuts"
   wide
 >
   <div class="page-head">
     <h1>Shortcuts</h1>
-    <p>Change any of these in <strong>Settings → Shortcuts</strong>, or start from Gmail’s or Superhuman’s. Press a key here to see what it does.</p>
+    <p>Change them in <strong>Settings → Shortcuts</strong>, except those for writing, or start from Gmail’s, Superhuman’s or Outlook’s. Press a key here to see what it does.</p>
   </div>
   <div class="prose rows">
     {

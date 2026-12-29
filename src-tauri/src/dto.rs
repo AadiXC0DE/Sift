@@ -279,6 +279,9 @@ pub struct ThreadRow {
     /// Who is waited for, when that is known.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub waiting: Option<Waiting>,
+    /// New messages in it skip the inbox.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub muted: bool,
     #[serde(default, rename = "serverOnly")]
     pub server_only: bool,
     /// The organization whose logo this conversation may carry. See `faces`.
@@ -681,6 +684,9 @@ pub struct ThreadDetail {
     #[serde(rename = "labelIds")]
     pub label_ids: Vec<String>,
     pub messages: Vec<MessageMeta>,
+    /// New messages in it skip the inbox.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub muted: bool,
     /// Only when it was prepared and nothing newer has arrived.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub prepared: Option<Prepared>,
@@ -736,7 +742,7 @@ pub struct MessageBody {
 }
 
 /// Bumped whenever the sanitizer's output for the same input changes.
-pub const RENDER_VERSION: i64 = 2;
+pub const RENDER_VERSION: i64 = 3;
 
 /// The remote-content policy (P9.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1275,6 +1281,12 @@ pub struct Settings {
     pub show_logos: bool,
     #[serde(rename = "snippetLines")]
     pub snippet_lines: i64,
+    /// Headings for days in lists that are sorted by time.
+    #[serde(rename = "groupByDay", default = "settings_true")]
+    pub group_by_day: bool,
+    /// The colors the user gave to labels, by account and name.
+    #[serde(rename = "labelColors", default)]
+    pub label_colors: std::collections::BTreeMap<String, String>,
     #[serde(rename = "sidebarLabels")]
     pub sidebar_labels: String,
     #[serde(rename = "messageFont")]
@@ -1318,6 +1330,9 @@ pub struct Settings {
     /// screen.
     #[serde(rename = "notificationsHideSubject", default)]
     pub notifications_hide_subject: bool,
+    /// Nothing is announced before this moment, in milliseconds. 0 is never.
+    #[serde(rename = "notificationsPausedUntil", default)]
+    pub notifications_paused_until: i64,
     /// P8.4: accounts whose notifications are turned off. Empty means every
     /// account notifies; a disabled account is quiet no matter what arrives.
     #[serde(rename = "notificationsMutedAccounts", default)]
@@ -1401,6 +1416,8 @@ impl Default for Settings {
             avatars_in_list: true,
             show_logos: true,
             snippet_lines: 1,
+            group_by_day: true,
+            label_colors: Default::default(),
             sidebar_labels: "collapse".into(),
             message_font: "system".into(),
             message_font_size: 14,
@@ -1419,6 +1436,7 @@ impl Default for Settings {
             keep_running: true,
             notifications: "inbox".into(),
             notifications_hide_subject: false,
+            notifications_paused_until: 0,
             notifications_muted_accounts: Vec::new(),
             sound: "subtle".into(),
             dock_badge: "unread".into(),

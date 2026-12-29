@@ -1,7 +1,7 @@
 use crate::app_state::AppState;
 use crate::db::threads::page_identity;
 use crate::dto::{
-    SavedSearch, SavedSearchCount, SavedSearchInput, SearchPage, UnsubscribeResult, View,
+    SavedSearch, SavedSearchCount, SavedSearchInput, SearchPage, ThreadRow, UnsubscribeResult, View,
 };
 use crate::errors::SiftError;
 use crate::search::{cursor, local, query};
@@ -38,7 +38,8 @@ pub async fn search(
         Some(raw) => Some(cursor::expect(raw, sort, &scope_key, &query_fingerprint)?),
         None => None,
     };
-    if scope == "server" {
+    // Only Sift knows what is muted here; Gmail has its own idea of it.
+    if scope == "server" && !q.to_lowercase().contains("is:muted") {
         return server_search(&state, &account_ids, &q, limit).await;
     }
     let mut page = local::search_page(
@@ -62,6 +63,24 @@ pub async fn search(
         failed_accounts: Vec::new(),
         local_only: true,
     })
+}
+
+/// What Gmail found, and for the accounts it could not be asked about what is
+/// on this computer: a lost connection must not make found mail disappear.
+async fn with_local(
+    db: &crate::db::Db,
+    mut rows: Vec<ThreadRow>,
+    failed: &[String],
+    q: &str,
+    limit: i64,
+) -> anyhow::Result<Vec<ThreadRow>> {
+    if failed.is_empty() {
+        return Ok(rows);
+    }
+    let here = local::search_page(db, failed, &query::parse(q), None, "", limit).await?;
+    rows.extend(here.rows);
+    rows.sort_by_key(|r| std::cmp::Reverse(r.last_message_at));
+    Ok(rows)
 }
 
 /// Server search: ask each provider, hydrate everything in one statement, and
@@ -96,9 +115,12 @@ async fn server_search(
             Err(_) => failed_accounts.push(account_id.clone()),
         }
     }
-    let mut rows = state
+    let rows = state
         .db
         .read(move |conn| local::hydrate(conn, &pairs))
+        .await
+        .map_err(db_error)?;
+    let mut rows = with_local(&state.db, rows, &failed_accounts, q, limit)
         .await
         .map_err(db_error)?;
     crate::faces::mark(&state.db, &mut rows).await;
@@ -320,4 +342,33 @@ pub async fn unsubscribe(
     message_id: String,
 ) -> Result<UnsubscribeResult, SiftError> {
     unsubscribe_for(&state.db, &account_id, &message_id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn mail_on_this_computer_is_found_when_gmail_cannot_be_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::Db::open(dir.path()).unwrap();
+        crate::demo::seed(&db).await.unwrap();
+        let ids: Vec<String> = db
+            .accounts_list()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|a| a.id)
+            .collect();
+        let kept = with_local(&db, vec![], &ids, "offsite", 50).await.unwrap();
+        assert!(!kept.is_empty());
+        assert!(kept
+            .windows(2)
+            .all(|w| w[0].last_message_at >= w[1].last_message_at));
+        // Gmail answered for every account: its word is the last one.
+        assert!(with_local(&db, vec![], &[], "offsite", 50)
+            .await
+            .unwrap()
+            .is_empty());
+    }
 }

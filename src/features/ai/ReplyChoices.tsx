@@ -22,7 +22,12 @@ const NOBODY = /no-?reply|do-?not-?reply|notifications?@|mailer-daemon/i;
 const worthAnswering = (t: ThreadDetail): boolean => {
   const last = t.messages.at(-1);
   return (
-    !!last && !last.isSentByMe && !NOBODY.test(last.from.e) && Date.now() - last.internalDate < RECENT_MS
+    !!last &&
+    !last.isSentByMe &&
+    !NOBODY.test(last.from.e) &&
+    // Nobody waits for an answer to a code.
+    !t.atHand?.some((c) => c.fact.kind === 'code') &&
+    Date.now() - last.internalDate < RECENT_MS
   );
 };
 

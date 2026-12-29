@@ -1,5 +1,48 @@
 # Changelog
 
+## v2.5.0 (2026-12-29)
+
+Sift has a new face. Your mail lies on the window as one clear sheet, there is something to see where there was nothing, and what you look for most is closer.
+
+### New
+
+- **Today.** While no message is open, Sift shows your day: what comes next in your calendar, who waits for you, and the parcels, trips and bills in your mail.
+- **Files.** Every file anybody sent you, in one place and by month. Look for a name or a person, show only PDFs, pictures, documents or sheets, and look at a file without opening its message. `g f` takes you there.
+- **A right-click menu** in the list, for one conversation or for all you chose.
+- **A calendar worth opening.** A week on top shows which days hold something. Below it: what is on and how long it still takes, when you're free, and a button to join a call from ten minutes before it begins.
+- **Search helps before you type.** Filters and your recent searches are there at once, and while you type, people, labels and files that match. Found words are marked, results are counted, and a filter goes away with a click.
+- **Mute a conversation.** It leaves the inbox, and what others still write there doesn't come back or announce itself. Nothing is lost, and you can unmute it at any time.
+- **Write and read at once.** Minimize the message you're writing to a small bar, look something up in your mail, and go on. Or make it large when there is much to say.
+- **Quiet for a while.** Pause notifications for an hour, until the evening or until tomorrow, in Settings or with `⌘K`.
+- **The list is grouped by day.** You can turn it off in Settings, Appearance.
+- **Labels have colors**, the same in the sidebar, in the list and in a message. Change one in the label's menu.
+- **Shortcuts from Outlook**, next to those from Gmail and Superhuman. Sift shows what will change before you switch.
+- **Find a setting** by typing its name.
+
+### Nicer
+
+- Drafts, Send later, Reminders, Clean up and Catch up look like the list, with days and pictures.
+- Recipients have pictures, attached files have tiles, and holding a file over a message shows where to drop it.
+- Snippets show how they will look, with names filled in and gaps marked.
+- Invitations show their day like a leaf of a calendar, with Yes, Maybe and No.
+- A friendlier first start.
+- Cooler, cleaner colors in light and dark, softer edges, and a sidebar that is easier to read.
+- Choose several conversations, and you see which ones, with everything you can do with them.
+- `⌘K` shows an icon for each command and begins with those you used last.
+- Snoozed mail says when it comes back, the soonest first.
+- Settings are in three groups, and there is more room for them.
+- An empty inbox looks like something you did well.
+- Underline and strikethrough while you write.
+
+### Fixed
+
+- **Text that could hardly be read.** Some mail showed white or light grey words on a white page and looked right in Gmail. There were several causes: a web font could swallow the color rule after it, dark backgrounds got lost, and with Sift in dark mode half-finished dark colors of a newsletter came through. All of them are fixed. Mail you already have is put right when you open it.
+- A file can no longer hide what it is: a program named to look like a PDF is shown as what it is.
+- A scheduled message that you edit and put aside keeps its time.
+- Sift asks before a snippet leaves with a gap in its subject or text.
+- The numbers in the sidebar follow your mail and your drafts at once.
+- Sift no longer offers replies to a message that only brings a sign-in code.
+
 ## v2.4.0 (2026-12-29)
 
 Your mail knows a lot about your life: codes, parcels, trips, bills, what was agreed. Now Sift knows it too, shows it where you need it, and uses it when it writes.

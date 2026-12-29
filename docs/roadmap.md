@@ -12,14 +12,14 @@ Not everywhere yet.
 
 **Where it is behind.**
 
-|                            | Best today                                                         | Sift 2.4                               | Planned |
+|                            | Best today                                                         | Sift 2.5                               | Planned |
 | -------------------------- | ------------------------------------------------------------------ | -------------------------------------- | ------- |
 | Drafts that look things up | Superhuman: other mail, calendar, web                              | Other mail, files and free times       |         |
-| Automations                | Slashy: mail, meetings, times. Spark tries them on real mail first | Rules in words, tried first; mail only | 2.5     |
-| Mail that isn't Gmail      | Every desktop rival                                                | No                                     | 2.5     |
-| Sign in with Google        | Every paid rival                                                   | App password                           | 2.5     |
-| Creating events            | Superhuman, Mailspring                                             | Read-only calendar                     | 2.5     |
-| PGP                        | Thunderbird, Hylki                                                 | No                                     | 2.5     |
+| Automations                | Slashy: mail, meetings, times. Spark tries them on real mail first | Rules in words, tried first; mail only | 2.6     |
+| Mail that isn't Gmail      | Every desktop rival                                                | No                                     | 2.6     |
+| Sign in with Google        | Every paid rival                                                   | App password                           | 2.6     |
+| Creating events            | Superhuman, Mailspring                                             | Read-only calendar                     | 2.6     |
+| PGP                        | Thunderbird, Hylki                                                 | No                                     | 2.6     |
 | Phone                      | Superhuman, Shortwave, Spark                                       | No                                     | 3.0     |
 
 **Not planned.** Tracking who opens your mail: Sift removes such pixels from the mail you get. Team inboxes and CRM: they need a server, and others do them well. Plugins that run code, and CSS snippets: an app that shows strangers' HTML and holds private mail can't keep them in check. The [MCP server](ai.md#sift-for-other-ai-apps) is the way to extend Sift.
@@ -74,7 +74,18 @@ Everything here is data, never code: small JSON files that Sift checks, and a se
 - [x] **Aliases and signatures**, one for each address.
 - [x] **Logos**, from the companies' own sites.
 
-## 2.5: everywhere
+## 2.5: a nicer place to be
+
+- [x] **Today**: the day, who waits and what is coming, while no message is open.
+- [x] **Files**: every attachment in the mailbox, by kind, name or person.
+- [x] **A right-click menu**, a list grouped by day, labels in color, and a view of what is chosen.
+- [x] **A message being written can be put aside** while you read, or made large.
+- [x] **Notifications can be paused, and a conversation muted.**
+- [x] **A calendar with a week on top**, and a search that offers filters, people and files.
+- [x] **Mail keeps the colors it was made with**, also while Sift is dark.
+- [x] Icons and recent commands in Ctrl+K, a search in Settings, Outlook's shortcuts.
+
+## 2.6: everywhere
 
 - [ ] **Other mail.** iCloud, Fastmail and any IMAP server, then Outlook and Microsoft 365. Needs an app registration with Microsoft. Gmail stops fetching such mail in January 2027, so people need a place for it.
 - [ ] **Sign in with Google.** Needs Google's review of the app.

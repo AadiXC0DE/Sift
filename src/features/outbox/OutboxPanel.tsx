@@ -1,9 +1,13 @@
 import React from 'react';
-import { AlertTriangle, Check, Clock, Loader, Send, X } from 'lucide-react';
+import { AlertTriangle, Check, Clock, Loader, Send, X, type LucideIcon } from 'lucide-react';
 import type { OutboxOp, OperationState } from '../../app/ipc/types';
 import { useAccounts } from '../../stores/accountsStore';
 import { useOutbox, OUTBOX_PAGE_LIMIT } from '../../stores/outboxStore';
 import { formatRowDate } from '../../lib/dates';
+import { Button } from '../../ui/Button';
+import { EmptyState } from '../../ui/EmptyState';
+import { IconButton } from '../../ui/IconButton';
+import '../../styles/panels.css';
 
 /**
  * The compact Outbox (P6.6).
@@ -48,73 +52,55 @@ export function OutboxPanel({ onClose }: { onClose?: () => void }) {
       : `${counts.pending + counts.inflight} waiting`;
 
   return (
-    <div
-      role="region"
-      aria-label="Outbox"
-      data-testid="outbox-panel"
-      style={{ width: 380, maxWidth: '86vw', display: 'flex', flexDirection: 'column', gap: 6 }}
-    >
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '2px 6px 6px' }}>
-        <strong style={{ fontSize: 13 }}>Outbox</strong>
-        <span style={{ fontSize: 11.5, color: 'var(--fg-3)' }}>{head}</span>
-        <span style={{ flex: 1 }} />
+    <div role="region" aria-label="Outbox" data-testid="outbox-panel" className="sift-outbox">
+      <header>
+        <strong>Outbox</strong>
+        <span>{head}</span>
         {onClose && (
-          <button
-            onClick={onClose}
-            aria-label="Close outbox"
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--fg-3)' }}
-          >
-            <X size={14} />
-          </button>
+          <IconButton tip="Close outbox" size="sm" onClick={onClose}>
+            <X size={15} />
+          </IconButton>
         )}
-      </div>
+      </header>
 
       {error && (
-        <div role="alert" style={{ fontSize: 12, color: 'var(--danger)', padding: '0 6px' }}>
-          {error}
+        <div role="alert" className="sift-panel-error">
+          <span>{error}</span>
         </div>
       )}
 
-      <div role="list" style={{ overflowY: 'auto', maxHeight: '52vh', display: 'grid', gap: 2 }}>
+      <div role="list" className="sift-outbox-rows">
         {operations.length === 0 && !loading && (
-          <div style={{ fontSize: 12.5, color: 'var(--fg-3)', padding: '10px 6px' }}>
-            Nothing is queued. Mail you send leaves the queue here once the provider accepts it.
-          </div>
+          <EmptyState
+            icon={<Send size={20} strokeWidth={1.6} />}
+            line="Nothing is queued"
+            sub="Mail you send waits here until the provider has accepted it."
+          />
         )}
         {operations.map((op) => (
           <OutboxRow key={op.opId} op={op} />
         ))}
       </div>
 
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          borderTop: '1px solid var(--border)',
-          padding: '6px 6px 2px',
-          fontSize: 11.5,
-          color: 'var(--fg-3)',
-        }}
-      >
-        {/* The count is the honest size of the queue; the list stays one page. */}
-        <span>
-          {operations.length === 0
-            ? 'No operations'
-            : `Showing ${operations.length} of ${total.toLocaleString()}`}
-        </span>
-        <span style={{ flex: 1 }} />
-        {counts.done > 0 && <span>{counts.done.toLocaleString()} completed</span>}
-        {nextCursor && (
-          <button
-            onClick={() => void loadMore(idsRef.current)}
-            disabled={loading}
-            style={{ fontSize: 11.5, background: 'none', border: 'none', cursor: 'pointer' }}
-          >
-            {loading ? 'Loading…' : `Load ${OUTBOX_PAGE_LIMIT} more`}
-          </button>
-        )}
-      </div>
+      {(operations.length > 0 || counts.done > 0) && (
+        <footer>
+          {/* The count is the honest size of the queue; the list stays one page. */}
+          {operations.length > 0 && (
+            <span>{`Showing ${operations.length} of ${total.toLocaleString()}`}</span>
+          )}
+          {counts.done > 0 && <span>{counts.done.toLocaleString()} completed</span>}
+          {nextCursor && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void loadMore(idsRef.current)}
+              disabled={loading}
+            >
+              {loading ? 'Loading…' : `Load ${OUTBOX_PAGE_LIMIT} more`}
+            </Button>
+          )}
+        </footer>
+      )}
     </div>
   );
 }
@@ -134,14 +120,14 @@ function stateLabel(op: OutboxOp): string {
   return STATE_LABEL[op.state];
 }
 
-function stateIcon(state: OperationState): React.ReactNode {
-  if (state === 'failed') return <AlertTriangle size={12} color="var(--danger)" />;
-  if (state === 'uncertain') return <AlertTriangle size={12} color="var(--warning)" />;
-  if (state === 'done') return <Check size={12} />;
-  if (state === 'inflight') return <Loader size={12} />;
-  if (state === 'pending') return <Clock size={12} />;
-  return <X size={12} />;
-}
+const STATE_ICON: Record<OperationState, LucideIcon> = {
+  pending: Clock,
+  inflight: Loader,
+  uncertain: AlertTriangle,
+  done: Check,
+  failed: AlertTriangle,
+  cancelled: X,
+};
 
 /**
  * When the operation will happen, stated from what is actually known: a
@@ -170,74 +156,34 @@ function OutboxRow({ op }: { op: OutboxOp }) {
   // button refuses until that sentence is acknowledged.
   const needsAck = op.state === 'uncertain';
 
+  const Icon = STATE_ICON[op.state];
+  const named = op.recipientSummary || op.subject;
+
   return (
     <div
       role="listitem"
       data-testid={`outbox-row-${op.opId}`}
       data-state={op.state}
-      style={{
-        display: 'grid',
-        gap: 2,
-        padding: '7px 6px',
-        borderBottom: '1px solid var(--border)',
-        fontSize: 12.5,
-      }}
+      className="sift-panel-row"
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        {stateIcon(op.state)}
-        <span
-          style={{
-            fontWeight: 550,
-            minWidth: 0,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {op.recipientSummary || op.subject || op.action}
+      <div className="sift-panel-main">
+        <span className="sift-outbox-mark" aria-hidden>
+          <Icon size={15} strokeWidth={1.7} />
         </span>
-        <span style={{ flex: 1 }} />
-        <span
-          data-testid={`outbox-state-${op.opId}`}
-          style={{ fontSize: 11, color: 'var(--fg-3)', whiteSpace: 'nowrap' }}
-        >
+        <b>{named || op.action}</b>
+        <span className="sift-panel-side" data-testid={`outbox-state-${op.opId}`}>
           {scheduled ? 'Scheduled' : stateLabel(op)}
         </span>
-      </div>
-      {op.recipientSummary && op.subject && (
-        <div
-          style={{
-            color: 'var(--fg-2)',
-            minWidth: 0,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {op.subject}
-        </div>
-      )}
-      <div style={{ display: 'flex', gap: 6, color: 'var(--fg-3)', fontSize: 11.5 }}>
-        {(op.recipientSummary || op.subject) && (
-          <>
-            <span>{op.action}</span>
-            <span>·</span>
-          </>
+        {op.recipientSummary && op.subject && <span className="sift-panel-line">{op.subject}</span>}
+        <small>{[named && op.action, whenText(op, now)].filter(Boolean).join(' · ')}</small>
+        {op.errorMessage && (
+          <small role={op.state === 'failed' ? 'note' : undefined}>{op.errorMessage}</small>
         )}
-        <span>{whenText(op, now)}</span>
       </div>
-      {op.errorMessage && op.state !== 'failed' && (
-        <div style={{ color: 'var(--fg-3)', overflowWrap: 'anywhere' }}>{op.errorMessage}</div>
-      )}
-      {op.state === 'failed' && op.errorMessage && (
-        <div role="note" style={{ color: 'var(--danger)' }}>
-          {op.errorMessage}
-        </div>
-      )}
       {retryable && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
+        <div className="sift-panel-do">
           {needsAck && (
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
+            <label>
               <input
                 type="checkbox"
                 checked={acknowledged}
@@ -247,26 +193,14 @@ function OutboxRow({ op }: { op: OutboxOp }) {
               Send again (may arrive twice)
             </label>
           )}
-          <span style={{ flex: 1 }} />
-          <button
+          <Button
+            size="sm"
             data-testid={`outbox-retry-${op.opId}`}
             disabled={needsAck && !acknowledged}
             onClick={() => void retry(op.opId, needsAck)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              fontSize: 11.5,
-              padding: '3px 8px',
-              borderRadius: 6,
-              border: '1px solid var(--border)',
-              background: 'none',
-              cursor: needsAck && !acknowledged ? 'not-allowed' : 'pointer',
-              opacity: needsAck && !acknowledged ? 0.5 : 1,
-            }}
           >
             <Send size={12} /> Retry
-          </button>
+          </Button>
         </div>
       )}
     </div>

@@ -193,3 +193,77 @@ async fn p11_t08_budget_pauses_backfill_not_foreground() {
     // Foreground fetch is never budgeted.
     assert!(provider.fetch_body(&mid).await.is_ok());
 }
+
+/// What an older version stored is cleaned again when it is opened, once, and
+/// stays as it is when Gmail can't be asked.
+#[tokio::test]
+async fn a_stored_body_of_an_older_version_is_fetched_again_when_opened() {
+    let (_fake, provider, db, acc) = synced_ctx().await;
+    let ids: Vec<String> = db
+        .read(|c| {
+            let mut s = c.prepare(
+                "SELECT m.id FROM messages m JOIN imap_uids u ON u.message_id=m.id \
+                 WHERE u.role='all' ORDER BY m.internal_date DESC LIMIT 3",
+            )?;
+            let rows = s.query_map([], |r| r.get(0))?;
+            Ok(rows.collect::<Result<Vec<String>, _>>()?)
+        })
+        .await
+        .unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let state = sift::app_state::AppState::new(db.clone(), data.path().to_path_buf());
+    let put = |id: String, html: &'static str, version: i64| {
+        let (db, account) = (db.clone(), acc.id.clone());
+        async move {
+            db.bodies_put(sift::db::bodies::BodyPut {
+                account_id: account,
+                message_id: id.clone(),
+                html: Some(html.into()),
+                text: None,
+                remote_images: 0,
+                trackers: 0,
+                dark_safe: true,
+                quoted_from: None,
+                unsubscribe: Default::default(),
+            })
+            .await
+            .unwrap();
+            db.write(move |c| {
+                let sql = "UPDATE bodies SET rendered=? WHERE message_id=?";
+                Ok(c.execute(sql, rusqlite::params![version, id])?)
+            })
+            .await
+            .unwrap();
+        }
+    };
+    const OLD: &str = "<style>.a{}</style><p>old copy</p>";
+    put(ids[0].clone(), OLD, 2).await;
+    put(ids[1].clone(), "<p>old copy</p>", 2).await;
+    put(ids[2].clone(), OLD, sift::dto::RENDER_VERSION).await;
+    let html = |id: String| {
+        let (db, account) = (db.clone(), acc.id.clone());
+        async move {
+            let message = sift::dto::MessageRef::new(account, id);
+            db.bodies_get(&message).await.unwrap().unwrap().0.unwrap()
+        }
+    };
+    state
+        .providers
+        .write()
+        .await
+        .insert(acc.id.clone(), std::sync::Arc::new(provider));
+    for id in &ids {
+        let message = sift::dto::MessageRef::new(acc.id.clone(), id.clone());
+        sift::commands::threads::refresh_dated_body(&state, &message).await;
+    }
+    assert!(!html(ids[0].clone()).await.contains("old copy"));
+    // Without styles nothing could go wrong, and this version's is good.
+    assert!(html(ids[1].clone()).await.contains("old copy"));
+    assert!(html(ids[2].clone()).await.contains("old copy"));
+
+    // Only once in a run, and never without a connection.
+    put(ids[0].clone(), OLD, 2).await;
+    let message = sift::dto::MessageRef::new(acc.id.clone(), ids[0].clone());
+    sift::commands::threads::refresh_dated_body(&state, &message).await;
+    assert!(html(ids[0].clone()).await.contains("old copy"));
+}

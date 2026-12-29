@@ -49,3 +49,24 @@ test('shell: the command palette archives every selected thread', async ({ page,
   const calls = await fixtureCalls(page, 'threads_action');
   expect(calls.length).toBeGreaterThanOrEqual(1);
 });
+
+test('shell: in a small window the menu of a row stays inside, and the list starts at its width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 860, height: 620 });
+  await page.goto('/e2e/fixture/index.e2e.html?scenario=demo');
+  const list = page.getByTestId('list-scroller');
+  await page.getByRole('option').first().waitFor();
+  const first = await list.evaluate((el) => el.clientWidth);
+  await page.waitForTimeout(500);
+  expect(await list.evaluate((el) => el.clientWidth)).toBe(first);
+
+  for (const n of [0, 3, 6]) {
+    await page.getByRole('option').nth(n).click({ button: 'right' });
+    const box = (await page.getByRole('menu').boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(620);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  }
+});

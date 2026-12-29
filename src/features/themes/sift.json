@@ -1,5 +1,5 @@
 {
   "name": "Sift",
-  "light": { "background": "#ffffff", "text": "#1f1f1d", "sidebar": "#f4f4f2", "accent": "#2f6df6" },
-  "dark": { "background": "#161615", "text": "#ececea", "sidebar": "#202020", "accent": "#2f6df6" }
+  "light": { "background": "#ffffff", "text": "#161b27", "sidebar": "#f2f4f8", "accent": "#2f6df6" },
+  "dark": { "background": "#12141a", "text": "#eceef3", "sidebar": "#1b1f27", "accent": "#2f6df6" }
 }

@@ -95,6 +95,22 @@ export function demoDatabase(): FixtureDb {
   });
   messages.push(...demoListMail());
   db.messages = messages;
+  db.drafts = messages
+    .filter((m) => m.isDraft)
+    .map((m) => ({
+      localId: m.id,
+      accountId: m.accountId,
+      mode: 'new',
+      toJson: m.to,
+      ccJson: [],
+      bccJson: [],
+      subject: m.subject,
+      bodyHtml: m.html,
+      attachmentsJson: [],
+      updatedAt: m.internalDate,
+      revision: 1,
+      state: 'editing',
+    }));
   for (const id of new Set(messages.map((m) => m.threadId))) {
     const own = messages.filter((m) => m.threadId === id).sort((a, b) => a.internalDate - b.internalDate);
     const last = own[own.length - 1];

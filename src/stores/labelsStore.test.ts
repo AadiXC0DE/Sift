@@ -57,4 +57,21 @@ describe('P3.6 label names are indexed per account', () => {
     expect(labelsList).toHaveBeenCalledTimes(2);
     expect(labelsList.mock.calls.map((c) => c[0]).sort()).toEqual(['acc-a', 'acc-b']);
   });
+
+  it('asks again when something changed while it was asking, and leaves the names alone', async () => {
+    const answers: ((labels: Label[]) => void)[] = [];
+    labelsList.mockImplementation(() => new Promise((done) => answers.push(done)));
+    const counted = (unread_count: number) => [{ ...label('acc-a', 'l1', 'Receipts'), unread_count }];
+
+    useLabels.getState().ensure(['acc-a']);
+    useLabels.getState().refresh(['acc-a']);
+    answers[0](counted(3));
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    const { names, looks } = useLabels.getState();
+    answers[1](counted(2));
+    await vi.waitFor(() => expect(useLabels.getState().labels[labelKey('acc-a', 'l1')].unread_count).toBe(2));
+    // Rows listen to these, and a new count is nothing to draw them again for.
+    expect(useLabels.getState().names).toBe(names);
+    expect(useLabels.getState().looks).toBe(looks);
+  });
 });
