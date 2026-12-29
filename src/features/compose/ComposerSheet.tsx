@@ -20,7 +20,7 @@ import { OfferTimes } from '../calendar/OfferTimes';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
 import { sendToast, undoSend } from '../on-the-way/onTheWay';
 import { SnippetMenu } from '../snippets/SnippetMenu';
-import { expandSnippet } from '../snippets/snippetsStore';
+import { expandSnippet, unfilled } from '../snippets/snippetsStore';
 import { formatShortcut, withShortcut } from '../../keymap/format';
 import { useEditor, EditorContent, type ChainedCommands, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -671,11 +671,14 @@ export function ComposerSheet({
   /**
    * Put an edited message back in Send Later for the time it had. When that is
    * not possible the user hears why, with the way to choose another time.
+   * As a bar it is still open, and stays the scheduled message it was.
    */
-  const resumeSchedule = useCallback(async () => {
+  const resumeSchedule = useCallback(async (asBar = false) => {
     if (!scheduledRef.current || queueRef.current?.saved?.state !== 'editing') return;
-    scheduledRef.current = null;
-    setScheduled(null);
+    if (!asBar) {
+      scheduledRef.current = null;
+      setScheduled(null);
+    }
     const localId = localIdRef.current;
     try {
       const handle = await api.drafts_resume({ localId });
@@ -688,7 +691,14 @@ export function ComposerSheet({
       const again = { mode: modeRef.current, draftId: localId, schedule: true };
       toast.warning(`This message is no longer scheduled. ${readSiftError(e).message}`, {
         duration: 15_000,
-        action: { label: 'Schedule again', onClick: () => useUi.getState().setCompose(again) },
+        action: {
+          label: 'Schedule again',
+          onClick: () => {
+            useUi.getState().setCompose(again);
+            // Still open as a bar: nothing opens anew that would ask for the time.
+            if (asBar && !closedRef.current) setScheduleOpen(true);
+          },
+        },
       });
     }
   }, []);
@@ -731,7 +741,11 @@ export function ComposerSheet({
   const minimizeRef = useRef(() => {});
   minimizeRef.current = () => {
     const q = queueRef.current;
-    if (q && q.currentRevision > q.acknowledgedRevision) void q.flush();
+    const saved = q && q.currentRevision > q.acknowledgedRevision ? q.flush() : Promise.resolve(q?.saved);
+    // Out of sight it is easily forgotten: it must not miss its time.
+    void saved.then((draft) => {
+      if (draft && useUi.getState().composeSmall && !closedRef.current) void resumeSchedule(true);
+    });
     // The keys are for the mail now, not for a field nobody sees.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setSmall(true);
@@ -1032,6 +1046,8 @@ export function ComposerSheet({
   const [writeOpen, setWriteOpen] = useState(false);
   /** Gaps the AI left for the user, such as `[date]`. */
   const gaps = useRef<string[]>([]);
+  /** The same in the subject a snippet brought. */
+  const subjectGaps = useRef<string[]>([]);
   const canWrite = aiName != null && bodyReady;
   const toggleWriteRef = useRef(() => {});
   toggleWriteRef.current = () => {
@@ -1248,6 +1264,23 @@ export function ComposerSheet({
           label: 'Send as it is',
           onClick: () => {
             gaps.current = [];
+            void sendRef.current(archive, schedule);
+          },
+        },
+      });
+      return;
+    }
+    const inSubject = subjectGaps.current.find((g) => subjectRef.current.includes(g));
+    if (inSubject) {
+      const field = rootRef.current?.querySelector<HTMLInputElement>('[aria-label="Subject"]');
+      const at = subjectRef.current.indexOf(inSubject);
+      field?.focus();
+      field?.setSelectionRange(at, at + inSubject.length);
+      toast.warning(`Fill in ${inSubject} in the subject first`, {
+        action: {
+          label: 'Send as it is',
+          onClick: () => {
+            subjectGaps.current = [];
             void sendRef.current(archive, schedule);
           },
         },
@@ -1895,8 +1928,13 @@ export function ComposerSheet({
                     // What is saved and sent is read from the ref.
                     subjectRef.current = fill(snippet.subject);
                     setSubject(subjectRef.current);
+                    subjectGaps.current = [
+                      ...findPlaceholders(subjectRef.current),
+                      ...unfilled(subjectRef.current),
+                    ];
                   }
                   const text = fill(snippet.body);
+                  gaps.current = [...new Set([...gaps.current, ...unfilled(text)])];
                   written(text);
                   return textToHtml(text);
                 }}

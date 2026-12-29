@@ -127,6 +127,19 @@ test('an edited message stays scheduled with its new text, until its time has pa
     scheduledAt: first.scheduledAt,
   });
 
+  // Minimized it is out of sight, and still leaves at its time.
+  await edit('Second numbers, checked');
+  await page.keyboard.press('Control+Shift+m');
+  await expect
+    .poll(async () => (await outbox(page)).at(-1))
+    .toMatchObject({ state: 'pending', subject: 'Second numbers, checked', scheduledAt: first.scheduledAt });
+  // Going on with it takes it out again.
+  await page.keyboard.press('Control+Shift+m');
+  await page.getByLabel('Subject').fill('Second numbers');
+  await expect.poll(async () => (await outbox(page)).at(-1)?.state).toBe('cancelled');
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await outbox(page)).at(-1)?.state).toBe('pending');
+
   // The time passes while it is open: half of an edit does not leave.
   await edit('Third numbers');
   await page.evaluate(() => window.__siftFixture!.control.advanceClock(25 * 60 * 60 * 1000));

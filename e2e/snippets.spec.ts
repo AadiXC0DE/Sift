@@ -1,5 +1,5 @@
 import { expect, test } from './fixture/test';
-import { drafts } from './fixture/helpers';
+import { drafts, outbox } from './fixture/helpers';
 
 test('snippets: written in Settings, completed with ; and filled in', async ({ page, app }) => {
   await app.gotoApp();
@@ -159,4 +159,35 @@ test('a click below the message writes above the signature', async ({ page, app 
   const text = await editor.innerText();
   expect(text.indexOf('Hello there')).toBeGreaterThanOrEqual(0);
   expect(text.indexOf('Hello there')).toBeLessThan(text.indexOf('Ada'));
+});
+
+test('snippets: a subject with a name nobody filled in does not leave', async ({ page, app }) => {
+  await app.gotoApp();
+  await app.ready();
+  await page.keyboard.press('Meta+,');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.getByRole('button', { name: 'Snippets', exact: true }).click();
+  await dialog.getByRole('button', { name: 'New snippet' }).click();
+  await dialog.getByLabel('Name').fill('hello');
+  await dialog.getByLabel('Subject, for a new message').fill('For {first_name}');
+  await dialog.getByLabel('Text', { exact: true }).fill('Good to meet you.');
+  await dialog.getByRole('button', { name: 'Save snippet' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  await page.keyboard.press('c');
+  // An address without a name.
+  await page.getByRole('combobox', { name: 'To' }).fill('bo@example.test');
+  await page.keyboard.press('Enter');
+  await page.locator('.ProseMirror').click();
+  await page.keyboard.type(';hel');
+  await expect(page.getByRole('listbox', { name: 'Snippets' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Subject')).toHaveValue('For {first_name}');
+  await page.keyboard.press('Meta+Enter');
+  await expect(page.getByText('Fill in {first_name} in the subject first')).toBeVisible();
+  expect(await outbox(page)).toHaveLength(0);
+  await page.keyboard.type('Bo');
+  await expect(page.getByLabel('Subject')).toHaveValue('For Bo');
+  await page.keyboard.press('Meta+Enter');
+  await expect.poll(async () => (await outbox(page)).map((o) => o.subject)).toEqual(['For Bo']);
 });
