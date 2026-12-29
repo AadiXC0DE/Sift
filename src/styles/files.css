@@ -171,46 +171,6 @@
   text-align: right;
 }
 
-/* What kind of file it is, by its color and its letters. */
-.sift-file i {
-  --kind: var(--swatch-graphite);
-  display: grid;
-  grid-row: 1 / 3;
-  place-items: center;
-  align-self: center;
-  width: 36px;
-  height: 36px;
-  font-size: 10px;
-  font-style: normal;
-  font-weight: 700;
-  color: var(--fg-2);
-  letter-spacing: 0.02em;
-  background: var(--n2);
-  border-radius: var(--r-md);
-}
-.sift-file i[data-kind='pdf'] {
-  --kind: var(--swatch-rose);
-}
-.sift-file i[data-kind='picture'] {
-  --kind: var(--swatch-violet);
-}
-.sift-file i[data-kind='document'] {
-  --kind: var(--swatch-blue);
-}
-.sift-file i[data-kind='sheet'] {
-  --kind: var(--swatch-green);
-}
-@supports (color: color-mix(in oklab, red, blue)) {
-  .sift-file i {
-    color: color-mix(in oklab, var(--kind) 72%, black);
-    background: color-mix(in oklab, var(--kind) 13%, var(--n0));
-  }
-  :root[data-theme='dark'] .sift-file i {
-    color: color-mix(in oklab, var(--kind) 50%, white);
-    background: color-mix(in oklab, var(--kind) 24%, var(--n0));
-  }
-}
-
 /* The buttons take the place of the date and the size. */
 .sift-file > div {
   position: absolute;
