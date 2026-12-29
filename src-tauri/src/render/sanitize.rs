@@ -556,7 +556,7 @@ fn body_presentation(raw_html: &str) -> Option<String> {
         }
     }
     if let Some(v) = attr("bgcolor") {
-        let v = clean_css_value(&v);
+        let v = attr_color(&clean_css_value(&v));
         if !v.is_empty() {
             decls.push(format!("background-color:{v}"));
         }
@@ -568,7 +568,7 @@ fn body_presentation(raw_html: &str) -> Option<String> {
         }
     }
     if let Some(v) = attr("text") {
-        let v = clean_css_value(&v);
+        let v = attr_color(&clean_css_value(&v));
         if !v.is_empty() {
             decls.push(format!("color:{v}"));
         }
@@ -577,6 +577,17 @@ fn body_presentation(raw_html: &str) -> Option<String> {
         None
     } else {
         Some(decls.join(";"))
+    }
+}
+
+/// An attribute may leave out the "#" of a color, which CSS doesn't allow.
+fn attr_color(value: &str) -> String {
+    let v = value.trim();
+    let bare = matches!(v.len(), 3 | 6) && v.bytes().all(|b| b.is_ascii_hexdigit());
+    if bare {
+        format!("#{v}")
+    } else {
+        v.to_string()
     }
 }
 
@@ -621,17 +632,39 @@ fn clean_css_value(value: &str) -> String {
 mod tests {
     use super::*;
     #[test]
+    fn a_page_color_without_its_sign_is_still_a_color() {
+        let out = sanitize(
+            "m",
+            "<body bgcolor=\"1A1A1A\" text=\"ffffff\"><p>Hi</p></body>",
+        );
+        assert!(
+            out.html.contains("background-color:#1A1A1A;color:#ffffff"),
+            "{}",
+            out.html
+        );
+        let named = sanitize("m", "<body bgcolor=\"beige\"><p>Hi</p></body>");
+        assert!(
+            named.html.contains("background-color:beige"),
+            "{}",
+            named.html
+        );
+    }
+
+    #[test]
     fn the_page_keeps_the_names_its_styles_are_about() {
         let out = sanitize(
             "m",
             "<style>.night{background:#111}</style><body id='pg' class='night \"x'><p style=\"color:#fff\">Hi</p></body>",
         );
         assert!(
-            out.html.starts_with("<style data-body=\"night x\" data-body-id=\"pg\"></style>"),
+            out.html
+                .starts_with("<style data-body=\"night x\" data-body-id=\"pg\"></style>"),
             "{}",
             out.html
         );
-        assert!(!sanitize("m", "<body class='a'><p>Hi</p></body>").html.contains("data-body"));
+        assert!(!sanitize("m", "<body class='a'><p>Hi</p></body>")
+            .html
+            .contains("data-body"));
     }
 
     #[test]
