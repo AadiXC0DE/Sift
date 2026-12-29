@@ -128,7 +128,10 @@ async fn unmuting_lets_new_mail_in_and_undo_takes_all_of_it_back() {
     up("m3", &["TRASH", "INBOX"]).await.unwrap();
     assert_eq!(sent_out(&db).await, ["m1", "m2"]);
 
-    assert_eq!(sift::mute::undo(&db, "g1").await.unwrap(), [a.clone()]);
+    assert_eq!(
+        sift::mute::undo(&db, "g1").await.unwrap(),
+        std::slice::from_ref(&a)
+    );
     sift::actions::undo_gesture(&db, "g1").await.unwrap();
     for id in ["m1", "m2"] {
         let (_, in_inbox) = db.notify_context(&a, id).await.unwrap();
