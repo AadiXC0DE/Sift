@@ -110,3 +110,20 @@ test('the numbers in the sidebar follow the mail and the drafts', async ({ page 
     .poll(async () => Number((await count('Inbox').allTextContents())[0] ?? 0))
     .toBeLessThan(before);
 });
+
+test('the next morning Today has become Yesterday, with nobody touching the list', async ({ page }) => {
+  await page.goto(DEMO);
+  const heading = page.locator('.sift-list-heading').first();
+  await expect(heading).toHaveText('Today');
+  await page.evaluate(() => {
+    const now = Date.now() + 86_400_000;
+    window.Date = class extends Date {
+      constructor(...args: unknown[]) {
+        super(...((args.length ? args : [now]) as [number]));
+      }
+      static now = () => now;
+    } as DateConstructor;
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(heading).toHaveText('Yesterday');
+});

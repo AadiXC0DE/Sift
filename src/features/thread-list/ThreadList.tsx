@@ -45,7 +45,7 @@ import { markDone } from '../prepared/done';
 import { EmptyTrashButton } from './EmptyTrashButton';
 import type { Label, ThreadRow } from '../../app/ipc/types';
 import { RowCode } from '../at-hand/RowCode';
-import { useAtHand } from '../at-hand/store';
+import { useAtHand, useNow } from '../at-hand/store';
 import { useKeymap } from '../../keymap/engine';
 import { Paperclip } from 'lucide-react';
 import { Horizon } from '../../ui/Horizon';
@@ -148,7 +148,10 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   // Days are headings inside the first row of each: the virtual list knows them
   // by that row's size, and nothing is worked out while scrolling.
   const grouped = useSettings((s) => s.settings.groupByDay) && isGrouped(view.kind);
-  const today = new Date().toDateString();
+  const day = new Date();
+  // At midnight every heading is about another day.
+  useNow(new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime());
+  const today = day.toDateString();
   const headings = useMemo(
     () => (grouped ? dateHeadings(rows, new Date(today)) : new Map<number, string>()),
     [rows, grouped, today],
