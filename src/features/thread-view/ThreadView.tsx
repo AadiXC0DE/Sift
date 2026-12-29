@@ -60,7 +60,6 @@ import { decodeRfc2047 } from '../../lib/rfc2047';
 import { useLabels } from '../../stores/labelsStore';
 import { cacheGet } from './bodyCache';
 import { fetchBodiesNewestFirst, idsNewestFirst, pollBody, type BodyOutcome } from './bodyFetch';
-import { FindBar } from './FindBar';
 import { saveEmlMenuItem } from './saveEml';
 import { useReminders } from '../reminders/remindersStore';
 import type { ReminderRow } from '../mail-utilities/ipc';
@@ -70,6 +69,7 @@ const ViewSourceDialog = lazyNow(() => import('./ViewSourceDialog').then((m) => 
 const ReminderDialog = lazyNow(() => import('../reminders/ReminderDialog').then((m) => m.ReminderDialog));
 const InvitationCard = lazyNow(() => import('../calendar/InvitationCard').then((m) => m.InvitationCard));
 const MutedNote = lazyNow(() => import('../mute/MutedNote').then((m) => m.MutedNote));
+const FindBar = lazyNow(() => import('./FindBar').then((m) => m.FindBar));
 const BulkPane = lazyNow(() => import('./BulkPane').then((m) => m.BulkPane));
 const Today = lazyNow(() => import('../today/Today').then((m) => m.Today));
 const PrintDialog = lazyNow(() => import('./PrintDialog').then((m) => m.PrintDialog));
@@ -912,7 +912,9 @@ export function ThreadView({
           onChoose={(r) => choose(readyReplies.indexOf(r))}
         />
       </div>
-      <FindBar open={findOpen} onClose={() => setFindOpen(false)} />
+      <Suspense fallback={null}>
+        <FindBar open={findOpen} onClose={() => setFindOpen(false)} />
+      </Suspense>
       <Suspense fallback={null}>
         {utility?.kind === 'source' && (
           <ViewSourceDialog
