@@ -175,6 +175,10 @@ pub fn sanitize(url_path: &str, raw_html: &str) -> SanitizeOut {
         html = format!("<style>body{{{css}}}</style>{html}");
     }
 
+    // Styles may be about the page itself, as in `.dark { background: #111 }`.
+    // The reader gives these names to its own page.
+    let names = body_names(raw_html);
+
     let mut remote_images = 0i64;
 
     // Rewrite cid: -> sift-att:// (strip <angle brackets> Gmail puts on Content-ID)
@@ -226,11 +230,33 @@ pub fn sanitize(url_path: &str, raw_html: &str) -> SanitizeOut {
         }
     }
 
+    if let Some((classes, id)) = names {
+        html = format!("<style data-body=\"{classes}\" data-body-id=\"{id}\"></style>{html}");
+    }
+
     SanitizeOut {
         html,
         remote_images,
         dark_safe,
     }
+}
+
+/// The class and the id of `<body>`, when the message has styles that could use
+/// them. Only what a name can be made of, so neither can end the attribute.
+fn body_names(raw_html: &str) -> Option<(String, String)> {
+    let start = find_body_tag(raw_html)?;
+    let tag = &raw_html[start..];
+    let tag = &tag[..tag.find('>')?];
+    let safe = |name: &str| -> String {
+        let value = extract_attr(tag, name).unwrap_or_default();
+        let kept = value
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_'));
+        kept.take(200).collect::<String>().trim().to_string()
+    };
+    let (classes, id) = (safe("class"), safe("id"));
+    let styled = raw_html.to_ascii_lowercase().contains("<style");
+    (styled && !(classes.is_empty() && id.is_empty())).then_some((classes, id))
 }
 
 fn extract_attr(tag: &str, name: &str) -> Option<String> {
@@ -594,6 +620,20 @@ fn clean_css_value(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_page_keeps_the_names_its_styles_are_about() {
+        let out = sanitize(
+            "m",
+            "<style>.night{background:#111}</style><body id='pg' class='night \"x'><p style=\"color:#fff\">Hi</p></body>",
+        );
+        assert!(
+            out.html.starts_with("<style data-body=\"night x\" data-body-id=\"pg\"></style>"),
+            "{}",
+            out.html
+        );
+        assert!(!sanitize("m", "<body class='a'><p>Hi</p></body>").html.contains("data-body"));
+    }
+
     #[test]
     fn p3_t07_sanitizer_basics() {
         let out = sanitize("m1", "<p>hi</p><script>window.__sift_xss=1</script><a href=\"javascript:alert(1)\">x</a><form><input></form><img src=\"cid:ii_1\" width=\"10\" height=\"10\">");

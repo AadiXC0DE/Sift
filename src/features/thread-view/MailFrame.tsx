@@ -11,6 +11,7 @@ import {
   subscribeFindRequests,
   type FrameFinder,
 } from './find';
+import { bodyNames, lightOnly } from './mailColors';
 import mailCss from '../../styles/mail-frame.css?raw';
 
 interface Props {
@@ -104,9 +105,11 @@ export function MailFrame({ messageId, html, allowed, darkSafe }: Props) {
     // local, never touches the network, and lets a cached body keep its CID
     // references instead of carrying base64 bytes through every IPC payload.
     const csp = `default-src 'none'; img-src data: blob: sift-att:${remote}; media-src data: blob: sift-att:${remote}; style-src 'unsafe-inline'${remote}; font-src data:${remote}; script-src 'nonce-${nonce}'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'`;
+    const own = bodyNames(html ?? '');
+    const id = own.id ? ` id="${own.id}"` : '';
     // Keep script bytes identical to mail-shim.js: the packaged app CSP allows
     // that exact hash. Put per-frame secrets in attributes, never in the source.
-    return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><style>${mailCss}:where(body.sift-mail){font-size:${Number(size) || 14}px}${ownColors}</style></head><body class="sift-mail sift-mail-${surface}">${html ?? ''}<script nonce="${nonce}" data-token="${token}">${shimSource}</script></body></html>`;
+    return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><style>${mailCss}:where(body.sift-mail){font-size:${Number(size) || 14}px}${ownColors}</style></head><body class="sift-mail sift-mail-${surface}${own.classes && ` ${own.classes}`}"${id}>${lightOnly(html ?? '')}<script nonce="${nonce}" data-token="${token}">${shimSource}</script></body></html>`;
   }, [allowed, html, nonce, token, surface, ownColors, size]);
 
   useEffect(() => {
