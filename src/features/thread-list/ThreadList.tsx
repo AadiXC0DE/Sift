@@ -588,7 +588,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
             display: 'flex',
             alignItems: 'center',
             gap: 8,
-            padding: '0 12px',
+            padding: '0 8px 0 22px',
             borderBottom: '1px solid var(--border)',
             flexShrink: 0,
           }}
