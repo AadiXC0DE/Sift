@@ -48,7 +48,8 @@ export async function loadFiles(accountIds: string[], atLeast = 1): Promise<void
   try {
     const files: MailFile[] = [];
     let more = true;
-    while (more && files.length < atLeast) {
+    // An empty list asks too: what it waits for can have come.
+    while (more && files.length < Math.max(1, atLeast)) {
       const last = files.at(-1);
       const page = await listFiles({ accountIds, kind, text, after: last ? placeOf(last) : null });
       if (own !== request) return;
