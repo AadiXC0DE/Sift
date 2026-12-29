@@ -48,7 +48,7 @@ test('pause: notifications can be paused from Ctrl+K and resumed in the sidebar'
   await page.goto(DEMO);
   await page.getByRole('option').first().waitFor();
   await page.keyboard.press('Control+k');
-  await page.getByRole('combobox').fill('pause notifications');
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('pause notifications');
   await page.getByRole('option', { name: 'Pause notifications for an hour' }).click();
   const quiet = page.getByRole('status').filter({ hasText: /^Quiet until/ });
   await expect(quiet).toBeVisible();

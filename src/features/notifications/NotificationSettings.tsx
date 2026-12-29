@@ -86,7 +86,11 @@ function PauseRow() {
   return (
     <Row
       label="Pause"
-      hint={until ? `Quiet until ${formatWhen(until)}` : 'Mail still comes in. Reminders you set are still announced.'}
+      hint={
+        until
+          ? `Quiet until ${formatWhen(until)}`
+          : 'Mail still comes in. Reminders you set are still announced.'
+      }
     >
       {until ? (
         <Button size="sm" onClick={() => pauseNotifications(0)}>

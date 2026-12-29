@@ -186,7 +186,7 @@ test('it opens from Newsletters and the palette, for the account in the sidebar'
 
   await page.keyboard.press('Meta+2');
   await page.keyboard.press('Meta+k');
-  await page.getByRole('combobox').fill('clean up');
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('clean up');
   await page.keyboard.press('Enter');
   await expect(row(page, 'Cedar & Co')).toBeVisible();
   await expect(row(page, 'Meridian Hotels')).toHaveCount(0);
