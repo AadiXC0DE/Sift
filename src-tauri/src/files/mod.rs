@@ -4,6 +4,7 @@
 //! for the reader to keep. The logo of a signature, an invitation that is shown
 //! as a card and the signature of a signed message are not files to anybody.
 
+use crate::attachments::naming::is_executable_like;
 use crate::db::Db;
 use crate::dto::Address;
 use crate::errors::SiftError;
@@ -210,7 +211,8 @@ fn ending(name: &str) -> String {
 
 /// By the name first: many programs send everything as “octet-stream”.
 fn kind_of(name: Option<&str>, mime: &str) -> Kind {
-    match ending(name.unwrap_or_default()).as_str() {
+    let name = name.unwrap_or_default();
+    match ending(name).as_str() {
         "pdf" => return Kind::Pdf,
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "heic" | "heif" | "tif" | "tiff" | "bmp"
         | "svg" | "avif" => return Kind::Picture,
@@ -218,6 +220,10 @@ fn kind_of(name: Option<&str>, mime: &str) -> Kind {
         | "ppt" | "pptx" | "pps" | "ppsx" | "odp" | "key" | "epub" => return Kind::Document,
         "xls" | "xlsx" | "xlsm" | "xlsb" | "ods" | "csv" | "tsv" | "numbers" => return Kind::Sheet,
         "zip" | "html" | "htm" | "eml" => return Kind::Other,
+        // Says nothing, and many programs give it to everything.
+        "bin" => {}
+        // A program that says it is a picture is still a program.
+        _ if is_executable_like(name) => return Kind::Other,
         _ => {}
     }
     let mime = mime.to_lowercase();

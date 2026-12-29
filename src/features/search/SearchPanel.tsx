@@ -16,6 +16,7 @@ import {
 import type { Contact } from '../../app/ipc/types';
 import { api } from '../../app/ipc/commands';
 import { formatRowDate } from '../../lib/dates';
+import { plainName } from '../../lib/fileKind';
 import { labelColor, labelInk } from '../../lib/labelColor';
 import { decodeRfc2047 } from '../../lib/rfc2047';
 import { useAccounts } from '../../stores/accountsStore';
@@ -267,7 +268,7 @@ export function SearchPanel({ query, input, keys, onPop, onQuery, onClose }: Pro
           ),
         )}
         {files.map((f) => {
-          const name = decodeRfc2047(f.name || 'Unnamed file');
+          const name = plainName(decodeRfc2047(f.name || 'Unnamed file'));
           const [stem, ending] = splitName(name);
           return option(
             `file-${fileKey(f)}`,

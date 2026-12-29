@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { api } from '../../app/ipc/commands';
 import type { AttachmentMeta, AttachmentRefKey } from '../../app/ipc/types';
 import { formatBytes } from '../../lib/bytes';
-import { fileTile } from '../../lib/fileKind';
+import { fileTile, plainName } from '../../lib/fileKind';
 import { Spinner } from '../../ui/Spinner';
 import { Paperclip, Download } from 'lucide-react';
 import { toast } from 'sonner';
@@ -260,7 +260,7 @@ export function AttachmentStrip({
  * the label is derived.
  */
 export function attachmentName(a: Pick<AttachmentMeta, 'filename' | 'mime' | 'id'>): string {
-  const named = a.filename?.trim();
+  const named = plainName(a.filename ?? '').trim();
   if (named) return named;
   const short = a.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 8) || '0';
   return `attachment-${short}.${KNOWN_EXTENSIONS[a.mime.split(';')[0].trim().toLowerCase()] ?? 'bin'}`;

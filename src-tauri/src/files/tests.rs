@@ -165,6 +165,9 @@ fn the_kind_comes_from_the_name_and_then_from_the_type() {
         ("", "application/vnd.ms-excel", Kind::Sheet),
         ("fonts.zip", any, Kind::Other),
         ("README", any, Kind::Other),
+        ("holiday.jpg.scr", JPG, Kind::Other),
+        ("invoice.exe", PDF, Kind::Other),
+        ("scan.bin", PDF, Kind::Pdf),
     ] {
         assert_eq!(kind_of(Some(name), mime), kind, "{name} {mime}");
     }
