@@ -1275,6 +1275,12 @@ pub struct Settings {
     pub show_logos: bool,
     #[serde(rename = "snippetLines")]
     pub snippet_lines: i64,
+    /// Headings for days in lists that are sorted by time.
+    #[serde(rename = "groupByDay", default = "settings_true")]
+    pub group_by_day: bool,
+    /// The colors the user gave to labels, by account and name.
+    #[serde(rename = "labelColors", default)]
+    pub label_colors: std::collections::BTreeMap<String, String>,
     #[serde(rename = "sidebarLabels")]
     pub sidebar_labels: String,
     #[serde(rename = "messageFont")]
@@ -1318,6 +1324,9 @@ pub struct Settings {
     /// screen.
     #[serde(rename = "notificationsHideSubject", default)]
     pub notifications_hide_subject: bool,
+    /// Nothing is announced before this moment, in milliseconds. 0 is never.
+    #[serde(rename = "notificationsPausedUntil", default)]
+    pub notifications_paused_until: i64,
     /// P8.4: accounts whose notifications are turned off. Empty means every
     /// account notifies; a disabled account is quiet no matter what arrives.
     #[serde(rename = "notificationsMutedAccounts", default)]
@@ -1401,6 +1410,8 @@ impl Default for Settings {
             avatars_in_list: true,
             show_logos: true,
             snippet_lines: 1,
+            group_by_day: true,
+            label_colors: Default::default(),
             sidebar_labels: "collapse".into(),
             message_font: "system".into(),
             message_font_size: 14,
@@ -1419,6 +1430,7 @@ impl Default for Settings {
             keep_running: true,
             notifications: "inbox".into(),
             notifications_hide_subject: false,
+            notifications_paused_until: 0,
             notifications_muted_accounts: Vec::new(),
             sound: "subtle".into(),
             dock_badge: "unread".into(),

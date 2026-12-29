@@ -4,6 +4,7 @@ import { useThreadsWindow, type ThreadsWindowResult } from './useThreadsWindow';
 import { RowActions, ThreadRowView, rowDomId, rowSurface, type RowAction } from './ThreadRow';
 import { rowHeightForDensity, densityScrollTop } from './rowHeight';
 import { MAX_WINDOW, rowKey } from './threadWindow';
+import { HEADING_HEIGHT, dateHeadings, headingsUpTo, isGrouped } from './dateGroups';
 import {
   advanceFrom,
   resolveCommandTargets,
@@ -46,7 +47,8 @@ import type { Label, ThreadRow } from '../../app/ipc/types';
 import { RowCode } from '../at-hand/RowCode';
 import { useAtHand } from '../at-hand/store';
 import { useKeymap } from '../../keymap/engine';
-import { Paperclip, Sun } from 'lucide-react';
+import { Paperclip } from 'lucide-react';
+import { Horizon } from '../../ui/Horizon';
 import { toast } from 'sonner';
 import type { Draft } from '../../app/ipc/types';
 
@@ -126,6 +128,8 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   // The listbox element itself (P9.5): it is the single tab stop, so activation
   // and programmatic focus both target it, never an individual row.
   const listRef = useRef<HTMLDivElement>(null);
+  // The row at the top of what is in sight, and how far it is scrolled.
+  const anchorRef = useRef<{ key: string; offset: number } | null>(null);
   // Which row shows its actions: the hovered one, or the keyboard-active one
   // when the pointer is elsewhere (P9.5 — "hover actions also appear on
   // keyboard focus"). Tracked here because the actions are rendered outside the
@@ -134,6 +138,15 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   const searchPending = view.kind === 'search' && search.loading;
 
   const keys = useMemo(() => rows.map(rowKey), [rows]);
+  // Days are headings inside the first row of each: the virtual list knows them
+  // by that row's size, and nothing is worked out while scrolling.
+  const grouped = useSettings((s) => s.settings.groupByDay) && isGrouped(view.kind);
+  const today = new Date().toDateString();
+  const headings = useMemo(
+    () => (grouped ? dateHeadings(rows, new Date(today)) : new Map<number, string>()),
+    [rows, grouped, today],
+  );
+  const rowTop = (index: number) => index * rowH + headingsUpTo(headings, index) * HEADING_HEIGHT;
   const focusedIndex = useMemo(() => {
     const i = focusedKey ? keys.indexOf(focusedKey) : -1;
     return i < 0 ? 0 : i;
@@ -176,8 +189,10 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   const virtual = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => rowH,
-    getItemKey: useCallback((index: number) => keys[index] ?? `row-${index}`, [keys]),
+    estimateSize: (index) => rowH + (headings.has(index) ? HEADING_HEIGHT : 0),
+    // A new function makes the virtualizer ask for the sizes again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    getItemKey: useCallback((index: number) => keys[index] ?? `row-${index}`, [keys, headings]),
     overscan: 8,
   });
 
@@ -209,6 +224,8 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
       const i = keys.indexOf(key);
       if (i < 0) return;
       virtual.scrollToIndex(i, { align: 'auto' });
+      // A refresh before the next drawing would put the old place back.
+      anchorRef.current = null;
     },
     [keys, virtual],
   );
@@ -340,7 +357,6 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   // A new query identity (view, account scope or filter) starts at the top:
   // the previous window's anchor describes rows that are no longer loaded.
   // Only a refresh of the *same* query keeps the anchor (P3.4/P3.5).
-  const anchorRef = useRef<{ key: string; offset: number } | null>(null);
   const pendingRestore = useRef<SearchOrigin | null>(null);
   useEffect(() => {
     anchorRef.current = null;
@@ -388,7 +404,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
     if (!el || !anchor || el.scrollTop <= 1) return;
     const index = rows.findIndex((r) => rowKey(r) === anchor.key);
     if (index < 0) return;
-    el.scrollTop = index * rowH + anchor.offset;
+    el.scrollTop = rowTop(index) + anchor.offset;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshRevision]);
 
@@ -402,7 +418,9 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
     const first = virtual.getVirtualItems().find((item) => el != null && item.end > el.scrollTop);
     if (!el || !first) return;
     const row = rows[first.index];
-    if (row) anchorRef.current = { key: rowKey(row), offset: el.scrollTop - first.start };
+    // Counted from the row itself: it can gain or lose the heading above it.
+    const top = first.start + (headings.has(first.index) ? HEADING_HEIGHT : 0);
+    if (row) anchorRef.current = { key: rowKey(row), offset: el.scrollTop - top };
   });
 
   // Apply a pending search restore as soon as its window is loaded. The anchor
@@ -424,9 +442,10 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
       else pendingRestore.current = null;
       return;
     }
-    el.scrollTop = index * rowH + target.anchorOffset;
+    el.scrollTop = rowTop(index) + target.anchorOffset;
     anchorRef.current = { key: target.anchorKey, offset: target.anchorOffset };
     pendingRestore.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, initialLoading, nextCursor, loadingMore, loadMore, rowH]);
 
   // Density changes invalidate every measured row. Reset measurement, then put
@@ -438,11 +457,16 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
     prevRowH.current = rowH;
     const el = parentRef.current;
     if (!el) return;
-    const first = virtual.getVirtualItems()[0];
-    const index = first?.index ?? 0;
-    const within = first ? el.scrollTop - first.start : 0;
+    // Recorded a moment ago, while the rows still had their old places. Less
+    // than nothing means that its heading is in sight, and that stays as it is.
+    const anchor = anchorRef.current;
+    const index = Math.max(0, keys.indexOf(anchor?.key ?? ''));
+    const within = anchor?.offset ?? 0;
     virtual.measure();
-    const top = densityScrollTop(index, within, prev, rowH);
+    const top =
+      densityScrollTop(index, within, prev, rowH) +
+      headingsUpTo(headings, index) * HEADING_HEIGHT +
+      Math.min(0, within);
     requestAnimationFrame(() => {
       el.scrollTop = top;
     });
@@ -531,8 +555,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
   // — no anchor policy can undo a scroll the app never initiated (P3.4/P3.5).
   const virtualItems = virtual.getVirtualItems();
   const scrollOffset = virtual.scrollOffset ?? 0;
-  const firstRenderedIndex = Math.max(0, Math.floor(scrollOffset / rowH) - 1);
-  const renderedItems = virtualItems.filter((vi) => vi.index >= firstRenderedIndex);
+  const renderedItems = virtualItems.filter((vi) => vi.end > scrollOffset - rowH);
   const focusedRowIndex = focusedKey ? keys.indexOf(focusedKey) : -1;
   /**
    * The row whose actions are on screen: the hovered row if the pointer is over
@@ -700,7 +723,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
               <div style={{ animation: 'sift-fade 400ms var(--ease-out)' }}>
                 <style>{'@keyframes sift-fade { from { opacity: 0; } }'}</style>
                 <EmptyState
-                  icon={<Sun size={24} />}
+                  icon={<Horizon />}
                   line={divided ? 'Nothing left in this tab.' : "You're all caught up."}
                   sub={emptySub}
                 />
@@ -717,6 +740,7 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
                 const r = rows[vi.index];
                 if (!r) return null;
                 const key = rowKey(r);
+                const heading = headings.get(vi.index);
                 return (
                   <div
                     key={key}
@@ -729,8 +753,15 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
                       transform: `translateY(${vi.start}px)`,
                     }}
                   >
+                    {heading && (
+                      <div role="presentation" className="sift-list-heading">
+                        {heading}
+                      </div>
+                    )}
                     <ThreadRowView
                       row={r}
+                      wakes={view.kind === 'snoozed'}
+                      underDay={grouped}
                       focused={vi.index === focusedIndex && !readsJustSent}
                       selected={selectedIds.has(key)}
                       hovered={hoveredKey === key}
@@ -764,7 +795,11 @@ export function ThreadList({ onOpenDraft }: { onOpenDraft: (draft: Draft) => voi
           const code = r && codeOf(r);
           return (
             code && (
-              <div key={rowKey(r)} className="sift-row-code-layer" style={{ top: vi.start, height: rowH }}>
+              <div
+                key={rowKey(r)}
+                className="sift-row-code-layer"
+                style={{ top: vi.end - rowH, height: rowH }}
+              >
                 <RowCode
                   code={code}
                   compact={density === 'compact'}

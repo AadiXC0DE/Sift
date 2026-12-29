@@ -617,6 +617,10 @@ export interface Settings {
   /** Logos of organizations, each fetched from its own site. */
   showLogos: boolean;
   snippetLines: number;
+  /** Headings for days in lists that are sorted by time. */
+  groupByDay: boolean;
+  /** The colors the user gave to labels; see lib/labelColor. */
+  labelColors: Record<string, string>;
   sidebarLabels: string;
   messageFont: string;
   messageFontSize: number;
@@ -640,6 +644,8 @@ export interface Settings {
   notifications: string;
   /** P8.4: hide the subject line in the notification body. */
   notificationsHideSubject: boolean;
+  /** Nothing is announced before this moment. 0 is never. */
+  notificationsPausedUntil: number;
   /** P8.4: accounts the user turned notifications off for. */
   notificationsMutedAccounts: string[];
   sound: string;
@@ -679,6 +685,8 @@ export const defaultSettings: Settings = {
   avatarsInList: true,
   showLogos: true,
   snippetLines: 1,
+  groupByDay: true,
+  labelColors: {},
   sidebarLabels: 'collapse',
   messageFont: 'system',
   messageFontSize: 14,
@@ -697,6 +705,7 @@ export const defaultSettings: Settings = {
   keepRunning: true,
   notifications: 'inbox',
   notificationsHideSubject: false,
+  notificationsPausedUntil: 0,
   notificationsMutedAccounts: [],
   sound: 'subtle',
   dockBadge: 'unread',

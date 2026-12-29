@@ -1,10 +1,11 @@
 import { format } from 'date-fns';
 
-export function formatRowDate(ts: number, now = Date.now()): string {
+/** `underDay`: a heading above it already says that it was yesterday. */
+export function formatRowDate(ts: number, now = Date.now(), underDay = false): string {
   const d = new Date(ts);
   const n = new Date(now);
-  const sameDay = d.toDateString() === n.toDateString();
-  if (sameDay) {
+  const yesterday = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
+  if (d.toDateString() === n.toDateString() || (underDay && d.toDateString() === yesterday.toDateString())) {
     return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   }
   const weekAgo = now - 7 * 86400000;

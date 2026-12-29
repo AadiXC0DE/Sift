@@ -21,15 +21,27 @@ interface LabelsState {
   names: Record<string, string>;
   /** The same index holding the whole label, for the palette. */
   labels: Record<string, Label>;
+  /** What a chip needs. Counts change all the time and this does not, so rows
+   * that show a label are not drawn again for them. */
+  looks: Record<string, Look>;
   /** Index an already-fetched label list for one account. */
   apply: (accountId: string, labels: Label[]) => void;
   /** Fetch and index the labels of accounts that are not loaded yet. */
   ensure: (accountIds: string[]) => void;
+  /** Fetch them again: something about them, or their counts, has changed. */
+  refresh: (accountIds: string[]) => void;
 }
+
+type Look = Pick<Label, 'account_id' | 'name' | 'color_bg'>;
 
 const loaded = new Set<string>();
 const inflight = new Set<string>();
+/** Changed while they were being fetched, so what comes back can be too old. */
+const again = new Set<string>();
 let subscribed = false;
+
+/** The old object when nothing in it is different. */
+const kept = <T>(old: T, next: T): T => (JSON.stringify(old) === JSON.stringify(next) ? old : next);
 
 /**
  * A label rename or a new label changes the names shown on rows and in the
@@ -38,19 +50,29 @@ let subscribed = false;
 function subscribe(): void {
   if (subscribed) return;
   subscribed = true;
-  on<{ account_id?: string }>('store:labels', (payload) => {
-    const accountId = payload?.account_id;
-    if (!accountId) return;
-    loaded.delete(accountId);
-    useLabels.getState().ensure([accountId]);
-  }).catch(() => {
-    // No event bridge (plain browser): names stay as last fetched.
-  });
+  const changed = new Set<string>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // A sync announces labels in bursts; one look per burst is enough. The number
+  // beside Drafts comes with the labels too.
+  for (const event of ['store:labels', 'store:drafts'] as const) {
+    on<{ account_id?: string }>(event, (payload) => {
+      if (payload?.account_id) changed.add(payload.account_id);
+      else if (event === 'store:drafts') loaded.forEach((id) => changed.add(id));
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        useLabels.getState().refresh([...changed]);
+        changed.clear();
+      }, 80);
+    }).catch(() => {
+      // No event bridge (plain browser): names stay as last fetched.
+    });
+  }
 }
 
 export const useLabels = create<LabelsState>((set) => ({
   names: {},
   labels: {},
+  looks: {},
   apply: (accountId, list) =>
     set((s) => {
       const prefix = labelKey(accountId, '');
@@ -59,11 +81,13 @@ export const useLabels = create<LabelsState>((set) => ({
       // Replacing the account's entries is what makes a deleted label go away.
       const names = others(s.names);
       const labels = others(s.labels);
+      const looks = others(s.looks);
       for (const l of list) {
         names[labelKey(accountId, l.id)] = l.name;
         labels[labelKey(accountId, l.id)] = l;
+        looks[labelKey(accountId, l.id)] = { account_id: accountId, name: l.name, color_bg: l.color_bg };
       }
-      return { names, labels };
+      return { names: kept(s.names, names), labels, looks: kept(s.looks, looks) };
     }),
   ensure: (accountIds) => {
     subscribe();
@@ -79,8 +103,18 @@ export const useLabels = create<LabelsState>((set) => ({
         .catch(() => {
           // Offline: the account stays unloaded, so the next ensure retries.
         })
-        .finally(() => inflight.delete(id));
+        .finally(() => {
+          inflight.delete(id);
+          if (again.delete(id)) useLabels.getState().refresh([id]);
+        });
     }
+  },
+  refresh: (accountIds) => {
+    for (const id of accountIds) {
+      if (inflight.has(id)) again.add(id);
+      loaded.delete(id);
+    }
+    useLabels.getState().ensure(accountIds);
   },
 }));
 
@@ -88,5 +122,6 @@ export const useLabels = create<LabelsState>((set) => ({
 export function resetLabelIndex(): void {
   loaded.clear();
   inflight.clear();
-  useLabels.setState({ names: {}, labels: {} });
+  again.clear();
+  useLabels.setState({ names: {}, labels: {}, looks: {} });
 }

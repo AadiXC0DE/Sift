@@ -1,10 +1,9 @@
 import React, { memo } from 'react';
 import type { ThreadRow as Row } from '../../app/ipc/types';
 import { Avatar } from '../../ui/Avatar';
-import { Chip } from '../../ui/Chip';
 import { formatRowDate } from '../../lib/dates';
 import { participantsLabel, recipientsLabel } from '../../lib/names';
-import { labelKey, useLabels } from '../../stores/labelsStore';
+import { formatWhen } from '../snooze/when';
 import { accentHex } from '../../lib/colors';
 import { useAccounts } from '../../stores/accountsStore';
 import { useSettings } from '../../stores/settingsStore';
@@ -13,6 +12,7 @@ import { ownAddresses } from '../addresses/senders';
 import { isMine } from '../people/personStore';
 import { rowHeightForDensity } from './rowHeight';
 import { rowKey } from './threadWindow';
+import { LabelChip } from './LabelChip';
 import { RowCodeRoom } from '../at-hand/RowCode';
 import { withShortcut } from '../../keymap/format';
 import { useKeymapStore } from '../../keymap/keymapStore';
@@ -41,6 +41,10 @@ interface Props {
   /** Position in the listbox and the size of the list, when known (P9.5). */
   posInSet?: number;
   setSize?: number;
+  /** Say when it comes back to the inbox, not when its last message came. */
+  wakes?: boolean;
+  /** Headings say which day it was. */
+  underDay?: boolean;
   /** A code it brought that still works. The list draws the button for it. */
   code?: string;
   onFocus: () => void;
@@ -126,6 +130,8 @@ export const ThreadRowView = memo(function ThreadRowView({
   hovered,
   posInSet,
   setSize,
+  wakes,
+  underDay,
   code,
   onFocus,
   onToggleSelect,
@@ -137,8 +143,6 @@ export const ThreadRowView = memo(function ThreadRowView({
   const compact = density === 'compact';
   const ownLine = lines > 1 && !compact;
   const unread = row.unreadCount > 0;
-  // Chips carry real label names, resolved per account (P3.6).
-  const names = useLabels((s) => s.names);
   const labels = row.labelIds.filter((l) => !HIDDEN_LABELS.has(l));
   // A result that was found in a file needs the room for the file's name.
   const noChips = compact || !!row.matchedFile;
@@ -171,7 +175,16 @@ export const ThreadRowView = memo(function ThreadRowView({
         <b>{subject}</b> {beside}
       </span>
     );
-  const date = <span className="sift-row-date num">{formatRowDate(row.lastMessageAt)}</span>;
+  const wake = wakes && row.snoozedUntil ? formatWhen(row.snoozedUntil).replace(',', '') : null;
+  const date = wake ? (
+    <span className="sift-row-wake num">
+      <Clock size={12} aria-hidden />
+      <span className="sr-only">Comes back </span>
+      {wake[0].toUpperCase() + wake.slice(1)}
+    </span>
+  ) : (
+    <span className="sift-row-date num">{formatRowDate(row.lastMessageAt, undefined, underDay)}</span>
+  );
   const flags = (
     <>
       {row.isStarred && (
@@ -246,8 +259,9 @@ export const ThreadRowView = memo(function ThreadRowView({
           </div>
           <div>
             {text}
+            {/* By their names in the row's own account (P3.6). */}
             {chips.map((c) => (
-              <Chip key={c} label={names[labelKey(row.accountId, c)] ?? c} leaf />
+              <LabelChip key={c} accountId={row.accountId} id={c} leaf />
             ))}
             {overflow > 0 && <span className="sift-row-date">+{overflow}</span>}
             {flags}

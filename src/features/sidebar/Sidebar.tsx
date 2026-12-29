@@ -1,14 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useView } from '../../stores/viewStore';
 import { useAccounts } from '../../stores/accountsStore';
 import { useSync, outboxTotals } from '../../stores/syncStore';
 import { useOutbox } from '../../stores/outboxStore';
-import { OutboxPanel } from '../outbox/OutboxPanel';
+import { lazyNow } from '../../lib/lazyNow';
 import { Popover } from '../../ui/Popover';
 import { Menu } from '../../ui/Menu';
 import { Dialog } from '../../ui/Dialog';
 import { Button } from '../../ui/Button';
-import { api } from '../../app/ipc/commands';
 import { utilities } from '../mail-utilities/ipc';
 import { readSiftError } from '../../lib/siftError';
 import type { Label } from '../../app/ipc/types';
@@ -31,21 +30,29 @@ import {
   CalendarClock,
   CalendarDays,
   Files,
+  BellOff,
   BellRing,
   MoreHorizontal,
   RefreshCw,
   SquarePen,
+  Sunrise,
 } from 'lucide-react';
 import { withShortcut } from '../../keymap/format';
 import { useKeymapStore } from '../../keymap/keymapStore';
 import { useUi } from '../../stores/uiStore';
 import { useLabels } from '../../stores/labelsStore';
+import { useSettings } from '../../stores/settingsStore';
+import { LABEL_COLORS, colorKey, labelColor, labelMark } from '../../lib/labelColor';
 import type { UtilityPanel } from '../../stores/uiStore';
 import { useScheduled } from '../send-later/scheduledStore';
 import { useReminders } from '../reminders/remindersStore';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
 import { useAtHand } from '../at-hand/store';
 import { useReady } from '../for-you/store';
+import { pauseNotifications, usePausedUntil } from '../notifications/pause';
+import { formatWhen } from '../../features/snooze/when';
+
+const OutboxPanel = lazyNow(() => import('../outbox/OutboxPanel').then((m) => m.OutboxPanel));
 
 const views = [
   { kind: 'inbox', label: 'Inbox', icon: Inbox },
@@ -74,6 +81,8 @@ export function Sidebar({
   const composeKey = useKeymapStore((s) => s.keymap['global:compose']?.[0]);
   const view = useView((s) => s.view);
   const setView = useView((s) => s.setView);
+  const paneLayout = useView((s) => s.paneLayout);
+  const dismissed = useView((s) => s.readerDismissed && !s.openThread);
   const accounts = useAccounts((s) => s.accounts);
   const scope = useView((s) => s.accountScope);
   // Both rows are conditional on there being something to show (P8.1/P8.2):
@@ -85,8 +94,6 @@ export function Sidebar({
   const somethingComing = useAtHand((s) => s.coming.length > 0);
   const forYou = useReady().length;
   const dueReminders = reminders.filter((r) => r.state === 'due').length;
-  const [labels, setLabels] = useState<Label[]>([]);
-  const [counts, setCounts] = useState<Record<string, { unread: number; total: number }>>({});
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
     try {
       return JSON.parse(localStorage.getItem('sift-label-collapse') ?? '{}');
@@ -95,38 +102,26 @@ export function Sidebar({
     }
   });
 
-  // Only the newest request counts: an account that answers late must not put
-  // its labels under the one that was chosen after it.
-  const request = React.useRef(0);
-  const loadLabels = React.useCallback(() => {
-    const own = ++request.current;
+  // From the shared index, which follows every change to labels and counts.
+  const known = useLabels((s) => s.labels);
+  const labels = useMemo(() => {
     const ids = scope === 'all' ? accounts.map((a) => a.id) : [scope];
-    if (!ids.length) {
-      setLabels([]);
-      setCounts({});
-      return;
+    return ids.flatMap((id) => Object.values(known).filter((l) => l.account_id === id));
+  }, [known, scope, accounts]);
+  const counts = useMemo(() => {
+    const sums: Record<string, { unread: number; total: number }> = {};
+    for (const l of labels) {
+      const sum = (sums[l.id] ??= { unread: 0, total: 0 });
+      sum.unread += l.unread_count;
+      sum.total += l.total_count;
     }
-    void Promise.all(ids.map((id) => api.labels_list(id).catch(() => [] as Label[]))).then((all) => {
-      if (own !== request.current) return;
-      const merged = all.flat();
-      setLabels(merged);
-      for (const labels of all) {
-        const accountId = labels[0]?.account_id;
-        if (accountId) useLabels.getState().apply(accountId, labels);
-      }
-      const c: Record<string, { unread: number; total: number }> = {};
-      for (const l of merged) {
-        const e = (c[l.id] ??= { unread: 0, total: 0 });
-        e.unread += l.unread_count;
-        e.total += l.total_count;
-      }
-      setCounts(c);
-    });
-  }, [scope, accounts]);
-
-  useEffect(() => {
-    loadLabels();
-  }, [loadLabels]);
+    return sums;
+  }, [labels]);
+  const loadLabels = React.useCallback(
+    () => useLabels.getState().refresh(scope === 'all' ? accounts.map((a) => a.id) : [scope]),
+    [scope, accounts],
+  );
+  useEffect(loadLabels, [loadLabels]);
 
   const toggleCollapse = (name: string) => {
     setCollapsed((c) => {
@@ -178,7 +173,6 @@ export function Sidebar({
       style={{
         width: 'var(--sidebar-w)',
         background: 'var(--bg-sidebar)',
-        borderRight: '1px solid var(--border)',
         paddingTop: 'var(--titlebar-h)',
         display: 'flex',
         flexDirection: 'column',
@@ -197,10 +191,25 @@ export function Sidebar({
       </button>
       <SyncProgress />
       <nav style={{ flex: 1, overflowY: 'auto', padding: '4px 8px' }} aria-label="Mailbox">
+        {paneLayout !== 'off' && (
+          <NavRow
+            icon={<Sunrise size={16} strokeWidth={1.5} />}
+            label="Today"
+            count={0}
+            active={false}
+            shown={dismissed && !utility}
+            testId="nav-today"
+            onClick={() => {
+              useUi.getState().setUtility(null);
+              useView.getState().closeReader();
+            }}
+          />
+        )}
         <NavRow
           icon={<ListChecks size={16} strokeWidth={1.5} />}
           label="For you"
           count={forYou}
+          calls
           active={utility === 'for_you'}
           testId="nav-for-you"
           onClick={() => useUi.getState().setUtility('for_you')}
@@ -213,6 +222,8 @@ export function Sidebar({
               icon={<Icon size={16} strokeWidth={1.5} />}
               label={v.label}
               count={countFor(v.kind)}
+              calls={v.kind === 'inbox'}
+              gap={v.kind === 'sent' || v.kind === 'archive'}
               active={view.kind === v.kind && !utility}
               onClick={() => {
                 // Also the one that is behind the panel.
@@ -248,6 +259,7 @@ export function Sidebar({
             icon={<CalendarDays size={16} strokeWidth={1.5} />}
             label="Calendar"
             count={0}
+            gap
             active={utility === 'calendar'}
             testId="nav-calendar"
             onClick={() => onOpenUtility('calendar')}
@@ -271,6 +283,7 @@ export function Sidebar({
         />
       </nav>
       <PendingFooter />
+      <Paused />
       <button
         onClick={onSettings}
         style={{
@@ -281,7 +294,6 @@ export function Sidebar({
           padding: '0 12px',
           background: 'none',
           border: 'none',
-          borderTop: '1px solid var(--border)',
           cursor: 'pointer',
           color: 'var(--fg-2)',
           fontSize: 13,
@@ -289,6 +301,19 @@ export function Sidebar({
       >
         <Settings size={16} strokeWidth={1.5} /> Settings
       </button>
+    </div>
+  );
+}
+
+/** Says that it is quiet, so nobody wonders why. */
+function Paused() {
+  const until = usePausedUntil();
+  if (!until) return null;
+  return (
+    <div className="sift-paused" role="status">
+      <BellOff size={14} strokeWidth={1.7} />
+      <span>Quiet until {formatWhen(until)}</span>
+      <button onClick={() => pauseNotifications(0)}>Resume</button>
     </div>
   );
 }
@@ -304,6 +329,9 @@ function NavRow({
   count,
   active,
   warn,
+  calls,
+  gap,
+  shown,
   testId,
   onClick,
 }: {
@@ -313,6 +341,12 @@ function NavRow({
   active: boolean;
   /** Draws the count as a due/undelivered indicator rather than a total. */
   warn?: boolean;
+  /** Somebody waits for what is counted. */
+  calls?: boolean;
+  /** The first of a group. */
+  gap?: boolean;
+  /** Beside the list, which keeps its own place in the sidebar. */
+  shown?: boolean;
   testId?: string;
   onClick: () => void;
 }) {
@@ -321,6 +355,9 @@ function NavRow({
       onClick={onClick}
       data-testid={testId}
       className="sift-nav-row"
+      data-calls={calls || undefined}
+      data-gap={gap || undefined}
+      data-shown={shown || undefined}
       aria-current={active ? 'page' : undefined}
     >
       {icon}
@@ -414,6 +451,10 @@ function LabelRow({
   const active = view.kind === 'label' && view.labelId === label.id;
   const name = short ? label.name.split('/').slice(1).join('/') : label.name;
   const title = hint ? `${label.name} (${hint})` : label.name;
+  const chosen = useSettings((s) => s.settings.labelColors);
+  const color = labelColor(label, chosen);
+  const paint = (key: string, to: string) =>
+    void useSettings.getState().set({ labelColors: { ...chosen, [key]: to } });
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [draft, setDraft] = useState(label.name);
@@ -428,6 +469,8 @@ function LabelRow({
     try {
       await utilities.label_rename({ accountId: label.account_id, labelId: label.id, name: next });
       setRenaming(false);
+      // The color goes with it, also one that came from the old name.
+      paint(colorKey({ ...label, name: next }), color);
       onChanged();
     } catch (e) {
       // The provider's refusal is the honest answer: a duplicate name, a
@@ -464,7 +507,7 @@ function LabelRow({
         className="sift-nav-row"
         aria-current={active ? 'page' : undefined}
       >
-        <Tag size={16} strokeWidth={1.5} style={label.color_bg ? { color: label.color_bg } : undefined} />
+        <Tag size={16} strokeWidth={1.5} style={{ color: labelMark(color) }} />
         <span>
           {name}
           {hint && <small>{hint}</small>}
@@ -507,6 +550,15 @@ function LabelRow({
                 setError(null);
                 setRenaming(true);
               },
+            },
+            {
+              label: 'Color',
+              items: LABEL_COLORS.map((c) => ({
+                label: c[0].toUpperCase() + c.slice(1),
+                icon: <span className="sift-label-swatch" style={{ background: labelMark(c) }} />,
+                checked: c === color,
+                action: () => paint(colorKey(label), c),
+              })),
             },
             {
               label: 'Delete label…',
@@ -679,7 +731,9 @@ function PendingFooter() {
         </button>
       }
     >
-      <OutboxPanel onClose={() => setOpen(false)} />
+      <React.Suspense fallback={null}>
+        <OutboxPanel onClose={() => setOpen(false)} />
+      </React.Suspense>
     </Popover>
   );
 }

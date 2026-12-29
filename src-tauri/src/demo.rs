@@ -153,6 +153,9 @@ pub(crate) async fn seed(db: &Db) -> Result<bool> {
     for m in &demo.messages {
         seed_message(db, &ids[m.account.as_str()], m, now).await?;
     }
+    for m in demo.messages.iter().filter(|m| m.labels[..] == ["DRAFT"]) {
+        seed_draft(db, &ids[m.account.as_str()], m, now).await?;
+    }
     crate::cleanup::demo::seed(db, &ids, now).await?;
     crate::calendar::demo::seed(db).await?;
     crate::faces::demo::seed(db).await?;
@@ -196,6 +199,27 @@ fn dated(html: &str, today: chrono::NaiveDate) -> String {
         out.push_str(rest);
     }
     out
+}
+
+/// Drafts are kept apart from mail, and Gmail already has this one.
+async fn seed_draft(db: &Db, account: &str, m: &DemoMessage, now: i64) -> Result<()> {
+    let to: Vec<_> = (m.to.iter())
+        .map(|(name, email)| serde_json::json!({ "n": name, "e": email }))
+        .collect();
+    let draft = serde_json::from_value(serde_json::json!({
+        "localId": m.id, "accountId": account, "mode": "new",
+        "toJson": to, "subject": m.subject, "bodyHtml": m.html,
+    }))?;
+    db.drafts_upsert(&draft, None).await?;
+    let (id, at) = (m.id.clone(), now - (m.hours_ago * HOUR as f64) as i64);
+    db.write(move |c| {
+        c.execute(
+            "UPDATE drafts SET updated_at=?, saved_revision=revision, remote_revision=revision, dirty=0 WHERE local_id=?",
+            rusqlite::params![at, id],
+        )?;
+        Ok(())
+    })
+    .await
 }
 
 /// What a sender adds for programs is no part of the first words.
@@ -395,5 +419,6 @@ mod tests {
             count("SELECT count(*) FROM threads WHERE message_count=4").await,
             1
         );
+        assert_eq!(count("SELECT count(*) FROM drafts WHERE dirty=0").await, 1);
     }
 }

@@ -104,11 +104,15 @@ test('list: the unread filter only returns unread threads', async ({ page, app }
   for (const id of seen) expect(unreadAtQuery, `${id} rendered by the unread filter`).toContain(id);
 });
 
-test('list: the sidebar inbox count is the sum of the seeded unread inbox threads', async ({ page, app }) => {
+test('list: the sidebar inbox count is the number of unread inbox threads, as they are read', async ({
+  page,
+  app,
+}) => {
   await app.gotoApp();
   await app.ready();
 
   const inbox = page.locator('nav[aria-label="Mailbox"]').getByRole('button', { name: /^Inbox/ });
-  // 10 unread in the blue run + 1 snoozed (account A) + 10 interleaved (account B).
-  await expect(inbox).toContainText('21');
+  // 10 unread in the blue run + 1 snoozed (account A) + 10 interleaved (account
+  // B), and the first of them is open beside the list and so becomes read.
+  await expect(inbox).toHaveText('Inbox20');
 });

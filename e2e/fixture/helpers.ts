@@ -47,13 +47,18 @@ export function listScroller(page: Page): Locator {
   return page.locator('[data-testid="list-scroller"]');
 }
 
-/** The virtualizer's sized container height / row height = loaded row count. */
+/** How many rows the virtual list holds, checked against its height: rows, and 30 px for each day's heading. */
 export async function loadedRowCount(page: Page, rowHeight = 54): Promise<number> {
-  const height = await page
-    .locator('[data-testid="list-scroller"] [role="listbox"] [style*="position: relative"]')
+  const list = page.locator('[data-testid="list-scroller"] [role="listbox"]');
+  const height = await list
+    .locator('[style*="position: relative"]')
     .first()
     .evaluate((el) => (el as HTMLElement).offsetHeight);
-  return Math.round(height / rowHeight);
+  const rows = Number(await list.getByRole('option').first().getAttribute('aria-setsize'));
+  const headings = (height - rows * rowHeight) / 30;
+  expect(headings, 'the height is that of the rows and their headings').toBe(Math.round(headings));
+  expect(headings).toBeGreaterThanOrEqual(0);
+  return rows;
 }
 
 export async function listScrollTop(page: Page): Promise<number> {

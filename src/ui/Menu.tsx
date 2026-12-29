@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Menu as BaseMenu } from '@base-ui/react/menu';
-import { ChevronRight } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { Kbd } from './Kbd';
 import { pushSurface } from './overlayStack';
 
 export interface MenuItem {
   label: string;
   hint?: string;
+  /** In front of the label. */
+  icon?: React.ReactNode;
+  /** The one that is in use. */
+  checked?: boolean;
   action: () => void;
   danger?: boolean;
 }
@@ -58,7 +62,9 @@ function Items({ items }: { items: (MenuItem | Submenu)[] }) {
         onClick={it.action}
         style={{ ...row, color: it.danger ? 'var(--danger)' : 'var(--fg)' }}
       >
-        <span>{it.label}</span>
+        {it.icon}
+        <span style={{ flex: 1 }}>{it.label}</span>
+        {it.checked && <Check size={14} color="var(--fg-3)" aria-label="In use" />}
         {it.hint && <Kbd>{it.hint}</Kbd>}
       </BaseMenu.Item>
     ),
