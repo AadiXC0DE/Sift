@@ -567,11 +567,17 @@ fn validate_action(a: &RuleAction) -> std::result::Result<(), String> {
         "snooze" if crate::rules::when::parse(value).is_none() => {
             Err("Choose until when to snooze.".into())
         }
-        "remind" if !value.parse().is_ok_and(|days| REMIND_DAYS.contains(&days)) => Err(format!(
-            "Sift can remind you after {} to {} days.",
-            REMIND_DAYS.start(),
-            REMIND_DAYS.end()
-        )),
+        "remind"
+            if !value
+                .parse()
+                .is_ok_and(|days: i64| REMIND_DAYS.contains(&days)) =>
+        {
+            Err(format!(
+                "Sift can remind you after {} to {} days.",
+                REMIND_DAYS.start(),
+                REMIND_DAYS.end()
+            ))
+        }
         "draftReply" if value.is_empty() => Err("Say what the reply should say.".into()),
         "draftReply" if value.chars().count() > REPLY_CHARS => Err(format!(
             "Say what the reply should say in at most {REPLY_CHARS} characters."
