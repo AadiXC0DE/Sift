@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import { X } from 'lucide-react';
+import { MailCheck, X } from 'lucide-react';
 import { formatMessageDate } from '../../lib/dates';
 import { useView } from '../../stores/viewStore';
 import { Button } from '../../ui/Button';
-import { EmptyState } from '../../ui/EmptyState';
 import { IconButton } from '../../ui/IconButton';
+import { NamedFace, NothingHere } from '../../ui/Panel';
 import { Spinner } from '../../ui/Spinner';
 import { dispatchAction } from '../actions/dispatch';
 import { AiError } from './AiError';
@@ -55,7 +55,7 @@ export function CatchUpView({ accountIds, onClose }: { accountIds: string[]; onC
   };
 
   return (
-    <div className="sift-ai-view">
+    <div className="sift-ai-view sift-panel">
       <header>
         <h2>Catch up</h2>
         {items && (
@@ -82,35 +82,49 @@ export function CatchUpView({ accountIds, onClose }: { accountIds: string[]; onC
         </p>
       )}
       {run.error && <AiError error={run.error} onRetry={() => void refresh()} />}
-      {items?.length === 0 && <EmptyState line="Nothing unread from people" />}
+      {items?.length === 0 && (
+        <NothingHere
+          icon={<MailCheck size={20} strokeWidth={1.6} />}
+          line="Nothing unread from people"
+          sub="When somebody writes, a line about it is one click away."
+        >
+          <Button size="sm" onClick={onClose}>
+            Back to your mail
+          </Button>
+        </NothingHere>
+      )}
       {!!items?.length && (
-        <div className="sift-ai-scroll">
+        <div className="sift-panel-scroll">
           {GROUPS.map(({ needs, title }) => {
             const group = items.filter((i) => i.needs === needs);
             if (!group.length) return null;
             return (
               <section key={needs}>
                 <h3>{title}</h3>
-                <ul className="sift-ai-rows">
+                <ul className="sift-ai-rows sift-catch-up">
                   {group.map((i) => (
-                    <li key={`${i.accountId}/${i.threadId}`}>
+                    <li key={`${i.accountId}/${i.threadId}`} className="sift-panel-row">
                       <button
+                        className="sift-panel-main"
                         aria-current={open === i.threadId || undefined}
                         onClick={() =>
                           useView.getState().setOpenThread({ accountId: i.accountId, threadId: i.threadId })
                         }
                       >
+                        <NamedFace who={i.from} />
                         <b>{i.from}</b>
-                        <time className="num">{formatMessageDate(i.at)}</time>
+                        <time className="sift-panel-side num">{formatMessageDate(i.at)}</time>
                         <small>{i.line}</small>
                       </button>
                     </li>
                   ))}
                 </ul>
                 {needs === 'nothing' && (
-                  <Button size="sm" onClick={() => markRead(group)}>
-                    Mark {group.length === 1 ? 'it' : group.length} as read
-                  </Button>
+                  <div className="sift-panel-do">
+                    <Button size="sm" onClick={() => markRead(group)}>
+                      Mark {group.length === 1 ? 'it' : group.length} as read
+                    </Button>
+                  </div>
                 )}
               </section>
             );

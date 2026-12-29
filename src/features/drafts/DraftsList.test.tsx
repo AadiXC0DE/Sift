@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, cleanup, act } from '@testing-library/react';
 import type { AttachmentRef, Draft } from '../../app/ipc/types';
 
 const mocks = vi.hoisted(() => ({
@@ -109,9 +109,9 @@ describe('DraftsList rows', () => {
 
     expect(screen.getByText('me@x.com')).toBeInTheDocument();
     expect(screen.getByText('alt@x.com')).toBeInTheDocument();
-    expect(screen.getByText(/^To: /)).toHaveTextContent('"Amy" <amy@x.com>');
+    expect(within(rows[0]).getByText(/^Amy/)).toHaveAttribute('title', expect.stringContaining('amy@x.com'));
     expect(screen.getByText('+1 more')).toBeInTheDocument();
-    expect(screen.getByText(/^Cc: /)).toHaveTextContent('"Bob" <bob@x.com>');
+    expect(screen.getByText(/^Cc: /)).toHaveTextContent('Cc: Bob');
     expect(screen.getByText('Zebra report')).toBeInTheDocument();
     expect(screen.getByText('Hello world')).toBeInTheDocument();
     expect(screen.getByLabelText('2 attachments')).toBeInTheDocument();

@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
+import { CalendarClock, Clock, PencilLine, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../app/ipc/commands';
 import type { Draft, OutboxOp } from '../../app/ipc/types';
+import { useUi } from '../../stores/uiStore';
 import { Button } from '../../ui/Button';
-import { EmptyState } from '../../ui/EmptyState';
+import { IconButton } from '../../ui/IconButton';
+import { NamedFace, NothingHere } from '../../ui/Panel';
 import { Skeleton } from '../../ui/Skeleton';
 import { readSiftError } from '../../lib/siftError';
+import { byWhen, timeUnder } from '../mail-utilities/ahead';
 import { utilities } from '../mail-utilities/ipc';
 import { SEND_LATER_COPY, formatInZone, localWallTime, timezoneName } from '../mail-utilities/time';
 import { useScheduled, type OutboxOpScheduled } from './scheduledStore';
@@ -77,104 +81,109 @@ export function SendLaterView({
     }
   };
 
+  const here = timezoneName();
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      <div
-        style={{
-          height: 'var(--toolbar-h)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          padding: '0 12px',
-          borderBottom: '1px solid var(--border)',
-          flexShrink: 0,
-        }}
-      >
-        <span style={{ fontWeight: 600, fontSize: 14, flex: 1 }}>Send Later</span>
-        <span className="num" style={{ fontSize: 12, color: 'var(--fg-2)' }}>
-          {items.length}
-        </span>
-      </div>
-      <div style={{ padding: '8px 12px', fontSize: 11.5, color: 'var(--fg-3)' }}>{SEND_LATER_COPY}</div>
-      <div style={{ flex: 1, overflowY: 'auto', padding: '0 12px 16px' }}>
-        {loading && !loaded && <Skeleton h={56} />}
+    <div className="sift-ai-view sift-panel">
+      <header>
+        <h2>Send Later</h2>
+        {items.length > 0 && <span className="num">{items.length}</span>}
+      </header>
+      <p className="sift-panel-note">{SEND_LATER_COPY}</p>
+      <div className="sift-panel-scroll">
+        {loading && !loaded && (
+          <div className="sift-panel-waiting">
+            <Skeleton h={56} />
+          </div>
+        )}
         {error && !loaded && (
-          <div role="alert" style={{ fontSize: 12.5, color: 'var(--fg-2)', padding: 12 }}>
-            Could not read the outbox: {error}
-            <div style={{ marginTop: 8 }}>
-              <Button size="sm" onClick={() => void refresh(key ? key.split(',') : [])}>
-                Retry
-              </Button>
-            </div>
+          <div role="alert" className="sift-panel-error">
+            <span>Could not read the outbox: {error}</span>
+            <Button size="sm" onClick={() => void refresh(key ? key.split(',') : [])}>
+              Retry
+            </Button>
           </div>
         )}
         {loaded && items.length === 0 && (
-          <EmptyState line="Nothing scheduled" sub="Messages you schedule appear here until they send" />
+          <NothingHere
+            icon={<CalendarClock size={20} strokeWidth={1.6} />}
+            line="Nothing scheduled"
+            sub="Messages you schedule appear here until they send."
+          >
+            <Button size="sm" onClick={() => useUi.getState().setCompose({ mode: 'new' })}>
+              Write a message
+            </Button>
+          </NothingHere>
         )}
-        {items.map((op) => {
-          const sched = op as OutboxOp & OutboxOpScheduled;
-          const zone = sched.scheduledTimezone || timezoneName();
-          const when = op.scheduledAt ?? 0;
-          const pending = op.state === 'pending';
-          return (
-            <div
-              key={op.opId}
-              data-testid={`scheduled-${op.opId}`}
-              style={{
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--r-lg)',
-                padding: 10,
-                marginBottom: 8,
-                background: 'var(--n0)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 4,
-              }}
-            >
-              <span style={{ fontSize: 13, fontWeight: 550, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {op.subject || '(No subject)'}
-              </span>
-              <span style={{ fontSize: 12, color: 'var(--fg-3)' }}>{op.recipientSummary ?? ''}</span>
-              <span style={{ fontSize: 12, color: pending ? 'var(--fg-2)' : 'var(--warning)' }}>
-                {op.state === 'inflight'
-                  ? `Sending now · was scheduled for ${formatInZone(when, zone)}`
-                  : `Sends ${formatInZone(when, zone)} · ${zone}`}
-              </span>
-              <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-                <Button
-                  size="sm"
-                  disabled={!pending || busy === op.opId}
-                  onClick={() => setEditing(op)}
-                  data-testid={`scheduled-edit-time-${op.opId}`}
-                >
-                  Edit time
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={sched.canSendNow === false || busy === op.opId}
-                  onClick={() => void act(op, 'send-now')}
-                >
-                  Send now
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={!pending || busy === op.opId}
-                  onClick={() => void act(op, 'edit-draft')}
-                >
-                  Edit draft
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy === op.opId}
-                  onClick={() => void act(op, 'cancel')}
-                >
-                  Cancel send
-                </Button>
-              </div>
-            </div>
-          );
-        })}
+        {byWhen(items, (op) => op.scheduledAt ?? 0).map((group) => (
+          <section key={group.title} aria-label={group.title}>
+            <h3>{group.title}</h3>
+            <ul>
+              {group.items.map((op) => {
+                const sched = op as OutboxOp & OutboxOpScheduled;
+                const zone = sched.scheduledTimezone || here;
+                const when = op.scheduledAt ?? 0;
+                const pending = op.state === 'pending';
+                const to = op.recipientSummary ?? '';
+                return (
+                  <li key={op.opId} className="sift-panel-row" data-testid={`scheduled-${op.opId}`}>
+                    <div className="sift-panel-main">
+                      {/* “Anna Weber +2”: the picture is of the first. */}
+                      <NamedFace who={to.replace(/ \+\d+$|,.*$/, '') || '?'} />
+                      <b data-none={!to || undefined}>{to || 'Nobody yet'}</b>
+                      <span className="sift-panel-line">{op.subject || '(No subject)'}</span>
+                      <span
+                        className="sift-panel-when"
+                        data-late={!pending || undefined}
+                        title={`${formatInZone(when, zone)} · ${zone}`}
+                      >
+                        <Clock size={13} aria-hidden />
+                        <span>
+                          {op.state === 'inflight'
+                            ? `Sending now · was scheduled for ${formatInZone(when, zone)}`
+                            : `Sends ${zone === here ? timeUnder(when) : formatInZone(when, zone)} · ${zone.replace(/_/g, ' ')}`}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="sift-panel-do">
+                      <Button
+                        size="sm"
+                        disabled={sched.canSendNow === false || busy === op.opId}
+                        onClick={() => void act(op, 'send-now')}
+                      >
+                        Send now
+                      </Button>
+                      <IconButton
+                        tip="Edit draft"
+                        size="sm"
+                        disabled={!pending || busy === op.opId}
+                        onClick={() => void act(op, 'edit-draft')}
+                      >
+                        <PencilLine size={15} />
+                      </IconButton>
+                      <IconButton
+                        tip="Edit time"
+                        size="sm"
+                        disabled={!pending || busy === op.opId}
+                        onClick={() => setEditing(op)}
+                        data-testid={`scheduled-edit-time-${op.opId}`}
+                      >
+                        <CalendarClock size={15} />
+                      </IconButton>
+                      <IconButton
+                        tip="Cancel send"
+                        size="sm"
+                        disabled={busy === op.opId}
+                        onClick={() => void act(op, 'cancel')}
+                      >
+                        <X size={16} />
+                      </IconButton>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
       </div>
       {editing && (
         <ScheduleDialog

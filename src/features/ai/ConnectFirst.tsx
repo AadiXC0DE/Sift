@@ -1,3 +1,4 @@
+import { Plug } from 'lucide-react';
 import { useUi } from '../../stores/uiStore';
 import { Button } from '../../ui/Button';
 
@@ -5,6 +6,9 @@ import { Button } from '../../ui/Button';
 export function ConnectFirst({ to }: { to: string }) {
   return (
     <div className="sift-ai-connect">
+      <span className="sift-ai-connect-mark" aria-hidden>
+        <Plug size={20} strokeWidth={1.6} />
+      </span>
       <p>
         Connect an AI you already have, such as ChatGPT or Claude, to {to}. Sift doesn’t charge for it and has
         no server in between.

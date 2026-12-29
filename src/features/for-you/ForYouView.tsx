@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, Clock, Reply, TextCursorInput, X } from 'lucide-react';
 import { api } from '../../app/ipc/commands';
 import type { Address } from '../../app/ipc/types';
 import { formatRowDate } from '../../lib/dates';
@@ -73,9 +73,15 @@ function Start() {
     <div className="sift-ai-scroll sift-for-you-start">
       <h3>Let your AI do the first half of your mail</h3>
       <ul>
-        <li>A reply ready for everybody who waits for one</li>
-        <li>The next words while you write</li>
-        <li>A nudge for people who haven’t answered</li>
+        <li>
+          <Reply size={16} strokeWidth={1.6} aria-hidden /> A reply ready for everybody who waits for one
+        </li>
+        <li>
+          <TextCursorInput size={16} strokeWidth={1.6} aria-hidden /> The next words while you write
+        </li>
+        <li>
+          <Clock size={16} strokeWidth={1.6} aria-hidden /> A nudge for people who haven’t answered
+        </li>
       </ul>
       <p>
         You say yes to each one. Use the ChatGPT or Claude plan you already pay for, or a model of your own.
@@ -186,7 +192,9 @@ function List({ accountIds }: { accountIds: string[] }) {
       })}
       {loaded && !items.length && !reading && (
         <div className="sift-for-you-none">
-          <Check size={20} aria-hidden />
+          <span aria-hidden>
+            <Check size={20} strokeWidth={1.8} />
+          </span>
           <p>Nobody is waiting for you.</p>
         </div>
       )}

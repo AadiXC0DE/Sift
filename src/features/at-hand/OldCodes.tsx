@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { on } from '../../app/ipc/events';
 import { Button } from '../../ui/Button';
+import { NamedFace } from '../../ui/Panel';
 import { dispatchGesture } from '../actions/dispatch';
 import { atHand, type OldCode } from './ipc';
 
@@ -72,6 +73,7 @@ export function OldCodes({ accountIds }: { accountIds: string[] }) {
                   })
                 }
               />
+              <NamedFace who={sender} size={24} />
               <span>{sender}</span>
               <small className="num">{from(sender)} expired</small>
             </label>
