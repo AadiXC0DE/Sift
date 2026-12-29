@@ -1,4 +1,5 @@
 import { expect, test } from './fixture/test';
+import { drafts } from './fixture/helpers';
 
 test('snippets: written in Settings, completed with ; and filled in', async ({ page, app }) => {
   await app.gotoApp();
@@ -73,6 +74,77 @@ test('snippets: a template fills the subject and does not leave with a gap', asy
   await expect(page.getByText('Fill in [amount] first')).toBeVisible();
   await page.keyboard.type('€40');
   await expect(editor).toContainText('It costs €40 in total.');
+  // The subject it brought is saved with the message, not only shown.
+  await expect.poll(async () => (await drafts(page))[0]?.subject).toBe('Your quote');
+});
+
+test('snippets: a preview shows names filled in, and what was not saved is kept', async ({ page, app }) => {
+  await app.gotoApp();
+  await app.ready();
+  await page.keyboard.press('Meta+,');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await dialog.getByRole('button', { name: 'Snippets', exact: true }).click();
+  const add = async (name: string, text: string) => {
+    await dialog.getByRole('button', { name: 'New snippet' }).click();
+    await dialog.getByLabel('Name').fill(name);
+    await dialog.getByLabel('Text', { exact: true }).fill(text);
+  };
+  await add('thanks', 'Thank you ');
+  await dialog.getByRole('button', { name: 'First name' }).click();
+  await dialog.getByRole('button', { name: 'Gap' }).click();
+  await page.keyboard.type('reason');
+  await expect(dialog.getByLabel('Text', { exact: true })).toHaveValue('Thank you {first_name}[reason]');
+  await expect(dialog.getByRole('region', { name: 'Preview' })).toContainText('Thank you Annareason');
+  await dialog.getByRole('button', { name: 'Save snippet' }).click();
+  await add('bye', 'See you soon');
+  await dialog.getByRole('button', { name: /;thanks/ }).click();
+  await expect(dialog.getByLabel('Name')).toHaveValue('thanks');
+  await dialog.getByRole('button', { name: /New Not saved/ }).click();
+  await expect(dialog.getByLabel('Text', { exact: true })).toHaveValue('See you soon');
+  await dialog.getByRole('button', { name: 'Save snippet' }).click();
+  await expect(dialog.getByRole('listitem')).toHaveCount(2);
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+  await expect(dialog.getByRole('listitem')).toHaveCount(1);
+});
+
+test('snippets: Escape puts the list away and leaves the message open', async ({ page, app }) => {
+  await page.addInitScript(() => {
+    if (window.parent === window) {
+      localStorage.setItem('fixture:snippets', JSON.stringify([{ name: 'intro', body: 'Hello' }]));
+    }
+  });
+  await app.gotoApp();
+  await app.ready();
+  await page.keyboard.press('c');
+  const editor = page.locator('.ProseMirror');
+  await editor.click();
+  await page.keyboard.type(';in');
+  const list = page.getByRole('listbox', { name: 'Snippets' });
+  await expect(list).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await page.keyboard.type('t');
+  await expect(editor).toContainText(';int');
+  await expect(list).toHaveCount(0);
+});
+
+test('a link is written under its button, and gets the https it lacks', async ({ page, app }) => {
+  await app.gotoApp();
+  await app.ready();
+  await page.keyboard.press('c');
+  const editor = page.locator('.ProseMirror');
+  await editor.click();
+  await page.keyboard.type('here');
+  await page.keyboard.press('Shift+Home');
+  await page.getByRole('button', { name: 'Link', exact: true }).click();
+  await page.getByLabel('Link URL').fill('example.com/a');
+  await page.keyboard.press('Enter');
+  await expect(editor.getByRole('link', { name: 'here' })).toHaveAttribute('href', 'https://example.com/a');
+  await page.getByRole('button', { name: 'Link', exact: true }).click();
+  await expect(page.getByLabel('Link URL')).toHaveValue('https://example.com/a');
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Link URL')).toHaveCount(0);
+  await expect(editor).toBeFocused();
 });
 
 test('a click below the message writes above the signature', async ({ page, app }) => {

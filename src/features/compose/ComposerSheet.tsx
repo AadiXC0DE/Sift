@@ -13,6 +13,8 @@ import { useGhost } from './useGhost';
 import { TextSelection } from '@tiptap/pm/state';
 import { findText, LiveRange, ownRange } from './ownText';
 import { AiError } from '../ai/AiError';
+import { FileTile } from './FileTile';
+import { LinkPopover } from './LinkPopover';
 import { isWaiting, useDraftFiles } from './useDraftFiles';
 import { OfferTimes } from '../calendar/OfferTimes';
 import { hasCalendar, useCalendar } from '../calendar/calendarStore';
@@ -45,6 +47,7 @@ import { Sheet } from '../../ui/Sheet';
 import { hasBlockingSurface, pushSurface, topSurface } from '../../ui/overlayStack';
 import { Button } from '../../ui/Button';
 import { Spinner } from '../../ui/Spinner';
+import { Avatar } from '../../ui/Avatar';
 import { api } from '../../app/ipc/commands';
 import type {
   Address,
@@ -59,7 +62,6 @@ import type {
 } from '../../app/ipc/types';
 import { on } from '../../app/ipc/events';
 import { readSiftError } from '../../lib/siftError';
-import { COLOR_MIX_SUPPORTED } from '../../lib/css';
 import { useAccounts } from '../../stores/accountsStore';
 import { useSettings } from '../../stores/settingsStore';
 import { useUi } from '../../stores/uiStore';
@@ -204,7 +206,8 @@ export function ComposerSheet({
   queuedRef.current = queued;
   const [plainText, setPlainText] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
-  const [linkUrl, setLinkUrl] = useState('');
+  /** Files are held over the message. */
+  const [dropping, setDropping] = useState(false);
   const [escapeOwned, setEscapeOwned] = useState(false);
   const [, bumpToolbar] = useState(0);
   // Reopening a stored draft is a read; the fields stay inert until it lands.
@@ -918,7 +921,7 @@ export function ComposerSheet({
     }
   };
 
-  useNativeDropListener(rootRef, (paths) => void stage(paths));
+  useNativeDropListener(rootRef, (paths) => void stage(paths), setDropping);
 
   const pickAttachments = async () => {
     if (pending.length) return;
@@ -1015,7 +1018,10 @@ export function ComposerSheet({
   }, []);
 
   useEffect(() => {
-    setLayer('link', linkOpen, () => setLinkOpen(false));
+    setLayer('link', linkOpen, () => {
+      setLinkOpen(false);
+      editorRef.current?.commands.focus();
+    });
   }, [linkOpen, setLayer]);
 
   // ---- drafting with AI ---------------------------------------------------
@@ -1504,21 +1510,17 @@ export function ComposerSheet({
     fn(editor.chain().focus()).run();
   };
 
-  const applyLink = () => {
+  const applyLink = (href: string) => {
     if (!editor) return;
-    const href = linkUrl.trim();
     if (!href) editor.chain().focus().extendMarkRange('link').unsetLink().run();
     else editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
     setLinkOpen(false);
-    setLinkUrl('');
   };
 
-  const openLink = () => {
-    if (!editor) return;
-    setLinkUrl((editor.getAttributes('link').href as string | undefined) ?? '');
-    setLinkOpen((v) => !v);
-  };
-
+  const snippetContext = () => ({
+    to: recipientRef.current.to[0],
+    myName: accounts.find((a) => a.id === from)?.display_name ?? undefined,
+  });
   const attsSize = atts.reduce((n, a) => n + a.size, 0);
   const forwardedMeta = (parent?.attachments ?? []).filter((a) => !a.isInline);
   const title = activeMode === 'new' ? 'New message' : activeMode === 'forward' ? 'Forward' : 'Reply';
@@ -1569,6 +1571,12 @@ export function ComposerSheet({
           data-save-status={saveStatus}
           style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}
         >
+          {dropping && !locked && (
+            <div className="sift-compose-drop" role="status">
+              <Paperclip size={22} aria-hidden="true" />
+              Drop to attach
+            </div>
+          )}
           <div
             style={{
               display: 'flex',
@@ -1755,15 +1763,24 @@ export function ComposerSheet({
               <Quote size={15} />
             </ToolbarButton>
             <i className="sift-compose-gap" />
-            <ToolbarButton
-              label="Link"
-              shortcut="⌘K"
-              disabled={plainText || stopWriting != null}
-              active={!!editor?.isActive('link')}
-              onClick={openLink}
-            >
-              <Link2 size={15} />
-            </ToolbarButton>
+            <span className="sift-link-anchor">
+              <ToolbarButton
+                label="Link"
+                shortcut="⌘K"
+                disabled={plainText || stopWriting != null}
+                active={!!editor?.isActive('link')}
+                onClick={() => setLinkOpen((v) => !v)}
+              >
+                <Link2 size={15} />
+              </ToolbarButton>
+              {linkOpen && editor && (
+                <LinkPopover
+                  href={(editor.getAttributes('link').href as string | undefined) ?? ''}
+                  onApply={applyLink}
+                  onClose={() => setLinkOpen(false)}
+                />
+              )}
+            </span>
             <span style={{ flex: 1 }} />
             {calendarConnected && (
               <ToolbarButton
@@ -1803,54 +1820,6 @@ export function ComposerSheet({
                 editor.commands.focus();
               }}
             />
-          )}
-
-          {linkOpen && (
-            <div
-              style={{
-                display: 'flex',
-                gap: 6,
-                padding: '6px var(--compose-gutter, 16px)',
-                borderBottom: '1px solid var(--border)',
-              }}
-            >
-              <input
-                autoFocus
-                value={linkUrl}
-                onChange={(e) => setLinkUrl(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    applyLink();
-                  }
-                }}
-                placeholder="https://…"
-                aria-label="Link URL"
-                style={{
-                  flex: 1,
-                  fontSize: 12,
-                  padding: '4px 8px',
-                  borderRadius: 6,
-                  border: '1px solid var(--border)',
-                  background: 'var(--bg-raised)',
-                  color: 'var(--fg)',
-                }}
-              />
-              <Button size="sm" onClick={applyLink}>
-                Apply
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  editor?.chain().focus().extendMarkRange('link').unsetLink().run();
-                  setLinkOpen(false);
-                  setLinkUrl('');
-                }}
-              >
-                Remove
-              </Button>
-            </div>
           )}
 
           <div
@@ -1918,14 +1887,14 @@ export function ComposerSheet({
             {editor && !locked && (
               <SnippetMenu
                 editor={editor}
+                context={snippetContext}
+                onLayer={setLayer}
                 onPick={(snippet) => {
-                  const fill = (text: string) =>
-                    expandSnippet(text, {
-                      to: recipientRef.current.to[0],
-                      myName: accounts.find((a) => a.id === from)?.display_name ?? undefined,
-                    });
+                  const fill = (text: string) => expandSnippet(text, snippetContext());
                   if (snippet.subject && activeMode === 'new' && !subjectRef.current.trim()) {
-                    setSubject(fill(snippet.subject));
+                    // What is saved and sent is read from the ref.
+                    subjectRef.current = fill(snippet.subject);
+                    setSubject(subjectRef.current);
                   }
                   const text = fill(snippet.body);
                   written(text);
@@ -2003,29 +1972,17 @@ export function ComposerSheet({
               aria-label="Attachments"
             >
               {atts.map((a, i) => (
-                <span
+                <FileTile
                   key={`${a.path}:${i}`}
-                  style={isWaiting(a) ? { ...chipStyle, opacity: 0.7 } : chipStyle}
-                  aria-busy={(isWaiting(a) && !fromGmail.error) || undefined}
-                >
-                  {isWaiting(a) && !fromGmail.error ? <Spinner size={12} /> : <Paperclip size={12} />}
-                  {a.name}
-                  <span style={{ color: 'var(--fg-3)' }}>{formatBytes(a.size)}</span>
-                  <button
-                    onClick={() => removeAttachment(i)}
-                    disabled={sending}
-                    aria-label={`Remove ${a.name}`}
-                    style={chipRemoveStyle}
-                  >
-                    <X size={11} />
-                  </button>
-                </span>
+                  name={a.name}
+                  note={formatBytes(a.size)}
+                  busy={isWaiting(a) && !fromGmail.error}
+                  disabled={sending}
+                  onRemove={() => removeAttachment(i)}
+                />
               ))}
               {pending.map((p) => (
-                <span key={p.path} style={{ ...chipStyle, opacity: 0.7 }} aria-busy="true">
-                  <Spinner size={12} />
-                  {p.name}
-                </span>
+                <FileTile key={p.path} name={p.name} note="Adding…" busy />
               ))}
               {atts.length > 1 && (
                 <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>{formatBytes(attsSize)} in total</span>
@@ -2325,25 +2282,6 @@ const linkButtonStyle: React.CSSProperties = {
   padding: 0,
 };
 
-const chipStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 4,
-  fontSize: 12,
-  background: 'var(--n2)',
-  borderRadius: 6,
-  padding: '4px 8px',
-};
-
-const chipRemoveStyle: React.CSSProperties = {
-  background: 'none',
-  border: 'none',
-  cursor: 'pointer',
-  color: 'var(--fg-2)',
-  display: 'inline-flex',
-  alignItems: 'center',
-};
-
 function ToolbarButton({
   label,
   shortcut,
@@ -2538,6 +2476,8 @@ function RecipientRow({
       <div role="group">
         {values.map((a, i) => {
           const invalid = !!a.e && firstInvalid([a]) !== null;
+          // The address says which, when the name does not.
+          const plain = a.n && !invalid && !values.some((b, j) => j !== i && b.n === a.n);
           return (
             <span
               key={`${a.e}:${i}`}
@@ -2550,35 +2490,18 @@ function RecipientRow({
                 e.preventDefault();
                 setSelected(i);
               }}
-              style={{
-                fontSize: 13,
-                background:
-                  selected === i
-                    ? 'var(--accent-soft, var(--n3))'
-                    : invalid
-                      ? COLOR_MIX_SUPPORTED
-                        ? 'color-mix(in oklab, var(--danger) 12%, transparent)'
-                        : 'var(--n3)'
-                      : 'var(--n3)',
-                color: invalid ? 'var(--danger)' : 'var(--fg)',
-                boxShadow: selected === i ? '0 0 0 1px var(--accent)' : undefined,
-                borderRadius: 'var(--r-sm)',
-                padding: '2px 8px',
-                display: 'inline-flex',
-                gap: 4,
-                alignItems: 'center',
-                cursor: 'default',
-              }}
+              className="sift-recipient"
+              title={a.e}
             >
-              {a.n ? `${a.n} <${a.e}>` : a.e}
+              <Avatar email={a.e} name={a.n} size={20} />
+              <span>{plain ? a.n : a.n ? `${a.n} <${a.e}>` : a.e}</span>
               <button
                 type="button"
                 onClick={() => removeAt(i)}
                 disabled={disabled}
                 aria-label={`Remove ${a.n ?? a.e}`}
-                style={chipRemoveStyle}
               >
-                <X size={10} />
+                <X size={12} />
               </button>
             </span>
           );
@@ -2613,22 +2536,7 @@ function RecipientRow({
       </div>
       {children}
       {open && sugs.length > 0 && (
-        <div
-          role="listbox"
-          id={listId}
-          aria-label={`${label} suggestions`}
-          style={{
-            position: 'absolute',
-            top: '100%',
-            left: 76,
-            background: 'var(--bg-elevated)',
-            boxShadow: 'var(--shadow-popover)',
-            borderRadius: 8,
-            padding: 4,
-            zIndex: 10,
-            minWidth: 240,
-          }}
-        >
+        <div role="listbox" id={listId} aria-label={`${label} suggestions`} className="sift-suggestions">
           {sugs.map((s, i) => (
             <div
               key={`${s.email}:${i}`}
@@ -2639,20 +2547,11 @@ function RecipientRow({
                 e.preventDefault();
                 pick(i);
               }}
-              style={{
-                display: 'block',
-                width: '100%',
-                textAlign: 'left',
-                background: active === i ? 'var(--n3)' : 'none',
-                border: 'none',
-                padding: '6px 8px',
-                fontSize: 13,
-                cursor: 'pointer',
-                borderRadius: 6,
-                color: 'var(--fg)',
-              }}
             >
-              {s.name ? `${s.name} <${s.email}>` : s.email}
+              <Avatar email={s.email} name={s.name} size={24} />
+              <b>{s.name || s.email}</b>
+              {s.name && ' '}
+              {s.name && <span>{s.email}</span>}
             </div>
           ))}
         </div>

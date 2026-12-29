@@ -1,0 +1,176 @@
+/* Snippets: the two panes in Settings, and the menu that `;` opens while writing. */
+.sift-snippet-panes {
+  display: grid;
+  grid-template-columns: 188px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.sift-snippet-none {
+  display: grid;
+  justify-items: center;
+}
+.sift-snippet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.sift-snippet-list ul {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.sift-snippet-row {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: var(--r-md);
+}
+.sift-snippet-row:hover {
+  background: var(--bg-row-hover);
+}
+.sift-snippet-row[aria-current] {
+  background: var(--accent-soft);
+}
+.sift-snippet-row > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sift-snippet-row b {
+  font-weight: 600;
+}
+.sift-snippet-row span {
+  font-size: 12px;
+  color: var(--fg-row-meta);
+}
+.sift-snippet-heads {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+}
+.sift-form > .sift-snippet-heads {
+  display: grid;
+}
+.sift-snippet-edit label {
+  font-size: 12px;
+  color: var(--fg-2);
+}
+.sift-form > .sift-snippet-inserts {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -4px;
+}
+.sift-snippet-inserts button {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px 0 7px;
+  font-size: 12px;
+  color: var(--fg-2);
+  cursor: pointer;
+  background: var(--n2);
+  border: none;
+  border-radius: var(--r-full);
+}
+.sift-snippet-inserts button:hover {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.sift-snippet-preview {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.6;
+  background: var(--bg-raised);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-card);
+}
+.sift-snippet-preview header {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px 8px;
+  font-size: 12px;
+  color: var(--fg-3);
+  border-bottom: 1px solid var(--border);
+}
+.sift-snippet-preview header b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.sift-form .sift-snippet-preview p {
+  max-height: 168px;
+  padding: 12px 14px 14px;
+  overflow-y: auto;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.sift-snippet-gap {
+  padding: 1px 7px;
+  font-weight: 550;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-radius: var(--r-sm);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.sift-snippet-filled {
+  text-decoration: underline dotted var(--fg-3);
+  text-underline-offset: 3px;
+}
+
+/* The menu ----------------------------------------------------------------- */
+.sift-snippets {
+  position: fixed;
+  z-index: 70;
+  width: 340px;
+  overflow: hidden;
+  background: var(--bg-elevated);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-popover);
+}
+.sift-snippets [role='listbox'] {
+  padding: 4px;
+}
+.sift-snippets .sift-menu-row span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-row-meta);
+  white-space: nowrap;
+}
+.sift-snippets .sift-menu-row[data-selected='true'] {
+  background: var(--bg-row-focus);
+}
+.sift-snippets > p {
+  display: -webkit-box;
+  max-height: 132px;
+  padding: 10px 14px 12px;
+  margin: 0;
+  overflow: hidden;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 900px) {
+  .sift-snippet-panes {
+    grid-template-columns: 140px minmax(0, 1fr);
+    gap: 14px;
+  }
+}

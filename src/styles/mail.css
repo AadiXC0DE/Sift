@@ -464,6 +464,7 @@
 }
 .sift-reply-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 18px 0 0 44px;
 }
@@ -633,37 +634,6 @@
   font-weight: 400;
   color: var(--fg-3);
 }
-.sift-snippets {
-  position: fixed;
-  z-index: 70;
-  width: 320px;
-  padding: 4px;
-  background: var(--bg-elevated);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-popover);
-}
-.sift-snippets span,
-.sift-snippet-row span {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--fg-3);
-  white-space: nowrap;
-}
-.sift-snippet-row {
-  display: flex;
-  gap: 12px;
-  width: 100%;
-  padding: 9px 0;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  border: none;
-  border-bottom: 1px solid var(--border);
-}
-.sift-snippet-row:hover b {
-  text-decoration: underline;
-}
 .sift-form {
   display: flex;
   flex-direction: column;
@@ -702,6 +672,9 @@
   font-size: 13px;
 }
 
+.sift-reply-bar button {
+  white-space: nowrap;
+}
 .sift-reply-bar svg {
   color: var(--fg-3);
 }

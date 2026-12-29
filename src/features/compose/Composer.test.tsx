@@ -328,7 +328,7 @@ describe('P5.5 suggestions', () => {
     await waitFor(() => expect(screen.getByRole('listbox')).toBeTruthy());
     expect(mocks.api.contacts_suggest).toHaveBeenCalledWith('a1', 'ad', 6);
     const option = within(screen.getByRole('listbox')).getByRole('option');
-    expect(option).toHaveTextContent('Ada <ada@x.com>');
+    expect(option).toHaveAccessibleName('Ada ada@x.com');
     expect(input.getAttribute('aria-expanded')).toBe('true');
     await waitFor(() => expect(document.querySelector('[data-compose-escape="1"]')).toBeTruthy());
 
